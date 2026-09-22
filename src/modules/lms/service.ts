@@ -1,0 +1,64 @@
+import { processOutboxBatch } from '../../platform/outbox.ts';
+import { randomHex } from '../../security.ts';
+import type { AppEnv } from '../../types.ts';
+
+export async function grantEnrollment(
+  db:D1Database,
+  userId:string,
+  courseId:string,
+  sourceType:'free'|'admin'|'order',
+  sourceId:string|null,
+  actorId:string|null,
+  sourceEventId:string|null,
+) {
+  const existing=await db.prepare(`SELECT id,status FROM enrollments WHERE user_id=? AND course_id=?`).bind(userId,courseId).first<{id:string;status:string}>();
+  const now=Date.now();
+  const id=existing?.id??randomHex(16);
+  if(existing?.status==='active'||existing?.status==='completed') return {id,created:false};
+  try {
+    await db.batch([
+      existing
+        ? db.prepare(`UPDATE enrollments SET status='active',completed_at=NULL,source_type=?,source_id=?,updated_at=? WHERE id=?`).bind(sourceType,sourceId,now,id)
+        : db.prepare(`INSERT INTO enrollments(id,user_id,course_id,status,enrolled_at,source_type,source_id,updated_at) VALUES(?,?,?,'active',?,?,?,?)`).bind(id,userId,courseId,now,sourceType,sourceId,now),
+      db.prepare(`INSERT INTO enrollment_history(id,enrollment_id,previous_status,next_status,source_type,source_id,source_event_id,actor_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)`).bind(randomHex(16),id,existing?.status??null,'active',sourceType,sourceId,sourceEventId,actorId,now),
+    ]);
+    return {id,created:true};
+  } catch(error) {
+    if(error instanceof Error&&/unique/i.test(error.message)) return {id,created:false};
+    throw error;
+  }
+}
+
+export async function setEnrollmentStatus(db:D1Database,enrollmentId:string,status:'active'|'cancelled',actorId:string,reason:string) {
+  const row=await db.prepare(`SELECT status FROM enrollments WHERE id=?`).bind(enrollmentId).first<{status:string}>();
+  if(!row)return {status:404,body:{error:'not_found'}};
+  if(row.status===status)return {status:200,body:{ok:true,unchanged:true}};
+  if(reason.trim().length<2||reason.length>500)return {status:400,body:{error:'invalid_reason'}};
+  const now=Date.now();
+  await db.batch([
+    db.prepare(`UPDATE enrollments SET status=?,completed_at=CASE WHEN ?='active' THEN NULL ELSE completed_at END,updated_at=? WHERE id=?`).bind(status,status,now,enrollmentId),
+    db.prepare(`INSERT INTO enrollment_history(id,enrollment_id,previous_status,next_status,source_type,actor_id,reason,created_at) VALUES(?,?,?,?, 'admin',?,?,?)`).bind(randomHex(16),enrollmentId,row.status,status,actorId,reason.trim(),now),
+  ]);
+  return {status:200,body:{ok:true}};
+}
+
+export async function updateLessonProgress(db:D1Database,userId:string,courseId:string,lessonId:string,completed:boolean,lastPosition:number|null) {
+  const row=await db.prepare(`SELECT e.id enrollment_id,e.status,l.id lesson_id FROM enrollments e JOIN lessons l ON l.course_id=e.course_id WHERE e.user_id=? AND e.course_id=? AND e.status='active' AND l.id=? AND l.status='published' AND l.archived=0`).bind(userId,courseId,lessonId).first<{enrollment_id:string;lesson_id:string}>();
+  if(!row)return {status:403,body:{error:'lesson_access_denied'}};
+  if(lastPosition!==null&&(!Number.isInteger(lastPosition)||lastPosition<0||lastPosition>86400))return {status:400,body:{error:'invalid_position'}};
+  const now=Date.now();
+  await db.prepare(`INSERT INTO lesson_progress(enrollment_id,lesson_id,completed_at,started_at,updated_at,last_position) VALUES(?,?,?, ?,?,?) ON CONFLICT(enrollment_id,lesson_id) DO UPDATE SET completed_at=excluded.completed_at,started_at=COALESCE(lesson_progress.started_at,excluded.started_at),updated_at=excluded.updated_at,last_position=excluded.last_position`).bind(row.enrollment_id,lessonId,completed?now:null,now,now,lastPosition).run();
+  const totals=await db.prepare(`SELECT COUNT(*) required_count,SUM(CASE WHEN lp.completed_at IS NOT NULL THEN 1 ELSE 0 END) completed_count FROM lessons l LEFT JOIN lesson_progress lp ON lp.lesson_id=l.id AND lp.enrollment_id=? WHERE l.course_id=? AND l.status='published' AND l.archived=0 AND l.is_required=1`).bind(row.enrollment_id,courseId).first<{required_count:number;completed_count:number|null}>();
+  const required=Number(totals?.required_count||0),done=Number(totals?.completed_count||0),complete=required>0&&done===required;
+  if(complete){await db.batch([db.prepare(`UPDATE enrollments SET status='completed',completed_at=?,updated_at=? WHERE id=? AND status='active'`).bind(now,now,row.enrollment_id),db.prepare(`INSERT INTO enrollment_history(id,enrollment_id,previous_status,next_status,source_type,source_id,created_at) VALUES(?,?, 'active','completed','progress',?,?)`).bind(randomHex(16),row.enrollment_id,lessonId,now)]);}
+  return {status:200,body:{ok:true,completed:complete,progress:required?Math.round(done/required*100):0}};
+}
+
+export async function processLmsOutbox(env:AppEnv['Bindings']) {
+  return processOutboxBatch(env.DB,{
+    'order.paid':async event=>{
+      const rows=await env.DB.prepare(`SELECT DISTINCT o.user_id,cp.course_id,i.id order_item_id FROM orders o JOIN order_items i ON i.order_id=o.id JOIN course_products cp ON cp.product_id=i.product_id WHERE o.id=? AND o.user_id IS NOT NULL`).bind(event.aggregateId).all<{user_id:string;course_id:string;order_item_id:string}>();
+      for(const row of rows.results)await grantEnrollment(env.DB,row.user_id,row.course_id,'order',row.order_item_id,null,`${event.id}:${row.course_id}`);
+    },
+  },20);
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "runtime": "hono-cloudflare-workers",
+  "bindings": ["DB", "STORAGE", "SESSION_HASH_SALT", "DATA_ENCRYPTION_KEY"],
+  "optionalBindings": ["EMAIL_DELIVERY_MODE", "EMAIL_WEBHOOK_URL", "EMAIL_WEBHOOK_TOKEN", "PAYMENT_WEBHOOK_SECRET"],
+  "modules": ["users", "posts", "media", "shop", "lms", "shop-lms", "operations"],
+  "dependencies": {
+    "shop": ["media"],
+    "lms": ["users"],
+    "shop-lms": ["shop", "lms", "users"]
+  }
+}
