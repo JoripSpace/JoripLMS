@@ -3,7 +3,7 @@ import { html } from 'hono/html';
 import { auditFor } from '../../admin/audit.ts';
 import { requireApiPermission, requireEnabledModule, requireModulePage } from '../../admin/access.ts';
 import { adminRoles, hasPermission, isSuperAdmin, type AdminRole } from '../../admin/permissions.ts';
-import { adminDrawer, adminLayout, adminToggle, formatDate, pagination, renderAdminPage, richDocumentEditor } from '../../site.ts';
+import { adminDrawer, adminLayout, adminToggle, formatAdminDate as formatDate, pagination, renderAdminPage, richDocumentEditor } from '../../site.ts';
 import { readJson } from '../../lib/validation.ts';
 import { hashPassword, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
@@ -102,7 +102,7 @@ function parseMetaFieldInput(data: Record<string, unknown>, current?: UserMetaFi
   if (!userMetaFieldTypes.includes(fieldType)) return { error: '지원하지 않는 입력 유형입니다.' } as const;
   if (!['member', 'admin', 'both'].includes(targetScope)) return { error: '적용 대상을 확인해 주세요.' } as const;
   if (!Number.isSafeInteger(sortOrder) || sortOrder < 0 || sortOrder > 1_000_000) return { error: '표시 순서를 확인해 주세요.' } as const;
-  if (description.length > 500 || placeholder.length > 200) return { error: '설명 또는 placeholder 길이를 확인해 주세요.' } as const;
+  if (description.length > 500 || placeholder.length > 200) return { error: '설명 또는 입력 안내 문구 길이를 확인해 주세요.' } as const;
   if (fieldType === 'select' && !options.length) return { error: '단일 선택 필드는 선택지를 하나 이상 입력해 주세요.' } as const;
   if (requiredOnRegistration && !showOnRegistration) return { error: '회원가입 표시를 켠 필드만 필수로 설정할 수 있습니다.' } as const;
   return {
@@ -142,15 +142,15 @@ function userMetaFieldForm(field?: UserMetaField) {
   const prefix = `user-meta-${field?.id ?? 'new'}`;
   const options = field ? fieldOptions(field).join('\n') : '';
   const hasValues = Boolean(field?.value_count);
-  return html`<form class="board-field-editor" data-user-meta-field-form data-id=${field?.id ?? ''}>
+  return html`<form class="board-field-editor" data-user-meta-field-form data-id="${field?.id ?? ''}">
     <div class="field-grid board-field-editor-grid">
-      <div class="field"><label for=${`${prefix}-label`}>필드명</label><input id=${`${prefix}-label`} name="label" value=${field?.field_label ?? ''} maxlength="100" required /></div>
-      <div class="field"><label for=${`${prefix}-key`}>고유 키</label><input id=${`${prefix}-key`} name="key" value=${field?.field_key ?? ''} pattern="[a-z][a-z0-9_]{0,63}" maxlength="64" ${field ? 'readonly' : ''} required />${field ? html`<small>저장된 값과 연결된 키는 변경할 수 없습니다.</small>` : html`<small>영문 소문자, 숫자, 밑줄을 사용합니다.</small>`}</div>
-      <div class="field"><label for=${`${prefix}-target`}>적용 대상</label><select id=${`${prefix}-target`} name="target_scope">${Object.entries(userMetaTargetLabels).map(([value, label]) => html`<option value=${value}${field?.target_scope === value ? html` selected` : ''}>${label}</option>`)}</select></div>
-      <div class="field"><label for=${`${prefix}-type`}>입력 유형</label><select id=${`${prefix}-type`} name="type" ${hasValues ? 'disabled' : ''}>${Object.entries(userMetaFieldTypeLabels).map(([value, label]) => html`<option value=${value}${field?.field_type === value ? html` selected` : ''}>${label}</option>`)}</select>${hasValues ? html`<input type="hidden" name="type" value=${field?.field_type ?? 'text'} /><small>저장된 값이 있어 입력 유형을 변경할 수 없습니다.</small>` : ''}</div>
-      <div class="field"><label for=${`${prefix}-sort`}>표시 순서</label><input id=${`${prefix}-sort`} name="sort_order" type="number" min="0" max="1000000" value=${String(field?.sort_order ?? 0)} required /></div>
-      <div class="field full"><label for=${`${prefix}-description`}>설명</label><input id=${`${prefix}-description`} name="description" value=${field?.description ?? ''} maxlength="500" placeholder="입력 안내 문구" /></div>
-      <div class="field full"><label for=${`${prefix}-placeholder`}>placeholder</label><input id=${`${prefix}-placeholder`} name="placeholder" value=${field?.placeholder ?? ''} maxlength="200" /></div>
+      <div class="field"><label for="${`${prefix}-label`}">필드명</label><input id="${`${prefix}-label`}" name="label" value="${field?.field_label ?? ''}" maxlength="100" required /></div>
+      <div class="field"><label for="${`${prefix}-key`}">고유 키</label><input id="${`${prefix}-key`}" name="key" value="${field?.field_key ?? ''}" pattern="[a-z][a-z0-9_]{0,63}" maxlength="64" ${field ? 'readonly' : ''} required />${field ? html`<small>저장된 값과 연결된 키는 변경할 수 없습니다.</small>` : html`<small>영문 소문자, 숫자, 밑줄을 사용합니다.</small>`}</div>
+      <div class="field"><label for="${`${prefix}-target`}">적용 대상</label><select id="${`${prefix}-target`}" name="target_scope">${Object.entries(userMetaTargetLabels).map(([value, label]) => html`<option value="${value}"${field?.target_scope === value ? html` selected` : ''}>${label}</option>`)}</select></div>
+      <div class="field"><label for="${`${prefix}-type`}">입력 유형</label><select id="${`${prefix}-type`}" name="type" ${hasValues ? 'disabled' : ''}>${Object.entries(userMetaFieldTypeLabels).map(([value, label]) => html`<option value="${value}"${field?.field_type === value ? html` selected` : ''}>${label}</option>`)}</select>${hasValues ? html`<input type="hidden" name="type" value="${field?.field_type ?? 'text'}" /><small>저장된 값이 있어 입력 유형을 변경할 수 없습니다.</small>` : ''}</div>
+      <div class="field"><label for="${`${prefix}-sort`}">표시 순서</label><input id="${`${prefix}-sort`}" name="sort_order" type="number" min="0" max="1000000" value="${String(field?.sort_order ?? 0)}" required /></div>
+      <div class="field full"><label for="${`${prefix}-description`}">설명</label><input id="${`${prefix}-description`}" name="description" value="${field?.description ?? ''}" maxlength="500" placeholder="필드의 용도와 입력 조건을 안내합니다." /></div>
+      <div class="field full"><label for="${`${prefix}-placeholder`}">입력 안내 문구</label><input id="${`${prefix}-placeholder`}" name="placeholder" value="${field?.placeholder ?? ''}" maxlength="200" /></div>
       <div class="field full"><label for=${`${prefix}-options`}>선택지</label><textarea id=${`${prefix}-options`} name="options" rows="4" placeholder="단일 선택 유형에서 한 줄에 하나씩 입력">${options}</textarea><small>단일 선택 유형에서만 사용합니다.</small></div>
     </div>
     <div class="board-field-editor-options">${adminToggle('show_on_registration', Boolean(field?.show_on_registration), '회원가입 화면에 표시')}${adminToggle('required_on_registration', Boolean(field?.required_on_registration), '회원가입 시 필수')}${adminToggle('enabled', field ? Boolean(field.enabled) : true, '사용')}</div>
@@ -160,27 +160,27 @@ function userMetaFieldForm(field?: UserMetaField) {
 
 function userMetaFieldsPanel(fields: UserMetaField[]) {
   const customFields = fields.filter((field) => !field.system_field);
-  return html`<section class="user-meta-fields-panel"><div class="board-settings-section-head"><div><h3>사용자 정의 필드</h3><p class="muted">회원가입에서 받을 회원 정보와 관리자 계정의 확장 정보를 관리합니다. 저장된 값이 있는 필드는 키와 입력 유형을 바꿀 수 없습니다.</p></div></div>${customFields.length ? html`<div class="board-field-list" data-user-meta-field-list>${customFields.map((field, index) => html`<article class=${`board-field-row ${field.enabled ? '' : 'is-disabled'}`} draggable=${field.enabled ? 'true' : 'false'} data-user-meta-field-id=${field.id}><div class="board-field-row-head"><div class="board-field-row-title"><strong>${field.field_label}</strong><code>${field.field_key}</code><span class=${`status-badge ${field.enabled ? 'is-on' : 'is-off'}`}>${field.enabled ? '사용' : '사용 안 함'}</span></div><div class="board-field-row-actions"><button class="button ghost small" type="button" data-user-meta-field-move="up" data-field-id=${field.id} ${index === 0 ? 'disabled' : ''}>위</button><button class="button ghost small" type="button" data-user-meta-field-move="down" data-field-id=${field.id} ${index === customFields.length - 1 ? 'disabled' : ''}>아래</button></div></div><div class="board-field-row-meta"><span>${userMetaFieldTypeLabels[field.field_type]}</span><span>${userMetaTargetLabels[field.target_scope]}</span><span>${field.show_on_registration ? '회원가입 표시' : '관리자 입력'}</span>${field.required_on_registration ? html`<span>가입 시 필수</span>` : ''}${field.value_count ? html`<span>저장된 값 ${field.value_count}개</span>` : ''}</div><details class="board-field-details"><summary>필드 편집</summary>${userMetaFieldForm(field)}</details></article>`)}</div>` : html`<div class="empty board-field-empty"><strong>등록된 사용자 정의 필드가 없습니다.</strong><p>아래에서 회원·관리자 확장 필드를 추가할 수 있습니다.</p></div>`}<section class="board-field-new"><h4>필드 추가</h4>${userMetaFieldForm()}</section></section>`;
+  return html`<section class="user-meta-fields-panel"><div class="board-settings-section-head"><div><h3>사용자 정의 필드</h3><p class="muted">회원가입에서 받을 회원 정보와 관리자 계정의 확장 정보를 관리합니다. 저장된 값이 있는 필드는 키와 입력 유형을 바꿀 수 없습니다.</p></div></div>${customFields.length ? html`<div class="board-field-list" data-user-meta-field-list>${customFields.map((field, index) => html`<article class="${`board-field-row ${field.enabled ? '' : 'is-disabled'}`.trim()}" draggable=${field.enabled ? 'true' : 'false'} data-user-meta-field-id=${field.id}><div class="board-field-row-head"><div class="board-field-row-title"><strong>${field.field_label}</strong><code>${field.field_key}</code><span class="${`status-badge ${field.enabled ? 'is-on' : 'is-off'}`}">${field.enabled ? '사용' : '사용 안 함'}</span></div><div class="board-field-row-actions"><button class="button ghost small" type="button" data-user-meta-field-move="up" data-field-id=${field.id} ${index === 0 ? 'disabled' : ''}>위</button><button class="button ghost small" type="button" data-user-meta-field-move="down" data-field-id=${field.id} ${index === customFields.length - 1 ? 'disabled' : ''}>아래</button></div></div><div class="board-field-row-meta"><span>${userMetaFieldTypeLabels[field.field_type]}</span><span>${userMetaTargetLabels[field.target_scope]}</span><span>${field.show_on_registration ? '회원가입 표시' : '관리자 입력'}</span>${field.required_on_registration ? html`<span>가입 시 필수</span>` : ''}${field.value_count ? html`<span>저장된 값 ${field.value_count}개</span>` : ''}</div><details class="board-field-details"><summary>필드 편집</summary>${userMetaFieldForm(field)}</details></article>`)}</div>` : html`<div class="empty board-field-empty"><strong>등록된 사용자 정의 필드가 없습니다.</strong><p>아래에서 회원·관리자 확장 필드를 추가할 수 있습니다.</p></div>`}<section class="board-field-new"><h4>필드 추가</h4>${userMetaFieldForm()}</section></section>`;
 }
 
 export function memberSettingsPage(settings: Record<string, string>, section = 'registration', fields: UserMetaField[] = []) {
   const selected = memberSettingsTabs.some(([value]) => value === section) ? section : 'registration';
-  const panels = memberSettingsTabs.map(([value, label, description]) => {
+  const panels = memberSettingsTabs.filter(([value]) => value === selected).map(([value, label, description]) => {
     const body = value === 'registration'
-      ? html`<section class="panel editor-panel"><div class="settings-section-heading"><div><p class="eyebrow">REGISTRATION</p><h3>${label}</h3><p class="muted">${description}</p></div></div><form data-admin-settings><div class="field-grid admin-settings-grid"><div class="field full">${adminToggle('registration_enabled', settings.registration_enabled === '1', '회원가입 사용')}<small>이용약관과 개인정보처리방침을 등록하고 버전을 입력해야 활성화할 수 있습니다.</small></div><div class="field full"><label for="registration_message">회원가입 안내 문구</label><textarea id="registration_message" name="registration_message" maxlength="1000">${settings.registration_message ?? ''}</textarea><small>회원가입 화면에 표시할 안내입니다.</small></div></div><div class="form-actions"><button class="button" type="submit">변경사항 저장</button><div class="form-message" data-form-message></div></div></form></section>`
+      ? html`<section class="panel editor-panel"><div class="settings-section-heading"><div><p class="eyebrow">회원가입</p><h3>${label}</h3><p class="muted">${description}</p></div></div><form data-admin-settings><div class="field-grid admin-settings-grid"><div class="field full">${adminToggle('registration_enabled', settings.registration_enabled === '1', '회원가입 사용')}<small>이용약관과 개인정보처리방침을 등록하고 버전을 입력해야 활성화할 수 있습니다.</small></div><div class="field full"><label for="registration_message">회원가입 안내 문구</label><textarea id="registration_message" name="registration_message" maxlength="1000">${settings.registration_message ?? ''}</textarea><small>회원가입 화면에 표시할 안내입니다.</small></div></div><div class="form-actions"><button class="button" type="submit">변경사항 저장</button><div class="form-message" data-form-message></div></div></form></section>`
       : value === 'legal'
-        ? html`<section class="panel editor-panel member-legal-settings"><div class="settings-section-heading"><div><p class="eyebrow">LEGAL DOCUMENTS</p><h3>${label}</h3><p class="muted">${description}</p></div></div><form data-admin-settings><section class="member-legal-document"><div class="panel-heading"><div><h3>이용약관</h3><p class="muted">회원가입 시 필수 동의 문서로 표시됩니다.</p></div></div><div class="field-grid admin-settings-grid"><div class="field"><label for="terms_title">문서 제목</label><input id="terms_title" name="terms_title" value="${settings.terms_title ?? '이용약관'}" maxlength="100" required /></div><div class="field"><label for="terms_version">문서 버전</label><input id="terms_version" name="terms_version" value="${settings.terms_version ?? ''}" maxlength="50" placeholder="예: 2026-09-22" required /></div><div class="field full"><label for="terms_content">본문</label>${richDocumentEditor(settings.terms_content, 'terms_content', 'terms-content', '이용약관')}</div></div></section><section class="member-legal-document"><div class="panel-heading"><div><h3>개인정보처리방침</h3><p class="muted">회원가입과 문의 처리에 적용할 개인정보 안내입니다.</p></div></div><div class="field-grid admin-settings-grid"><div class="field"><label for="privacy_title">문서 제목</label><input id="privacy_title" name="privacy_title" value="${settings.privacy_title ?? '개인정보처리방침'}" maxlength="100" required /></div><div class="field"><label for="privacy_version">문서 버전</label><input id="privacy_version" name="privacy_version" value="${settings.privacy_version ?? ''}" maxlength="50" placeholder="예: 2026-09-22" required /></div><div class="field full"><label for="privacy_retention">개인정보 보유기간</label><input id="privacy_retention" name="privacy_retention" value="${settings.privacy_retention ?? ''}" maxlength="500" placeholder="예: 문의 처리 후 3년" /></div><div class="field full"><label for="privacy_content">본문</label>${richDocumentEditor(settings.privacy_content, 'privacy_content', 'privacy-content', '개인정보처리방침')}</div></div></section><div class="form-actions"><button class="button" type="submit">변경사항 저장</button><div class="form-message" data-form-message></div></div></form></section>`
+        ? html`<section class="panel editor-panel member-legal-settings"><div class="settings-section-heading"><div><p class="eyebrow">약관·개인정보</p><h3>${label}</h3><p class="muted">${description}</p></div></div><form data-admin-settings><section class="member-legal-document" data-legal-document="terms"><div class="panel-heading"><div><h3>이용약관</h3><p class="muted">회원가입 시 필수 동의 문서로 표시됩니다.</p></div></div><div class="field-grid admin-settings-grid"><div class="field"><label for="terms_title">문서 제목</label><input id="terms_title" name="terms_title" value="${settings.terms_title ?? '이용약관'}" maxlength="100" required /></div><div class="field"><label for="terms_version">문서 버전</label><input id="terms_version" name="terms_version" value="${settings.terms_version ?? ''}" maxlength="50" placeholder="예: 2026-09-22" required /></div><div class="field full"><label for="terms_content">본문</label>${richDocumentEditor(settings.terms_content, 'terms_content', 'terms-content', '이용약관')}</div></div></section><section class="member-legal-document" data-legal-document="privacy"><div class="panel-heading"><div><h3>개인정보처리방침</h3><p class="muted">회원가입과 문의 처리에 적용할 개인정보 안내입니다.</p></div></div><div class="field-grid admin-settings-grid"><div class="field"><label for="privacy_title">문서 제목</label><input id="privacy_title" name="privacy_title" value="${settings.privacy_title ?? '개인정보처리방침'}" maxlength="100" required /></div><div class="field"><label for="privacy_version">문서 버전</label><input id="privacy_version" name="privacy_version" value="${settings.privacy_version ?? ''}" maxlength="50" placeholder="예: 2026-09-22" required /></div><div class="field full"><label for="privacy_retention">개인정보 보유기간</label><input id="privacy_retention" name="privacy_retention" value="${settings.privacy_retention ?? ''}" maxlength="500" placeholder="예: 문의 처리 후 3년" /></div><div class="field full"><label for="privacy_content">본문</label>${richDocumentEditor(settings.privacy_content, 'privacy_content', 'privacy-content', '개인정보처리방침')}</div></div></section><div class="form-actions"><button class="button" type="submit">변경사항 저장</button><div class="form-message" data-form-message></div></div></form></section>`
         : html`<section class="panel editor-panel">${userMetaFieldsPanel(fields)}</section>`;
-    return html`<div class="admin-settings-panel ${selected === value ? '' : 'is-hidden'}" data-admin-settings-panel data-tab=${value} aria-hidden=${selected === value ? 'false' : 'true'}>${body}</div>`;
+    return html`<div class="admin-settings-panel" data-admin-settings-panel data-tab=${value} aria-hidden="false">${body}</div>`;
   });
-  return adminLayout('회원 설정', html`<div class="admin-page-heading"><div><p class="eyebrow">MEMBERS</p><h2>회원 설정</h2><p class="muted">회원가입과 법률 문서를 관리합니다.</p></div></div>${memberSettingsTabNav(selected)}<div class="settings-content">${panels}</div>`, '/admin/users/settings');
+  return adminLayout('회원 설정', html`<div class="admin-page-heading"><div><p class="eyebrow">회원 설정</p><h2>회원 설정</h2><p class="muted">회원가입과 약관·개인정보 문서를 관리합니다.</p></div></div>${memberSettingsTabNav(selected)}<div class="settings-content">${panels}</div>`, '/admin/users/settings');
 }
 
 function membersPage(items: MemberListRow[], search: string, status: string, kind: string, page: number, total: number, pageSize: number, actorUsername: string, canManageAdmins: boolean) {
   const createRoles = adminRoles.filter((role) => role !== 'super_admin' && role !== 'owner');
   const statusOptions = [...Object.entries(userStatusLabels), ...Object.entries(adminStatusLabels)] as Array<[string, string]>;
   const uniqueStatuses = [...new Map(statusOptions).entries()];
-  return adminLayout('회원 관리', html`<div class="admin-page-heading"><div><h2>회원 관리</h2><p class="muted">가입 회원과 관리자 계정을 한 목록에서 확인합니다.</p></div><div class="admin-heading-actions"><div class="admin-heading-meta"><strong>${total}</strong><span>검색 결과</span></div><a class="button ghost small" href="/admin/users/settings">회원 설정</a></div></div>${canManageAdmins ? html`<section class="panel editor-panel"><div class="panel-heading"><div><h3>운영자 추가</h3><p class="muted">새 운영자는 첫 로그인 후 본인 표시 이름과 기능 설정을 확인합니다.</p></div></div><form data-admin-account-create><div class="field-grid"><div class="field"><label for="admin-account-username">아이디</label><input id="admin-account-username" name="username" pattern="[a-zA-Z0-9._-]{3,40}" required /></div><div class="field"><label for="admin-account-display-name">표시 이름</label><input id="admin-account-display-name" name="displayName" maxlength="80" required /></div><div class="field"><label for="admin-account-role">역할</label><select id="admin-account-role" name="role">${createRoles.map((role) => html`<option value=${role}>${adminRoleLabels[role]}</option>`)}</select></div><div class="field"><label for="admin-account-password">초기 비밀번호</label><input id="admin-account-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required /><small>12자 이상. 저장 후 다시 표시하지 않습니다.</small></div></div><div class="form-actions"><button class="button" type="submit">운영자 계정 만들기</button><div class="form-message" data-form-message></div></div></form></section>` : ''}<section class="panel admin-list-panel" data-admin-list><form class="admin-toolbar" method="get"><div class="admin-search"><label class="skip" for="user-search">회원 검색</label><input id="user-search" name="q" value=${search} placeholder="이름·이메일·관리자 아이디 검색"/><button class="button small" type="submit">검색</button></div><select name="kind" aria-label="목록 구분"><option value=""${kind === '' ? html` selected` : ''}>회원·관리자 전체</option><option value="member"${kind === 'member' ? html` selected` : ''}>회원만</option><option value="admin"${kind === 'admin' ? html` selected` : ''}>관리자만</option></select><select name="status" aria-label="상태"><option value=""${status === '' ? html` selected` : ''}>전체 상태</option>${uniqueStatuses.map(([value, label]) => html`<option value=${value}${status === value ? html` selected` : ''}>${label}</option>`)}</select><a class="button ghost small" href="/admin/users">초기화</a></form>${items.length ? html`<div class="admin-table-wrap"><table class="admin-table admin-members-table"><thead><tr><th>구분</th><th>회원·계정</th><th>역할·인증</th><th>상태</th><th>최근 로그인</th><th>가입·생성일</th><th>동작</th></tr></thead><tbody>${items.map((item) => { const isAdmin = item.kind === 'admin'; const displayStatus = isAdmin ? adminStatusLabels[item.status as keyof typeof adminStatusLabels] : userStatusLabels[item.status as keyof typeof userStatusLabels]; const action = isAdmin ? item.username === actorUsername ? html`<span class="muted">내 계정</span>` : canManageAdmins ? html`<button class="button ghost small" type="button" data-admin-account-status data-username=${item.username} data-status=${item.status === 'active' ? 'disabled' : 'active'}>${item.status === 'active' ? '중지' : '활성화'}</button>` : html`<span class="muted">관리자</span>` : html`<a class="table-action" href=${`/admin/users/${item.id}`}>상세</a>`; return html`<tr><td data-label="구분"><span class="status-badge">${isAdmin ? '관리자' : '회원'}</span></td><td data-label="회원·계정"><${isAdmin ? 'div' : 'a'} class="table-title"${isAdmin ? '' : html` href=${`/admin/users/${item.id}`}`}><strong>${item.name}</strong><small>${isAdmin ? `아이디 · ${item.username}` : item.email}</small></${isAdmin ? 'div' : 'a'}></td><td data-label="역할·인증">${isAdmin ? adminRoleLabels[item.role as AdminRole] : item.email_verified_at ? '이메일 인증 완료' : '이메일 미인증'}</td><td data-label="상태"><span class=${`publish-state ${item.status === 'active' ? 'on' : 'off'}`}>${displayStatus}</span></td><td data-label="최근 로그인">${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</td><td data-label="가입·생성일">${formatDate(item.created_at)}</td><td data-label="동작">${action}</td></tr>`; })}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>조건에 맞는 회원이 없습니다.</strong><p>회원 또는 관리자 계정이 등록되면 이곳에서 확인할 수 있습니다.</p></div>`}${pagination('/admin/users', { page, total, pageSize, q: search, status, kind })}</section>`, '/admin/users');
+  return adminLayout('회원 관리', html`<div class="admin-page-heading"><div><h2>회원 관리</h2><p class="muted">가입 회원과 관리자 계정을 한 목록에서 확인합니다.</p></div><div class="admin-heading-actions"><div class="admin-heading-meta"><strong>${total}</strong><span>검색 결과</span></div><a class="button ghost small" href="/admin/users/settings">회원 설정</a></div></div>${canManageAdmins ? html`<section class="panel editor-panel"><div class="panel-heading"><div><h3>운영자 추가</h3><p class="muted">새 운영자는 첫 로그인 후 본인 표시 이름과 기능 설정을 확인합니다.</p></div></div><form data-admin-account-create><div class="field-grid"><div class="field"><label for="admin-account-username">아이디</label><input id="admin-account-username" name="username" pattern="[a-zA-Z0-9._-]{3,40}" required /></div><div class="field"><label for="admin-account-display-name">표시 이름</label><input id="admin-account-display-name" name="displayName" maxlength="80" required /></div><div class="field"><label for="admin-account-role">역할</label><select id="admin-account-role" name="role">${createRoles.map((role) => html`<option value=${role}>${adminRoleLabels[role]}</option>`)}</select></div><div class="field"><label for="admin-account-password">초기 비밀번호</label><input id="admin-account-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required /><small>12자 이상. 저장 후 다시 표시하지 않습니다.</small></div></div><div class="form-actions"><button class="button" type="submit">운영자 계정 만들기</button><div class="form-message" data-form-message></div></div></form></section>` : ''}<section class="panel admin-list-panel" data-admin-list><form class="admin-toolbar" method="get"><div class="admin-search"><label class="skip" for="user-search">회원 검색</label><input id="user-search" name="q" value="${search}" placeholder="이름·이메일·관리자 아이디 검색"/><button class="button small" type="submit">검색</button></div><select name="kind" aria-label="목록 구분"><option value=""${kind === '' ? html` selected` : ''}>회원·관리자 전체</option><option value="member"${kind === 'member' ? html` selected` : ''}>회원만</option><option value="admin"${kind === 'admin' ? html` selected` : ''}>관리자만</option></select><select name="status" aria-label="상태"><option value=""${status === '' ? html` selected` : ''}>전체 상태</option>${uniqueStatuses.map(([value, label]) => html`<option value=${value}${status === value ? html` selected` : ''}>${label}</option>`)}</select><a class="button ghost small" href="/admin/users">초기화</a></form>${items.length ? html`<div class="admin-table-wrap"><table class="admin-table admin-members-table"><thead><tr><th>구분</th><th>회원·계정</th><th>역할·인증</th><th>상태</th><th>최근 로그인</th><th>가입·생성일</th><th>동작</th></tr></thead><tbody>${items.map((item) => { const isAdmin = item.kind === 'admin'; const displayStatus = isAdmin ? adminStatusLabels[item.status as keyof typeof adminStatusLabels] : userStatusLabels[item.status as keyof typeof userStatusLabels]; const action = isAdmin ? item.username === actorUsername ? html`<span class="muted">내 계정</span>` : canManageAdmins ? html`<button class="button ghost small" type="button" data-admin-account-status data-username=${item.username} data-status=${item.status === 'active' ? 'disabled' : 'active'}>${item.status === 'active' ? '중지' : '활성화'}</button>` : html`<span class="muted">관리자</span>` : html`<a class="table-action" href=${`/admin/users/${item.id}`}>상세</a>`; return html`<tr><td data-label="구분"><span class="status-badge">${isAdmin ? '관리자' : '회원'}</span></td><td data-label="회원·계정"><${isAdmin ? 'div' : 'a'} class="table-title"${isAdmin ? '' : html` href=${`/admin/users/${item.id}`}`}><strong>${item.name}</strong><small>${isAdmin ? `아이디 · ${item.username}` : item.email}</small></${isAdmin ? 'div' : 'a'}></td><td data-label="역할·인증">${isAdmin ? adminRoleLabels[item.role as AdminRole] : item.email_verified_at ? '이메일 인증 완료' : '이메일 미인증'}</td><td data-label="상태"><span class="${`publish-state ${item.status === 'active' ? 'on' : 'off'}`}">${displayStatus}</span></td><td data-label="최근 로그인">${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</td><td data-label="가입·생성일">${formatDate(item.created_at)}</td><td data-label="동작">${action}</td></tr>`; })}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>조건에 맞는 회원이 없습니다.</strong><p>회원 또는 관리자 계정이 등록되면 이곳에서 확인할 수 있습니다.</p></div>`}${pagination('/admin/users', { page, total, pageSize, q: search, status, kind })}</section>`, '/admin/users');
 }
 
 function userMetaCreateFields(fields: UserMetaField[], subjectType: UserMetaSubjectType, disabled: boolean) {
@@ -189,7 +189,7 @@ function userMetaCreateFields(fields: UserMetaField[], subjectType: UserMetaSubj
   return html`<div class="drawer-meta-fields" data-admin-account-fields=${subjectType}>${applicable.map((field) => {
     const required = subjectType === 'member' && Boolean(field.required_on_registration) && Boolean(field.show_on_registration) && !disabled;
     const id = `${subjectType}-create-meta-${field.field_key}`;
-    return html`<div class=${`field ${field.field_type === 'textarea' ? 'full' : ''}`}><label for=${id}>${field.field_label}${required ? ' *' : ''}</label>${userMetaValueControl(field, '', `${subjectType}-create`, disabled, required)}${field.description ? html`<small>${field.description}</small>` : ''}</div>`;
+    return html`<div class="${`field ${field.field_type === 'textarea' ? 'full' : ''}`}"><label for=${id}>${field.field_label}${required ? ' *' : ''}</label>${userMetaValueControl(field, '', `${subjectType}-create`, disabled, required)}${field.description ? html`<small>${field.description}</small>` : ''}</div>`;
   })}</div>`;
 }
 
@@ -249,20 +249,22 @@ function memberEditDrawer(
 ) {
   const values = metaValueMap(metaValues);
   return adminDrawer('user-edit', `${item.name} 회원 편집`, html`
-    <div class="drawer-profile"><div><strong>${item.name}</strong><span>${item.email}</span></div><span class=${`publish-state ${item.status === 'active' ? 'on' : 'off'}`}>${userStatusLabels[item.status]}</span></div>
-    <section class="drawer-section"><div class="panel-heading"><div><h4>회원 정보</h4></div></div><dl class="contact-list"><div><dt>이메일 인증</dt><dd>${item.email_verified_at ? formatDate(item.email_verified_at) : '미인증'}</dd></div><div><dt>가입일</dt><dd>${formatDate(item.created_at)}</dd></div><div><dt>최근 로그인</dt><dd>${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</dd></div><div><dt>활성 세션</dt><dd>${counts.sessions}개</dd></div><div><dt>주문</dt><dd>${counts.orders}건</dd></div><div><dt>수강</dt><dd>${counts.enrollments}건</dd></div></dl>${canManage && counts.sessions ? html`<button class="button ghost small" type="button" data-user-revoke-sessions data-id=${item.id}>모든 로그인 세션 종료</button><div class="form-message" data-form-message></div>` : ''}</section>
-    <section class="drawer-section"><div class="panel-heading"><div><h4>추가 정보</h4><p class="muted">회원가입에서 받은 값과 관리자 입력 값을 관리합니다.</p></div></div>${userMetaValueForm('member', item.id, metaFields, metaValues, !canManage)}</section>
-    ${canManage ? html`<section class="drawer-section"><div class="panel-heading"><div><h4>회원 상태</h4></div></div><form data-user-status data-id=${item.id}><div class="field"><label for="drawer-user-status">상태</label><select id="drawer-user-status" name="status">${Object.entries(userStatusLabels).map(([value, label]) => html`<option value=${value}${item.status === value ? html` selected` : ''}>${label}</option>`)}</select></div><div class="field"><label for="drawer-status-reason">변경 사유</label><textarea id="drawer-status-reason" name="reason" maxlength="500" required>${values.status_reason ?? ''}</textarea><small>차단·탈퇴 시 기존 로그인 세션이 모두 종료됩니다.</small></div><button class="button small" type="submit">상태 저장</button><div class="form-message" data-form-message></div></form></section><section class="drawer-section"><div class="panel-heading"><div><h4>관리자 메모</h4></div></div><form data-user-note data-id=${item.id}><div class="field"><label class="skip" for="drawer-user-note">관리자 메모</label><textarea id="drawer-user-note" name="note" maxlength="2000">${values.admin_note ?? ''}</textarea></div><button class="button ghost small" type="submit">메모 저장</button><div class="form-message" data-form-message></div></form></section>` : ''}
+    <div class="drawer-profile"><div><strong>${item.name}</strong><span>${item.email}</span></div><span class="${`publish-state ${item.status === 'active' ? 'on' : 'off'}`}">${userStatusLabels[item.status]}</span></div>
+    <section class="drawer-section admin-account-info"><div class="panel-heading"><div><h4>회원 정보</h4></div></div><dl class="contact-list"><div><dt>이메일 인증</dt><dd>${item.email_verified_at ? formatDate(item.email_verified_at) : '미인증'}</dd></div><div><dt>가입일</dt><dd>${formatDate(item.created_at)}</dd></div><div><dt>최근 로그인</dt><dd>${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</dd></div><div><dt>활성 세션</dt><dd>${counts.sessions}개</dd></div><div><dt>주문</dt><dd>${counts.orders}건</dd></div><div><dt>수강</dt><dd>${counts.enrollments}건</dd></div></dl>${canManage && counts.sessions ? html`<button class="button ghost small" type="button" data-user-revoke-sessions data-id=${item.id}>모든 로그인 세션 종료</button><div class="form-message" data-form-message></div>` : ''}</section>
+    <section class="drawer-section admin-extra-info"><div class="panel-heading"><div><h4>추가 정보</h4><p class="muted">회원가입에서 받은 값과 관리자 입력 값을 관리합니다.</p></div></div>${userMetaValueForm('member', item.id, metaFields, metaValues, !canManage)}</section>
+    ${canManage ? html`<section class="drawer-section"><div class="panel-heading"><div><h4>회원 상태</h4></div></div><form data-user-status data-id=${item.id}><div class="field"><label for="drawer-user-status">상태</label><select id="drawer-user-status" name="status">${Object.entries(userStatusLabels).map(([value, label]) => html`<option value=${value}${item.status === value ? html` selected` : ''}>${label}</option>`)}</select></div><div class="field"><label for="drawer-status-reason">변경 사유</label><textarea id="drawer-status-reason" name="reason" maxlength="500" required>${values.status_reason ?? ''}</textarea><small>차단·탈퇴 시 기존 로그인 세션이 모두 종료됩니다.</small></div><button class="button small" type="submit">상태 저장</button><div class="form-message" data-form-message></div></form></section><section class="drawer-section"><div class="panel-heading"><div><h4>관리자 메모</h4></div></div><form data-user-note data-id=${item.id}><div class="field"><label class="skip" for="drawer-user-note">관리자 메모</label><textarea id="drawer-user-note" name="note" maxlength="2000">${values.admin_note ?? ''}</textarea></div><button class="button ghost small" type="submit">메모 저장</button><div class="form-message" data-form-message></div></form></section>${item.status !== 'withdrawn' ? html`<section class="drawer-section account-danger-zone"><div class="panel-heading"><div><h4>계정 삭제</h4><p class="muted">로그인 정보와 개인정보를 영구 제거합니다. 주문과 수강 기록은 운영 기록으로 보존됩니다.</p></div></div><button class="button danger small" type="button" data-user-delete data-id=${item.id} data-name=${item.name}>회원 계정 삭제</button></section>` : ''}` : ''}
     <section class="drawer-section"><div class="panel-heading"><div><h4>동의 이력</h4></div><span class="panel-count">${consents.length}건</span></div>${consents.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>종류</th><th>버전</th><th>동의일</th></tr></thead><tbody>${consents.map((entry) => html`<tr><td>${entry.consent_type}</td><td>${entry.consent_version}</td><td>${formatDate(entry.agreed_at)}</td></tr>`)}</tbody></table></div>` : html`<div class="empty compact-empty">기록된 동의가 없습니다.</div>`}</section>
   `, open, '회원', 'edit');
 }
 
 function adminEditDrawer(item: AdminDetailRow, fields: UserMetaField[], values: Array<{ field_key: string; value: string }>, open: boolean, actorUsername: string) {
+  const editRoles = adminRoles.filter((role) => role !== 'owner');
   return adminDrawer('user-edit', `${item.display_name} 관리자 편집`, html`
-    <div class="drawer-profile"><div><strong>${item.display_name}</strong><span>아이디 · ${item.username}</span></div><span class=${`publish-state ${item.status === 'active' ? 'on' : 'off'}`}>${adminStatusLabels[item.status]}</span></div>
-    <section class="drawer-section"><div class="panel-heading"><div><h4>관리자 정보</h4></div></div><dl class="contact-list"><div><dt>역할</dt><dd>${adminRoleLabels[item.role]}</dd></div><div><dt>첫 설정</dt><dd>${item.setup_completed ? '완료' : '미완료'}</dd></div><div><dt>최근 로그인</dt><dd>${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</dd></div><div><dt>생성일</dt><dd>${formatDate(item.created_at)}</dd></div></dl></section>
-    <section class="drawer-section"><div class="panel-heading"><div><h4>추가 정보</h4><p class="muted">관리자 계정에 연결된 확장 정보를 관리합니다.</p></div></div>${userMetaValueForm('admin', item.username, fields, values)}</section>
+    <div class="drawer-profile"><div><strong>${item.display_name}</strong><span>아이디 · ${item.username}</span></div><span class="${`publish-state ${item.status === 'active' ? 'on' : 'off'}`}">${adminStatusLabels[item.status]}</span></div>
+    <section class="drawer-section admin-account-info"><div class="panel-heading"><div><h4>관리자 정보</h4><p class="muted">로그인 아이디, 표시 이름과 역할을 변경합니다.</p></div></div><form data-admin-account-edit data-username="${item.username}" autocomplete="off"><div class="field"><label for="admin-edit-username">아이디</label><input id="admin-edit-username" name="accountUsername" value="${item.username}" autocomplete="off" pattern="[a-zA-Z0-9._-]{3,40}" readonly required /></div><div class="field"><label for="admin-edit-display-name">표시 이름</label><input id="admin-edit-display-name" name="displayName" value="${item.display_name}" autocomplete="off" maxlength="80" required /></div><div class="field"><label for="admin-edit-role">역할</label><select id="admin-edit-role" name="role">${editRoles.map((role) => html`<option value="${role}"${item.role === role ? html` selected` : ''}>${adminRoleLabels[role]}</option>`)}</select><small>마지막 최고 관리자는 다른 역할로 변경할 수 없습니다.</small></div><button class="button small" type="submit">관리자 정보 저장</button><div class="form-message" data-form-message role="status"></div></form><dl class="contact-list admin-account-history"><div><dt>첫 설정</dt><dd>${item.setup_completed ? '완료' : '미완료'}</dd></div><div><dt>최근 로그인</dt><dd>${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</dd></div><div><dt>생성일</dt><dd>${formatDate(item.created_at)}</dd></div></dl></section>
+    <section class="drawer-section admin-extra-info"><div class="panel-heading"><div><h4>추가 정보</h4><p class="muted">관리자 계정에 연결된 확장 정보를 관리합니다.</p></div></div>${userMetaValueForm('admin', item.username, fields, values)}</section>
     <section class="drawer-section"><div class="panel-heading"><div><h4>계정 상태</h4></div></div><p class="muted">${item.username === actorUsername ? '현재 로그인한 계정입니다.' : '관리자 계정의 사용 상태를 변경합니다.'}</p>${item.username === actorUsername ? '' : html`<button class="button ghost small" type="button" data-admin-account-status data-username=${item.username} data-status=${item.status === 'active' ? 'disabled' : 'active'}>${item.status === 'active' ? '계정 중지' : '계정 활성화'}</button>`}</section>
+    ${item.username === actorUsername ? '' : html`<section class="drawer-section account-danger-zone"><div class="panel-heading"><div><h4>계정 삭제</h4><p class="muted">관리자 로그인 세션과 확장정보를 포함해 계정을 영구 삭제합니다.</p></div></div><button class="button danger small" type="button" data-admin-account-delete data-username=${item.username} data-name=${item.display_name}>관리자 계정 삭제</button></section>`}
   `, open, '관리자', 'edit');
 }
 
@@ -274,7 +276,6 @@ function integratedMembersPage(
   page: number,
   total: number,
   pageSize: number,
-  actorUsername: string,
   canManageAdmins: boolean,
   canManageUsers: boolean,
   metaFields: UserMetaField[],
@@ -291,13 +292,11 @@ function integratedMembersPage(
         : html`<div class="table-title"><strong>${item.name}</strong><small>아이디 · ${item.username}</small></div>`
       : html`<a class="table-title" href=${memberEditHref(search, status, kind, page, pageSize, 'member', item.id)}><strong>${item.name}</strong><small>${item.email}</small></a>`;
     const action = isAdmin
-      ? item.username === actorUsername
-        ? html`<a class="table-action" href=${memberEditHref(search, status, kind, page, pageSize, 'admin', String(item.username))}>내 계정</a>`
-        : canManageAdmins
-          ? html`<div class="table-row-actions"><a class="table-action" href=${memberEditHref(search, status, kind, page, pageSize, 'admin', String(item.username))}>상세</a><button class="button ghost small" type="button" data-admin-account-status data-username=${item.username} data-status=${item.status === 'active' ? 'disabled' : 'active'}>${item.status === 'active' ? '중지' : '활성화'}</button></div>`
-          : html`<span class="muted">관리자</span>`
+      ? canManageAdmins
+        ? html`<a class="table-action" href=${memberEditHref(search, status, kind, page, pageSize, 'admin', String(item.username))}>편집</a>`
+        : html`<span class="muted">관리자</span>`
       : html`<a class="table-action" href=${memberEditHref(search, status, kind, page, pageSize, 'member', item.id)}>상세</a>`;
-    return html`<tr><td data-label="구분"><span class="status-badge">${isAdmin ? '관리자' : '회원'}</span></td><td data-label="회원·계정">${identity}</td><td data-label="역할·인증">${isAdmin ? adminRoleLabels[item.role as AdminRole] : item.email_verified_at ? '이메일 인증 완료' : '이메일 미인증'}</td><td data-label="상태"><span class=${`publish-state ${item.status === 'active' ? 'on' : 'off'}`}>${displayStatus}</span></td><td data-label="최근 로그인">${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</td><td data-label="가입·생성일">${formatDate(item.created_at)}</td><td data-label="동작">${action}</td></tr>`;
+    return html`<tr><td data-label="구분"><span class="status-badge">${isAdmin ? '관리자' : '회원'}</span></td><td data-label="회원·계정">${identity}</td><td data-label="역할·인증">${isAdmin ? adminRoleLabels[item.role as AdminRole] : item.email_verified_at ? '이메일 인증 완료' : '이메일 미인증'}</td><td data-label="상태"><span class="${`publish-state ${item.status === 'active' ? 'on' : 'off'}`}">${displayStatus}</span></td><td data-label="최근 로그인">${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</td><td data-label="가입·생성일">${formatDate(item.created_at)}</td><td data-label="동작">${action}</td></tr>`;
   });
   const statuses: Array<[string, string]> = [['', '전체 상태'], ['active', '활성'], ['blocked', '차단'], ['withdrawn', '탈퇴'], ['disabled', '중지']];
   const hasFilters = Boolean(search || status || kind || pageSize !== 30);
@@ -312,7 +311,7 @@ function integratedMembersPage(
         <label class="media-filter-control"><span class="skip">페이지당 표시 수</span><select name="pageSize" aria-label="페이지당 표시 수">${[20, 30, 50].map((value) => html`<option value="${value}"${pageSize === value ? html` selected` : ''}>${value}개씩</option>`)}</select></label>
         ${hasFilters ? html`<a class="button ghost small media-filter-reset" href="/admin/users">초기화</a>` : ''}
       </form>
-      <div class="admin-list-toolbar-actions"><a class="button ghost media-settings-button" href="/admin/users/settings">회원 설정</a>${canManageUsers ? html`<button class="button media-add-button" type="button" data-admin-drawer-open="user-create" data-drawer-entity="member" aria-haspopup="dialog">회원 추가</button>` : ''}</div>
+      <div class="admin-list-toolbar-actions"><a class="button ghost media-settings-button" href="/admin/users/settings">회원 설정</a>${canManageUsers ? html`<a class="button media-add-button" href="/admin/users?drawer=add&entity=member" data-admin-drawer-open="user-create" data-drawer-entity="member" aria-haspopup="dialog">회원 추가</a>` : ''}</div>
     </div>
     <section class="panel admin-list-panel" data-admin-list>${items.length ? html`<div class="admin-table-wrap"><table class="admin-table admin-members-table"><thead><tr><th>구분</th><th>회원·계정</th><th>역할·인증</th><th>상태</th><th>최근 로그인</th><th>가입·생성일</th><th>동작</th></tr></thead><tbody>${rows}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>조건에 맞는 회원이 없습니다.</strong><p>회원 또는 관리자 계정이 등록되면 이곳에서 확인할 수 있습니다.</p></div>`}${pagination('/admin/users', { page, total, pageSize, q: search, status, kind })}</section>${drawerMarkup}`, '/admin/users');
 }
@@ -326,16 +325,16 @@ function userMetaValueControl(field: UserMetaField, value: string, prefix: strin
   const name = `meta_${field.field_key}`;
   const disabledAttribute = disabled ? 'disabled' : '';
   const requiredAttribute = required ? 'required' : '';
-  if (field.field_type === 'textarea') return html`<textarea id=${id} name=${name} maxlength="20000" placeholder=${field.placeholder} ${disabledAttribute} ${requiredAttribute}>${value}</textarea>`;
-  if (field.field_type === 'select') return html`<select id=${id} name=${name} ${disabledAttribute} ${requiredAttribute}><option value="">선택하세요</option>${fieldOptions(field).map((option) => html`<option value=${option}${value === option ? html` selected` : ''}>${option}</option>`)}</select>`;
-  return html`<input id=${id} name=${name} type=${field.field_type} value=${value} maxlength="500" placeholder=${field.placeholder} ${disabledAttribute} ${requiredAttribute}/>`;
+  if (field.field_type === 'textarea') return html`<textarea id="${id}" name="${name}" maxlength="20000" placeholder="${field.placeholder ?? ''}" ${disabledAttribute} ${requiredAttribute}>${value}</textarea>`;
+  if (field.field_type === 'select') return html`<select id="${id}" name="${name}" ${disabledAttribute} ${requiredAttribute}><option value="">선택하세요</option>${fieldOptions(field).map((option) => html`<option value="${option}"${value === option ? html` selected` : ''}>${option}</option>`)}</select>`;
+  return html`<input id="${id}" name="${name}" type="${field.field_type}" value="${value}" maxlength="500" placeholder="${field.placeholder ?? ''}" ${disabledAttribute} ${requiredAttribute}/>`;
 }
 
 function userMetaValueForm(subjectType: UserMetaSubjectType, subjectId: string, fields: UserMetaField[], values: Array<{ field_key: string; value: string }>, readOnly = false) {
   const valueMap = metaValueMap(values);
   const applicable = fields.filter((field) => !field.system_field && fieldAppliesTo(field, subjectType));
-  if (!applicable.length) return html`<p class="muted">추가 입력 필드가 없습니다.</p>`;
-  return html`<form data-user-meta-values data-subject-type=${subjectType} data-subject-id=${subjectId}><div class="field-grid custom-fields-grid">${applicable.map((field) => html`<div class=${`field ${field.field_type === 'textarea' ? 'full' : ''}`}><label for=${`${subjectType}-meta-${field.field_key}`}>${field.field_label}${field.enabled ? '' : ' (사용 안 함)'}</label>${userMetaValueControl(field, valueMap[field.field_key] ?? '', `${subjectType}-meta`, readOnly || !field.enabled)}${field.description ? html`<small>${field.description}</small>` : ''}</div>`)}</div>${readOnly ? '' : html`<div class="form-actions"><button class="button" type="submit">추가 정보 저장</button><div class="form-message" data-form-message></div></div>`}</form>`;
+  if (!applicable.length) return html`<p class="muted compact-empty-note">추가 입력 필드가 없습니다.</p>`;
+  return html`<form data-user-meta-values data-subject-type=${subjectType} data-subject-id=${subjectId}><div class="field-grid custom-fields-grid">${applicable.map((field) => html`<div class="${`field ${field.field_type === 'textarea' ? 'full' : ''}`}"><label for=${`${subjectType}-meta-${field.field_key}`}>${field.field_label}${field.enabled ? '' : ' (사용 안 함)'}</label>${userMetaValueControl(field, valueMap[field.field_key] ?? '', `${subjectType}-meta`, readOnly || !field.enabled)}${field.description ? html`<small>${field.description}</small>` : ''}</div>`)}</div>${readOnly ? '' : html`<div class="form-actions"><button class="button" type="submit">추가 정보 저장</button><div class="form-message" data-form-message></div></div>`}</form>`;
 }
 
 type AdminDetailRow = {
@@ -349,7 +348,7 @@ type AdminDetailRow = {
 };
 
 function adminDetailPage(item: AdminDetailRow, fields: UserMetaField[], values: Array<{ field_key: string; value: string }>) {
-  return adminLayout('관리자 상세', html`<div class="admin-breadcrumb"><a href="/admin/users">회원 관리</a><span>/</span><span>${item.display_name}</span></div><div class="admin-detail-heading"><div><h2>${item.display_name}</h2><p class="muted">관리자 아이디 · ${item.username}</p></div><span class=${`publish-state ${item.status === 'active' ? 'on' : 'off'}`}>${adminStatusLabels[item.status]}</span></div><div class="inquiry-detail"><div><section class="panel"><div class="panel-heading"><div><h3>관리자 정보</h3></div></div><dl class="contact-list"><div><dt>역할</dt><dd>${adminRoleLabels[item.role]}</dd></div><div><dt>첫 설정</dt><dd>${item.setup_completed ? '완료' : '미완료'}</dd></div><div><dt>최근 로그인</dt><dd>${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</dd></div><div><dt>생성일</dt><dd>${formatDate(item.created_at)}</dd></div></dl></section><section class="panel"><div class="panel-heading"><div><h3>추가 정보</h3><p class="muted">관리자 필드의 값은 관리자 계정에만 연결됩니다.</p></div></div>${userMetaValueForm('admin', item.username, fields, values)}</section></div><aside><section class="panel"><div class="panel-heading"><div><h3>계정 상태</h3></div></div><p class="muted">비밀번호 변경과 계정 중지는 회원 관리 목록의 관리자 작업에서 처리합니다.</p><a class="button ghost small full-button" href="/admin/users">회원 관리로 돌아가기</a></section></aside></div>`, '/admin/users');
+  return adminLayout('관리자 상세', html`<div class="admin-breadcrumb"><a href="/admin/users">회원 관리</a><span>/</span><span>${item.display_name}</span></div><div class="admin-detail-heading"><div><h2>${item.display_name}</h2><p class="muted">관리자 아이디 · ${item.username}</p></div><span class="${`publish-state ${item.status === 'active' ? 'on' : 'off'}`}">${adminStatusLabels[item.status]}</span></div><div class="inquiry-detail"><div><section class="panel"><div class="panel-heading"><div><h3>관리자 정보</h3></div></div><dl class="contact-list"><div><dt>역할</dt><dd>${adminRoleLabels[item.role]}</dd></div><div><dt>첫 설정</dt><dd>${item.setup_completed ? '완료' : '미완료'}</dd></div><div><dt>최근 로그인</dt><dd>${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</dd></div><div><dt>생성일</dt><dd>${formatDate(item.created_at)}</dd></div></dl></section><section class="panel"><div class="panel-heading"><div><h3>추가 정보</h3><p class="muted">관리자 필드의 값은 관리자 계정에만 연결됩니다.</p></div></div>${userMetaValueForm('admin', item.username, fields, values)}</section></div><aside><section class="panel"><div class="panel-heading"><div><h3>계정 상태</h3></div></div><p class="muted">비밀번호 변경과 계정 중지는 회원 관리 목록의 관리자 작업에서 처리합니다.</p><a class="button ghost small full-button" href="/admin/users">회원 관리로 돌아가기</a></section></aside></div>`, '/admin/users');
 }
 
 function userDetailPage(
@@ -360,7 +359,7 @@ function userDetailPage(
   metaValues: Array<{ field_key: string; value: string }>,
 ) {
   const values = metaValueMap(metaValues);
-  return adminLayout('회원 상세', html`<div class="admin-breadcrumb"><a href="/admin/users">회원 관리</a><span>/</span><span>${item.name}</span></div><div class="admin-detail-heading"><div><h2>${item.name}</h2><p class="muted">${item.email}</p></div><span class=${`publish-state ${item.status==='active'?'on':'off'}`}>${userStatusLabels[item.status]}</span></div><div class="inquiry-detail"><div><section class="panel"><div class="panel-heading"><div><h3>회원 정보</h3></div></div><dl class="contact-list"><div><dt>이메일 인증</dt><dd>${item.email_verified_at ? formatDate(item.email_verified_at) : '미인증'}</dd></div><div><dt>가입일</dt><dd>${formatDate(item.created_at)}</dd></div><div><dt>최근 로그인</dt><dd>${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</dd></div><div><dt>활성 세션</dt><dd>${counts.sessions}개</dd></div><div><dt>주문</dt><dd>${counts.orders}건</dd></div><div><dt>수강</dt><dd>${counts.enrollments}건</dd></div></dl>${counts.sessions ? html`<button class="button ghost small" type="button" data-user-revoke-sessions data-id=${item.id}>모든 로그인 세션 종료</button><div class="form-message" data-form-message></div>` : ''}</section><section class="panel"><div class="panel-heading"><div><h3>추가 정보</h3><p class="muted">회원가입에서 받은 값과 관리자 입력 값을 관리합니다.</p></div></div>${userMetaValueForm('member', item.id, metaFields, metaValues)}</section><section class="panel"><div class="panel-heading"><div><h3>동의 이력</h3></div><span class="panel-count">${consents.length}건</span></div>${consents.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>종류</th><th>버전</th><th>동의일</th><th>철회</th></tr></thead><tbody>${consents.map(entry=>html`<tr><td>${entry.consent_type}</td><td>${entry.consent_version}</td><td>${formatDate(entry.agreed_at)}</td><td>${entry.withdrawn_at ? formatDate(entry.withdrawn_at) : '유지'}</td></tr>`)}</tbody></table></div>` : html`<div class="empty compact-empty">기록된 동의가 없습니다.</div>`}</section></div><aside><section class="panel"><div class="panel-heading"><div><h3>회원 상태</h3></div></div><form data-user-status data-id=${item.id}><div class="field"><label for="user-status">상태</label><select id="user-status" name="status">${Object.entries(userStatusLabels).map(([value,label])=>html`<option value=${value}${item.status===value ? html` selected` : ''}>${label}</option>`)}</select></div><div class="field"><label for="status-reason">변경 사유</label><textarea id="status-reason" name="reason" maxlength="500" required>${values.status_reason ?? ''}</textarea><small>차단·탈퇴 시 기존 로그인 세션이 모두 종료됩니다.</small></div><button class="button small full-button" type="submit">상태 저장</button><div class="form-message" data-form-message></div></form></section><section class="panel"><div class="panel-heading"><div><h3>관리자 메모</h3></div></div><form data-user-note data-id=${item.id}><div class="field"><label class="skip" for="user-note">관리자 메모</label><textarea id="user-note" name="note" maxlength="2000">${values.admin_note ?? ''}</textarea></div><button class="button ghost small full-button" type="submit">메모 저장</button><div class="form-message" data-form-message></div></form></section></aside></div>`,'/admin/users');
+  return adminLayout('회원 상세', html`<div class="admin-breadcrumb"><a href="/admin/users">회원 관리</a><span>/</span><span>${item.name}</span></div><div class="admin-detail-heading"><div><h2>${item.name}</h2><p class="muted">${item.email}</p></div><span class="${`publish-state ${item.status==='active'?'on':'off'}`}">${userStatusLabels[item.status]}</span></div><div class="inquiry-detail"><div><section class="panel"><div class="panel-heading"><div><h3>회원 정보</h3></div></div><dl class="contact-list"><div><dt>이메일 인증</dt><dd>${item.email_verified_at ? formatDate(item.email_verified_at) : '미인증'}</dd></div><div><dt>가입일</dt><dd>${formatDate(item.created_at)}</dd></div><div><dt>최근 로그인</dt><dd>${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</dd></div><div><dt>활성 세션</dt><dd>${counts.sessions}개</dd></div><div><dt>주문</dt><dd>${counts.orders}건</dd></div><div><dt>수강</dt><dd>${counts.enrollments}건</dd></div></dl>${counts.sessions ? html`<button class="button ghost small" type="button" data-user-revoke-sessions data-id=${item.id}>모든 로그인 세션 종료</button><div class="form-message" data-form-message></div>` : ''}</section><section class="panel"><div class="panel-heading"><div><h3>추가 정보</h3><p class="muted">회원가입에서 받은 값과 관리자 입력 값을 관리합니다.</p></div></div>${userMetaValueForm('member', item.id, metaFields, metaValues)}</section><section class="panel"><div class="panel-heading"><div><h3>동의 이력</h3></div><span class="panel-count">${consents.length}건</span></div>${consents.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>종류</th><th>버전</th><th>동의일</th><th>철회</th></tr></thead><tbody>${consents.map(entry=>html`<tr><td>${entry.consent_type}</td><td>${entry.consent_version}</td><td>${formatDate(entry.agreed_at)}</td><td>${entry.withdrawn_at ? formatDate(entry.withdrawn_at) : '유지'}</td></tr>`)}</tbody></table></div>` : html`<div class="empty compact-empty">기록된 동의가 없습니다.</div>`}</section></div><aside><section class="panel"><div class="panel-heading"><div><h3>회원 상태</h3></div></div><form data-user-status data-id=${item.id}><div class="field"><label for="user-status">상태</label><select id="user-status" name="status">${Object.entries(userStatusLabels).map(([value,label])=>html`<option value=${value}${item.status===value ? html` selected` : ''}>${label}</option>`)}</select></div><div class="field"><label for="status-reason">변경 사유</label><textarea id="status-reason" name="reason" maxlength="500" required>${values.status_reason ?? ''}</textarea><small>차단·탈퇴 시 기존 로그인 세션이 모두 종료됩니다.</small></div><button class="button small full-button" type="submit">상태 저장</button><div class="form-message" data-form-message></div></form></section><section class="panel"><div class="panel-heading"><div><h3>관리자 메모</h3></div></div><form data-user-note data-id=${item.id}><div class="field"><label class="skip" for="user-note">관리자 메모</label><textarea id="user-note" name="note" maxlength="2000">${values.admin_note ?? ''}</textarea></div><button class="button ghost small full-button" type="submit">메모 저장</button><div class="form-message" data-form-message></div></form></section></aside></div>`,'/admin/users');
 }
 
 export function registerUserAdminPages(app: Hono<AppEnv>) {
@@ -380,6 +379,7 @@ export function registerUserAdminPages(app: Hono<AppEnv>) {
     if (denied) return denied;
     if (c.req.query('view') === 'admins') return c.redirect('/admin/users?kind=admin', 301);
     const actor = c.get('adminActor');
+    const canManageUsers = hasPermission(actor.role, 'users.manage');
     const search = (c.req.query('q') || '').trim().slice(0, 100);
     const status = c.req.query('status') || '';
     const kind = ['member', 'admin'].includes(c.req.query('kind') || '') ? c.req.query('kind') || '' : '';
@@ -399,14 +399,13 @@ export function registerUserAdminPages(app: Hono<AppEnv>) {
         `SELECT kind,id,username,name,email,role,status,email_verified_at,setup_completed,last_login_at,created_at FROM ${records} AS records${where} ORDER BY created_at DESC,kind ASC,id ASC LIMIT ? OFFSET ?`,
       ).bind(...values, pageSize, (page - 1) * pageSize).all<MemberListRow>(),
       c.env.DB.prepare(`SELECT COUNT(*) count FROM ${records} AS records${where}`).bind(...values).first<{ count: number }>(),
-      drawerQuery === 'add' ? listUserMetaFields(c.env.DB, false) : Promise.resolve([] as UserMetaField[]),
+      canManageUsers ? listUserMetaFields(c.env.DB, false) : Promise.resolve([] as UserMetaField[]),
     ]);
     const drawerEntity = c.req.query('entity') === 'admin' && isSuperAdmin(actor.role) ? 'admin' : 'member';
-    const canManageUsers = hasPermission(actor.role, 'users.manage');
-    let drawerMarkup: ReturnType<typeof adminDrawer> | '' = '';
-    if (drawerQuery === 'add' && canManageUsers) {
-      drawerMarkup = userCreateDrawer(metaFields, true, drawerEntity, isSuperAdmin(actor.role));
-    } else if (drawerQuery === 'edit') {
+    let drawerMarkup: ReturnType<typeof adminDrawer> | '' = canManageUsers
+      ? userCreateDrawer(metaFields, drawerQuery === 'add', drawerEntity, isSuperAdmin(actor.role))
+      : '';
+    if (drawerQuery === 'edit') {
       if (drawerEntity === 'admin' && isSuperAdmin(actor.role)) {
         const username = c.req.query('username') || '';
         if (username) {
@@ -419,7 +418,7 @@ export function registerUserAdminPages(app: Hono<AppEnv>) {
               listUserMetaFields(c.env.DB),
               readUserMeta(c.env.DB, 'admin', adminItem.username, true),
             ]);
-            drawerMarkup = adminEditDrawer(adminItem, fields, metaValues, true, actor.username);
+            drawerMarkup = html`${drawerMarkup}${adminEditDrawer(adminItem, fields, metaValues, true, actor.username)}`;
           }
         }
       } else {
@@ -441,11 +440,11 @@ export function registerUserAdminPages(app: Hono<AppEnv>) {
               readUserMeta(c.env.DB, 'member', memberItem.id, true),
               listUserMetaFields(c.env.DB),
             ]);
-            drawerMarkup = memberEditDrawer(memberItem, consentResult.results, {
+            drawerMarkup = html`${drawerMarkup}${memberEditDrawer(memberItem, consentResult.results, {
               sessions: Number(sessions?.count || 0),
               orders: Number(orders?.count || 0),
               enrollments: Number(enrollments?.count || 0),
-            }, fields, metaValues, true, canManageUsers);
+            }, fields, metaValues, true, canManageUsers)}`;
           }
         }
       }
@@ -458,7 +457,6 @@ export function registerUserAdminPages(app: Hono<AppEnv>) {
       page,
       Number(totalRow?.count || 0),
       pageSize,
-      actor.username,
       isSuperAdmin(actor.role),
       canManageUsers,
       metaFields,
@@ -719,6 +717,42 @@ export function registerUserAdminApi(app: Hono<AppEnv>) {
     return c.json({ ok: true }, 201);
   });
 
+  app.patch('/api/admin/admins/:username', async (c) => {
+    const actor = c.get('adminActor');
+    if (!isSuperAdmin(actor.role)) return c.json({ error: 'permission_denied' }, 403);
+    const currentUsername = c.req.param('username');
+    const data = await readJson(c.req);
+    const username = typeof data.username === 'string' ? data.username.trim() : '';
+    const displayName = typeof data.displayName === 'string' ? data.displayName.trim() : '';
+    const role = String(data.role || '') as AdminRole;
+    if (!/^[a-zA-Z0-9._-]{3,40}$/.test(username) || displayName.length < 1 || displayName.length > 80
+      || !adminRoles.includes(role) || role === 'owner') {
+      return c.json({ error: 'invalid_input', message: '아이디, 표시 이름과 역할을 확인해 주세요.' }, 400);
+    }
+    const current = await c.env.DB.prepare('SELECT username,role,status FROM admin_accounts WHERE username=?')
+      .bind(currentUsername).first<{ username: string; role: AdminRole; status: string }>();
+    if (!current) return c.json({ error: 'not_found' }, 404);
+    if (username !== currentUsername) {
+      const duplicate = await c.env.DB.prepare('SELECT username FROM admin_accounts WHERE username=?').bind(username).first();
+      if (duplicate) return c.json({ error: 'duplicate_username', message: '이미 사용 중인 관리자 아이디입니다.' }, 409);
+    }
+    if (current.role === 'super_admin' && role !== 'super_admin' && current.status === 'active') {
+      const count = await c.env.DB.prepare("SELECT COUNT(*) count FROM admin_accounts WHERE role='super_admin' AND status='active'").first<{ count: number }>();
+      if (Number(count?.count || 0) <= 1) return c.json({ error: 'last_super_admin', message: '마지막 최고 관리자는 다른 역할로 변경할 수 없습니다.' }, 409);
+    }
+    const now = Date.now();
+    await c.env.DB.batch([
+      c.env.DB.prepare('UPDATE admin_accounts SET username=?,display_name=?,role=?,updated_at=? WHERE username=?')
+        .bind(username, displayName, role, now, currentUsername),
+      ...(username !== currentUsername ? [
+        c.env.DB.prepare('UPDATE admin_sessions SET admin_username=? WHERE admin_username=?').bind(username, currentUsername),
+        c.env.DB.prepare("UPDATE user_meta SET subject_id=? WHERE subject_type='admin' AND subject_id=?").bind(username, currentUsername),
+      ] : []),
+      auditFor(c, 'admin.account.update', 'admin', username, { fromUsername: currentUsername, role }),
+    ]);
+    return c.json({ ok: true, username });
+  });
+
   app.patch('/api/admin/admins/:username/status', async (c) => {
     const actor = c.get('adminActor');
     if (!isSuperAdmin(actor.role)) return c.json({ error: 'permission_denied' }, 403);
@@ -738,6 +772,52 @@ export function registerUserAdminApi(app: Hono<AppEnv>) {
       auditFor(c, 'admin.account.status', 'admin', username, { status }),
     ]);
     return c.json({ ok: true });
+  });
+
+  app.delete('/api/admin/admins/:username', async (c) => {
+    const actor = c.get('adminActor');
+    if (!isSuperAdmin(actor.role)) return c.json({ error: 'permission_denied' }, 403);
+    const username = c.req.param('username');
+    if (username === actor.username) return c.json({ error: 'self_delete_forbidden', message: '현재 로그인한 관리자 계정은 삭제할 수 없습니다.' }, 409);
+    const target = await c.env.DB.prepare('SELECT username,role,status FROM admin_accounts WHERE username=?')
+      .bind(username).first<{ username: string; role: AdminRole; status: string }>();
+    if (!target) return c.json({ error: 'not_found' }, 404);
+    if (target.role === 'super_admin' && target.status === 'active') {
+      const count = await c.env.DB.prepare("SELECT COUNT(*) count FROM admin_accounts WHERE role='super_admin' AND status='active'").first<{ count: number }>();
+      if (Number(count?.count || 0) <= 1) return c.json({ error: 'last_super_admin', message: '마지막 최고 관리자 계정은 삭제할 수 없습니다.' }, 409);
+    }
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM admin_sessions WHERE admin_username=?').bind(username),
+      c.env.DB.prepare("DELETE FROM user_meta WHERE subject_type='admin' AND subject_id=?").bind(username),
+      c.env.DB.prepare('DELETE FROM admin_accounts WHERE username=?').bind(username),
+      auditFor(c, 'admin.account.delete', 'admin', username, { role: target.role }),
+    ]);
+    return c.json({ ok: true });
+  });
+
+  app.delete('/api/admin/users/:id', async (c) => {
+    const denied = requireApiPermission(c, 'users.manage');
+    if (denied) return denied;
+    const userId = c.req.param('id');
+    const user = await c.env.DB.prepare('SELECT id,status FROM users WHERE id=?').bind(userId).first<{ id: string; status: string }>();
+    if (!user) return c.json({ error: 'not_found' }, 404);
+    if (user.status === 'withdrawn') return c.json({ error: 'already_deleted', message: '이미 삭제된 회원 계정입니다.' }, 409);
+    const now = Date.now();
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM user_sessions WHERE user_id=?').bind(userId),
+      c.env.DB.prepare('DELETE FROM user_auth_tokens WHERE user_id=?').bind(userId),
+      c.env.DB.prepare('DELETE FROM carts WHERE user_id=?').bind(userId),
+      c.env.DB.prepare("DELETE FROM user_meta WHERE subject_type='member' AND subject_id=?").bind(userId),
+      c.env.DB.prepare('UPDATE user_consents SET withdrawn_at=COALESCE(withdrawn_at,?) WHERE user_id=?').bind(now, userId),
+      c.env.DB.prepare('UPDATE posts SET author_user_id=NULL WHERE author_user_id=?').bind(userId),
+      c.env.DB.prepare('UPDATE post_comments SET user_id=NULL WHERE user_id=?').bind(userId),
+      c.env.DB.prepare(
+        `UPDATE users SET email='deleted-'||id||'@invalid.local',name='삭제된 회원',password_salt=NULL,password_hash=NULL,
+         status='withdrawn',email_verified_at=NULL,last_login_at=NULL,admin_note='',status_reason='관리자 계정 삭제',updated_at=? WHERE id=?`,
+      ).bind(now, userId),
+      auditFor(c, 'user.account.delete', 'user', userId),
+    ]);
+    return c.json({ ok: true, anonymized: true });
   });
 
   app.patch('/api/admin/users/:id/status', async (c) => {

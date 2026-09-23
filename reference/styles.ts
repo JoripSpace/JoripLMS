@@ -1,5 +1,6 @@
+import { ADMIN_THEME } from './admin/styles.ts';
+
 export const STYLES = `
-.admin-body .admin-welcome + .stats .stat:nth-child(-n+4){display:none}
 :root{--navy:#0c2d54;--navy-2:#123f73;--blue:#0b63ce;--blue-2:#eaf4ff;--ink:#172b46;--muted:#64748b;--line:#dbe6f2;--surface:#f5f9fd;--white:#fff;--danger:#b42318;--success:#087443;--shadow:0 14px 34px rgba(20,55,90,.10)}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:var(--ink);font-family:Pretendard,"Noto Sans KR",system-ui,-apple-system,"Segoe UI",sans-serif;background:#fff;line-height:1.65}a{color:inherit;text-decoration:none}img{display:block;max-width:100%}button,input,select,textarea{font:inherit}button,a,input,select,textarea{outline-offset:3px}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #ffbf47}button{cursor:pointer}.skip{position:absolute;left:-9999px}.skip:focus{left:12px;top:12px;z-index:1000;background:#fff;padding:10px 14px;border-radius:8px}.container{width:min(1240px,calc(100% - 40px));margin-inline:auto}.eyebrow{margin:0 0 10px;color:var(--blue);font-weight:800;font-size:.84rem;letter-spacing:.08em}.muted{color:var(--muted)}.notice{padding:14px 16px;border:1px solid #f4d27d;background:#fff9e8;border-radius:12px;color:#654b00}.empty{padding:44px 24px;text-align:center;border:1px dashed #b9cbe0;border-radius:16px;background:#f9fbfe;color:var(--muted)}
 .topline{height:10px;background:var(--navy)}.header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.97);border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}.header-row{height:78px;display:flex;align-items:center;gap:28px}.brand{display:flex;align-items:center;gap:12px;flex:0 0 auto}.brand-mark{display:grid;grid-template-columns:repeat(3,6px);align-items:end;gap:4px;width:28px;height:32px}.brand-mark i{display:block;background:var(--navy);border-radius:2px 2px 0 0}.brand-mark i:nth-child(1){height:15px}.brand-mark i:nth-child(2){height:23px}.brand-mark i:nth-child(3){height:31px}.brand strong{display:block;color:var(--navy);font-size:1.1rem;line-height:1.2}.brand small{display:block;color:#7b8ba1;font-size:.68rem}.nav{display:flex;align-items:center;gap:25px;margin-left:auto}.nav a{padding:26px 1px 22px;font-weight:700;font-size:.91rem;border-bottom:3px solid transparent}.nav a:hover,.nav a[aria-current=page]{color:var(--blue);border-color:var(--blue)}.header-cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 17px;background:var(--navy);color:#fff;border-radius:9px;font-weight:800}.menu-button{display:none;margin-left:auto;border:0;background:none;color:var(--navy);font-size:1.65rem;min-width:44px;min-height:44px}
@@ -252,6 +253,9 @@ export const STYLES = `
 .admin-body .admin-editor-form .editor-body{min-height:360px;line-height:1.65;resize:vertical}
 .admin-body .admin-editor-form .field-grid{align-items:start;grid-auto-rows:max-content}
 .admin-body .admin-editor-form .field{align-self:start;min-width:0}
+.admin-body .admin-editor-form .editor-primary-fields>.field>input:not([type=checkbox]):not([type=radio]):not([type=hidden]),
+.admin-body .admin-editor-form .editor-primary-fields>.field>select,
+.admin-body .admin-editor-form .editor-primary-fields>.field>textarea{width:100%;box-sizing:border-box}
 .admin-body .admin-editor-form .field small{display:block;line-height:18px}
 .admin-body .admin-editor-form .upload-row{min-width:0;flex-wrap:wrap}
 .admin-body .admin-editor-form .upload-row input{min-width:0}
@@ -336,7 +340,7 @@ export const STYLES = `
 .admin-body .admin-login-form .admin-login-home{margin:20px 0 0;text-align:center;font-size:13px;line-height:20px}
 .admin-body .admin-login-form .admin-login-home a{color:#1769d2;font-weight:650}
 .admin-body .admin-login-form .notice{margin:0 0 20px;padding:12px 13px;font-size:13px;line-height:20px}
-@media (max-width:900px){.admin-body .admin-editor-form .admin-editor-layout{grid-template-columns:minmax(0,1fr) 270px}}
+@media (max-width:900px){.admin-body .admin-editor-form .admin-editor-layout{grid-template-columns:1fr}}
 @media (max-width:760px){
   .admin-body .admin-editor-form .admin-editor-layout{grid-template-columns:1fr;gap:0}
   .admin-body .admin-editor-form .admin-inspector{order:2;margin-top:0}
@@ -525,22 +529,33 @@ export const STYLES = `
 .admin-body label.checkbox:not(.module-check):not(.admin-toggle):has(input:checked)::before{background:var(--admin-accent)}
 .admin-body label.checkbox:not(.module-check):not(.admin-toggle):has(input:checked)::after{transform:translate(16px,-50%)}
 .admin-body label.checkbox:not(.module-check):not(.admin-toggle):has(input:focus-visible)::before{outline:3px solid rgba(20,120,242,.24);outline-offset:3px}
-/* 관리자 입력 항목은 화면마다 같은 1열 흐름을 사용한다. */
+/* 관리자 입력 항목은 짧은 값은 나란히, 긴 값은 전체 폭으로 읽는다. */
 .admin-body .field-grid,
 .admin-body .admin-settings-grid,
 .admin-body .board-settings-grid,
 .admin-body .board-field-editor-grid,
 .admin-body .custom-fields-grid,
-.admin-body .lesson-editor .field-grid,
-.admin-body .checkbox-grid,
-.admin-body .module-check-grid,
-.admin-body .module-grid{grid-template-columns:minmax(0,1fr)}
-.admin-body .board-field-editor-options{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.admin-body .checkbox-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.admin-body .field-grid>.field,
+.admin-body .admin-settings-grid>.field,
+.admin-body .board-settings-grid>.field,
+.admin-body .board-field-editor-grid>.field,
+.admin-body .custom-fields-grid>.field{min-width:0}
+.admin-body .field{display:grid;align-content:start;gap:8px;min-width:0}
+.admin-body .field>label{margin:0;line-height:20px}
+.admin-body .field>small{display:block;line-height:18px;overflow-wrap:anywhere}
+.admin-body .field input:not([type=hidden]):not([type=checkbox]):not([type=radio]),
+.admin-body .field select,
+.admin-body .field textarea,
+.admin-body .field .rich-editor,
+.admin-body .rich-editor-source,
+.admin-body .rich-editor-value{width:100%;max-width:100%;box-sizing:border-box}
+.admin-body .board-field-editor-options{display:flex;flex-wrap:wrap;gap:8px 18px}
 .admin-body.admin-drawer-open{overflow:hidden}
 .admin-body .admin-drawer[hidden]{display:none!important}
 .admin-body .admin-drawer{position:fixed;inset:0;z-index:1160;pointer-events:none}
-.admin-body .admin-drawer-backdrop{position:absolute;inset:0;background:rgba(24,29,35,.22);pointer-events:auto}
-.admin-body .admin-drawer-panel{position:absolute;top:0;right:0;display:flex;width:40vw;min-width:520px;max-width:calc(100vw - 20px);height:100%;flex-direction:column;background:#fff;border-left:1px solid #dfe3e8;box-shadow:-14px 0 36px rgba(24,36,48,.14);pointer-events:auto;animation:admin-drawer-in .16s ease-out}
+.admin-body .admin-drawer-backdrop{position:absolute;inset:0;background:rgba(24,29,35,.52);pointer-events:auto}
+.admin-body .admin-drawer-panel{position:absolute;top:0;right:0;z-index:1;display:flex;width:40vw;min-width:520px;max-width:calc(100vw - 20px);height:100%;flex-direction:column;background:#fff;border-left:1px solid #dfe3e8;box-shadow:-14px 0 36px rgba(24,36,48,.14);pointer-events:auto;animation:admin-drawer-in .16s ease-out}
 .admin-body .admin-drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 20px 18px;border-bottom:1px solid #e7e9ec}
 .admin-body .admin-drawer-head .eyebrow{margin:0 0 4px;color:#7b8087;font-size:10px;font-weight:750;letter-spacing:.08em}
 .admin-body .admin-drawer-head h3{margin:0;color:#202124;font-size:18px;line-height:24px}
@@ -549,14 +564,14 @@ export const STYLES = `
 .admin-body .admin-drawer-close svg{width:16px;height:16px}
 .admin-body .admin-drawer-body{min-width:0;overflow:auto;padding:20px}
 .admin-body .admin-drawer-body form{display:grid;gap:18px}
-.admin-body .admin-drawer-body .field-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.admin-body .admin-drawer-body .field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .admin-body .admin-drawer-body .field{min-width:0}
 .admin-body .admin-drawer-body .field small{display:block;margin-top:7px;color:#7b8087;font-size:12px;line-height:17px;overflow-wrap:anywhere}
 .admin-body .admin-drawer-body .drawer-form-note{margin:0;color:#68727d;font-size:13px;line-height:20px}
 .admin-body .admin-drawer-body .drawer-empty-note{margin:0;padding:12px 0;color:#7b8087;font-size:13px}
 .admin-body .admin-drawer-body [data-admin-account-panel][hidden]{display:none!important}
 .admin-body .admin-drawer-body .drawer-meta-fields{display:grid;gap:18px;margin-top:18px;padding-top:18px;border-top:1px solid #eef0f2}
-.admin-body .admin-drawer-body .form-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px;padding-top:20px;border-top:1px solid #eef0f2}
+.admin-body .admin-drawer-body .form-actions{position:sticky;bottom:-1px;z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px;padding:20px 0 4px;border-top:1px solid #eef0f2;background:#fff}
 .admin-body .admin-drawer-body .form-message{flex-basis:100%;margin-top:0}
 .admin-body .admin-drawer-body .drawer-profile{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px;padding:16px 18px;border:1px solid #e5e8ec;border-radius:10px;background:#fafbfc}
 .admin-body .admin-drawer-body .drawer-profile>div{display:grid;gap:4px;min-width:0}
@@ -568,6 +583,10 @@ export const STYLES = `
 .admin-body .admin-drawer-body .drawer-section .panel-heading h4{margin:0;color:#202124;font-size:14px}
 .admin-body .admin-drawer-body .drawer-section .panel-heading p{margin:5px 0 0;font-size:12px;line-height:18px}
 .admin-body .admin-drawer-body .drawer-section .contact-list>div{padding:10px 0}
+.admin-body .admin-drawer-body .admin-account-info .contact-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
+.admin-body .admin-drawer-body .admin-account-info .contact-list>div{min-width:0;padding:8px 0}
+.admin-body .admin-drawer-body .admin-extra-info:has(.compact-empty-note){padding-top:14px;padding-bottom:14px}
+.admin-body .admin-drawer-body .compact-empty-note{margin:0;padding:0;font-size:12px;line-height:18px}
 .admin-body .admin-drawer-body .drawer-section .admin-table{min-width:0}
 .admin-body .admin-drawer-body .drawer-section .admin-table th,
 .admin-body .admin-drawer-body .drawer-section .admin-table td{padding:11px 8px;font-size:12px}
@@ -771,7 +790,7 @@ export const STYLES = `
 .admin-body .admin-table tbody tr:hover{background:#fafaf8}
 .admin-body .admin-table tbody tr:last-child td{border-bottom:0}
 .admin-body .admin-table .table-title strong{color:var(--admin-ink);font-size:14px!important;line-height:20px!important;font-weight:700!important}
-.admin-body .admin-table .table-title small{margin-top:6px;color:#8b95a1;font-size:11px!important;line-height:17px!important}
+.admin-body .admin-table .table-title small{display:block;margin-top:3px;color:#667585;font-size:12px!important;line-height:18px!important}
 .admin-body .admin-table .table-action{color:#1b64da;font-size:13px!important;font-weight:700!important}
 .admin-body .button{height:40px;min-height:40px;border-radius:8px;background:var(--admin-accent);border-color:var(--admin-accent);font-size:13px;font-weight:700}
 .admin-body .button:hover{background:#1b64da;border-color:#1b64da}
@@ -1277,15 +1296,15 @@ export const STYLES = `
 .admin-body .admin-settings-page .settings-panel{
   width:100%;
   max-width:760px!important;
-  padding:32px!important;
+  padding:24px!important;
   border:1px solid var(--admin-line);
   border-radius:16px;
   background:#fff;
   box-shadow:0 1px 2px rgba(25,31,40,.025);
 }
 .admin-body .admin-settings-page .settings-section-heading{
-  margin:0 0 28px;
-  padding:0 0 22px;
+  margin:0 0 20px;
+  padding:0 0 16px;
   border-bottom:1px solid var(--admin-line);
 }
 .admin-body .admin-settings-page .settings-section-heading .eyebrow{margin:0 0 6px;color:#7d8996;font-size:11px;line-height:14px;letter-spacing:.14em}
@@ -1302,8 +1321,8 @@ export const STYLES = `
 .admin-body .admin-settings-page .settings-section-heading p:not(.eyebrow):not(.muted){margin:0}
 .admin-body .admin-settings-page .settings-panel form{width:100%;max-width:680px;min-width:0}
 .admin-body .admin-settings-page .settings-panel .form-actions{
-  margin-top:32px;
-  padding-top:28px;
+  margin-top:24px;
+  padding-top:20px;
   border-top:1px solid var(--admin-line);
 }
 .admin-body .admin-settings-page .admin-toggle-list{gap:12px}
@@ -1331,8 +1350,15 @@ export const STYLES = `
   background:transparent!important;
   box-shadow:none!important;
 }
-.admin-body .admin-modules-page .module-config-panel .module-grid{display:grid;gap:16px}
-.admin-body .admin-modules-page .module-config-panel .module-card{min-height:92px;padding:22px 24px;border-radius:14px}
+.admin-body .admin-modules-page .module-config-panel .module-grid{display:grid;gap:8px}
+.admin-body .admin-modules-page .module-config-panel .module-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;min-height:64px;padding:12px 16px;border-radius:12px}
+.admin-body .admin-modules-page .module-toggle-label{display:flex;align-items:center;min-width:0;gap:12px}
+.admin-body .admin-modules-page .module-toggle-copy{display:grid;min-width:0;gap:2px}
+.admin-body .admin-modules-page .module-toggle-copy strong{color:var(--admin-ink);font-size:14px;line-height:20px}
+.admin-body .admin-modules-page .module-toggle-copy small{min-width:0;overflow:hidden;color:var(--admin-muted);font-size:12px;line-height:18px;text-overflow:ellipsis;white-space:nowrap}
+.admin-body .admin-modules-page .module-toggle-control{display:flex;align-items:center;flex:0 0 auto;gap:7px}
+.admin-body .admin-modules-page .module-state{padding:3px 7px;font-size:11px;line-height:16px;white-space:nowrap}
+.admin-body .admin-modules-page .module-row-action{min-width:60px;text-align:right}
 .admin-body .admin-modules-page .module-config-panel .form-actions{margin-top:36px;padding-top:28px;border-top:1px solid var(--admin-line)}
 @media (max-width:760px){
   .admin-body .admin-settings-page .admin-settings-tabs{max-width:none;margin:22px -4px 20px;padding:0 4px 8px}
@@ -1343,15 +1369,299 @@ export const STYLES = `
   .admin-body .admin-settings-page .settings-section+.settings-section{padding-top:24px}
   .admin-body .admin-modules-page .module-config-panel{margin-top:22px}
 }
-`;
 
-// The admin shell needs the shared form primitives and the admin rules, but
-// not the public account/shop/course sections that follow the public base.
-// Keep STYLES unchanged for compatibility while serving this smaller bundle
-// to administrator pages.
-const adminBaseEnd = STYLES.indexOf('\n.admin-body{background:#f4f7fb');
-const adminThemeStart = STYLES.indexOf('\n.admin-brand{');
-// The compact bundle starts after the legacy admin block, so restore the
-// shell's desktop layout primitive explicitly. The mobile admin override
-// later in the bundle still changes it back to block layout.
-export const ADMIN_STYLES = `.admin-shell{display:grid}${STYLES.slice(0, adminBaseEnd)}${STYLES.slice(adminThemeStart)}`;
+/* 관리자 작업 흐름: 상태를 먼저 읽고, 필요한 다음 행동으로 이어지도록 정렬한다. */
+.admin-body .admin-page-heading,.admin-body .admin-editor-heading,.admin-body .admin-detail-heading{display:flex;justify-content:space-between;align-items:flex-end;min-width:0;gap:18px}
+.admin-body .admin-welcome{display:flex;justify-content:space-between;align-items:center;gap:24px}
+.admin-body .admin-welcome-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.admin-body .stats,.admin-body .dashboard-status-stats{display:grid}
+.admin-body .admin-dashboard-grid{display:grid;align-items:start}
+.admin-body .content-metrics{display:grid}
+.admin-body .panel-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.admin-body .filter-chips{display:flex;align-items:center;gap:7px;overflow-x:auto}
+.admin-body .admin-toolbar{display:flex;align-items:center;gap:9px}
+.admin-body .admin-search{display:flex;align-items:center;flex:1;min-width:0}
+.admin-body .inquiry-detail{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:20px;align-items:start}
+.admin-body .status-flow{display:flex}
+.admin-body .status-step{display:flex;align-items:center;flex:1;min-width:0}
+.admin-body .admin-main:has(.admin-dashboard-grid),.admin-body .admin-main:has(.admin-board-table),.admin-body .admin-main:has(.admin-inquiry-table),.admin-body .admin-main:has(.media-library){max-width:none}
+.admin-body .admin-main:has(.admin-dashboard-grid) .admin-content-frame,.admin-body .admin-main:has(.admin-board-table) .admin-content-frame,.admin-body .admin-main:has(.admin-inquiry-table) .admin-content-frame,.admin-body .admin-main:has(.media-library) .admin-content-frame{width:100%;max-width:none}
+.admin-body .admin-main:has(.admin-editor-form) .admin-content-frame,
+.admin-body .admin-main:has(.inquiry-detail) .admin-content-frame{width:min(1120px,100%)}
+.admin-body .admin-dashboard-grid{align-items:start}
+.admin-body .dashboard-priority{margin:26px 0 20px}
+.admin-body .dashboard-section-heading{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:12px}
+.admin-body .dashboard-section-heading h2{margin:0;color:var(--admin-ink);font-size:20px;line-height:28px;letter-spacing:-.025em}
+.admin-body .admin-welcome .eyebrow,.admin-body .dashboard-section-heading .eyebrow,.admin-body .panel-heading .eyebrow,.admin-body .media-detail-head .eyebrow{display:block;margin:0 0 4px;color:#7d8996;font-size:11px;font-weight:800;line-height:14px;letter-spacing:.03em}
+.admin-body .dashboard-status-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0}
+.admin-body .dashboard-status-stats .stat{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:5px;min-width:0;padding:18px 20px}
+.admin-body .dashboard-status-stats .stat-label{min-width:0;color:#4e5968;font-size:13px;line-height:19px;overflow-wrap:anywhere}
+.admin-body .dashboard-status-stats .stat strong{margin:4px 0 0;color:var(--admin-ink);font-size:30px;line-height:34px}
+.admin-body .dashboard-status-stats .stat small{min-height:19px;color:#7d8996;font-size:12px;line-height:18px;overflow-wrap:anywhere}
+.admin-body .dashboard-status-stats .stat-action{margin-top:4px;color:#1b64da;font-size:12px;font-weight:750;line-height:18px}
+.admin-body .dashboard-recent-panel,.admin-body .dashboard-content-panel{min-width:0}
+.admin-body .dashboard-recent-panel .admin-table-wrap{overflow-x:hidden}
+.admin-body .dashboard-recent-panel .admin-table{width:100%;min-width:0;table-layout:fixed}
+.admin-body .dashboard-recent-panel .admin-inquiry-table th:nth-child(2),.admin-body .dashboard-recent-panel .admin-inquiry-table td:nth-child(2){width:96px;white-space:nowrap}
+.admin-body .dashboard-recent-panel .admin-inquiry-table th:nth-child(3),.admin-body .dashboard-recent-panel .admin-inquiry-table td:nth-child(3){width:100px;white-space:nowrap}
+.admin-body .dashboard-recent-panel .admin-inquiry-table th:nth-child(4),.admin-body .dashboard-recent-panel .admin-inquiry-table td:nth-child(4){width:140px;white-space:nowrap}
+.admin-body .dashboard-recent-panel .admin-inquiry-table th:nth-child(5),.admin-body .dashboard-recent-panel .admin-inquiry-table td:nth-child(5){width:52px;white-space:nowrap}
+.admin-body .dashboard-content-panel .content-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.admin-body .dashboard-content-panel .content-metrics .content-metric{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:3px;min-width:0;min-height:104px;padding:14px;border:1px solid #e6edf5;border-radius:12px;background:#fbfdff}
+.admin-body .dashboard-content-panel .content-metrics .content-metric:hover{border-color:#a8cdf0;background:#f3f9ff}
+.admin-body .dashboard-content-panel .content-metric-name{grid-column:1/-1;min-width:0;overflow:hidden;color:#3f5369;font-size:13px;font-weight:800;line-height:19px;text-overflow:ellipsis;white-space:nowrap}
+.admin-body .dashboard-content-panel .content-metric-total,.admin-body .dashboard-content-panel .content-metric-published{display:flex;align-items:baseline;justify-content:space-between;min-width:0;gap:8px;color:#7d8996;font-size:11px;line-height:18px;white-space:nowrap}
+.admin-body .dashboard-content-panel .content-metric-total strong{color:#0b63ce;font-size:24px;line-height:28px}
+.admin-body .dashboard-content-panel .content-metric-published b{color:#536b84;font-size:14px;line-height:20px}
+.admin-body .admin-empty{min-height:112px}
+@media (min-width:1360px){.admin-body .media-library{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}}
+
+/* 목록은 좁은 표를 압축하지 않고, 모바일에서 의미 단위 카드로 읽는다. */
+@media (max-width:760px){
+  .admin-body .admin-page-heading,.admin-body .admin-editor-heading,.admin-body .admin-detail-heading{align-items:flex-start;flex-direction:column;gap:12px}
+  .admin-body .admin-welcome{align-items:flex-start;flex-direction:column}
+  .admin-body .admin-toolbar{align-items:stretch;flex-wrap:wrap}
+  .admin-body .admin-search{flex-basis:100%;max-width:none}
+  .admin-body .admin-dashboard-grid{grid-template-columns:1fr}
+  .admin-body .admin-main:has(.admin-dashboard-grid) .admin-content-frame,.admin-body .admin-main:has(.admin-board-table) .admin-content-frame,.admin-body .admin-main:has(.admin-inquiry-table) .admin-content-frame,.admin-body .admin-main:has(.media-library) .admin-content-frame{width:100%}
+  .admin-body .inquiry-detail{display:block}
+  .admin-body .dashboard-status-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .admin-body .dashboard-status-stats .stat{padding:15px}
+  .admin-body .dashboard-status-stats .stat strong{font-size:25px;line-height:29px}
+  .admin-body .dashboard-section-heading{align-items:flex-start;flex-direction:column;gap:7px}
+  .admin-body .dashboard-content-panel .content-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin-body .admin-empty{min-height:96px;padding:22px 16px}
+  .admin-body .admin-board-table{display:block;min-width:0!important;table-layout:auto!important}
+  .admin-body .admin-board-table tbody{display:block;width:100%}
+  .admin-body .admin-board-table tr{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;margin-bottom:10px;padding:11px 12px}
+  .admin-body .admin-board-table td,.admin-body .admin-board-table td:nth-child(n){display:flex;align-items:center;justify-content:flex-start;gap:7px;width:auto!important;padding:4px 0;border:0;white-space:normal!important;word-break:keep-all;overflow-wrap:anywhere;text-align:left}
+  .admin-body .admin-board-table td[data-label="게시판"]{grid-column:1/-1;display:block;width:auto!important;padding:0 0 8px;text-align:left}
+  .admin-body .admin-board-table td[data-label="게시판"]:before{display:none}
+  .admin-body .admin-board-table td[data-label="게시판"] .table-title{max-width:none}
+  .admin-body .admin-board-table td[data-label="게시판"] .table-title small{display:block;overflow:visible;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+  .admin-body .admin-board-table td[data-label="게시판"] .board-slug,.admin-body .admin-board-table td[data-label="게시판"] .board-slug-separator{display:none}
+  .admin-body .admin-board-table td[data-label="게시물"]{grid-column:1;grid-row:2}
+  .admin-body .admin-board-table td[data-label="작성 권한"]{grid-column:1;grid-row:3}
+  .admin-body .admin-board-table td[data-label="상태"]{grid-column:2;grid-row:2 / span 2;justify-content:flex-end;align-self:center}
+  .admin-body .admin-board-table td[data-label="동작"]{grid-column:2;grid-row:4;justify-content:flex-end;align-self:end}
+  .admin-body .admin-board-table td:before{flex:0 0 auto;color:#858b93;font-size:11px;line-height:18px;white-space:nowrap}
+  .admin-body .admin-board-posts-table tr{display:block!important;padding:10px 12px}
+  .admin-body .admin-board-posts-table td{min-height:0!important;padding:4px 0!important}
+  .admin-body .admin-board-posts-table td[data-label="선택"]{display:flex!important;justify-content:flex-start;width:auto!important;padding:0 0 5px!important}
+  .admin-body .admin-board-posts-table td[data-label="게시물"]{display:block!important;width:100%!important;padding:4px 0 9px!important;text-align:left!important}
+  .admin-body .admin-board-posts-table td[data-label="게시물"]:before{display:none}
+  .admin-body .admin-board-posts-table td[data-label="게시물"] .table-title{display:grid;width:100%;max-width:none;gap:3px}
+  .admin-body .admin-board-posts-table td[data-label="분류"]:empty{display:none!important}
+  .admin-body .admin-board-posts-table td[data-label="분류"],.admin-body .admin-board-posts-table td[data-label="상태"],.admin-body .admin-board-posts-table td[data-label="작성일"]{display:flex;justify-content:flex-start;width:auto!important;gap:7px;text-align:left}
+  .admin-body .admin-inquiry-table tr{display:flex!important;flex-wrap:wrap;align-items:center;gap:0 12px;padding:13px}
+  .admin-body .admin-inquiry-table td{display:flex;align-items:center;justify-content:flex-start;width:auto!important;padding:5px 0;border:0;text-align:left}
+  .admin-body .admin-inquiry-table td:before{display:none}
+  .admin-body .admin-inquiry-table td[data-label="문의"]{display:block;flex:1 0 100%;padding:0 0 8px}
+  .admin-body .admin-inquiry-table td[data-label="문의"]:before{display:none}
+  .admin-body .admin-inquiry-table td[data-label="동작"]{margin-left:auto}
+  .admin-body .admin-inquiry-table .table-title{max-width:none}
+}
+
+/* 문의 단계는 번호·현재 상태·다음 행동을 각각 읽을 수 있게 유지한다. */
+.admin-body .status-flow{min-width:0}
+.admin-body .status-step{min-width:0}
+.admin-body .status-step b{font-weight:800;white-space:normal}
+.admin-body .inquiry-reply-empty{margin:0 0 8px;color:#7d8996;font-size:13px;line-height:20px}
+.admin-body .inquiry-reply-panel .reply-new .field,
+.admin-body .inquiry-reply-panel .reply-editor .field,
+.admin-body .inquiry-process-panel .field{width:100%;min-width:0}
+.admin-body .inquiry-reply-panel .reply-new textarea,
+.admin-body .inquiry-reply-panel .reply-editor textarea{width:100%;min-width:0;min-height:220px;resize:vertical}
+.admin-body .inquiry-process-panel form+form{margin-top:20px;padding-top:20px;border-top:1px solid var(--admin-line,#e3e8ee)}
+.admin-body .inquiry-process-panel form+form textarea{width:100%;min-width:0;min-height:170px;resize:vertical}
+.admin-body .admin-inquiry-table .table-title{gap:4px;max-width:none}
+.admin-body .admin-inquiry-table .code-small{display:block;color:#687586;font-size:12px;line-height:18px}
+.admin-body .admin-inquiry-table .table-title strong{display:block;overflow-wrap:anywhere;white-space:normal}
+.admin-body .admin-members-table .table-title{gap:3px;max-width:360px}
+.admin-body .admin-members-table .table-title small{display:block;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+@media (max-width:760px){
+  .admin-body .status-flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;overflow:visible;padding:10px}
+  .admin-body .status-step{display:grid;grid-template-columns:28px minmax(0,1fr);min-width:0;align-items:center;gap:6px;font-size:11px;line-height:15px}
+  .admin-body .status-step i{width:28px;height:28px;font-size:12px}
+  .admin-body .status-step:not(:last-child):after{display:none}
+}
+
+/* 작성기는 핵심 입력과 보조 설정을 분리하고, 모바일에서는 상태를 먼저 보여준다. */
+.admin-body .editor-secondary-settings{margin:8px 0 24px;border:1px solid var(--admin-line);border-radius:10px;background:#fbfcfd}
+.admin-body .editor-secondary-settings summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;color:var(--admin-ink);font-size:13px;font-weight:750;cursor:pointer}
+.admin-body .editor-secondary-settings summary span{color:#8b95a1;font-size:11px;font-weight:600}
+.admin-body .editor-secondary-settings[open]{padding-bottom:4px}
+.admin-body .editor-secondary-settings[open] .field,.admin-body .editor-secondary-settings[open] .field-grid{margin-inline:15px}
+.admin-body .editor-note-warning{border-color:#f0d58b;background:#fff9e8}
+.admin-body .editor-note-warning strong{color:#8a5a00}
+.admin-body .post-schedule-field[hidden]{display:none!important}
+.admin-body .rich-editor-toolbar .rich-editor-advanced{display:none}
+.admin-body .rich-editor-toolbar .rich-editor-divider:has(+ .rich-editor-advanced){display:none}
+.admin-body .rich-editor-more{display:inline-flex;align-items:center;justify-content:center;height:30px;min-height:30px;padding:0 10px;border:1px solid #d9dde2;border-radius:5px;background:#fff;color:#3f454d;font-size:12px;font-weight:700}
+.admin-body .rich-editor.is-expanded .rich-editor-advanced{display:flex}
+.admin-body .rich-editor.is-expanded .rich-editor-divider:has(+ .rich-editor-advanced){display:block}
+@media (max-width:760px){
+  .admin-body .admin-editor-form .admin-editor-layout{display:flex;flex-direction:column;gap:0}
+  .admin-body .admin-editor-form .admin-inspector{display:contents}
+  .admin-body .admin-editor-form .admin-editor-main{display:contents}
+  .admin-body .admin-editor-form .editor-primary-fields{display:contents}
+  .admin-body .admin-editor-form .editor-primary-fields>.editor-note{order:0;margin:0 0 12px}
+  .admin-body .admin-editor-form .editor-primary-fields>.field{order:1}
+  .admin-body .admin-editor-form .admin-inspector>.panel{width:100%;box-sizing:border-box}
+  .admin-body .admin-editor-form .admin-inspector>.panel:first-child{order:2;margin:4px 0 0}
+  .admin-body .admin-editor-form .admin-editor-main>.editor-secondary-settings,.admin-body .admin-editor-form .admin-editor-main>.custom-fields-section{order:3}
+  .admin-body .admin-editor-form .admin-inspector>.panel:not(:first-child){order:4;margin-top:14px}
+}
+
+/* 드로어는 데스크톱에서 읽기 폭, 모바일에서 닫기 쉬운 전체 화면으로 동작한다. */
+.admin-body .admin-drawer-panel{width:min(760px,calc(100vw - 32px));min-width:0;max-width:100vw}
+.admin-body .admin-drawer-body .board-settings-tabs{display:flex;gap:4px;overflow-x:auto;margin:0 0 22px;padding:2px 0 8px;border-bottom:1px solid var(--admin-line);scrollbar-width:thin}
+.admin-body .admin-drawer-body .board-settings-tab{flex:0 0 auto;min-height:36px;padding:0 11px;border-radius:8px;color:#687586;font-size:12px;font-weight:700;white-space:nowrap}
+.admin-body .admin-drawer-body .board-settings-tab.is-active{background:var(--admin-accent-soft);color:#1769d2}
+.admin-body .admin-drawer-body .board-settings-section-head{margin-bottom:18px}
+.admin-body .admin-drawer-body .board-field-locked{margin:16px 0;padding:14px;border:1px solid #e7ebef;border-radius:10px;background:#fafbfc}
+.admin-body .admin-drawer-body .board-field-locked h4,.admin-body .admin-drawer-body .board-field-new h4{margin:0 0 8px;color:var(--admin-ink);font-size:13px}
+.admin-body .admin-drawer-body .board-field-locked-list{display:flex;flex-wrap:wrap;gap:6px;color:#687586;font-size:12px}
+.admin-body .admin-drawer-body .board-field-locked-list span{padding:4px 7px;border-radius:5px;background:#eef1f4}
+@media (max-width:760px){
+  .admin-body .admin-drawer-panel{width:100%;height:100%;max-width:none}
+  .admin-body .admin-drawer-body .board-settings-tabs{margin-inline:-4px;padding-inline:4px}
+}
+
+/* 저장 상태와 조건부 설정은 작업 결과를 가까이에서 설명한다. */
+.admin-body .admin-dirty-state{display:inline-flex;align-items:center;min-height:28px;padding:0 9px;border-radius:999px;background:#fff5d9;color:#7a5700;font-size:11px;font-weight:800}
+.admin-body .admin-dirty-state[hidden]{display:none!important}
+.admin-body .settings-state-note{margin:10px 0 18px;color:#7d8996;font-size:12px;line-height:18px}
+.admin-body .settings-state-note.is-enabled{color:#087443}
+.admin-body .admin-conditional-settings{padding:0;border-bottom:1px solid var(--admin-line)}
+.admin-body .admin-conditional-settings summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;color:var(--admin-ink);cursor:pointer;list-style:none}
+.admin-body .admin-conditional-settings summary::-webkit-details-marker{display:none}
+.admin-body .admin-conditional-settings summary>span:first-child{display:grid;gap:3px}
+.admin-body .admin-conditional-settings summary strong{font-size:14px}
+.admin-body .admin-conditional-settings summary small{color:#7d8996;font-size:12px;line-height:18px}
+.admin-body .settings-summary-action{color:#1769d2;font-size:12px;font-weight:750;white-space:nowrap}
+.admin-body .admin-conditional-settings[open] .settings-summary-action{font-size:0}
+.admin-body .admin-conditional-settings[open] .settings-summary-action:after{content:'접기';font-size:12px}
+.admin-body .admin-conditional-settings .settings-section-content{padding:8px 0 20px}
+.admin-body .admin-settings-page .settings-fields-section .field{margin-bottom:0}
+.admin-body .admin-settings-page .settings-fields-section .field-grid{row-gap:14px}
+.admin-body .upload-file-state{margin:8px 0 0;color:#1769d2;font-size:12px;font-weight:700;overflow-wrap:anywhere}
+.admin-body .member-legal-document{margin-top:16px;padding:20px;border:1px solid var(--admin-line);border-radius:12px;background:#fbfcfd}
+.admin-body .member-legal-document:first-of-type{margin-top:0}
+.admin-body .member-legal-document .panel-heading{margin-bottom:18px}
+.admin-body .member-legal-document .rich-editor{background:#fff}
+
+/* 미디어 카드는 식별 정보와 사용 여부를 먼저 읽고, 세부 정보는 드로어에서 확인한다. */
+.admin-body .media-card-body>strong{display:block;overflow:visible;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+.admin-body .media-card-body>span{overflow-wrap:anywhere}
+.admin-body .media-card>.row-actions{align-items:stretch}
+.admin-body .media-card>.row-actions .button:disabled{cursor:not-allowed}
+.admin-body .media-card>.row-actions [data-media-delete]:disabled{border-color:#d5d7dc;background:#f0f0f2;color:#9a9ba0;opacity:1}
+.admin-body .media-usage-note{display:block;flex-basis:100%;color:#8a5a00;font-size:11px;line-height:16px;overflow-wrap:anywhere}
+@media (max-width:760px){
+  .admin-body .media-card{display:block;padding:10px}
+  .admin-body .media-card-open{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:start;gap:10px}
+  .admin-body .media-card-open .media-card-preview{grid-column:1;width:84px;height:84px;aspect-ratio:1;border-radius:8px}
+  .admin-body .media-card-open .media-card-body{grid-column:2;min-width:0;align-content:center;padding:0;gap:3px}
+  .admin-body .media-card>.row-actions{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 0}
+  .admin-body .media-card>.row-actions .button{flex:1 1 0;min-width:0;padding-inline:9px}
+  .admin-body .media-card>.row-actions .media-usage-note{order:3}
+  .admin-body .media-card-body>strong{font-size:13px;line-height:18px}
+}
+
+/* 관리자 화면의 공통 기준: 표·작업 단계·저장 결과를 먼저 읽는다. */
+.admin-body{font-variant-numeric:tabular-nums}
+.admin-body .panel{box-shadow:none}
+.admin-body .admin-welcome{background:#fff;border-color:#dfe5eb;border-radius:12px;box-shadow:none}
+.admin-body .admin-welcome .eyebrow,.admin-body .dashboard-section-heading .eyebrow,.admin-body .panel-heading .eyebrow,.admin-body .media-detail-head .eyebrow{display:none}
+.admin-body .settings-section-heading .eyebrow,.admin-body .admin-drawer-head .eyebrow{display:none}
+.admin-body .admin-welcome-actions .button.secondary{border-color:#d8e0e8;background:#fff;color:#536170}
+.admin-body .reply-editor{border-left:1px solid #dfe5eb}
+.admin-body .media-detail-image-placeholder{padding:24px;color:#7d8996;font-size:13px;line-height:20px}
+.admin-body .stat,.admin-body .media-card{box-shadow:none}
+.admin-body .stat:hover,.admin-body .media-card:hover{box-shadow:none;transform:none}
+.admin-body .admin-empty{min-height:0!important;padding:24px 16px;border:0!important;border-top:1px solid var(--admin-line,#e3e8ee)!important;border-radius:0;background:transparent!important;text-align:left}
+.admin-body .admin-empty p{max-width:58ch}
+.admin-body .admin-board-posts-table{width:100%;min-width:0;table-layout:fixed}
+.admin-body .admin-board-posts-table th:first-child,.admin-body .admin-board-posts-table td:first-child{width:50px}
+.admin-body .admin-board-posts-table.without-category th:nth-child(3),.admin-body .admin-board-posts-table.without-category td[data-label="상태"]{width:96px;min-width:96px;white-space:nowrap}
+.admin-body .admin-board-posts-table.without-category th:nth-child(4),.admin-body .admin-board-posts-table.without-category td[data-label="작성일"]{width:142px;min-width:142px;white-space:nowrap}
+.admin-body .admin-board-posts-table.without-category th:nth-child(3),.admin-body .admin-board-posts-table.without-category td[data-label="상태"]{min-width:96px}
+.admin-body .admin-board-posts-table.has-category th:nth-child(4),.admin-body .admin-board-posts-table.has-category td[data-label="상태"]{width:96px;min-width:96px;white-space:nowrap}
+.admin-body .admin-board-posts-table.has-category th:nth-child(5),.admin-body .admin-board-posts-table.has-category td[data-label="작성일"]{width:142px;min-width:142px;white-space:nowrap}
+.admin-body .admin-board-posts-table.has-category th:nth-child(3),.admin-body .admin-board-posts-table.has-category td[data-label="분류"]{width:110px;min-width:110px;white-space:nowrap}
+.admin-body .admin-board-posts-table td[data-label="상태"] .publish-state,.admin-body .admin-board-posts-table td[data-label="작성일"]{white-space:nowrap}
+.admin-body .admin-board-posts-table .table-title strong{white-space:normal;overflow-wrap:anywhere}
+.admin-body .admin-board-posts-table .table-title{display:grid;gap:3px;max-width:none}
+.admin-body .admin-board-posts-table .table-title small{overflow-wrap:anywhere;white-space:normal}
+.admin-body .media-card{content-visibility:auto;contain-intrinsic-size:0 220px}
+.admin-body .media-card-open .media-card-preview{display:grid;place-items:center;background:#f5f6f8}
+.admin-body .media-card-open .media-card-preview img{object-fit:contain;padding:8px}
+.admin-body .media-card>.row-actions{display:flex;align-items:center;gap:6px;min-width:0}
+.admin-body .media-card>.row-actions [data-copy]{color:#4e5968}
+.admin-body .media-card>.row-actions [data-media-delete]{margin-left:auto}
+.admin-body .media-card>.row-actions [data-media-delete]:disabled{border-color:#d5d7dc;background:#f0f0f2;color:#7d8996}
+.admin-body .media-usage-note{font-size:12px;line-height:18px}
+.admin-body .admin-drawer-panel:has(.board-settings-panel[data-tab="basic"]),.admin-body .admin-drawer-panel:has(.board-settings-panel[data-tab="seo"]){width:min(540px,calc(100vw - 32px))}
+.admin-body .admin-drawer-panel:has(.board-settings-panel[data-tab="permissions"]),.admin-body .admin-drawer-panel:has(.board-settings-panel[data-tab="features"]),.admin-body .admin-drawer-panel:has(.board-settings-panel[data-tab="display"]),.admin-body .admin-drawer-panel:has(.board-settings-panel[data-tab="fields"]){width:min(760px,calc(100vw - 32px))}
+.admin-body .admin-drawer[data-admin-drawer="media-upload"] .admin-drawer-panel{width:min(500px,calc(100vw - 32px))}
+.admin-body .rich-editor-surface,.admin-body .rich-editor-surface .ql-editor{min-height:360px}
+.admin-body .status-flow{display:grid;grid-template-columns:minmax(190px,230px) minmax(0,1fr);align-items:center;gap:18px;padding:14px 18px}
+.admin-body .status-flow-summary{min-width:0;padding-right:18px;border-right:1px solid var(--admin-line,#e3e8ee)}
+.admin-body .status-flow-summary>span{display:block;color:#7d8996;font-size:12px;line-height:18px}
+.admin-body .status-flow-summary strong{display:block;margin-top:2px;color:var(--admin-ink,#1f2933);font-size:18px;line-height:25px}
+.admin-body .status-flow-summary p{margin:4px 0 0;color:#687586;font-size:12px;line-height:18px;overflow-wrap:anywhere}
+.admin-body .status-flow-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.admin-body .status-flow-steps .status-step{position:relative;display:flex;align-items:center;gap:7px;min-width:0;color:#9aaaba;font-size:12px;line-height:18px;font-weight:800}
+.admin-body .status-flow-steps .status-step:not(:last-child)::after{content:"";height:1px;flex:1;margin:0 4px;background:#e1e9f2}
+.admin-body .status-flow-steps .status-step i{display:grid;place-items:center;flex:0 0 26px;width:26px;height:26px;border-radius:50%;background:#edf1f5;color:#8b9bad;font-style:normal;font-size:12px}
+.admin-body .status-flow-steps .status-step.done{color:#1769d2}
+.admin-body .status-flow-steps .status-step.done i{background:#eaf3ff;color:#1769d2}
+.admin-body .status-flow-steps .status-step.current{color:#0d315b}
+.admin-body .status-flow-steps .status-step.current i{background:#1769d2;color:#fff}
+@media (max-width:760px){
+  .admin-body .admin-editor-form .admin-editor-layout{align-items:stretch}
+  .admin-body .admin-editor-form .editor-primary-fields>.field{width:100%}
+  .admin-body .field-grid,
+  .admin-body .admin-settings-grid,
+  .admin-body .board-settings-grid,
+  .admin-body .board-field-editor-grid,
+  .admin-body .custom-fields-grid,
+  .admin-body .admin-drawer-body .field-grid{grid-template-columns:minmax(0,1fr)}
+  .admin-body .admin-board-posts-table{table-layout:auto}
+  .admin-body .admin-board-posts-table th:nth-child(n),.admin-body .admin-board-posts-table td[data-label="상태"],.admin-body .admin-board-posts-table td[data-label="작성일"]{min-width:0;width:auto;white-space:normal}
+  .admin-body .media-card-open .media-card-preview img{padding:5px}
+  .admin-body .rich-editor-surface,.admin-body .rich-editor-surface .ql-editor{min-height:180px}
+  .admin-body .status-flow{grid-template-columns:1fr;gap:12px;padding:12px}
+  .admin-body .status-flow-summary{padding:0 0 10px;border-right:0;border-bottom:1px solid var(--admin-line,#e3e8ee)}
+  .admin-body .status-flow-steps{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  .admin-body .status-flow-steps .status-step{display:grid;grid-template-columns:1fr;justify-items:center;gap:5px;text-align:center;font-size:11px;line-height:15px}
+  .admin-body .status-flow-steps .status-step:not(:last-child)::after{display:none}
+  .admin-body .status-flow-steps .status-step i{width:28px;height:28px;flex-basis:28px;font-size:12px}
+ }
+
+ /* 태블릿에서는 고정 사이드바가 작업 영역을 압축하지 않도록 접이식 탐색으로 바꾼다. */
+ @media (min-width:761px) and (max-width:900px){
+   .admin-body .admin-shell{display:block}
+   .admin-body .admin-side{position:fixed;left:0;top:0;bottom:0;width:min(300px,86vw);height:100vh;z-index:30;transform:translateX(-105%);transition:transform .18s ease;box-shadow:10px 0 28px rgba(30,35,40,.16)}
+   .admin-body .admin-side.is-open{transform:translateX(0)}
+   .admin-body .admin-nav-backdrop{position:fixed;inset:0;z-index:20;display:block;background:rgba(24,29,35,.32);opacity:0;pointer-events:none;transition:opacity .18s ease}
+   .admin-body .admin-nav-backdrop.is-open{opacity:1;pointer-events:auto}
+   .admin-body.admin-nav-open{overflow:hidden}
+   .admin-body .admin-main{padding:0 28px 56px}
+   .admin-body .admin-top{margin:0 -28px 28px;padding:0 28px;min-height:70px}
+   .admin-body .admin-menu-button{display:grid;place-items:center;width:36px;height:36px;border:1px solid #dfe2e6;border-radius:6px;background:#fff;color:#4b535c;font-size:1rem}
+   .admin-body .admin-side-close{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:6px;background:transparent;color:#6b7178;font-size:1.25rem}
+   .admin-body .admin-top-actions .button:first-child{display:none}
+   .admin-body .admin-editor-form .admin-editor-layout{grid-template-columns:1fr;gap:0}
+   .admin-body .admin-editor-form .admin-editor-main{order:1}
+   .admin-body .admin-editor-form .admin-inspector{order:2}
+   .admin-body .inquiry-detail{display:block}
+   .admin-body .inquiry-detail>aside{margin-top:16px}
+ }
+ `;
+
+// 공개 사이트의 기존 STYLES는 호환성을 위해 그대로 유지하고, 관리자에는
+// 충돌하는 과거 관리자 규칙을 보내지 않고 단일 관리자 전용 규칙만 제공한다.
+const adminSharedEnd = STYLES.indexOf('.topline{');
+export const ADMIN_STYLES = `${STYLES.slice(0, adminSharedEnd)}.admin-shell{display:grid}${ADMIN_THEME}`;

@@ -136,6 +136,16 @@ export async function listBoardFields(db: D1Database, boardSlug: string, include
   return results;
 }
 
+export async function listAllBoardFields(db: D1Database, includeDisabled = true) {
+  const filter = includeDisabled ? '' : ' AND f.enabled=1';
+  const { results } = await db.prepare(
+    `SELECT f.*,(SELECT COUNT(*) FROM post_field_values v WHERE v.field_id=f.id AND v.value_text<>'') value_count
+     FROM board_fields f WHERE 1=1${filter}
+     ORDER BY f.board_slug,f.sort_order,f.created_at,f.id`,
+  ).all<BoardField>();
+  return results;
+}
+
 export async function getPostFieldValues(db: D1Database, postId: number, boardSlug: string, includeDisabled = true) {
   const filter = includeDisabled ? '' : ' AND f.enabled=1 AND f.show_public=1';
   const { results } = await db.prepare(

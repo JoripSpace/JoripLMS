@@ -13,6 +13,7 @@ import {
   adminContentPage,
   adminContentEditorPage,
   adminDashboardPage,
+  adminFavicon,
   adminAuditPage,
   adminInquiriesPage,
   adminInquirySettingsPage,
@@ -113,6 +114,7 @@ import {
   getPostFieldValuesBatch,
   getPostFieldValues,
   listBoardFields,
+  listAllBoardFields,
   newBoardFieldId,
   restorePostFieldValues,
   savePostFieldValues,
@@ -152,6 +154,11 @@ app.use('*', async (c, next) => {
     c.set('adminActor', shellActor);
     c.set('adminSessionHash', shellActor.sessionHash);
   }
+  const boardPostLinkRowsPromise = path.startsWith('/admin') && shellActor && enabledModules.has('posts') && hasPermission(shellActor.role, 'content.read')
+    ? c.env.DB.prepare(
+      'SELECT slug,name FROM boards WHERE enabled=1 AND admin_menu_posts_enabled=1 ORDER BY name,slug',
+    ).all<{ slug: string; name: string }>().then((result) => result.results).catch(() => [])
+    : Promise.resolve([] as Array<{ slug: string; name: string }>);
   await next();
   if (path.startsWith('/admin') && c.res.headers.get('content-type')?.includes('text/html')) {
     const htmlBody = await c.res.text();
@@ -159,19 +166,12 @@ app.use('*', async (c, next) => {
     let boardPostLinks = '';
     const actor = c.get('adminActor');
     if (htmlBody.includes('<!-- admin-board-post-links -->') && actor && enabledModules.has('posts') && hasPermission(actor.role, 'content.read')) {
-      try {
-        const { results } = await c.env.DB.prepare(
-          'SELECT slug,name FROM boards WHERE enabled=1 AND admin_menu_posts_enabled=1 ORDER BY name,slug',
-        ).all<{ slug: string; name: string }>();
-        boardPostLinks = results.map((board) => {
-          const href = `/admin/boards/${encodeURIComponent(board.slug)}`;
-          const active = path === href || (/^\/admin\/boards\/[^/]+\/\d+$/.test(path) && path.startsWith(`${href}/`));
-          return `<a data-admin-nav-link data-admin-board-post-link="true" data-module-id="posts" class="admin-subnav-link${active ? ' is-active' : ''}" href="${escapeHtmlAttribute(href)}"${active ? ' aria-current="page"' : ''}>${escapeHtmlAttribute(board.name)} 게시글</a>`;
-        }).join('');
-      } catch {
-        // Keep the admin shell usable while an older database is being
-        // upgraded. The migration will enable this query on the next request.
-      }
+      const results = await boardPostLinkRowsPromise;
+      boardPostLinks = results.map((board) => {
+        const href = `/admin/boards/${encodeURIComponent(board.slug)}`;
+        const active = path === href || (/^\/admin\/boards\/[^/]+\/\d+$/.test(path) && path.startsWith(`${href}/`));
+        return `<a data-admin-nav-link data-admin-board-post-link="true" data-module-id="posts" class="admin-subnav-link${active ? ' is-active' : ''}" href="${escapeHtmlAttribute(href)}"${active ? ' aria-current="page"' : ''}>${escapeHtmlAttribute(board.name)} 게시글</a>`;
+      }).join('');
     }
     const navigationModuleIds = new Set<string>();
     for (const item of adminNavigation) {
@@ -189,19 +189,26 @@ app.use('*', async (c, next) => {
     const enabledAttribute = ` data-enabled-modules='${JSON.stringify([...enabledModules])}'`;
     const rewrittenBody = htmlBody
       .replace('<!-- admin-board-post-links -->', boardPostLinks)
-      .replace('</head>', `${hiddenSelectors ? `<style data-admin-module-visibility>${hiddenSelectors}{display:none!important}</style>` : ''}</head>`)
+      .replace('</head>', `${hiddenSelectors ? `<style data-admin-module-visibility>${hiddenSelectors}{display:none!important}</style>` : ''}${String(adminFavicon())}</head>`)
       .replace('<body class="admin-body"', `<body class="admin-body"${enabledAttribute}`);
     const headers = new Headers(c.res.headers);
     headers.delete('content-length');
+    const speculationTarget = path === '/admin/boards'
+      ? 'comments'
+      : path === '/admin/comments'
+        ? 'boards'
+        : '';
+    headers.set('Speculation-Rules', `"/assets/admin-speculation-rules.json?v=3${speculationTarget ? `&target=${speculationTarget}` : ''}"`);
     c.res = new Response(rewrittenBody, { status: c.res.status, statusText: c.res.statusText, headers });
   }
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
   c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   c.header('X-Frame-Options', 'DENY');
+  const fontSources = path.startsWith('/admin') ? "'self' https://cdn.jsdelivr.net" : "'self'";
   c.header(
     'Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    `default-src 'self'; img-src 'self' data:; font-src ${fontSources}; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
   );
   if (path.startsWith('/admin') || path.startsWith('/api/admin') || path.startsWith('/api/inquiries')) {
     c.header('Cache-Control', 'private, no-store');
@@ -240,6 +247,27 @@ app.get('/assets/admin.js', (c) => {
   c.header('Content-Type', 'text/javascript; charset=utf-8');
   c.header('Cache-Control', 'public, max-age=31536000, immutable');
   return c.body(ADMIN_CLIENT_JS);
+});
+app.get('/assets/admin-speculation-rules.json', (c) => {
+  c.header('Content-Type', 'application/speculationrules+json; charset=utf-8');
+  c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  const target = c.req.query('target');
+  const immediateUrl = target === 'comments' ? '/admin/comments' : target === 'boards' ? '/admin/boards' : '';
+  return c.body(JSON.stringify({
+    prefetch: [
+      ...(immediateUrl ? [{ urls: [immediateUrl], eagerness: 'immediate' }] : []),
+      {
+        where: {
+          and: [
+            { href_matches: '/admin/*' },
+            { not: { href_matches: '/admin/login*' } },
+            { not: { selector_matches: '[data-admin-drawer-open],[data-admin-settings-tab],[data-board-settings-tab],[target],[download]' } },
+          ],
+        },
+        eagerness: 'eager',
+      },
+    ],
+  }));
 });
 app.get('/assets/quill.js', (c) => {
   c.header('Content-Type', 'text/javascript; charset=utf-8');
@@ -332,8 +360,13 @@ app.get('/media/attachments/:id', async (c) => {
 app.get('/media/*', async (c) => {
   const key = decodeURIComponent(c.req.path.slice('/media/'.length));
   if (!/^site\/[a-z0-9/_-]+\.(?:jpe?g|png|webp)$/i.test(key)) return c.notFound();
-  const object = await c.env.STORAGE.get(key);
+  let object = await c.env.STORAGE.get(key);
   if (!object) return c.notFound();
+  const assetId = c.req.query('asset') || '';
+  if (c.req.query('variant') === 'thumb' && /^[a-z0-9-]{8,80}$/i.test(assetId)) {
+    const thumbnail = await c.env.STORAGE.get(`site/thumbs/${assetId}.webp`);
+    if (thumbnail) object = thumbnail;
+  }
   const headers = new Headers({
     'Cache-Control': 'public, max-age=86400',
     'X-Content-Type-Options': 'nosniff',
@@ -904,17 +937,25 @@ app.get('/admin/boards', async (c) => {
   const drawer = c.req.query('drawer') || '';
   const denied = await requireAdminPage(c, drawer === 'settings' ? 'content.manage' : 'content.read');
   if (denied) return denied;
-  const boards = await listBoards(c.env.DB, true);
+  const canManageBoards = hasPermission(c.get('adminActor')!.role, 'content.manage');
+  const [boards, allSettingsFields] = await Promise.all([
+    listBoards(c.env.DB, true),
+    canManageBoards ? listAllBoardFields(c.env.DB, true) : Promise.resolve([] as BoardField[]),
+  ]);
   const boardSearch = (c.req.query('q') || '').trim().slice(0, 100);
   const boardStatus = c.req.query('status') || '';
   let settingsBoard: BoardRow | undefined;
   let settingsFields: BoardField[] = [];
   if (drawer === 'settings') {
-    settingsBoard = (await getBoard(c.env.DB, c.req.query('board') || '', true)) ?? undefined;
+    settingsBoard = boards.find((board) => board.slug === (c.req.query('board') || ''));
     if (!settingsBoard) return c.html(notFoundPage(), 404);
-    settingsFields = await listBoardFields(c.env.DB, settingsBoard.slug, true);
   }
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardsPage(boards, drawer === 'add', settingsBoard, settingsFields, c.req.query('tab') || 'basic', { search: boardSearch, status: boardStatus })));
+  const settingsFieldsByBoard = Object.fromEntries(boards.map((board) => [
+    board.slug,
+    allSettingsFields.filter((field) => field.board_slug === board.slug),
+  ]));
+  if (settingsBoard) settingsFields = settingsFieldsByBoard[settingsBoard.slug] ?? [];
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardsPage(boards, drawer === 'add', settingsBoard, settingsFields, c.req.query('tab') || 'basic', { search: boardSearch, status: boardStatus }, settingsFieldsByBoard, canManageBoards)));
 });
 app.get('/admin/boards/new', async (c) => {
   const denied = await requireAdminPage(c, 'content.manage');
@@ -992,12 +1033,13 @@ app.get('/admin/boards/:slug', async (c) => {
          NULLIF(COALESCE(${activityFieldValueSql('event_date')}, ''), '') event_date,
          title,excerpt,body,approval_status,created_at,updated_at
        FROM posts${where} ORDER BY ${boardPostOrder(board)} LIMIT ? OFFSET ?`;
+  const canManageBoard = hasPermission(c.get('adminActor')!.role, 'content.manage');
   const [totalRow, result, settingsFields] = await Promise.all([
     c.env.DB.prepare(`SELECT COUNT(*) count FROM posts${where}`).bind(...values).first<{ count: number }>(),
     c.env.DB.prepare(listSql).bind(...values, pageSize, (page - 1) * pageSize).all<Record<string, unknown>>(),
-    settingsDrawerOpen ? listBoardFields(c.env.DB, board.slug, true) : Promise.resolve([] as BoardField[]),
+    canManageBoard ? listBoardFields(c.env.DB, board.slug, true) : Promise.resolve([] as BoardField[]),
   ]);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardPostsPage(board, result.results, { page, pageSize, total: Number(totalRow?.count || 0), search, filter: status, boardSettings: { open: settingsDrawerOpen, tab: c.req.query('tab') || 'basic', fields: settingsFields } })));
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardPostsPage(board, result.results, { page, pageSize, total: Number(totalRow?.count || 0), search, filter: status, boardSettings: canManageBoard ? { open: settingsDrawerOpen, tab: c.req.query('tab') || 'basic', fields: settingsFields } : undefined })));
 });
 app.get('/admin/comments', async (c) => {
   const denied = await requireAdminPage(c, 'content.read');
@@ -1207,7 +1249,8 @@ app.get('/api/admin/media/library', async (c) => {
     width: item.width,
     height: item.height,
     usageCount: Number(item.usage_count || 0),
-    url: `/media/${item.storage_key}`,
+     url: `/media/${item.storage_key}`,
+     thumbUrl: `/media/${item.storage_key}?variant=thumb&asset=${encodeURIComponent(item.id)}`,
   })) });
 });
 app.get('/api/admin/media/:id/details', async (c) => {
@@ -1728,6 +1771,21 @@ app.post('/api/admin/media', async (c) => {
     throw error;
   }
   return c.json({ ok: true, id: assetId, key, url: `/media/${key}` }, 201);
+});
+app.post('/api/admin/media/:id/thumbnail', async (c) => {
+  const denied = requireApiPermission(c, 'media.manage');
+  if (denied) return denied;
+  const contentLength = Number(c.req.header('Content-Length') || '0');
+  if (contentLength > 512 * 1024) return c.json({ error: 'invalid_thumbnail', message: '목록용 미리보기는 512KB 이하이어야 합니다.' }, 400);
+  const asset = await c.env.DB.prepare("SELECT id FROM media_assets WHERE id=? AND status='active'").bind(c.req.param('id')).first<{ id: string }>();
+  if (!asset) return c.json({ error: 'not_found' }, 404);
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  const detected = imageType(bytes);
+  if (!detected || detected.contentType !== 'image/webp' || detected.width > 480 || detected.height > 480) {
+    return c.json({ error: 'invalid_thumbnail', message: '목록용 미리보기 형식이나 크기를 확인해 주세요.' }, 400);
+  }
+  await c.env.STORAGE.put(`site/thumbs/${asset.id}.webp`, bytes, { httpMetadata: { contentType: 'image/webp' } });
+  return c.json({ ok: true, url: `/media/site/thumbs/${asset.id}.webp` });
 });
 app.delete('/api/admin/media/:id', async (c) => {
   const denied = requireApiPermission(c, 'media.manage');
