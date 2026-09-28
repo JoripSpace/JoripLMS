@@ -1,12 +1,30 @@
-# Admin Platform Starter
+# Jorip Admin template
 
-Hono + Cloudflare Workers + D1 + R2용 관리자 백엔드 스타터다. 특정 사이트의 공개 페이지를 포함하지 않고 다음 공용 영역만 내보낸다.
+Hono + Cloudflare Workers + D1 + R2로 독립 실행하는 관리자 템플릿이다. 다음 운영 영역을 바로 재사용할 수 있다.
 
 - 관리자 인증, 역할·권한, 감사 로그
+- 대시보드 UI와 관리자 설정
+- 문의(컨택트폼), 답변·상태 이력
+- 게시판, 게시글, 댓글 승인·스팸 처리
+- 기능 구성(모듈 활성화/비활성화)
 - 회원, 게시물, 미디어
 - 상품·주문·결제 웹훅·환불·배송
 - 강좌·차시·수강권·진도
 - 아웃박스, 실패 이벤트 재시도, 정기 정리
+
+## 로컬 개발
+
+```powershell
+npm install
+npm run db:migrate
+npm run dev
+```
+
+브라우저에서 `http://127.0.0.1:8787/admin/setup`을 열어 첫 최고 관리자 계정을 만든다. 이후 `/admin`에서 문의, 게시판·댓글, 설정, 기능 구성과 기존 회원·판매·교육 기능을 개발할 수 있다.
+
+검증 명령은 `npm run typecheck`와 `npm run build`다. 로컬 Secret은 Git에서 제외된 `.dev.vars`에만 둔다.
+
+`migrations/013_admin_template.sql`은 게시판·댓글·첨부·캡차·문의·답변 이력과 기본 게시판을 추가한다. `src/index.ts`, `src/site.ts`, `src/styles.ts`, `src/client.ts`가 실제 Worker에서 사용하는 관리자 템플릿 소스이며, `reference/`는 원본 결합 예시로 보존한다.
 
 ## 다른 프로젝트에서 사용
 

@@ -1,0 +1,2579 @@
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { HTTPException } from 'hono/http-exception';
+import { ADMIN_CLIENT_JS, CLIENT_JS } from './client.ts';
+import { QUILL_JS } from './vendor/quill.ts';
+import {
+  adminCasesPage,
+  adminCaseEditorPage,
+  adminBoardsPage,
+  adminBoardEditorPage,
+  adminBoardPostsPage,
+  adminCommentsPage,
+  adminContentPage,
+  adminContentEditorPage,
+  adminDashboardPage,
+  adminFavicon,
+  adminAuditPage,
+  adminInquiriesPage,
+  adminInquirySettingsPage,
+  adminInquiryDetailPage,
+  adminLoginPage,
+  adminOnboardingPage,
+  adminMediaPage,
+  adminModulesPage,
+  adminSetupPage,
+  adminSettingsPage,
+  activitiesPage,
+  bookkeepingPage,
+  capitalGainsPage,
+  caseDetailPage,
+  casesPage,
+  categoryLabels,
+  faqPage,
+  formatDate,
+  homePage,
+  inheritancePage,
+  inquiryCheckPage,
+  inquiryPage,
+  notFoundPage,
+  noticesPage,
+  officePage,
+  postPage,
+  publicBoardPage,
+  publicBoardPostPage,
+  publicBoardWritePage,
+  privacyPage,
+  termsPage,
+  renderAdminPage,
+  servicesIndexPage,
+  statusLabels,
+} from './site.ts';
+import {
+  clearAdminSession,
+  consumeRateLimit,
+  decryptJson,
+  encryptJson,
+  hashPassword,
+  hashOpaqueToken,
+  isSameOrigin,
+  issueAdminSession,
+  randomHex,
+  randomPublicCode,
+  rateLimitKey,
+  readAdminSession,
+  readUserSession,
+  requireAdmin,
+  verifyPassword,
+} from './security.ts';
+import { auditFor, auditStatement } from './admin/audit.ts';
+import { requireApiPermission } from './admin/access.ts';
+import { hasPermission, isSuperAdmin, type AdminPermission, type AdminRole } from './admin/permissions.ts';
+import { adminNavigation, readEnabledModuleIds, validateModuleConfiguration } from './admin/modules.ts';
+import { mediaPolicyFromSettings, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
+import { ApiError } from './lib/errors.ts';
+import { sanitizeRichText } from './modules/posts/rich-text.ts';
+import { outboxStatement } from './platform/outbox.ts';
+import {
+  inquiryEmailReady,
+  inquiryEmailSettingsFromSiteSettings,
+  parseEmailList,
+  processInquiryEmailOutbox,
+  readInquiryEmailSettings,
+  testInquirySmtpConnection,
+} from './platform/email.ts';
+import { registerUserAdminApi, registerUserAdminPages } from './modules/users/admin.ts';
+import { registerUserPublicRoutes } from './modules/users/public.ts';
+import { registerShopAdminApi, registerShopAdminCmsPages, registerShopAdminPages } from './modules/shop/admin.ts';
+import { registerShopPublicRoutes } from './modules/shop/public.ts';
+import { registerLmsAdminApi, registerLmsAdminCmsPages, registerLmsAdminPages } from './modules/lms/admin.ts';
+import { registerLmsPublicRoutes } from './modules/lms/public.ts';
+import { registerOperationsAdminApi, registerOperationsAdminPages } from './modules/operations/admin.ts';
+import { runMaintenance } from './platform/maintenance.ts';
+import {
+  canTransitionPostStatus,
+  postStatuses,
+  postTerms,
+  readPostInput,
+  revisionStatement,
+  syncPostTerms,
+  type PostSnapshot,
+} from './modules/posts/service.ts';
+import {
+  boardSettingsInput,
+  boardPostOrder,
+  getBoard,
+  listBoards,
+  type BoardRow,
+} from './modules/posts/boards.ts';
+import {
+  fieldSettingsInput,
+  fieldValueMap,
+  activityFieldValueSql,
+  activityCustomFieldPayload,
+  getPostFieldValuesBatch,
+  getPostFieldValues,
+  listBoardFields,
+  listAllBoardFields,
+  newBoardFieldId,
+  restorePostFieldValues,
+  savePostFieldValues,
+  snapshotPostFieldValues,
+  validatePostFieldValues,
+  type BoardField,
+} from './modules/posts/fields.ts';
+import { ADMIN_STYLES, STYLES } from './styles.ts';
+import type { ActivityRow, AppEnv, AuditLogRow, InquiryListRow, InquiryRow, InquiryStatus, MediaAssetRow } from './types.ts';
+
+const app = new Hono<AppEnv>();
+const categories = new Set(Object.keys(categoryLabels));
+const statuses = new Set(Object.keys(statusLabels));
+const contentTypes = new Set(['faq', 'post']);
+
+function escapeHtmlAttribute(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character] ?? character));
+}
+
+function isUniqueConstraint(error: unknown) {
+  return error instanceof Error && /unique constraint|sqlite_constraint_unique|constraint failed/i.test(error.message);
+}
+
+app.use('*', async (c, next) => {
+  const path = new URL(c.req.url).pathname;
+  const isAdminRequest = path === '/admin' || path.startsWith('/admin/') || path === '/api/admin' || path.startsWith('/api/admin/');
+  const needsModuleContext = isAdminRequest
+    || path.startsWith('/account') || path.startsWith('/shop') || path.startsWith('/cart')
+    || path.startsWith('/courses') || path.startsWith('/api/payments');
+  const [enabledModules, shellActor] = await Promise.all([
+    needsModuleContext ? readEnabledModuleIds(c.env?.DB) : readEnabledModuleIds(),
+    isAdminRequest ? readAdminSession(c) : Promise.resolve(null),
+  ]);
+  if (shellActor && !isSuperAdmin(shellActor.role)) enabledModules.delete('modules');
+  c.set('enabledModuleIds', enabledModules);
+  if (shellActor) {
+    c.set('adminActor', shellActor);
+    c.set('adminSessionHash', shellActor.sessionHash);
+  }
+  const boardPostLinkRowsPromise = path.startsWith('/admin') && shellActor && enabledModules.has('posts') && hasPermission(shellActor.role, 'content.read')
+    ? c.env.DB.prepare(
+      'SELECT slug,name FROM boards WHERE enabled=1 AND admin_menu_posts_enabled=1 ORDER BY name,slug',
+    ).all<{ slug: string; name: string }>().then((result) => result.results).catch(() => [])
+    : Promise.resolve([] as Array<{ slug: string; name: string }>);
+  await next();
+  if (path.startsWith('/admin') && c.res.headers.get('content-type')?.includes('text/html')) {
+    const htmlBody = await c.res.text();
+    const enabledModules = c.get('enabledModuleIds');
+    let boardPostLinks = '';
+    const actor = c.get('adminActor');
+    if (htmlBody.includes('<!-- admin-board-post-links -->') && actor && enabledModules.has('posts') && hasPermission(actor.role, 'content.read')) {
+      const results = await boardPostLinkRowsPromise;
+      boardPostLinks = results.map((board) => {
+        const href = `/admin/boards/${encodeURIComponent(board.slug)}`;
+        const active = path === href || (/^\/admin\/boards\/[^/]+\/\d+$/.test(path) && path.startsWith(`${href}/`));
+        return `<a data-admin-nav-link data-admin-board-post-link="true" data-module-id="posts" class="admin-subnav-link${active ? ' is-active' : ''}" href="${escapeHtmlAttribute(href)}"${active ? ' aria-current="page"' : ''}>${escapeHtmlAttribute(board.name)} 게시글</a>`;
+      }).join('');
+    }
+    const navigationModuleIds = new Set<string>();
+    for (const item of adminNavigation) {
+      navigationModuleIds.add(item.moduleId);
+      for (const child of item.children ?? []) navigationModuleIds.add(child.moduleId);
+    }
+    const disabledSelectors = [...navigationModuleIds]
+      .filter((moduleId) => !enabledModules.has(moduleId))
+      .map((moduleId) => `[data-admin-nav-group][data-module-id="${moduleId}"],[data-module-id="${moduleId}"]`)
+      .join(',');
+    const restrictedSelectors = actor && !isSuperAdmin(actor.role)
+      ? '[data-admin-nav-group][data-module-id="modules"],[data-module-id="modules"]'
+      : '';
+    const hiddenSelectors = [disabledSelectors, restrictedSelectors].filter(Boolean).join(',');
+    const enabledAttribute = ` data-enabled-modules='${JSON.stringify([...enabledModules])}'`;
+    const rewrittenBody = htmlBody
+      .replace('<!-- admin-board-post-links -->', boardPostLinks)
+      .replace('</head>', `${hiddenSelectors ? `<style data-admin-module-visibility>${hiddenSelectors}{display:none!important}</style>` : ''}${String(adminFavicon())}</head>`)
+      .replace('<body class="admin-body"', `<body class="admin-body"${enabledAttribute}`);
+    const headers = new Headers(c.res.headers);
+    headers.delete('content-length');
+    const speculationTarget = path === '/admin/boards'
+      ? 'comments'
+      : path === '/admin/comments'
+        ? 'boards'
+        : '';
+    headers.set('Speculation-Rules', `"/assets/admin-speculation-rules.json?v=3${speculationTarget ? `&target=${speculationTarget}` : ''}"`);
+    c.res = new Response(rewrittenBody, { status: c.res.status, statusText: c.res.statusText, headers });
+  }
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  c.header('X-Frame-Options', 'DENY');
+  const fontSources = path.startsWith('/admin') ? "'self' https://cdn.jsdelivr.net" : "'self'";
+  c.header(
+    'Content-Security-Policy',
+    `default-src 'self'; img-src 'self' data:; font-src ${fontSources}; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
+  );
+  if (path.startsWith('/admin') || path.startsWith('/api/admin') || path.startsWith('/api/inquiries')) {
+    c.header('Cache-Control', 'private, no-store');
+    c.header('Vary', 'Cookie');
+  }
+});
+
+const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="14" height="36" x="8" y="20" rx="2" fill="#0b2e56"/><rect width="14" height="48" x="25" y="8" rx="2" fill="#1769d2"/><rect width="14" height="29" x="42" y="27" rx="2" fill="#0b2e56"/></svg>';
+app.get('/favicon.svg', (c) => {
+  c.header('Content-Type', 'image/svg+xml; charset=utf-8');
+  c.header('Cache-Control', 'public, max-age=86400');
+  return c.body(FAVICON_SVG);
+});
+app.get('/favicon.ico', (c) => {
+  c.header('Content-Type', 'image/svg+xml; charset=utf-8');
+  c.header('Cache-Control', 'public, max-age=86400');
+  return c.body(FAVICON_SVG);
+});
+
+app.get('/assets/site.css', (c) => {
+  c.header('Content-Type', 'text/css; charset=utf-8');
+  c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  return c.body(STYLES);
+});
+app.get('/assets/admin.css', (c) => {
+  c.header('Content-Type', 'text/css; charset=utf-8');
+  c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  return c.body(ADMIN_STYLES);
+});
+app.get('/assets/site.js', (c) => {
+  c.header('Content-Type', 'text/javascript; charset=utf-8');
+  c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  return c.body(CLIENT_JS);
+});
+app.get('/assets/admin.js', (c) => {
+  c.header('Content-Type', 'text/javascript; charset=utf-8');
+  c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  return c.body(ADMIN_CLIENT_JS);
+});
+app.get('/assets/admin-speculation-rules.json', (c) => {
+  c.header('Content-Type', 'application/speculationrules+json; charset=utf-8');
+  c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  const target = c.req.query('target');
+  const immediateUrl = target === 'comments' ? '/admin/comments' : target === 'boards' ? '/admin/boards' : '';
+  return c.body(JSON.stringify({
+    prefetch: [
+      ...(immediateUrl ? [{ urls: [immediateUrl], eagerness: 'immediate' }] : []),
+      {
+        where: {
+          and: [
+            { href_matches: '/admin/*' },
+            { not: { href_matches: '/admin/login*' } },
+            { not: { selector_matches: '[data-admin-drawer-open],[data-admin-settings-tab],[data-board-settings-tab],[target],[download]' } },
+          ],
+        },
+        eagerness: 'eager',
+      },
+    ],
+  }));
+});
+app.get('/assets/quill.js', (c) => {
+  c.header('Content-Type', 'text/javascript; charset=utf-8');
+  c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  return c.body(QUILL_JS);
+});
+app.use('/boards/*', bodyLimit({ maxSize: 512 * 1024 }));
+
+type CaptchaRow = { id: string; answer_hash: string; expires_at: number; used_at: number | null };
+
+async function issueBoardCaptcha(c: Parameters<typeof readUserSession>[0], purpose: 'post' | 'comment') {
+  const left = 2 + (crypto.getRandomValues(new Uint8Array(1))[0] % 8);
+  const right = 1 + (crypto.getRandomValues(new Uint8Array(1))[0] % 8);
+  const token = randomHex(24);
+  const answer = String(left + right);
+  const now = Date.now();
+  await c.env.DB.prepare('DELETE FROM captcha_challenges WHERE expires_at<? OR used_at<?').bind(now, now - 10 * 60_000).run();
+  await c.env.DB.prepare(
+    'INSERT INTO captcha_challenges(id,token_hash,answer_hash,purpose,expires_at,created_at) VALUES(?,?,?,?,?,?)',
+  ).bind(
+    randomHex(16),
+    await hashOpaqueToken(token, c.env.SESSION_HASH_SALT),
+    await hashOpaqueToken(answer, c.env.SESSION_HASH_SALT),
+    purpose,
+    now + 10 * 60_000,
+    now,
+  ).run();
+  return { token, question: `${left} + ${right} = ?` };
+}
+
+async function verifyBoardCaptcha(
+  c: Parameters<typeof readUserSession>[0],
+  token: unknown,
+  answer: unknown,
+  purpose: 'post' | 'comment',
+) {
+  const tokenValue = typeof token === 'string' ? token.trim() : '';
+  const answerValue = typeof answer === 'string' ? answer.trim() : '';
+  if (!/^[a-f0-9]{48}$/.test(tokenValue) || !/^\d{1,3}$/.test(answerValue)) return false;
+  const tokenHash = await hashOpaqueToken(tokenValue, c.env.SESSION_HASH_SALT);
+  const row = await c.env.DB.prepare(
+    'SELECT id,answer_hash,expires_at,used_at FROM captcha_challenges WHERE token_hash=? AND purpose=?',
+  ).bind(tokenHash, purpose).first<CaptchaRow>();
+  if (!row || row.used_at || row.expires_at <= Date.now()) return false;
+  const expected = await hashOpaqueToken(answerValue, c.env.SESSION_HASH_SALT);
+  if (expected !== row.answer_hash) return false;
+  const consumed = await c.env.DB.prepare(
+    'UPDATE captcha_challenges SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>?',
+  ).bind(Date.now(), row.id, Date.now()).run();
+  return Number(consumed.meta.changes || 0) === 1;
+}
+
+async function publicBoardMember(c: Parameters<typeof readUserSession>[0]) {
+  return readUserSession(c);
+}
+
+function publicBoardLogin(c: Parameters<typeof readUserSession>[0]) {
+  return c.redirect(`/account/login?returnTo=${encodeURIComponent(new URL(c.req.url).pathname + new URL(c.req.url).search)}`);
+}
+
+app.get('/media/attachments/:id', async (c) => {
+  const attachmentId = c.req.param('id');
+  if (!/^[a-f0-9]{16,64}$/i.test(attachmentId)) return c.notFound();
+  const attachment = await c.env.DB.prepare(
+    `SELECT a.storage_key,a.original_name,a.mime_type,a.file_size,
+       p.visibility,p.status,p.approval_status,p.deleted_at,b.enabled,b.member_only
+     FROM post_attachments a JOIN posts p ON p.id=a.post_id
+     JOIN boards b ON b.slug=p.board
+     WHERE a.id=? AND a.deleted_at IS NULL`,
+  ).bind(attachmentId).first<{
+    storage_key: string; original_name: string; mime_type: string; file_size: number;
+    visibility: string; status: string; approval_status: string; deleted_at: number | null;
+    enabled: number; member_only: number;
+  }>();
+  if (!attachment || !attachment.enabled || attachment.deleted_at || attachment.approval_status !== 'approved' || attachment.status !== 'published') return c.notFound();
+  const actor = await publicBoardMember(c);
+  if ((attachment.member_only || attachment.visibility !== 'public') && !actor) return c.notFound();
+  const object = await c.env.STORAGE.get(attachment.storage_key);
+  if (!object) return c.notFound();
+  const headers = new Headers({
+    'Content-Type': attachment.mime_type,
+    'Content-Length': String(attachment.file_size),
+    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(attachment.original_name)}`,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, max-age=300',
+  });
+  return new Response(object.body, { headers });
+});
+
+app.get('/media/*', async (c) => {
+  const key = decodeURIComponent(c.req.path.slice('/media/'.length));
+  if (!/^site\/[a-z0-9/_-]+\.(?:jpe?g|png|webp)$/i.test(key)) return c.notFound();
+  let object = await c.env.STORAGE.get(key);
+  if (!object) return c.notFound();
+  const assetId = c.req.query('asset') || '';
+  if (c.req.query('variant') === 'thumb' && /^[a-z0-9-]{8,80}$/i.test(assetId)) {
+    const thumbnail = await c.env.STORAGE.get(`site/thumbs/${assetId}.webp`);
+    if (thumbnail) object = thumbnail;
+  }
+  const headers = new Headers({
+    'Cache-Control': 'public, max-age=86400',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  object.writeHttpMetadata(headers);
+  return new Response(object.body, { headers });
+});
+
+async function settings(db: D1Database, keys?: readonly string[]) {
+  const query = keys?.length
+    ? db.prepare(`SELECT setting_key,setting_value FROM site_settings WHERE setting_key IN (${keys.map(() => '?').join(',')})`).bind(...keys)
+    : db.prepare('SELECT setting_key,setting_value FROM site_settings');
+  const { results } = await query.all<{ setting_key: string; setting_value: string }>();
+  return Object.fromEntries(results.map((row) => [row.setting_key, row.setting_value]));
+}
+
+const inquiryEmailSettingKeys = [
+  'inquiry_email_enabled', 'inquiry_notification_email', 'inquiry_subject_prefix',
+  'smtp_host', 'smtp_port', 'smtp_security', 'smtp_username', 'smtp_password_cipher',
+  'smtp_from_email', 'smtp_from_name',
+] as const;
+
+const activityMetaQueryCte = `WITH activity_meta AS (
+  SELECT v.post_id,
+    MAX(CASE WHEN f.field_key='activity_category' THEN v.value_text END) category,
+    MAX(CASE WHEN f.field_key='event_date' THEN v.value_text END) event_date,
+    MAX(CASE WHEN f.field_key='external_url' THEN v.value_text END) external_url,
+    MAX(CASE WHEN f.field_key='display_order' THEN v.value_text END) display_order
+  FROM post_field_values v
+  JOIN board_fields f ON f.id=v.field_id
+  WHERE f.board_slug='activity'
+    AND f.field_key IN ('activity_category','event_date','external_url','display_order')
+  GROUP BY v.post_id
+)`;
+
+async function publicActivities(db: D1Database) {
+  const { results } = await db
+    .prepare(
+      `${activityMetaQueryCte}
+       SELECT p.id,
+         COALESCE(activity_meta.category, '') category,
+         p.title,
+         NULLIF(COALESCE(activity_meta.event_date, ''), '') event_date,
+         p.excerpt summary,
+         p.image_key,
+         NULLIF(COALESCE(activity_meta.external_url, ''), '') external_url,
+         CASE WHEN p.status='published' OR (p.status='scheduled' AND p.scheduled_at<=?) THEN 1 ELSE 0 END published,
+         CAST(COALESCE(activity_meta.display_order, '0') AS INTEGER) sort_order
+       FROM posts p
+       LEFT JOIN activity_meta ON activity_meta.post_id=p.id
+       WHERE p.board='activity' AND p.deleted_at IS NULL AND p.approval_status='approved' AND (
+         (p.status='published' AND (p.published_at IS NULL OR p.published_at<=?))
+         OR (p.status='scheduled' AND p.scheduled_at<=?)
+       ) ORDER BY sort_order,p.id`,
+    )
+    .bind(Date.now(), Date.now(), Date.now())
+    .all<ActivityRow>();
+  return results;
+}
+
+app.get('/', async (c) => c.html(homePage(await publicActivities(c.env.DB))));
+app.get('/cases', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT id,slug,category,title,excerpt summary,image_key
+     FROM posts WHERE board='case' AND deleted_at IS NULL AND approval_status='approved'
+       AND status='published' AND (published_at IS NULL OR published_at<=?)
+     ORDER BY display_order,id DESC LIMIT 60`,
+  ).bind(Date.now()).all<Record<string, unknown>>();
+  return c.html(casesPage(results));
+});
+app.get('/cases/:slug', async (c) => {
+  const slug = c.req.param('slug');
+  if (!/^[a-z0-9-]{1,100}$/.test(slug)) return c.html(notFoundPage(), 404);
+  const item = await c.env.DB.prepare(
+    `SELECT id,slug,category,title,excerpt summary,body FROM posts
+     WHERE slug=? AND board='case' AND deleted_at IS NULL AND approval_status='approved'
+       AND status='published' AND (published_at IS NULL OR published_at<=?)`,
+  )
+    .bind(slug, Date.now())
+    .first<Record<string, unknown>>();
+  return item ? c.html(caseDetailPage(item)) : c.html(notFoundPage(), 404);
+});
+app.get('/services', (c) => c.html(servicesIndexPage()));
+app.get('/services/capital-gains', (c) => c.html(capitalGainsPage()));
+app.get('/services/inheritance-gift', (c) => c.html(inheritancePage()));
+app.get('/services/bookkeeping', (c) => c.html(bookkeepingPage()));
+app.get('/inquiry', (c) => c.html(inquiryPage()));
+app.get('/inquiry/check', (c) => c.html(inquiryCheckPage()));
+app.get('/faq', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT id,title question,body answer FROM posts
+     WHERE board='faq' AND deleted_at IS NULL AND approval_status='approved'
+       AND status='published' AND (published_at IS NULL OR published_at<=?)
+     ORDER BY display_order,id`,
+  ).bind(Date.now()).all<Record<string, unknown>>();
+  return c.html(faqPage(results));
+});
+app.get('/activities', async (c) => {
+  const type = c.req.query('type') || 'lecture';
+  const allowed = new Set(['lecture', 'publication', 'column', 'award']);
+  return c.html(activitiesPage(await publicActivities(c.env.DB), allowed.has(type) ? type : 'lecture'));
+});
+app.get('/office', async (c) => c.html(officePage(safeHttpUrl((await settings(c.env.DB, ['map_url'])).map_url) || '')));
+app.get('/notices', async (c) => {
+  const now = Date.now();
+  const { results } = await c.env.DB.prepare(
+    `SELECT id,slug,title,excerpt,COALESCE(published_at,scheduled_at,created_at) published_at
+     FROM posts WHERE board='notice' AND deleted_at IS NULL AND approval_status='approved' AND type IN ('notice','post') AND (
+       (status='published' AND (published_at IS NULL OR published_at<=?))
+       OR (status='scheduled' AND scheduled_at<=?)
+     ) ORDER BY COALESCE(published_at,scheduled_at,created_at) DESC,id DESC LIMIT 50`,
+  ).bind(now, now).all<Record<string, unknown>>();
+  return c.html(noticesPage(results));
+});
+app.get('/notices/:slug', async (c) => {
+  const slug = c.req.param('slug');
+  if (!/^[a-z0-9-]{1,100}$/.test(slug)) return c.html(notFoundPage(), 404);
+  const post = await c.env.DB.prepare(
+    `SELECT id,slug,title,excerpt,body,seo_title,seo_description,image_key,image_alt,
+       COALESCE(published_at,scheduled_at,created_at) published_at
+      FROM posts WHERE slug=? AND board='notice' AND deleted_at IS NULL AND approval_status='approved' AND type IN ('notice','post') AND (
+       (status='published' AND (published_at IS NULL OR published_at<=?))
+       OR (status='scheduled' AND scheduled_at<=?)
+     )`,
+  )
+    .bind(slug, Date.now(), Date.now())
+    .first<Record<string, unknown>>();
+  return post ? c.html(postPage(post)) : c.html(notFoundPage(), 404);
+});
+app.get('/api/boards/:slug/captcha', async (c) => {
+  const purpose = c.req.query('purpose') === 'comment' ? 'comment' : 'post';
+  const board = await getBoard(c.env.DB, c.req.param('slug'));
+  if (!board || !board.captcha_enabled) return c.json({ error: 'not_found' }, 404);
+  if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, `captcha-${purpose}`), 20, 10 * 60_000))) {
+    return c.json({ error: 'too_many_requests', message: '잠시 후 다시 시도해 주세요.' }, 429);
+  }
+  return c.json(await issueBoardCaptcha(c, purpose));
+});
+app.get('/api/boards/:slug/posts', async (c) => {
+  const board = await getBoard(c.env.DB, c.req.param('slug'));
+  if (!board) return c.json({ error: 'not_found' }, 404);
+  const actor = await publicBoardMember(c);
+  if (board.member_only && !actor) return c.json({ error: 'login_required' }, 401);
+  const page = Math.max(1, Math.min(1000, Number.parseInt(c.req.query('page') || '1', 10) || 1));
+  const clauses = ["board=?", "deleted_at IS NULL", "approval_status='approved'", "((status='published' AND (published_at IS NULL OR published_at<=?)) OR (status='scheduled' AND scheduled_at<=?))"];
+  const values: Array<string | number> = [board.slug, Date.now(), Date.now()];
+  if (!actor) clauses.push("visibility='public'");
+  const where = ` WHERE ${clauses.join(' AND ')}`;
+  const postListSql = board.slug === 'activity'
+    ? `${activityMetaQueryCte}
+       SELECT posts.id,posts.slug,posts.title,posts.excerpt,posts.category,posts.visibility,
+         posts.status,posts.published_at,posts.created_at
+       FROM posts posts LEFT JOIN activity_meta ON activity_meta.post_id=posts.id${where}
+       ORDER BY ${boardPostOrder(board, 'posts', 'activity_meta')} LIMIT ? OFFSET ?`
+    : `SELECT id,slug,title,excerpt,category,visibility,status,published_at,created_at
+       FROM posts${where} ORDER BY ${boardPostOrder(board)} LIMIT ? OFFSET ?`;
+  const { results } = await c.env.DB.prepare(postListSql)
+    .bind(...values, board.posts_per_page, (page - 1) * board.posts_per_page)
+    .all<Record<string, unknown>>();
+  const fieldValues = await getPostFieldValuesBatch(c.env.DB, results.map((post) => Number(post.id)), board.slug, false);
+  const items = results.map((post) => ({
+    ...post,
+    custom_fields: (fieldValues.get(Number(post.id)) ?? []).map((field) => ({ key: field.field_key, label: field.field_label, type: field.field_type, value: field.value })),
+  }));
+  return c.json({ items, page, pageSize: board.posts_per_page });
+});
+app.get('/api/boards/:slug/posts/:postSlug', async (c) => {
+  const board = await getBoard(c.env.DB, c.req.param('slug'));
+  if (!board) return c.json({ error: 'not_found' }, 404);
+  const actor = await publicBoardMember(c);
+  if (board.member_only && !actor) return c.json({ error: 'login_required' }, 401);
+  const post = await c.env.DB.prepare(
+    `SELECT id,slug,title,excerpt,body,image_key,image_alt,category,visibility,status,approval_status,published_at,created_at
+     FROM posts WHERE board=? AND slug=? AND deleted_at IS NULL AND approval_status='approved'
+       AND ((status='published' AND (published_at IS NULL OR published_at<=?)) OR (status='scheduled' AND scheduled_at<=?))`,
+  ).bind(board.slug, c.req.param('postSlug'), Date.now(), Date.now()).first<Record<string, unknown>>();
+  if (!post || (String(post.visibility) !== 'public' && !actor)) return c.json({ error: 'not_found' }, 404);
+  const customFields = (await getPostFieldValues(c.env.DB, Number(post.id), board.slug, false)).map((field) => ({ key: field.field_key, label: field.field_label, type: field.field_type, value: field.value }));
+  return c.json({ ...post, custom_fields: customFields });
+});
+app.get('/boards/:slug', async (c) => {
+  const board = await getBoard(c.env.DB, c.req.param('slug'));
+  if (!board) return c.html(notFoundPage(), 404);
+  const actor = await publicBoardMember(c);
+  if (board.member_only && !actor) return publicBoardLogin(c);
+  const search = board.search_enabled ? (c.req.query('q') || '').trim().slice(0, 100) : '';
+  const page = Math.max(1, Math.min(1000, Number.parseInt(c.req.query('page') || '1', 10) || 1));
+  const clauses = [
+    "board=?", "deleted_at IS NULL", "approval_status='approved'",
+    "((status='published' AND (published_at IS NULL OR published_at<=?)) OR (status='scheduled' AND scheduled_at<=?))",
+  ];
+  const values: Array<string | number> = [board.slug, Date.now(), Date.now()];
+  if (!actor) clauses.push("visibility='public'");
+  if (search) { clauses.push('(instr(title,?)>0 OR instr(body,?)>0 OR instr(excerpt,?)>0)'); values.push(search, search, search); }
+  const where = ` WHERE ${clauses.join(' AND ')}`;
+  const totalRow = await c.env.DB.prepare(`SELECT COUNT(*) count FROM posts${where}`).bind(...values).first<{ count: number }>();
+  const { results } = await c.env.DB.prepare(
+    `SELECT id,slug,title,excerpt,category,visibility,status,published_at,created_at
+     FROM posts${where} ORDER BY ${boardPostOrder(board)} LIMIT ? OFFSET ?`,
+  ).bind(...values, board.posts_per_page, (page - 1) * board.posts_per_page).all<Record<string, unknown>>();
+  return c.html(publicBoardPage(board, results, { page, total: Number(totalRow?.count || 0), search, member: Boolean(actor) }));
+});
+app.get('/boards/:slug/write', async (c) => {
+  const board = await getBoard(c.env.DB, c.req.param('slug'));
+  if (!board) return c.html(notFoundPage(), 404);
+  const actor = await publicBoardMember(c);
+  if (board.member_only && !actor) return publicBoardLogin(c);
+  if (board.write_access === 'disabled' || board.write_access === 'admin' || (board.write_access === 'members' && !actor)) {
+    return c.html(notFoundPage(), 404);
+  }
+  const captcha = !actor && board.captcha_enabled ? await issueBoardCaptcha(c, 'post') : null;
+  const fields = await listBoardFields(c.env.DB, board.slug, false);
+  return c.html(publicBoardWritePage(board, captcha, Boolean(actor), fields));
+});
+app.post('/boards/:slug/write', async (c) => {
+  if (!isSameOrigin(c)) return c.json({ error: 'invalid_origin' }, 403);
+  const board = await getBoard(c.env.DB, c.req.param('slug'));
+  if (!board) return c.json({ error: 'not_found' }, 404);
+  const actor = await publicBoardMember(c);
+  if (board.member_only && !actor) return c.json({ error: 'login_required' }, 401);
+  if (board.write_access === 'disabled' || board.write_access === 'admin' || (board.write_access === 'members' && !actor)) return c.json({ error: 'write_forbidden' }, 403);
+  if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, `board-post-${board.slug}`), 5, 10 * 60_000))) {
+    return c.json({ error: 'too_many_requests', message: '잠시 후 다시 시도해 주세요.' }, 429);
+  }
+  const data = await jsonBody(c);
+  const title = text(data.title, 2, 150);
+  const body = text(data.body, 2, 30_000);
+  const excerpt = optionalText(data.excerpt, 300);
+  const category = optionalText(data.category, 80);
+  const customFields = await validatePostFieldValues(c.env.DB, board.slug, activityCustomFieldPayload(data));
+  if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
+  const guestName = actor ? '' : text(data.guest_name, 1, 50);
+  const guestEmail = actor ? '' : optionalText(data.guest_email, 254);
+  const password = actor ? '' : text(data.password, 8, 72);
+  if (!title || !body || excerpt === null || category === null || guestName === null || guestEmail === null || password === null) {
+    return c.json({ error: 'invalid_input', message: '필수 입력값을 확인해 주세요.' }, 400);
+  }
+  if (guestEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)) return c.json({ error: 'invalid_email' }, 400);
+  if (!actor && board.captcha_enabled && !(await verifyBoardCaptcha(c, data.captcha_token, data.captcha_answer, 'post'))) {
+    return c.json({ error: 'captcha_failed', message: '자동 입력 방지 답변을 확인해 주세요.' }, 400);
+  }
+  const now = Date.now();
+  const pending = board.approval_policy === 'all' || (!actor && board.approval_policy === 'guest');
+  const passwordData = actor ? null : await hashPassword(password);
+  const idSlug = `post-${randomHex(8)}`;
+  const visibility = board.private_enabled && (data.private === true || data.private === 'true') ? 'private' : 'public';
+  await c.env.DB.prepare(
+    `INSERT INTO posts(
+      slug,title,body,published,created_at,updated_at,type,status,board,display_order,
+      excerpt,published_at,scheduled_at,seo_title,seo_description,image_key,image_alt,
+      visibility,author_user_id,guest_name,guest_email,guest_password_salt,guest_password_hash,
+      category,approval_status,approved_at,approved_by
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).bind(
+    idSlug,title,body,pending ? 0 : 1,now,now,'post',pending ? 'draft' : 'published',board.slug,0,
+    excerpt, pending ? null : now, null, title, excerpt, null, title, visibility, actor?.id || null,
+    guestName, guestEmail, passwordData?.salt || null, passwordData?.hash || null, category,
+    pending ? 'pending' : 'approved', pending ? null : now, pending ? null : actor?.id || 'public',
+  ).run();
+  const created = await c.env.DB.prepare('SELECT id FROM posts WHERE slug=? AND board=?').bind(idSlug, board.slug).first<{ id: number }>();
+  if (!created) return c.json({ error: 'create_failed' }, 500);
+  await savePostFieldValues(c.env.DB, created.id, board.slug, customFields.values);
+  await auditStatement(c.env.DB, 'post.public.create', 'post', String(created.id), { board: board.slug, pending }, actor?.id || 'guest').run();
+  return c.json({ ok: true, id: created.id, slug: idSlug, pending });
+});
+app.get('/boards/:slug/:postSlug', async (c) => {
+  const board = await getBoard(c.env.DB, c.req.param('slug'));
+  if (!board) return c.html(notFoundPage(), 404);
+  const actor = await publicBoardMember(c);
+  if (board.member_only && !actor) return publicBoardLogin(c);
+  const post = await c.env.DB.prepare(
+    `SELECT id,slug,title,excerpt,body,image_key,image_alt,category,visibility,status,approval_status,published_at,created_at
+     FROM posts WHERE board=? AND slug=? AND deleted_at IS NULL AND approval_status='approved'
+       AND ((status='published' AND (published_at IS NULL OR published_at<=?)) OR (status='scheduled' AND scheduled_at<=?))`,
+  ).bind(board.slug, c.req.param('postSlug'), Date.now(), Date.now()).first<Record<string, unknown>>();
+  if (!post || (String(post.visibility) !== 'public' && !actor)) return c.html(notFoundPage(), 404);
+  const { results: comments } = await c.env.DB.prepare(
+    `SELECT c.id,c.body,c.guest_name,c.created_at,u.name user_name
+     FROM post_comments c LEFT JOIN users u ON u.id=c.user_id
+     WHERE c.post_id=? AND c.status='approved' ORDER BY c.created_at,c.id`,
+  ).bind(post.id).all<Record<string, unknown>>();
+  const captcha = !actor && board.captcha_enabled ? await issueBoardCaptcha(c, 'comment') : null;
+  return c.html(publicBoardPostPage(board, post, comments, { member: Boolean(actor), captcha }));
+});
+app.post('/boards/:slug/:postSlug/comments', async (c) => {
+  if (!isSameOrigin(c)) return c.json({ error: 'invalid_origin' }, 403);
+  const board = await getBoard(c.env.DB, c.req.param('slug'));
+  if (!board) return c.json({ error: 'not_found' }, 404);
+  const actor = await publicBoardMember(c);
+  if (!board.comments_enabled || board.comment_access === 'disabled' || (board.comment_access === 'members' && !actor)) return c.json({ error: 'comment_forbidden' }, 403);
+  if (board.member_only && !actor) return c.json({ error: 'login_required' }, 401);
+  const post = await c.env.DB.prepare(
+    `SELECT id,visibility FROM posts WHERE board=? AND slug=? AND deleted_at IS NULL AND approval_status='approved'
+     AND status='published' AND (published_at IS NULL OR published_at<=?)`,
+  ).bind(board.slug, c.req.param('postSlug'), Date.now()).first<{ id: number; visibility: string }>();
+  if (!post || (post.visibility !== 'public' && !actor)) return c.json({ error: 'not_found' }, 404);
+  const data = await jsonBody(c);
+  const body = text(data.body, 1, 5000);
+  const guestName = actor ? '' : text(data.guest_name, 1, 50);
+  const password = actor ? '' : text(data.password, 8, 72);
+  if (!body || guestName === null || password === null) return c.json({ error: 'invalid_input' }, 400);
+  if (!actor && board.captcha_enabled && !(await verifyBoardCaptcha(c, data.captcha_token, data.captcha_answer, 'comment'))) return c.json({ error: 'captcha_failed', message: '자동 입력 방지 답변을 확인해 주세요.' }, 400);
+  const passwordData = actor ? null : await hashPassword(password);
+  const now = Date.now();
+  const pending = board.approval_policy === 'all' || (!actor && board.approval_policy !== 'none');
+  const id = randomHex(16);
+  await c.env.DB.prepare(
+    `INSERT INTO post_comments(id,post_id,user_id,guest_name,password_salt,password_hash,body,status,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?)`,
+  ).bind(id,post.id,actor?.id || null,guestName,passwordData?.salt || null,passwordData?.hash || null,body,pending ? 'pending' : 'approved',now,now).run();
+  return c.json({ ok: true, pending });
+});
+app.get('/terms', async (c) => {
+  const current = await settings(c.env.DB, ['terms_title', 'terms_content']);
+  return c.html(termsPage(current.terms_title || '이용약관', current.terms_content || ''));
+});
+app.get('/privacy', async (c) => {
+  const current = await settings(c.env.DB, ['privacy_retention', 'privacy_content', 'privacy_title']);
+  return c.html(privacyPage(current.privacy_retention || '', current.privacy_content || '', current.privacy_title || '개인정보처리방침'));
+});
+app.get('/api/public-settings', async (c) => {
+  const current = await settings(c.env.DB, ['phone', 'email', 'kakao_url', 'office_hours']);
+  return c.json({
+    phone: current.phone || '',
+    email: current.email || '',
+    kakaoUrl: safeHttpUrl(current.kakao_url) || '',
+    officeHours: current.office_hours || '',
+  });
+});
+
+app.use('/api/inquiries', bodyLimit({ maxSize: 32 * 1024 }));
+app.post('/api/inquiries', async (c) => {
+  if (!isSameOrigin(c)) return c.json({ error: 'invalid_origin' }, 403);
+  if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, 'inquiry'), 5, 10 * 60_000))) {
+    return c.json({ error: 'too_many_requests', message: '잠시 후 다시 시도해 주세요.' }, 429);
+  }
+  const data = await jsonBody(c);
+  const name = text(data.name, 2, 50);
+  const phone = text(data.phone, 7, 30);
+  const email = optionalText(data.email, 254);
+  const category = String(data.category || '');
+  const subject = text(data.subject, 2, 100);
+  const body = text(data.body, 10, 5000);
+  const password = text(data.password, 8, 72);
+  if (!name || !phone || !subject || !body || !password || !categories.has(category)) {
+    return c.json({ error: 'invalid_input', message: '필수 입력값을 확인해 주세요.' }, 400);
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return c.json({ error: 'invalid_email', message: '이메일 형식을 확인해 주세요.' }, 400);
+  }
+  if (data.privacyConsent !== true || String(data.website || '')) {
+    return c.json({ error: 'invalid_input', message: '개인정보 동의와 입력값을 확인해 주세요.' }, 400);
+  }
+  const idempotencyKey = (c.req.header('X-Idempotency-Key') || '').trim();
+  if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,100}$/.test(idempotencyKey)) {
+    return c.json({ error: 'invalid_idempotency_key' }, 400);
+  }
+  if (idempotencyKey) {
+    const existing = await c.env.DB.prepare('SELECT public_code FROM inquiries WHERE idempotency_key=?')
+      .bind(idempotencyKey)
+      .first<{ public_code: string }>();
+    if (existing) return c.json({ ok: true, code: existing.public_code });
+  }
+  const id = crypto.randomUUID();
+  const code = randomPublicCode();
+  const passwordData = await hashPassword(password);
+  const contactCipher = await encryptJson({ name, phone, email }, c.env.DATA_ENCRYPTION_KEY);
+  const now = Date.now();
+  const currentSettings = await settings(c.env.DB, inquiryEmailSettingKeys);
+  const inquiryEmailSettings = await inquiryEmailSettingsFromSiteSettings(currentSettings, c.env.DATA_ENCRYPTION_KEY);
+  const notificationOutbox = inquiryEmailReady(inquiryEmailSettings)
+    ? outboxStatement(c.env.DB, {
+      eventType: 'email.inquiry_received',
+      aggregateType: 'inquiry',
+      aggregateId: id,
+    })
+    : null;
+  try {
+    const statements = [c.env.DB.prepare(
+      `INSERT INTO inquiries(id,public_code,password_salt,password_hash,contact_cipher,category,subject,body,publish_consent,status,created_at,updated_at,idempotency_key)
+       VALUES(?,?,?,?,?,?,?,?,?,'received',?,?,?)`,
+    )
+      .bind(
+        id,
+        code,
+        passwordData.salt,
+        passwordData.hash,
+        contactCipher,
+        category,
+        subject,
+        body,
+        data.publishConsent === true ? 1 : 0,
+        now,
+        now,
+        idempotencyKey || null,
+      ), ...(notificationOutbox ? [notificationOutbox] : [])];
+    await c.env.DB.batch(statements);
+  } catch (error) {
+    if (idempotencyKey && isUniqueConstraint(error)) {
+      const existing = await c.env.DB.prepare('SELECT public_code FROM inquiries WHERE idempotency_key=?')
+        .bind(idempotencyKey)
+        .first<{ public_code: string }>();
+      if (existing) return c.json({ ok: true, code: existing.public_code });
+    }
+    throw error;
+  }
+  if (notificationOutbox) c.executionCtx.waitUntil(processInquiryEmailOutbox(c.env).catch(() => undefined));
+  return c.json({ ok: true, code }, 201);
+});
+
+app.use('/api/inquiries/check', bodyLimit({ maxSize: 8 * 1024 }));
+app.post('/api/inquiries/check', async (c) => {
+  if (!isSameOrigin(c)) return c.json({ error: 'invalid_origin' }, 403);
+  if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, 'inquiry-check'), 10, 10 * 60_000))) {
+    return c.json({ error: 'not_found' }, 404);
+  }
+  const data = await jsonBody(c);
+  const code = String(data.code || '').trim().toUpperCase();
+  const password = String(data.password || '');
+  if (!/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/.test(code)) {
+    return c.json({ error: 'not_found' }, 404);
+  }
+  const inquiry = await c.env.DB.prepare(
+    'SELECT id,public_code,password_salt,password_hash,category,subject,body,status,created_at FROM inquiries WHERE public_code=?',
+  )
+    .bind(code)
+    .first<InquiryRow>();
+  if (!inquiry || !(await verifyPassword(password, inquiry.password_salt, inquiry.password_hash))) {
+    return c.json({ error: 'not_found' }, 404);
+  }
+  const { results } = await c.env.DB.prepare(
+    'SELECT body,created_at FROM inquiry_replies WHERE inquiry_id=? ORDER BY created_at,id',
+  )
+    .bind(inquiry.id)
+    .all<{ body: string; created_at: number }>();
+  return c.json({
+    subject: inquiry.subject,
+    body: inquiry.body,
+    category: categoryLabels[inquiry.category] ?? inquiry.category,
+    status: statusLabels[inquiry.status],
+    replies: results.map((reply) => ({ body: reply.body, createdAt: formatDate(reply.created_at) })),
+  });
+});
+
+async function requireAdminPage(
+  c: Parameters<typeof readAdminSession>[0],
+  permission: AdminPermission,
+) {
+  const actor = c.get('adminActor') || await readAdminSession(c);
+  if (!actor) return c.redirect('/admin/login');
+  if (actor.setupCompleted !== 1) return c.redirect('/admin/onboarding');
+  c.set('adminActor', actor);
+  if (!hasPermission(actor.role, permission)) {
+    return c.text('이 기능을 사용할 권한이 없습니다.', 403);
+  }
+  return null;
+}
+
+app.get('/admin/login', async (c) => {
+  if (c.get('adminActor') || await readAdminSession(c)) return c.redirect('/admin');
+  const configured = Boolean(
+    await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first(),
+  );
+  return c.html(adminLoginPage(configured));
+});
+app.get('/admin/setup', async (c) => {
+  const configured = Boolean(await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first());
+  return configured ? c.redirect('/admin/login') : c.html(adminSetupPage());
+});
+app.get('/admin/onboarding', async (c) => {
+  const actor = c.get('adminActor') || await readAdminSession(c);
+  if (!actor) return c.redirect('/admin/login');
+  const account = await c.env.DB.prepare('SELECT display_name FROM admin_accounts WHERE username=?')
+    .bind(actor.username).first<{ display_name: string }>();
+  if (!account || actor.setupCompleted) return c.redirect('/admin');
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminOnboardingPage(c.get('enabledModuleIds'), account.display_name)));
+});
+app.get('/admin', async (c) => {
+  const denied = await requireAdminPage(c, 'dashboard.read');
+  if (denied) return denied;
+  const since = Date.now() - 24 * 60 * 60_000;
+  const moduleIds = c.get('enabledModuleIds');
+  const [countResult, recentResult, newUsers, newPosts, newOrders, contentResult] = await Promise.all([
+    c.env.DB.prepare('SELECT status,COUNT(*) count FROM inquiries GROUP BY status').all<{ status: string; count: number }>(),
+    c.env.DB.prepare(
+      `SELECT id,public_code,category,subject,status,created_at
+       FROM inquiries ORDER BY created_at DESC LIMIT 8`,
+    ).all<InquiryListRow>(),
+    c.env.DB.prepare('SELECT COUNT(*) count FROM users WHERE created_at>=?').bind(since).first<{ count: number }>(),
+    c.env.DB.prepare('SELECT COUNT(*) count FROM posts WHERE created_at>=? AND deleted_at IS NULL').bind(since).first<{ count: number }>(),
+    moduleIds.has('shop')
+      ? c.env.DB.prepare('SELECT COUNT(*) count FROM orders WHERE created_at>=?').bind(since).first<{ count: number }>()
+      : Promise.resolve(null),
+    c.env.DB.prepare(
+      `SELECT CASE board WHEN 'case' THEN 'cases' WHEN 'faq' THEN 'faqs' WHEN 'activity' THEN 'activities' ELSE 'posts' END kind,
+         COUNT(*) count,
+         SUM(CASE WHEN status='published' OR (status='scheduled' AND scheduled_at<=?) THEN 1 ELSE 0 END) published
+       FROM posts WHERE deleted_at IS NULL GROUP BY board`,
+    ).bind(Date.now()).all<{ kind: string; count: number; published: number }>(),
+  ]);
+  const countRows = countResult.results;
+  const counts = Object.fromEntries(countRows.map((row) => [row.status, row.count]));
+  counts.newUsers = Number(newUsers?.count || 0);
+  counts.newPosts = Number(newPosts?.count || 0);
+  counts.newOrders = Number(newOrders?.count || 0);
+  const contentRows = contentResult.results;
+  const contentCounts = Object.fromEntries(
+    contentRows.flatMap((row) => [[row.kind, Number(row.count)], [`published${row.kind[0].toUpperCase()}${row.kind.slice(1)}`, Number(row.published || 0)]]),
+  );
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminDashboardPage(counts, recentResult.results, contentCounts)));
+});
+app.get('/admin/inquiries', async (c) => {
+  const denied = await requireAdminPage(c, 'inquiries.read');
+  if (denied) return denied;
+  const status = c.req.query('status') || '';
+  const search = (c.req.query('q') || '').trim().slice(0, 100);
+  const page = Math.max(1, Math.min(1000, Number.parseInt(c.req.query('page') || '1', 10) || 1));
+  const pageSize = 20;
+  const clauses: string[] = [];
+  const values: string[] = [];
+  if (status && statuses.has(status)) { clauses.push('status=?'); values.push(status); }
+  if (search) { clauses.push('(instr(subject,?)>0 OR instr(public_code,?)>0)'); values.push(search, search.toUpperCase()); }
+  const where = clauses.length ? ` WHERE ${clauses.join(' AND ')}` : '';
+  const [totalRow, result] = await Promise.all([
+    c.env.DB.prepare(`SELECT COUNT(*) count FROM inquiries${where}`).bind(...values).first<{ count: number }>(),
+    c.env.DB.prepare(
+      `SELECT id,public_code,category,subject,status,created_at FROM inquiries${where}
+       ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+    ).bind(...values, pageSize, (page - 1) * pageSize).all<InquiryListRow>(),
+  ]);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminInquiriesPage(result.results, status, search, { page, pageSize, total: Number(totalRow?.count || 0) })));
+});
+app.get('/admin/inquiries/settings', async (c) => {
+  const denied = await requireAdminPage(c, 'settings.read');
+  if (denied) return denied;
+  const current = await settings(c.env.DB, inquiryEmailSettingKeys);
+  const emailSettings = await inquiryEmailSettingsFromSiteSettings(current, c.env.DATA_ENCRYPTION_KEY);
+  const visibleSettings: Record<string, string> = { ...current, smtp_password_configured: emailSettings.smtpPassword ? '1' : '0' };
+  delete visibleSettings['smtp_password_cipher'];
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminInquirySettingsPage(visibleSettings)));
+});
+app.get('/admin/inquiries/:id', async (c) => {
+  const denied = await requireAdminPage(c, 'inquiries.read');
+  if (denied) return denied;
+  const item = await c.env.DB.prepare(
+    `SELECT id,public_code,password_salt,password_hash,contact_cipher,category,subject,body,
+       publish_consent,status,internal_note,created_at,updated_at
+     FROM inquiries WHERE id=?`,
+  )
+    .bind(c.req.param('id'))
+    .first<InquiryRow>();
+  if (!item) return c.html(notFoundPage(), 404);
+  const contact = await decryptJson<{ name: string; phone: string; email: string }>(
+    item.contact_cipher,
+    c.env.DATA_ENCRYPTION_KEY,
+  );
+  const [replyResult, historyResult] = await Promise.all([
+    c.env.DB.prepare(
+      'SELECT id,body,created_at FROM inquiry_replies WHERE inquiry_id=? ORDER BY created_at,id',
+    ).bind(item.id).all<{ id: number; body: string; created_at: number }>(),
+    c.env.DB.prepare(
+      'SELECT previous_status,next_status,actor_id,created_at FROM inquiry_status_history WHERE inquiry_id=? ORDER BY created_at DESC,id DESC',
+    ).bind(item.id).all<{ previous_status: InquiryStatus; next_status: InquiryStatus; actor_id: string; created_at: number }>(),
+  ]);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminInquiryDetailPage(item, contact, replyResult.results, historyResult.results)));
+});
+app.get('/admin/boards', async (c) => {
+  const drawer = c.req.query('drawer') || '';
+  const denied = await requireAdminPage(c, drawer === 'settings' ? 'content.manage' : 'content.read');
+  if (denied) return denied;
+  const canManageBoards = hasPermission(c.get('adminActor')!.role, 'content.manage');
+  const [boards, allSettingsFields] = await Promise.all([
+    listBoards(c.env.DB, true),
+    canManageBoards ? listAllBoardFields(c.env.DB, true) : Promise.resolve([] as BoardField[]),
+  ]);
+  const boardSearch = (c.req.query('q') || '').trim().slice(0, 100);
+  const boardStatus = c.req.query('status') || '';
+  let settingsBoard: BoardRow | undefined;
+  let settingsFields: BoardField[] = [];
+  if (drawer === 'settings') {
+    settingsBoard = boards.find((board) => board.slug === (c.req.query('board') || ''));
+    if (!settingsBoard) return c.html(notFoundPage(), 404);
+  }
+  const settingsFieldsByBoard = Object.fromEntries(boards.map((board) => [
+    board.slug,
+    allSettingsFields.filter((field) => field.board_slug === board.slug),
+  ]));
+  if (settingsBoard) settingsFields = settingsFieldsByBoard[settingsBoard.slug] ?? [];
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardsPage(boards, drawer === 'add', settingsBoard, settingsFields, c.req.query('tab') || 'basic', { search: boardSearch, status: boardStatus }, settingsFieldsByBoard, canManageBoards)));
+});
+app.get('/admin/boards/new', async (c) => {
+  const denied = await requireAdminPage(c, 'content.manage');
+  if (denied) return denied;
+  return c.redirect('/admin/boards?drawer=add', 301);
+});
+app.get('/admin/boards/settings', async (c) => {
+  const denied = await requireAdminPage(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.query('board') || 'notice', true);
+  if (!board) return c.html(notFoundPage(), 404);
+  const tab = c.req.query('tab') || 'basic';
+  const fields = await listBoardFields(c.env.DB, board.slug, true);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardEditorPage(board, true, tab, fields)));
+});
+app.get('/admin/boards/:slug/settings', async (c) => {
+  const denied = await requireAdminPage(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.html(notFoundPage(), 404);
+  const tab = c.req.query('tab') || 'basic';
+  const fields = await listBoardFields(c.env.DB, board.slug, true);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardEditorPage(board, true, tab, fields)));
+});
+app.get('/admin/boards/:slug/new', async (c) => {
+  const denied = await requireAdminPage(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.html(notFoundPage(), 404);
+  const fields = await listBoardFields(c.env.DB, board.slug, false);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminContentEditorPage('post', undefined, [], board.slug, fields)));
+});
+app.get('/admin/boards/:slug/:id', async (c) => {
+  const denied = await requireAdminPage(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  const id = Number(c.req.param('id'));
+  if (!board || !Number.isSafeInteger(id) || id < 1) return c.html(notFoundPage(), 404);
+  const item = await c.env.DB.prepare(
+    `SELECT id,slug,type,status,board,category,display_order,
+      title,excerpt,body,published_at,scheduled_at,seo_title,seo_description,image_key,image_alt,
+      visibility,approval_status,created_at,updated_at
+     FROM posts WHERE id=? AND board=? AND deleted_at IS NULL`,
+  ).bind(id, board.slug).first<Record<string, unknown>>();
+  if (!item) return c.html(notFoundPage(), 404);
+  const terms = await postTerms(c.env.DB, id);
+  const fieldValues = await getPostFieldValues(c.env.DB, id, board.slug, true);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminContentEditorPage('post', { ...item, categories: terms.categories.join(', '), tags: terms.tags.join(', ') }, [], board.slug, fieldValues, fieldValueMap(fieldValues))));
+});
+app.get('/admin/boards/:slug', async (c) => {
+  const settingsDrawerOpen = c.req.query('drawer') === 'settings';
+  const denied = await requireAdminPage(c, settingsDrawerOpen ? 'content.manage' : 'content.read');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.html(notFoundPage(), 404);
+  const search = (c.req.query('q') || '').trim().slice(0, 100);
+  const status = c.req.query('status') || '';
+  const page = Math.max(1, Math.min(1000, Number.parseInt(c.req.query('page') || '1', 10) || 1));
+  const pageSize = Math.max(1, Math.min(100, Number.parseInt(c.req.query('pageSize') || String(board.posts_per_page), 10) || board.posts_per_page));
+  const clauses = ['board=?', 'deleted_at IS NULL'];
+  const values: Array<string | number> = [board.slug];
+  if (search) { clauses.push('(instr(title,?)>0 OR instr(slug,?)>0 OR instr(body,?)>0 OR instr(excerpt,?)>0)'); values.push(search, search, search, search); }
+  if (postStatuses.includes(status as (typeof postStatuses)[number])) { clauses.push('status=?'); values.push(status); }
+  const where = ` WHERE ${clauses.join(' AND ')}`;
+  const listSql = board.slug === 'activity'
+    ? `${activityMetaQueryCte}
+       SELECT posts.id,posts.slug,posts.type,posts.status,posts.board,posts.category,posts.display_order,
+         COALESCE(activity_meta.category, '') activity_category,
+         NULLIF(COALESCE(activity_meta.event_date, ''), '') event_date,
+         posts.title,posts.excerpt,posts.body,posts.approval_status,posts.created_at,posts.updated_at
+       FROM posts posts LEFT JOIN activity_meta ON activity_meta.post_id=posts.id${where}
+       ORDER BY ${boardPostOrder(board, 'posts', 'activity_meta')} LIMIT ? OFFSET ?`
+    : `SELECT id,slug,type,status,board,category,display_order,
+         COALESCE(${activityFieldValueSql('activity_category')}, '') activity_category,
+         NULLIF(COALESCE(${activityFieldValueSql('event_date')}, ''), '') event_date,
+         title,excerpt,body,approval_status,created_at,updated_at
+       FROM posts${where} ORDER BY ${boardPostOrder(board)} LIMIT ? OFFSET ?`;
+  const canManageBoard = hasPermission(c.get('adminActor')!.role, 'content.manage');
+  const [totalRow, result, settingsFields] = await Promise.all([
+    c.env.DB.prepare(`SELECT COUNT(*) count FROM posts${where}`).bind(...values).first<{ count: number }>(),
+    c.env.DB.prepare(listSql).bind(...values, pageSize, (page - 1) * pageSize).all<Record<string, unknown>>(),
+    canManageBoard ? listBoardFields(c.env.DB, board.slug, true) : Promise.resolve([] as BoardField[]),
+  ]);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardPostsPage(board, result.results, { page, pageSize, total: Number(totalRow?.count || 0), search, filter: status, boardSettings: canManageBoard ? { open: settingsDrawerOpen, tab: c.req.query('tab') || 'basic', fields: settingsFields } : undefined })));
+});
+app.get('/admin/comments', async (c) => {
+  const denied = await requireAdminPage(c, 'content.read');
+  if (denied) return denied;
+  const filter = c.req.query('status') || '';
+  const search = (c.req.query('q') || '').trim().slice(0, 100);
+  const board = (c.req.query('board') || '').trim().slice(0, 64);
+  const page = Math.max(1, Math.min(1000, Number.parseInt(c.req.query('page') || '1', 10) || 1));
+  const requestedPageSize = Number.parseInt(c.req.query('pageSize') || '30', 10);
+  const pageSize = [20, 30, 50].includes(requestedPageSize) ? requestedPageSize : 30;
+  const where = ['1=1'];
+  const values: Array<string | number> = [];
+  if (['pending', 'approved', 'rejected', 'spam'].includes(filter)) { where.push('c.status=?'); values.push(filter); }
+  if (board) { where.push('p.board=?'); values.push(board); }
+  if (search) {
+    where.push('(instr(COALESCE(c.body,\'\'),?)>0 OR instr(COALESCE(c.guest_name,\'\'),?)>0 OR instr(COALESCE(u.name,\'\'),?)>0 OR instr(COALESCE(p.title,\'\'),?)>0)');
+    values.push(search, search, search, search);
+  }
+  const base = `FROM post_comments c JOIN posts p ON p.id=c.post_id JOIN boards b ON b.slug=p.board LEFT JOIN users u ON u.id=c.user_id WHERE ${where.join(' AND ')}`;
+  const [list, totalRow, boards] = await Promise.all([
+    c.env.DB.prepare(`SELECT c.id,c.post_id,c.body,c.status,c.guest_name,c.created_at,p.board,p.title post_title,b.name board_name,u.name user_name ${base} ORDER BY c.created_at DESC,c.id DESC LIMIT ? OFFSET ?`).bind(...values, pageSize, (page - 1) * pageSize).all<Record<string, unknown>>(),
+    c.env.DB.prepare(`SELECT COUNT(*) count ${base}`).bind(...values).first<{ count: number }>(),
+    c.env.DB.prepare('SELECT slug,name FROM boards WHERE enabled=1 ORDER BY name').all<{ slug: string; name: string }>(),
+  ]);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminCommentsPage(list.results, { page, total: Number(totalRow?.count || 0), pageSize, filter, search, commentsBoard: board, commentsBoards: boards.results })));
+});
+app.get('/admin/cases', async (c) => {
+  const query = new URL(c.req.url).search;
+  return c.redirect(`/admin/boards/case${query}`, 301);
+});
+app.get('/admin/cases/new', async (c) => {
+  return c.redirect('/admin/boards/case/new', 301);
+});
+app.get('/admin/cases/:id', async (c) => {
+  return c.redirect(`/admin/boards/case/${encodeURIComponent(c.req.param('id'))}`, 301);
+});
+app.get('/admin/content', async (c) => {
+  const requestedType = c.req.query('type') || '';
+  const board = requestedType === 'faq' ? 'faq' : requestedType === 'activity' || c.req.query('board') === 'activity' ? 'activity' : 'notice';
+  return c.redirect(`/admin/boards/${board}${new URL(c.req.url).search}`, 301);
+});
+app.get('/admin/content/:type/new', async (c) => {
+  const type = c.req.param('type');
+  const board = type === 'faq' ? 'faq' : type === 'activity' || c.req.query('board') === 'activity' ? 'activity' : type === 'case' ? 'case' : 'notice';
+  return c.redirect(`/admin/boards/${board}/new`, 301);
+});
+app.get('/admin/content/:type/:id', async (c) => {
+  const type = c.req.param('type');
+  const board = type === 'faq' ? 'faq' : type === 'activity' || c.req.query('board') === 'activity' ? 'activity' : type === 'case' ? 'case' : 'notice';
+  return c.redirect(`/admin/boards/${board}/${encodeURIComponent(c.req.param('id'))}`, 301);
+});
+app.get('/admin/posts/:id/preview', async (c) => {
+  const denied = await requireAdminPage(c, 'content.read');
+  if (denied) return denied;
+  const id = Number(c.req.param('id'));
+  if (!Number.isSafeInteger(id) || id < 1) return c.html(notFoundPage(), 404);
+  const post = await c.env.DB.prepare(
+    `SELECT id,slug,title,excerpt,body,seo_title,seo_description,image_key,image_alt,
+     COALESCE(published_at,scheduled_at,created_at) published_at FROM posts WHERE id=?`,
+  ).bind(id).first<Record<string, unknown>>();
+  return post ? c.html(postPage(post)) : c.html(notFoundPage(), 404);
+});
+app.get('/admin/settings', async (c) => {
+  const denied = await requireAdminPage(c, 'settings.read');
+  if (denied) return denied;
+  if (c.req.query('tab') === 'privacy' || c.req.query('section') === 'privacy') {
+    return c.redirect('/admin/users/settings?tab=legal', 301);
+  }
+  const currentSettings = await settings(c.env.DB, [
+    'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
+    'registration_enabled', 'registration_message', 'terms_title', 'terms_version', 'terms_content',
+    'privacy_title', 'privacy_version', 'privacy_content',
+    'media_max_file_size_mb', 'media_max_pixels', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp',
+    'media_duplicate_policy',
+  ]);
+  const legacySection = c.req.query('section');
+  const tab = c.req.query('tab') || (legacySection === 'security' ? 'security' : 'general');
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminSettingsPage(currentSettings, tab)));
+});
+app.get('/admin/media', async (c) => {
+  const denied = await requireAdminPage(c, 'media.read');
+  if (denied) return denied;
+  const page=Math.max(1,Number.parseInt(c.req.query('page')||'1',10)||1),pageSize=30;
+  const search=(c.req.query('q')||'').trim().slice(0,100);
+  const mediaType=c.req.query('type') === 'image' ? 'image' : '';
+  const usageFilter=['used','unused'].includes(c.req.query('usage')||'') ? c.req.query('usage')! : '';
+  const clauses=['m.status=?'];
+  const params:Array<string|number>=['active'];
+  if(search){
+    clauses.push("(instr(lower(COALESCE(m.original_name,'')),lower(?))>0 OR instr(lower(m.storage_key),lower(?))>0)");
+    params.push(search,search);
+  }
+  if(mediaType==='image') clauses.push("m.mime_type LIKE 'image/%'");
+  if(usageFilter==='used') clauses.push('EXISTS (SELECT 1 FROM media_usages uf WHERE uf.media_id=m.id)');
+  if(usageFilter==='unused') clauses.push('NOT EXISTS (SELECT 1 FROM media_usages uf WHERE uf.media_id=m.id)');
+  const where=clauses.join(' AND ');
+  const [list,count,mediaSettings] = await Promise.all([c.env.DB.prepare(
+    `SELECT m.id,m.storage_key,m.original_name,m.mime_type,m.file_size,m.width,m.height,m.sha256,
+       m.status,m.uploaded_by,m.created_at,m.deleted_at,
+       (SELECT COUNT(*) FROM media_usages u WHERE u.media_id=m.id) usage_count
+     FROM media_assets m
+     WHERE ${where}
+     ORDER BY m.created_at DESC LIMIT ? OFFSET ?`,
+  ).bind(...params,pageSize,(page-1)*pageSize).all<MediaAssetRow>(),c.env.DB.prepare(`SELECT COUNT(*) count FROM media_assets m WHERE ${where}`).bind(...params).first<{count:number}>(), settings(c.env.DB, [
+    'media_max_file_size_mb', 'media_max_pixels', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_duplicate_policy',
+  ])]);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminMediaPage(list.results,{page,total:Number(count?.count||0),pageSize,search,mediaType,mediaUsage:usageFilter,mediaPolicy:mediaPolicyFromSettings(mediaSettings),mediaUploadOpen:c.req.query('drawer') === 'upload'})));
+});
+app.get('/admin/media/upload', async (c) => {
+  const denied = await requireAdminPage(c, 'media.read');
+  if (denied) return denied;
+  return c.redirect('/admin/media?drawer=upload', 301);
+});
+app.get('/admin/activity', async (c) => {
+  const denied = await requireAdminPage(c, 'audit.read');
+  if (denied) return denied;
+  const page=Math.max(1,Number.parseInt(c.req.query('page')||'1',10)||1),pageSize=30;
+  const [list,count]=await Promise.all([c.env.DB.prepare(
+    'SELECT id,actor_id,action,target_type,target_id,details_json,created_at FROM audit_logs ORDER BY created_at DESC LIMIT ? OFFSET ?',
+  ).bind(pageSize,(page-1)*pageSize).all<AuditLogRow>(),c.env.DB.prepare('SELECT COUNT(*) count FROM audit_logs').first<{count:number}>()]);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminAuditPage(list.results,{page,total:Number(count?.count||0),pageSize})));
+});
+app.get('/admin/modules', async (c) => {
+  const denied = await requireAdminPage(c, 'modules.read');
+  if (denied) return denied;
+  if (!isSuperAdmin(c.get('adminActor').role)) return c.text('최고 관리자만 기능 구성을 변경할 수 있습니다.', 403);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminModulesPage(c.get('enabledModuleIds'))));
+});
+registerUserAdminPages(app);
+registerShopAdminPages(app);
+registerShopAdminCmsPages(app);
+registerLmsAdminPages(app);
+registerLmsAdminCmsPages(app);
+registerOperationsAdminPages(app);
+registerUserPublicRoutes(app);
+registerShopPublicRoutes(app);
+registerLmsPublicRoutes(app);
+
+app.use('/api/admin/*', bodyLimit({ maxSize: 55 * 1024 * 1024 }));
+app.post('/api/admin/login', async (c) => {
+  if (!isSameOrigin(c)) return c.json({ error: 'invalid_origin' }, 403);
+  if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, 'admin-login'), 5, 15 * 60_000))) {
+    return c.json({ error: 'login_failed' }, 401);
+  }
+  const data = await jsonBody(c);
+  const account = await c.env.DB.prepare(
+    'SELECT username,password_salt,password_hash,role,status,setup_completed FROM admin_accounts WHERE username=?',
+  )
+    .bind(String(data.username || ''))
+    .first<{ username: string; password_salt: string; password_hash: string; role: AdminRole; status: 'active' | 'disabled'; setup_completed: number }>();
+  if (!account) return c.json({ error: 'admin_not_configured' }, 503);
+  if (account.status !== 'active') return c.json({ error: 'account_disabled' }, 403);
+  if (!(await verifyPassword(String(data.password || ''), account.password_salt, account.password_hash))) {
+    return c.json({ error: 'login_failed' }, 401);
+  }
+  await c.env.DB.prepare('UPDATE admin_accounts SET last_login_at=? WHERE username=?').bind(Date.now(), account.username).run();
+  await issueAdminSession(c, account.username);
+  return c.json({ ok: true, onboardingRequired: account.setup_completed !== 1 });
+});
+
+app.post('/api/admin/setup', async (c) => {
+  if (!isSameOrigin(c)) return c.json({ error: 'invalid_origin' }, 403);
+  const existing = await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first();
+  if (existing) return c.json({ error: 'already_configured' }, 409);
+  const data = await jsonBody(c);
+  const username = text(data.username, 3, 40);
+  const displayName = text(data.displayName, 1, 80);
+  const password = text(data.password, 12, 72);
+  if (!username || !/^[a-zA-Z0-9._-]+$/.test(username) || !displayName || !password || password !== data.passwordConfirm) {
+    return c.json({ error: 'invalid_input', message: '아이디, 표시 이름과 12자 이상 비밀번호를 확인해 주세요.' }, 400);
+  }
+  const passwordHash = await hashPassword(password);
+  const now = Date.now();
+  await c.env.DB.prepare(
+    `INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,display_name,status,setup_completed,created_at)
+     VALUES(?,?,?,?, 'super_admin',?,'active',0,?)`,
+  ).bind(username, passwordHash.salt, passwordHash.hash, now, displayName, now).run();
+  await issueAdminSession(c, username);
+  return c.json({ ok: true, onboardingRequired: true });
+});
+
+app.use('/api/admin/*', requireAdmin);
+app.get('/api/admin/media/library', async (c) => {
+  const denied = requireApiPermission(c, 'media.read');
+  if (denied) return denied;
+  const query = (c.req.query('q') || '').trim().slice(0, 100);
+  const limit = 60;
+  const result = query
+    ? await c.env.DB.prepare(
+      `SELECT m.id,m.storage_key,m.original_name,m.mime_type,m.file_size,m.width,m.height,m.created_at,COUNT(u.media_id) usage_count
+       FROM media_assets m LEFT JOIN media_usages u ON u.media_id=m.id
+       WHERE m.status='active' AND (instr(lower(m.original_name),lower(?))>0 OR instr(lower(m.storage_key),lower(?))>0)
+       GROUP BY m.id ORDER BY m.created_at DESC LIMIT ?`,
+    ).bind(query, query, limit).all<MediaAssetRow & { usage_count: number }>()
+    : await c.env.DB.prepare(
+      `SELECT m.id,m.storage_key,m.original_name,m.mime_type,m.file_size,m.width,m.height,m.created_at,COUNT(u.media_id) usage_count
+       FROM media_assets m LEFT JOIN media_usages u ON u.media_id=m.id
+       WHERE m.status='active'
+       GROUP BY m.id ORDER BY m.created_at DESC LIMIT ?`,
+    ).bind(limit).all<MediaAssetRow & { usage_count: number }>();
+  return c.json({ items: result.results.map((item) => ({
+    id: item.id,
+    key: item.storage_key,
+    name: item.original_name || item.storage_key.split('/').pop() || item.storage_key,
+    mimeType: item.mime_type,
+    fileSize: item.file_size,
+    width: item.width,
+    height: item.height,
+    usageCount: Number(item.usage_count || 0),
+     url: `/media/${item.storage_key}`,
+     thumbUrl: `/media/${item.storage_key}?variant=thumb&asset=${encodeURIComponent(item.id)}`,
+  })) });
+});
+app.get('/api/admin/media/:id/details', async (c) => {
+  const denied = requireApiPermission(c, 'media.read');
+  if (denied) return denied;
+  const asset = await c.env.DB.prepare(
+    `SELECT m.*,COUNT(u.media_id) usage_count
+     FROM media_assets m LEFT JOIN media_usages u ON u.media_id=m.id
+     WHERE m.id=? AND m.status='active' GROUP BY m.id`,
+  ).bind(c.req.param('id')).first<MediaAssetRow & { usage_count: number }>();
+  if (!asset) return c.json({ error: 'not_found' }, 404);
+  const usageResult = await c.env.DB.prepare(
+    `SELECT u.owner_type,u.owner_id,u.field_name,u.sort_order,u.alt_text,
+      p.title post_title,p.board post_board,p.slug post_slug,p.status post_status,p.deleted_at post_deleted_at,b.name board_name,
+      pr.name product_name,pr.status product_status,c.title course_title,c.status course_status
+     FROM media_usages u
+     LEFT JOIN posts p ON u.owner_type='post' AND CAST(p.id AS TEXT)=u.owner_id
+     LEFT JOIN boards b ON b.slug=p.board
+     LEFT JOIN products pr ON u.owner_type='product' AND pr.id=u.owner_id
+     LEFT JOIN courses c ON u.owner_type='course' AND c.id=u.owner_id
+     WHERE u.media_id=?
+     ORDER BY u.owner_type,u.owner_id,u.field_name,u.sort_order`,
+  ).bind(asset.id).all<{
+    owner_type: string;
+    owner_id: string;
+    field_name: string;
+    sort_order: number;
+    alt_text: string;
+    post_title: string | null;
+    post_board: string | null;
+    post_slug: string | null;
+    post_status: string | null;
+    post_deleted_at: number | null;
+    board_name: string | null;
+    product_name: string | null;
+    product_status: string | null;
+    course_title: string | null;
+    course_status: string | null;
+  }>();
+  const usages = usageResult.results.map((usage) => {
+    const isPost = usage.owner_type === 'post';
+    const isProduct = usage.owner_type === 'product';
+    const isCourse = usage.owner_type === 'course';
+    const fieldLabel = isPost
+      ? usage.field_name === 'featured' ? '대표 이미지' : usage.field_name === 'body' ? '본문 이미지' : usage.field_name
+      : isProduct ? '상품 이미지'
+        : isCourse ? '강좌 이미지'
+          : usage.field_name;
+    const title = usage.post_title || usage.product_name || usage.course_title || `${usage.owner_type} #${usage.owner_id}`;
+    const context = isPost
+      ? `${usage.board_name || usage.post_board || '게시판'} · ${fieldLabel}${usage.post_deleted_at ? ' · 삭제됨' : ''}`
+      : `${fieldLabel}${(usage.product_status || usage.course_status) === 'archived' ? ' · 보관됨' : ''}`;
+    const href = isPost && usage.post_board
+      ? `/admin/boards/${encodeURIComponent(usage.post_board)}/${encodeURIComponent(usage.owner_id)}`
+      : isProduct ? `/admin/shop/products/${encodeURIComponent(usage.owner_id)}`
+        : isCourse ? `/admin/lms/courses/${encodeURIComponent(usage.owner_id)}`
+          : null;
+    return { ownerType: usage.owner_type, ownerId: usage.owner_id, fieldName: usage.field_name, fieldLabel, title, context, href };
+  });
+  return c.json({
+    asset: {
+      id: asset.id,
+      key: asset.storage_key,
+      name: asset.original_name || asset.storage_key.split('/').pop() || asset.storage_key,
+      mimeType: asset.mime_type,
+      fileSize: asset.file_size,
+      width: asset.width,
+      height: asset.height,
+      createdAt: asset.created_at,
+      uploadedBy: asset.uploaded_by,
+      sha256: asset.sha256,
+      usageCount: Number(asset.usage_count || 0),
+      url: `/media/${asset.storage_key}`,
+    },
+    usages,
+  });
+});
+app.get('/api/admin/modules', async (c) => {
+  return c.json({ modules: [...(await readEnabledModuleIds(c.env.DB))] });
+});
+app.post('/api/admin/onboarding', async (c) => {
+  const actor = c.get('adminActor');
+  const data = await jsonBody(c);
+  const displayName = text(data.displayName, 1, 80);
+  const modules = Array.isArray(data.modules) ? data.modules.filter((value): value is string => typeof value === 'string') : [];
+  const selected = [...new Set(['dashboard', 'modules', 'settings', ...modules])];
+  if (!displayName || validateModuleConfiguration(selected).length) {
+    return c.json({ error: 'invalid_input', message: '관리자 이름과 기능 구성을 확인해 주세요.' }, 400);
+  }
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE admin_accounts SET display_name=?,setup_completed=1,updated_at=? WHERE username=?').bind(displayName, Date.now(), actor.username),
+    c.env.DB.prepare("INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(JSON.stringify(selected), Date.now()),
+    auditFor(c, 'admin.onboarding.complete', 'admin', actor.username, { modules: selected }),
+  ]);
+  return c.json({ ok: true });
+});
+app.post('/api/admin/boards', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const data = await jsonBody(c);
+  const input = boardSettingsInput(data);
+  if (!input) return c.json({ error: 'invalid_input', message: '게시판 설정을 확인해 주세요.' }, 400);
+  const existing = await getBoard(c.env.DB, input.slug, true);
+  if (existing) return c.json({ error: 'duplicate_slug', message: '이미 사용 중인 게시판 ID입니다.' }, 409);
+  const now = Date.now();
+  await c.env.DB.prepare(
+    `INSERT INTO boards(
+      slug,name,board_type,description,enabled,admin_menu_posts_enabled,categories_enabled,comments_enabled,attachments_enabled,
+      private_enabled,member_only,search_enabled,write_access,comment_access,approval_policy,
+      posts_per_page,default_sort,date_format,editor_type,max_attachment_bytes,captcha_enabled,
+      seo_title,seo_description,created_at,updated_at
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).bind(
+    input.slug,input.name,input.board_type,input.description,input.enabled,input.admin_menu_posts_enabled,input.categories_enabled,
+    input.comments_enabled,input.attachments_enabled,input.private_enabled,input.member_only,
+    input.search_enabled,input.write_access,input.comment_access,input.approval_policy,
+    input.posts_per_page,input.default_sort,input.date_format,input.editor_type,input.max_attachment_bytes,
+    input.captcha_enabled,input.seo_title,input.seo_description,now,now,
+  ).run();
+  await auditFor(c, 'board.create', 'board', input.slug, { boardType: input.board_type }).run();
+  return c.json({ ok: true, slug: input.slug }, 201);
+});
+app.patch('/api/admin/boards/:slug', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const current = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!current) return c.json({ error: 'not_found' }, 404);
+  const input = boardSettingsInput(await jsonBody(c), current);
+  if (!input || input.slug !== current.slug) return c.json({ error: 'invalid_input', message: '게시판 설정을 확인해 주세요.' }, 400);
+  const now = Date.now();
+  await c.env.DB.prepare(
+    `UPDATE boards SET name=?,board_type=?,description=?,enabled=?,categories_enabled=?,comments_enabled=?,
+      admin_menu_posts_enabled=?,
+      attachments_enabled=?,private_enabled=?,member_only=?,search_enabled=?,write_access=?,comment_access=?,
+      approval_policy=?,posts_per_page=?,default_sort=?,date_format=?,editor_type=?,max_attachment_bytes=?,
+      captcha_enabled=?,seo_title=?,seo_description=?,updated_at=? WHERE slug=?`,
+  ).bind(
+    input.name,input.board_type,input.description,input.enabled,input.categories_enabled,input.comments_enabled,
+    input.admin_menu_posts_enabled,input.attachments_enabled,input.private_enabled,input.member_only,input.search_enabled,input.write_access,
+    input.comment_access,input.approval_policy,input.posts_per_page,input.default_sort,input.date_format,
+    input.editor_type,input.max_attachment_bytes,input.captcha_enabled,input.seo_title,input.seo_description,
+    now,current.slug,
+  ).run();
+  await auditFor(c, 'board.update', 'board', current.slug, { fields: Object.keys(input) }).run();
+  return c.json({ ok: true });
+});
+app.get('/api/admin/boards/:slug/fields', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.json({ error: 'not_found' }, 404);
+  return c.json({ fields: await listBoardFields(c.env.DB, board.slug, true) });
+});
+app.post('/api/admin/boards/:slug/fields', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.json({ error: 'not_found' }, 404);
+  const input = fieldSettingsInput(await jsonBody(c));
+  if (!input) return c.json({ error: 'invalid_field', message: '필드 설정을 확인해 주세요.' }, 400);
+  const now = Date.now();
+  const id = newBoardFieldId();
+  try {
+    await c.env.DB.prepare(
+      `INSERT INTO board_fields(id,board_slug,field_key,field_label,field_type,required,options_json,description,placeholder,enabled,show_public,sort_order,created_at,updated_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).bind(id, board.slug, input.field_key, input.field_label, input.field_type, input.required, input.options_json, input.description, input.placeholder, input.enabled, input.show_public, input.sort_order, now, now).run();
+  } catch (error) {
+    if (isUniqueConstraint(error)) return c.json({ error: 'duplicate_field_key', message: '이미 사용 중인 필드 키입니다.' }, 409);
+    throw error;
+  }
+  await auditFor(c, 'board.field.create', 'board_field', id, { board: board.slug, key: input.field_key }).run();
+  return c.json({ ok: true, id }, 201);
+});
+app.patch('/api/admin/boards/:slug/fields/:id', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.json({ error: 'not_found' }, 404);
+  const current = await c.env.DB.prepare('SELECT * FROM board_fields WHERE id=? AND board_slug=?').bind(c.req.param('id'), board.slug).first<BoardField>();
+  if (!current) return c.json({ error: 'not_found' }, 404);
+  const input = fieldSettingsInput(await jsonBody(c), current);
+  if (!input) return c.json({ error: 'invalid_field', message: '필드 설정을 확인해 주세요.' }, 400);
+  const valueCount = await c.env.DB.prepare("SELECT COUNT(*) count FROM post_field_values WHERE field_id=? AND value_text<>''").bind(current.id).first<{ count: number }>();
+  if (Number(valueCount?.count || 0) > 0 && (input.field_key !== current.field_key || input.field_type !== current.field_type)) {
+    return c.json({ error: 'field_locked', message: '이미 저장된 값이 있는 필드는 키와 입력 유형을 변경할 수 없습니다.' }, 409);
+  }
+  try {
+    await c.env.DB.prepare(
+      `UPDATE board_fields SET field_key=?,field_label=?,field_type=?,required=?,options_json=?,description=?,placeholder=?,enabled=?,show_public=?,sort_order=?,updated_at=? WHERE id=? AND board_slug=?`,
+    ).bind(input.field_key, input.field_label, input.field_type, input.required, input.options_json, input.description, input.placeholder, input.enabled, input.show_public, input.sort_order, Date.now(), current.id, board.slug).run();
+  } catch (error) {
+    if (isUniqueConstraint(error)) return c.json({ error: 'duplicate_field_key', message: '이미 사용 중인 필드 키입니다.' }, 409);
+    throw error;
+  }
+  await auditFor(c, 'board.field.update', 'board_field', current.id, { board: board.slug, key: input.field_key }).run();
+  return c.json({ ok: true });
+});
+app.delete('/api/admin/boards/:slug/fields/:id', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.json({ error: 'not_found' }, 404);
+  const result = await c.env.DB.prepare('UPDATE board_fields SET enabled=0,updated_at=? WHERE id=? AND board_slug=?').bind(Date.now(), c.req.param('id'), board.slug).run();
+  if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
+  await auditFor(c, 'board.field.disable', 'board_field', c.req.param('id'), { board: board.slug }).run();
+  return c.json({ ok: true });
+});
+app.post('/api/admin/boards/:slug/fields/reorder', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.json({ error: 'not_found' }, 404);
+  const data = await jsonBody(c);
+  const ids = Array.isArray(data.ids) ? data.ids.map((value) => String(value)) : [];
+  const fields = await listBoardFields(c.env.DB, board.slug, true);
+  const allowed = new Set(fields.map((field) => field.id));
+  if (!ids.length || ids.length !== new Set(ids).size || ids.some((id) => !allowed.has(id))) return c.json({ error: 'invalid_order' }, 400);
+  await c.env.DB.batch(ids.map((id, index) => c.env.DB.prepare('UPDATE board_fields SET sort_order=?,updated_at=? WHERE id=? AND board_slug=?').bind(index, Date.now(), id, board.slug)));
+  await auditFor(c, 'board.field.reorder', 'board', board.slug, { ids }).run();
+  return c.json({ ok: true });
+});
+app.get('/api/admin/boards/:slug/posts', async (c) => {
+  const denied = requireApiPermission(c, 'content.read');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.json({ error: 'not_found' }, 404);
+  const page = Math.max(1, Number.parseInt(c.req.query('page') || '1', 10) || 1);
+  const pageSize = Math.max(1, Math.min(100, Number.parseInt(c.req.query('pageSize') || String(board.posts_per_page), 10) || board.posts_per_page));
+  const search = (c.req.query('q') || '').trim().slice(0, 100);
+  const clauses = ['board=?', 'deleted_at IS NULL'];
+  const values: Array<string | number> = [board.slug];
+  if (search) { clauses.push('(instr(title,?)>0 OR instr(body,?)>0 OR instr(excerpt,?)>0)'); values.push(search, search, search); }
+  const where = ` WHERE ${clauses.join(' AND ')}`;
+  const listSql = board.slug === 'activity'
+    ? `${activityMetaQueryCte}
+       SELECT posts.id,posts.slug,posts.type,posts.status,posts.board,posts.title,posts.excerpt,posts.category,posts.display_order,
+         COALESCE(activity_meta.category, '') activity_category,
+         NULLIF(COALESCE(activity_meta.event_date, ''), '') event_date,
+         posts.approval_status,posts.created_at,posts.updated_at
+       FROM posts posts LEFT JOIN activity_meta ON activity_meta.post_id=posts.id${where}
+       ORDER BY ${boardPostOrder(board, 'posts', 'activity_meta')} LIMIT ? OFFSET ?`
+    : `SELECT id,slug,type,status,board,title,excerpt,category,display_order,
+         COALESCE(${activityFieldValueSql('activity_category')}, '') activity_category,
+         NULLIF(COALESCE(${activityFieldValueSql('event_date')}, ''), '') event_date,
+         approval_status,created_at,updated_at FROM posts${where}
+       ORDER BY ${boardPostOrder(board)} LIMIT ? OFFSET ?`;
+  const [list, total] = await Promise.all([
+    c.env.DB.prepare(listSql).bind(...values, pageSize, (page - 1) * pageSize).all<Record<string, unknown>>(),
+    c.env.DB.prepare(`SELECT COUNT(*) count FROM posts${where}`).bind(...values).first<{ count: number }>(),
+  ]);
+  return c.json({ items: list.results, page, pageSize, total: Number(total?.count || 0) });
+});
+app.post('/api/admin/boards/:slug/posts', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.json({ error: 'not_found' }, 404);
+  const data = await jsonBody(c);
+  const input = readPostInput({ ...data, board: board.slug });
+  if (!input) return c.json({ error: 'invalid_input', message: '게시물 입력값과 예약 시간을 확인해 주세요.' }, 400);
+  const customFields = await validatePostFieldValues(c.env.DB, board.slug, activityCustomFieldPayload(data));
+  if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
+  if (['published', 'scheduled'].includes(input.status)) {
+    const publishDenied = requireApiPermission(c, 'content.publish');
+    if (publishDenied) return publishDenied;
+  }
+  const now = Date.now();
+  const result = await c.env.DB.prepare(
+    `INSERT INTO posts(slug,title,body,published,created_at,updated_at,type,status,board,display_order,
+      excerpt,published_at,scheduled_at,seo_title,seo_description,
+      image_key,image_alt,visibility,category,approval_status)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).bind(input.slug,input.title,input.body,input.status === 'published' ? 1 : 0,now,now,input.type,input.status,
+    board.slug,board.slug === 'activity' ? 0 : input.display_order,input.excerpt,
+    input.publishedAt,input.scheduled_at,input.seo_title,input.seo_description,input.image_key,input.image_alt,
+    input.visibility,input.category,'approved').run();
+  const id = Number(result.meta.last_row_id);
+  const created = await c.env.DB.prepare(
+    `SELECT id,slug,type,status,board,display_order,title,excerpt,body,
+      published_at,scheduled_at,seo_title,seo_description,image_key,image_alt,visibility,category,approval_status
+     FROM posts WHERE id=?`,
+  ).bind(id).first<PostSnapshot>();
+  if (!created) return c.json({ error: 'create_failed' }, 500);
+  await savePostFieldValues(c.env.DB, id, board.slug, customFields.values);
+  await c.env.DB.batch([revisionStatement(c.env.DB, created, c.get('adminActor').username), auditFor(c, 'content.create', 'post', String(id), { board: board.slug, status: input.status })]);
+  await snapshotPostFieldValues(c.env.DB, id);
+  await Promise.all([
+    syncPostTerms(c.env.DB, id, input.categories, input.tags),
+    syncMediaUsage(c.env.DB, input.image_key, 'post', String(id), 'featured', input.image_alt),
+    syncMediaUsageList(c.env.DB, mediaStorageKeysFromHtml(input.body || ''), 'post', String(id), 'body'),
+  ]);
+  return c.json({ ok: true, id }, 201);
+});
+app.patch('/api/admin/boards/:slug/posts/:id', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  const id = Number(c.req.param('id'));
+  if (!board || !Number.isSafeInteger(id) || id < 1) return c.json({ error: 'not_found' }, 404);
+  const current = await c.env.DB.prepare(
+    `SELECT id,slug,type,status,board,display_order,title,excerpt,body,
+      published_at,scheduled_at,seo_title,seo_description,image_key,image_alt,visibility,category,approval_status
+     FROM posts WHERE id=? AND board=? AND deleted_at IS NULL`,
+  ).bind(id, board.slug).first<PostSnapshot>();
+  if (!current) return c.json({ error: 'not_found' }, 404);
+  const data = await jsonBody(c);
+  const input = readPostInput({ ...data, board: board.slug }, current);
+  if (!input) return c.json({ error: 'invalid_input', message: '게시물 입력값과 예약 시간을 확인해 주세요.' }, 400);
+  const customFields = await validatePostFieldValues(c.env.DB, board.slug, activityCustomFieldPayload(data));
+  if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
+  if (!canTransitionPostStatus(current.status, input.status)) return c.json({ error: 'invalid_transition' }, 409);
+  if (['published', 'scheduled'].includes(input.status)) {
+    const publishDenied = requireApiPermission(c, 'content.publish');
+    if (publishDenied) return publishDenied;
+  }
+  const now = Date.now();
+  const result = await c.env.DB.prepare(
+    `UPDATE posts SET slug=?,type=?,status=?,title=?,excerpt=?,body=?,published=?,display_order=?,published_at=?,scheduled_at=?,
+      seo_title=?,seo_description=?,image_key=?,image_alt=?,
+      visibility=?,category=?,approval_status='approved',approved_at=?,approved_by=?,updated_at=?
+      WHERE id=? AND board=?`,
+  ).bind(input.slug,input.type,input.status,input.title,input.excerpt,input.body,input.status === 'published' ? 1 : 0,
+    board.slug === 'activity' ? 0 : input.display_order,input.publishedAt,input.scheduled_at,
+    input.seo_title,input.seo_description,input.image_key,input.image_alt,input.visibility,input.category,
+    input.status === 'published' ? now : null,c.get('adminActor').username,now,id,board.slug).run();
+  if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
+  const updated: PostSnapshot = { ...current, ...input, id, board: board.slug, display_order: board.slug === 'activity' ? 0 : input.display_order, published_at: input.publishedAt, approval_status: 'approved' };
+  await savePostFieldValues(c.env.DB, id, board.slug, customFields.values);
+  await c.env.DB.batch([revisionStatement(c.env.DB, updated, c.get('adminActor').username), auditFor(c, 'content.update', 'post', String(id), { board: board.slug, status: input.status })]);
+  await snapshotPostFieldValues(c.env.DB, id);
+  await Promise.all([
+    syncPostTerms(c.env.DB, id, input.categories, input.tags),
+    syncMediaUsage(c.env.DB, input.image_key, 'post', String(id), 'featured', input.image_alt),
+    syncMediaUsageList(c.env.DB, mediaStorageKeysFromHtml(input.body || ''), 'post', String(id), 'body'),
+  ]);
+  return c.json({ ok: true });
+});
+app.delete('/api/admin/boards/:slug/posts/:id', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const id = Number(c.req.param('id'));
+  if (!Number.isSafeInteger(id) || id < 1) return c.json({ error: 'invalid_id' }, 400);
+  const result = await c.env.DB.prepare("UPDATE posts SET deleted_at=?,status='archived',published=0,updated_at=? WHERE id=? AND board=? AND deleted_at IS NULL")
+    .bind(Date.now(), Date.now(), id, c.req.param('slug')).run();
+  if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
+  await c.env.DB.batch([c.env.DB.prepare('DELETE FROM media_usages WHERE owner_type=? AND owner_id=?').bind('post', String(id)), auditFor(c, 'content.delete', 'post', String(id), { board: c.req.param('slug') })]);
+  return c.json({ ok: true });
+});
+app.post('/api/admin/boards/:slug/posts/bulk', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.json({ error: 'not_found' }, 404);
+  const data = await jsonBody(c);
+  const ids = Array.isArray(data.ids) ? data.ids.map((value) => Number(value)).filter((value) => Number.isSafeInteger(value) && value > 0) : [];
+  const action = String(data.action || '');
+  if (!ids.length || !['published', 'draft', 'archived', 'delete'].includes(action)) return c.json({ error: 'invalid_input' }, 400);
+  if (action === 'published') {
+    const publishDenied = requireApiPermission(c, 'content.publish');
+    if (publishDenied) return publishDenied;
+  }
+  const now = Date.now();
+  const status = action === 'published' ? 'published' : action === 'draft' ? 'draft' : 'archived';
+  const statements = ids.map((id) => c.env.DB.prepare(
+    `UPDATE posts SET status=?,published=?,published_at=?,deleted_at=?,updated_at=?
+     WHERE id=? AND board=? AND deleted_at IS NULL`,
+  ).bind(status, action === 'published' ? 1 : 0, action === 'published' ? now : null, action === 'delete' ? now : null, now, id, board.slug));
+  statements.push(...ids.map((id) => auditFor(c, `board.post.bulk.${action}`, 'post', String(id), { board: board.slug })));
+  const results = await c.env.DB.batch(statements);
+  const updated = results.slice(0, ids.length).reduce((sum, result) => sum + Number(result.meta.changes || 0), 0);
+  return c.json({ ok: true, updated, deleted: action === 'delete' ? updated : 0 });
+});
+app.post('/api/admin/comments/bulk', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const data = await jsonBody(c);
+  const ids = Array.isArray(data.ids) ? data.ids.map((value) => String(value)).filter((value) => /^[a-f0-9]{16,64}$/i.test(value)) : [];
+  const action = String(data.action || '');
+  if (!ids.length || !['approved', 'rejected', 'spam', 'delete'].includes(action)) return c.json({ error: 'invalid_input' }, 400);
+  if (action === 'approved') {
+    const publishDenied = requireApiPermission(c, 'content.publish');
+    if (publishDenied) return publishDenied;
+  }
+  const statements = action === 'delete'
+    ? ids.map((id) => c.env.DB.prepare('DELETE FROM post_comments WHERE id=?').bind(id))
+    : ids.map((id) => c.env.DB.prepare('UPDATE post_comments SET status=?,updated_at=? WHERE id=?').bind(action, Date.now(), id));
+  statements.push(...ids.map((id) => auditFor(c, `comment.bulk.${action}`, 'comment', id)));
+  const results = await c.env.DB.batch(statements);
+  const updated = results.slice(0, ids.length).reduce((sum, result) => sum + Number(result.meta.changes || 0), 0);
+  return c.json({ ok: true, updated, deleted: action === 'delete' ? updated : 0 });
+});
+app.post('/api/admin/boards/:slug/posts/:id/attachments', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  const postId = Number(c.req.param('id'));
+  if (!board || !Number.isSafeInteger(postId) || postId < 1 || !board.attachments_enabled || board.max_attachment_bytes < 1) return c.json({ error: 'not_found' }, 404);
+  const post = await c.env.DB.prepare('SELECT id FROM posts WHERE id=? AND board=? AND deleted_at IS NULL').bind(postId, board.slug).first();
+  if (!post) return c.json({ error: 'not_found' }, 404);
+  const parsed = await c.req.parseBody();
+  const file = parsed.file;
+  if (!(file instanceof File)) return c.json({ error: 'invalid_file', message: '첨부파일을 선택해 주세요.' }, 400);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const hardLimit = 50 * 1024 * 1024;
+  const limit = Math.min(board.max_attachment_bytes, hardLimit);
+  if (!bytes.length || bytes.length > limit) return c.json({ error: 'invalid_file', message: `첨부파일은 ${Math.floor(limit / 1024 / 1024)}MB 이하만 업로드할 수 있습니다.` }, 400);
+  const isPdf = bytes.length >= 5 && String.fromCharCode(...bytes.slice(0, 5)) === '%PDF-';
+  const detectedImage = imageType(bytes);
+  const mimeType = isPdf ? 'application/pdf' : detectedImage?.contentType || '';
+  if (!mimeType || (isPdf && bytes.length > 10 * 1024 * 1024)) return c.json({ error: 'invalid_file_type', message: 'JPG, PNG, WebP 또는 PDF 파일만 업로드할 수 있습니다.' }, 400);
+  const extension = isPdf ? 'pdf' : detectedImage?.extension || 'bin';
+  const id = randomHex(16);
+  const key = `site/attachments/${id}.${extension}`;
+  const originalName = String(file.name || 'attachment').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 180) || `attachment.${extension}`;
+  const sha256 = await digestHex(bytes);
+  await c.env.STORAGE.put(key, bytes, { httpMetadata: { contentType: mimeType } });
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO post_attachments(id,post_id,storage_key,original_name,mime_type,file_size,sha256,uploaded_by,created_at)
+         VALUES(?,?,?,?,?,?,?,?,?)`,
+      ).bind(id, postId, key, originalName, mimeType, bytes.length, sha256, c.get('adminActor').username, Date.now()),
+      auditFor(c, 'post.attachment.upload', 'post', String(postId), { attachmentId: id, mimeType, fileSize: bytes.length }),
+    ]);
+  } catch (error) {
+    await c.env.STORAGE.delete(key);
+    throw error;
+  }
+  return c.json({ ok: true, id, key, url: `/media/attachments/${id}`, originalName, mimeType, fileSize: bytes.length }, 201);
+});
+app.post('/api/admin/modules', async (c) => {
+  const actor = c.get('adminActor');
+  if (!isSuperAdmin(actor.role)) return c.json({ error: 'permission_denied' }, 403);
+  const data = await jsonBody(c);
+  const modules = Array.isArray(data.modules) ? data.modules.filter((value): value is string => typeof value === 'string') : [];
+  const selected = [...new Set(['dashboard', 'modules', 'settings', ...modules])];
+  const errors = validateModuleConfiguration(selected);
+  if (errors.length) return c.json({ error: 'invalid_module_configuration', details: errors }, 400);
+  await c.env.DB.batch([
+    c.env.DB.prepare("INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(JSON.stringify(selected), Date.now()),
+    auditFor(c, 'modules.update', 'settings', 'enabled_modules', { modules: selected }),
+  ]);
+  return c.json({ ok: true });
+});
+registerUserAdminApi(app);
+registerShopAdminApi(app);
+registerLmsAdminApi(app);
+registerOperationsAdminApi(app);
+app.post('/api/admin/logout', async (c) => {
+  await clearAdminSession(c);
+  return c.json({ ok: true });
+});
+app.post('/api/admin/media', async (c) => {
+  const denied = requireApiPermission(c, 'media.manage');
+  if (denied) return denied;
+  const mediaSettings = await settings(c.env.DB, [
+    'media_max_file_size_mb', 'media_max_pixels', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_duplicate_policy',
+  ]);
+  const mediaPolicy = mediaPolicyFromSettings(mediaSettings);
+  const maxBytes = mediaPolicy.maxFileSizeMb * 1024 * 1024;
+  const allowedFormats = [
+    mediaPolicy.allowJpeg ? 'JPG' : '',
+    mediaPolicy.allowPng ? 'PNG' : '',
+    mediaPolicy.allowWebp ? 'WebP' : '',
+  ].filter(Boolean).join(', ');
+  const contentLength = Number(c.req.header('Content-Length') || '0');
+  if (contentLength > maxBytes) {
+    return c.json({ error: 'invalid_file', message: `파일당 ${mediaPolicy.maxFileSizeMb}MB 이하 이미지를 선택해 주세요.` }, 400);
+  }
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  if (bytes.length < 1 || bytes.length > maxBytes) {
+    return c.json({ error: 'invalid_file', message: `파일당 ${mediaPolicy.maxFileSizeMb}MB 이하 이미지를 선택해 주세요.` }, 400);
+  }
+  const detected = imageType(bytes);
+  if (!detected) {
+    return c.json({ error: 'invalid_file_type', message: `${allowedFormats || '허용된 형식'} 이미지만 업로드할 수 있습니다.` }, 400);
+  }
+  if (!mediaTypeAllowed(mediaPolicy, detected.contentType)) {
+    return c.json({ error: 'invalid_file_type', message: `${allowedFormats || '허용된 형식'} 이미지만 업로드할 수 있습니다.` }, 400);
+  }
+  if (detected.width * detected.height > mediaPolicy.maxPixels) {
+    return c.json({ error: 'image_too_large', message: `이미지 픽셀 수가 ${mediaPolicy.maxPixels / 1_000_000}MP를 넘을 수 없습니다.` }, 400);
+  }
+  const sha256 = await digestHex(bytes);
+  const duplicate = await c.env.DB.prepare(
+    `SELECT id,storage_key FROM media_assets
+     WHERE sha256=? AND status='active' LIMIT 1`,
+  ).bind(sha256).first<{ id: string; storage_key: string }>();
+  if (duplicate && mediaPolicy.duplicatePolicy === 'reject') {
+    return c.json({ error: 'duplicate_file', message: '같은 파일이 이미 미디어 라이브러리에 있습니다.' }, 409);
+  }
+  if (duplicate) {
+    await auditFor(c, 'media.reuse', 'media', duplicate.id, { sha256 }).run();
+    return c.json({ ok: true, id: duplicate.id, key: duplicate.storage_key, url: `/media/${duplicate.storage_key}`, reused: true });
+  }
+  const now = Date.now();
+  const assetId = randomHex(16);
+  const key = `site/uploads/${now}-${randomHex(8)}.${detected.extension}`;
+  let originalName = '';
+  try {
+    originalName = decodeURIComponent(c.req.header('X-File-Name') || '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 180);
+  } catch {
+    originalName = '';
+  }
+  await c.env.STORAGE.put(key, bytes, { httpMetadata: { contentType: detected.contentType } });
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO media_assets(
+           id,storage_key,original_name,mime_type,file_size,status,uploaded_by,created_at,width,height,sha256
+         ) VALUES(?,?,?,?,?,'active',?,?,?,?,?)`,
+      ).bind(assetId, key, originalName, detected.contentType, bytes.length, c.get('adminActor').username, now, detected.width, detected.height, sha256),
+      auditFor(c, 'media.upload', 'media', assetId, { mimeType: detected.contentType, fileSize: bytes.length, width: detected.width, height: detected.height }),
+    ]);
+  } catch (error) {
+    await c.env.STORAGE.delete(key);
+    throw error;
+  }
+  return c.json({ ok: true, id: assetId, key, url: `/media/${key}` }, 201);
+});
+app.post('/api/admin/media/:id/thumbnail', async (c) => {
+  const denied = requireApiPermission(c, 'media.manage');
+  if (denied) return denied;
+  const contentLength = Number(c.req.header('Content-Length') || '0');
+  if (contentLength > 512 * 1024) return c.json({ error: 'invalid_thumbnail', message: '목록용 미리보기는 512KB 이하이어야 합니다.' }, 400);
+  const asset = await c.env.DB.prepare("SELECT id FROM media_assets WHERE id=? AND status='active'").bind(c.req.param('id')).first<{ id: string }>();
+  if (!asset) return c.json({ error: 'not_found' }, 404);
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  const detected = imageType(bytes);
+  if (!detected || detected.contentType !== 'image/webp' || detected.width > 480 || detected.height > 480) {
+    return c.json({ error: 'invalid_thumbnail', message: '목록용 미리보기 형식이나 크기를 확인해 주세요.' }, 400);
+  }
+  await c.env.STORAGE.put(`site/thumbs/${asset.id}.webp`, bytes, { httpMetadata: { contentType: 'image/webp' } });
+  return c.json({ ok: true, url: `/media/site/thumbs/${asset.id}.webp` });
+});
+app.delete('/api/admin/media/:id', async (c) => {
+  const denied = requireApiPermission(c, 'media.manage');
+  if (denied) return denied;
+  const item = await c.env.DB.prepare(
+    `SELECT m.id,m.storage_key,COUNT(u.media_id) usage_count
+     FROM media_assets m LEFT JOIN media_usages u ON u.media_id=m.id
+     WHERE m.id=? AND m.status='active' GROUP BY m.id`,
+  ).bind(c.req.param('id')).first<{ id: string; storage_key: string; usage_count: number }>();
+  if (!item) return c.json({ error: 'not_found' }, 404);
+  if (Number(item.usage_count) > 0) {
+    return c.json({ error: 'media_in_use', message: '사용 중인 파일은 삭제할 수 없습니다.' }, 409);
+  }
+  const outboxId = randomHex(16);
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE media_assets SET status='deleted',deleted_at=? WHERE id=?").bind(Date.now(), item.id),
+    auditFor(c, 'media.delete', 'media', item.id),
+    outboxStatement(c.env.DB, {
+      id: outboxId,
+      eventType: 'media.object.delete',
+      aggregateType: 'media',
+      aggregateId: item.id,
+      payload: { storageKey: item.storage_key },
+    }),
+  ]);
+  try {
+    await c.env.STORAGE.delete(item.storage_key);
+    await c.env.DB.prepare(
+      "UPDATE outbox_events SET status='completed',completed_at=? WHERE id=?",
+    ).bind(Date.now(), outboxId).run();
+    return c.json({ ok: true });
+  } catch {
+    await c.env.DB.prepare(
+      "UPDATE outbox_events SET status='failed',last_error='r2_delete_failed',available_at=? WHERE id=?",
+    ).bind(Date.now() + 60_000, outboxId).run();
+    return c.json({ ok: true, cleanupPending: true });
+  }
+});
+app.post('/api/admin/inquiries/:id/reply', async (c) => {
+  const denied = requireApiPermission(c, 'inquiries.manage');
+  if (denied) return denied;
+  const data = await jsonBody(c);
+  const body = text(data.body, 1, 5000);
+  if (!body) return c.json({ error: 'invalid_input' }, 400);
+  const now = Date.now();
+  const inquiry = await c.env.DB.prepare('SELECT id,status FROM inquiries WHERE id=?')
+    .bind(c.req.param('id'))
+    .first<{ id: string; status: InquiryStatus }>();
+  if (!inquiry) return c.json({ error: 'not_found' }, 404);
+  const statements = [
+    c.env.DB.prepare(
+      'INSERT INTO inquiry_replies(inquiry_id,body,created_at,updated_at) VALUES(?,?,?,?)',
+    ).bind(c.req.param('id'), body, now, now),
+    c.env.DB.prepare("UPDATE inquiries SET status='replied',updated_at=? WHERE id=?").bind(
+      now,
+      c.req.param('id'),
+    ),
+    auditFor(c, 'inquiry.reply.create', 'inquiry', inquiry.id),
+  ];
+  if (inquiry.status !== 'replied') {
+    statements.push(c.env.DB.prepare(
+      'INSERT INTO inquiry_status_history(inquiry_id,previous_status,next_status,actor_id,created_at) VALUES(?,?,?,?,?)',
+    ).bind(inquiry.id, inquiry.status, 'replied', c.get('adminActor').username, now));
+  }
+  await c.env.DB.batch(statements);
+  return c.json({ ok: true });
+});
+app.patch('/api/admin/inquiries/:id/replies/:replyId', async (c) => {
+  const denied = requireApiPermission(c, 'inquiries.manage');
+  if (denied) return denied;
+  const replyId = Number(c.req.param('replyId'));
+  const data = await jsonBody(c);
+  const body = text(data.body, 1, 5000);
+  if (!Number.isSafeInteger(replyId) || replyId < 1 || !body) {
+    return c.json({ error: 'invalid_input' }, 400);
+  }
+  const result = await c.env.DB.prepare(
+    'UPDATE inquiry_replies SET body=?,updated_at=? WHERE id=? AND inquiry_id=?',
+  ).bind(body, Date.now(), replyId, c.req.param('id')).run();
+  if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
+  await auditFor(c, 'inquiry.reply.update', 'inquiry', c.req.param('id'), { replyId }).run();
+  return c.json({ ok: true });
+});
+app.post('/api/admin/inquiries/:id/status', async (c) => {
+  const denied = requireApiPermission(c, 'inquiries.manage');
+  if (denied) return denied;
+  const status = String((await jsonBody(c)).status || '');
+  if (!statuses.has(status)) return c.json({ error: 'invalid_status' }, 400);
+  const inquiry = await c.env.DB.prepare('SELECT id,status FROM inquiries WHERE id=?')
+    .bind(c.req.param('id')).first<{ id: string; status: InquiryStatus }>();
+  if (!inquiry) return c.json({ error: 'not_found' }, 404);
+  if (inquiry.status === status) return c.json({ ok: true });
+  const now = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE inquiries SET status=?,updated_at=? WHERE id=?').bind(status, now, inquiry.id),
+    c.env.DB.prepare(
+      'INSERT INTO inquiry_status_history(inquiry_id,previous_status,next_status,actor_id,created_at) VALUES(?,?,?,?,?)',
+    ).bind(inquiry.id, inquiry.status, status, c.get('adminActor').username, now),
+    auditFor(c, 'inquiry.status.update', 'inquiry', inquiry.id, { from: inquiry.status, to: status }),
+  ]);
+  return c.json({ ok: true });
+});
+app.post('/api/admin/inquiries/:id/note', async (c) => {
+  const denied = requireApiPermission(c, 'inquiries.manage');
+  if (denied) return denied;
+  const note = optionalText((await jsonBody(c)).note, 2000);
+  if (note === null) return c.json({ error: 'invalid_input' }, 400);
+  const result = await c.env.DB.prepare('UPDATE inquiries SET internal_note=?,updated_at=? WHERE id=?')
+    .bind(note, Date.now(), c.req.param('id'))
+    .run();
+  if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
+  await auditFor(c, 'inquiry.note.update', 'inquiry', c.req.param('id'), { hasNote: Boolean(note) }).run();
+  return c.json({ ok: true });
+});
+
+app.post('/api/admin/inquiries/:id/case-draft', async (c) => {
+  const inquiryDenied = requireApiPermission(c, 'inquiries.manage');
+  if (inquiryDenied) return inquiryDenied;
+  const contentDenied = requireApiPermission(c, 'content.manage');
+  if (contentDenied) return contentDenied;
+  const inquiry = await c.env.DB.prepare(
+    'SELECT id,category,subject,body,publish_consent FROM inquiries WHERE id=?',
+  ).bind(c.req.param('id')).first<Pick<InquiryRow, 'id' | 'category' | 'subject' | 'body' | 'publish_consent'>>();
+  if (!inquiry) return c.json({ error: 'not_found' }, 404);
+  if (!inquiry.publish_consent) {
+    return c.json({ error: 'consent_required', message: '사례 활용에 동의하지 않은 문의입니다.' }, 409);
+  }
+  const existing = await c.env.DB.prepare(
+    "SELECT id FROM posts WHERE source_inquiry_id=? AND board='case' AND deleted_at IS NULL",
+  ).bind(inquiry.id).first();
+  if (existing) {
+    return c.json({ error: 'already_created', message: '이미 사례 초안이 생성되었습니다.' }, 409);
+  }
+  const now = Date.now();
+  const slug = `inquiry-${inquiry.id.replace(/-/g, '').slice(0, 16)}`;
+  const result = await c.env.DB.prepare(
+    `INSERT INTO posts(
+       slug,category,title,excerpt,body,published,created_at,updated_at,type,status,board,
+       display_order,seo_title,seo_description,image_alt,visibility,source_inquiry_id,
+       approval_status
+     ) VALUES(?,?,?,?,?,0,?,?, 'post','draft','case',0,?,?,?,'public',?,'approved')`,
+  ).bind(
+    slug,
+    inquiry.category,
+    inquiry.subject,
+    '문의 내용을 바탕으로 생성된 비공개 초안입니다. 공개 전 개인정보 삭제와 사실관계를 확인하세요.',
+    inquiry.body,
+    now,
+    now,
+    inquiry.subject,
+    '문의 내용을 바탕으로 생성된 비공개 초안입니다.',
+    inquiry.subject,
+    inquiry.id,
+  ).run();
+  await auditFor(c, 'case.create_from_inquiry', 'case', String(result.meta.last_row_id), { inquiryId: inquiry.id }).run();
+  return c.json({ ok: true, id: result.meta.last_row_id, slug }, 201);
+});
+
+app.post('/api/admin/content/:type', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const type = c.req.param('type');
+  const data = await jsonBody(c);
+  const now = Date.now();
+  if (type === 'case') {
+    const slug = String(data.slug || '');
+    const category = String(data.category || '');
+    const title = text(data.title, 2, 100);
+    const summary = text(data.summary, 2, 300);
+    const body = text(data.body, 2, 10000);
+    if (!/^[a-z0-9-]{1,100}$/.test(slug) || !categories.has(category) || !title || !summary || !body)
+      return c.json({ error: 'invalid_input' }, 400);
+    if (data.published === true && data.anonymizedConfirmed !== true) {
+      return c.json({ error: 'anonymization_required', message: '공개 전 익명화 확인이 필요합니다.' }, 400);
+    }
+    const sortOrder = integer(data.sortOrder, 0, 1_000_000);
+    if (sortOrder === null) return c.json({ error: 'invalid_input' }, 400);
+    const result = await c.env.DB.prepare(
+      `INSERT INTO posts(slug,category,title,excerpt,body,published,created_at,updated_at,type,status,board,
+        display_order,seo_title,seo_description,image_alt,visibility,approval_status)
+       VALUES(?,?,?,?,?, ?,?,?, 'post',?,?, ?,?,?,?,'public','approved')`,
+    ).bind(slug, category, title, summary, body, data.published === true ? 1 : 0, now, now,
+      data.published === true ? 'published' : 'draft', 'case', sortOrder, title, summary, title).run();
+    await auditFor(c, 'content.create', 'case', String(result.meta.last_row_id), { published: data.published === true }).run();
+    return c.json({ ok: true, id: result.meta.last_row_id }, 201);
+  } else if (type === 'faq') {
+    const question = text(data.question, 2, 200);
+    const answer = text(data.answer, 2, 3000);
+    if (!question || !answer) return c.json({ error: 'invalid_input' }, 400);
+    const sortOrder = integer(data.sortOrder, 0, 1_000_000);
+    if (sortOrder === null) return c.json({ error: 'invalid_input' }, 400);
+    const faqSlug = `faq-${randomHex(8)}`;
+    const result = await c.env.DB.prepare(
+      `INSERT INTO posts(slug,title,body,excerpt,published,created_at,updated_at,type,status,board,
+        display_order,seo_title,seo_description,visibility,approval_status)
+       VALUES(?,?,?,?,?,?,?,'post',?,?,?, ?,?,?, 'public','approved')`,
+    ).bind(faqSlug, question, answer, answer.slice(0, 300), data.published === true ? 1 : 0, now, now,
+      data.published === true ? 'published' : 'draft', 'faq', sortOrder, question, answer.slice(0, 200)).run();
+    await auditFor(c, 'content.create', 'faq', String(result.meta.last_row_id), { published: data.published === true }).run();
+    return c.json({ ok: true, id: result.meta.last_row_id }, 201);
+  } else if (type === 'post') {
+    const input = readPostInput(data);
+    if (!input) return c.json({ error: 'invalid_input', message: '게시물 입력값과 예약 시간을 확인해 주세요.' }, 400);
+    const customFields = await validatePostFieldValues(c.env.DB, input.board, activityCustomFieldPayload(data));
+    if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
+    if (['published', 'scheduled'].includes(input.status)) {
+      const publishDenied = requireApiPermission(c, 'content.publish');
+      if (publishDenied) return publishDenied;
+    }
+    const result = await c.env.DB.prepare(
+      `INSERT INTO posts(
+         slug,title,body,published,created_at,updated_at,type,status,board,display_order,excerpt,published_at,scheduled_at,seo_title,
+         seo_description,image_key,image_alt,visibility,category,approval_status
+       ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).bind(
+      input.slug, input.title, input.body, input.status === 'published' ? 1 : 0, now, now,
+      input.type, input.status, input.board, input.board === 'activity' ? 0 : input.display_order, input.excerpt, input.publishedAt,
+      input.scheduled_at, input.seo_title, input.seo_description, input.image_key, input.image_alt,
+      input.visibility, input.category, 'approved',
+    ).run();
+    const postId = Number(result.meta.last_row_id);
+    const created = await c.env.DB.prepare(
+      `SELECT id,slug,type,status,board,display_order,
+       title,excerpt,body,published_at,scheduled_at,seo_title,seo_description,image_key,image_alt,visibility,category,approval_status
+       FROM posts WHERE id=?`,
+    ).bind(postId).first<PostSnapshot>();
+    if (!created) throw new Error('post_create_read_failed');
+    await savePostFieldValues(c.env.DB, postId, input.board, customFields.values);
+    await c.env.DB.batch([
+      revisionStatement(c.env.DB, created, c.get('adminActor').username),
+      auditFor(c, 'content.create', 'post', String(postId), { status: input.status }),
+    ]);
+    await snapshotPostFieldValues(c.env.DB, postId);
+    await Promise.all([
+      syncPostTerms(c.env.DB, postId, input.categories, input.tags),
+      syncMediaUsage(c.env.DB, input.image_key, 'post', String(postId), 'featured', input.image_alt),
+      syncMediaUsageList(c.env.DB, mediaStorageKeysFromHtml(input.body || ''), 'post', String(postId), 'body'),
+    ]);
+    return c.json({ ok: true, id: result.meta.last_row_id }, 201);
+  } else return c.json({ error: 'invalid_type' }, 404);
+  return c.json({ ok: true }, 201);
+});
+
+app.get('/api/admin/posts/slug-available', async (c) => {
+  const denied = requireApiPermission(c, 'content.read');
+  if (denied) return denied;
+  const slug = c.req.query('slug') || '';
+  const excludeValue = Number(c.req.query('exclude') || '0');
+  const exclude = Number.isSafeInteger(excludeValue) && excludeValue > 0 ? excludeValue : 0;
+  if (!/^[a-z0-9-]{1,100}$/.test(slug)) return c.json({ error: 'invalid_slug' }, 400);
+  const existing = await c.env.DB.prepare(
+    'SELECT id FROM posts WHERE slug=? AND (?=0 OR id<>?) LIMIT 1',
+  ).bind(slug, exclude, exclude).first();
+  return c.json({ available: !existing });
+});
+
+app.patch('/api/admin/content/:type/:id', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const type = c.req.param('type');
+  const id = Number(c.req.param('id'));
+  if (!Number.isSafeInteger(id) || id < 1) return c.json({ error: 'invalid_id' }, 400);
+  const data = await jsonBody(c);
+  const now = Date.now();
+  if (type === 'case') {
+    const slug = String(data.slug || '');
+    const category = String(data.category || '');
+    const title = text(data.title, 2, 100);
+    const summary = text(data.summary, 2, 300);
+    const body = text(data.body, 2, 10000);
+    if (!/^[a-z0-9-]{1,100}$/.test(slug) || !categories.has(category) || !title || !summary || !body)
+      return c.json({ error: 'invalid_input' }, 400);
+    if (data.published === true && data.anonymizedConfirmed !== true) {
+      return c.json({ error: 'anonymization_required', message: '공개 전 익명화 확인이 필요합니다.' }, 400);
+    }
+    const sortOrder = integer(data.sortOrder, 0, 1_000_000);
+    if (sortOrder === null) return c.json({ error: 'invalid_input' }, 400);
+    const result = await c.env.DB.prepare(
+      `UPDATE posts SET slug=?,category=?,title=?,excerpt=?,body=?,published=?,status=?,
+       display_order=?,updated_at=?,published_at=?,seo_title=?,seo_description=?,image_alt=?
+       WHERE id=? AND board='case' AND deleted_at IS NULL`,
+    ).bind(slug, category, title, summary, body, data.published === true ? 1 : 0,
+      data.published === true ? 'published' : 'draft', sortOrder, now,
+      data.published === true ? now : null, title, summary, title, id).run();
+    if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
+  } else if (type === 'faq') {
+    const question = text(data.question, 2, 200);
+    const answer = text(data.answer, 2, 3000);
+    if (!question || !answer) return c.json({ error: 'invalid_input' }, 400);
+    const sortOrder = integer(data.sortOrder, 0, 1_000_000);
+    if (sortOrder === null) return c.json({ error: 'invalid_input' }, 400);
+    const result = await c.env.DB.prepare(
+      `UPDATE posts SET title=?,body=?,excerpt=?,published=?,status=?,display_order=?,updated_at=?,
+       published_at=?,seo_title=?,seo_description=? WHERE id=? AND board='faq' AND deleted_at IS NULL`,
+    ).bind(question, answer, answer.slice(0, 300), data.published === true ? 1 : 0,
+      data.published === true ? 'published' : 'draft', sortOrder, now,
+      data.published === true ? now : null, question, answer.slice(0, 200), id).run();
+    if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
+  } else if (type === 'post') {
+    const current = await c.env.DB.prepare(
+      `SELECT id,slug,type,status,board,display_order,
+       title,excerpt,body,published_at,scheduled_at,seo_title,seo_description,image_key,image_alt,visibility,category,approval_status
+       FROM posts WHERE id=?`,
+    ).bind(id).first<PostSnapshot>();
+    if (!current) return c.json({ error: 'not_found' }, 404);
+    const input = readPostInput(data, current);
+    if (!input) return c.json({ error: 'invalid_input', message: '게시물 입력값과 예약 시간을 확인해 주세요.' }, 400);
+    const customFields = await validatePostFieldValues(c.env.DB, input.board, activityCustomFieldPayload(data));
+    if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
+    if (!canTransitionPostStatus(current.status, input.status)) {
+      return c.json({ error: 'invalid_transition', message: '현재 상태에서 선택한 상태로 변경할 수 없습니다.' }, 409);
+    }
+    if (['published', 'scheduled'].includes(input.status)) {
+      const publishDenied = requireApiPermission(c, 'content.publish');
+      if (publishDenied) return publishDenied;
+    }
+    const result = await c.env.DB.prepare(
+      `UPDATE posts SET slug=?,type=?,status=?,title=?,excerpt=?,body=?,published=?,
+       board=?,display_order=?,published_at=?,
+       scheduled_at=?,seo_title=?,seo_description=?,image_key=?,image_alt=?,visibility=?,category=?,
+       approval_status=?,approved_at=?,approved_by=?,updated_at=?
+       WHERE id=?`,
+    ).bind(
+      input.slug, input.type, input.status, input.title, input.excerpt, input.body,
+      input.status === 'published' ? 1 : 0, input.board, input.board === 'activity' ? 0 : input.display_order, input.publishedAt,
+      input.scheduled_at, input.seo_title, input.seo_description, input.image_key,
+      input.image_alt, input.visibility, input.category, input.status === 'published' ? 'approved' : 'approved',
+      input.status === 'published' ? now : null, c.get('adminActor').username, now, id,
+    ).run();
+    if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
+    const updated: PostSnapshot = {
+      id,
+      slug: input.slug,
+      type: input.type,
+      status: input.status,
+      board: input.board,
+      display_order: input.board === 'activity' ? 0 : input.display_order,
+      title: input.title,
+      excerpt: input.excerpt,
+      body: input.body,
+      published_at: input.publishedAt,
+      scheduled_at: input.scheduled_at,
+      seo_title: input.seo_title,
+      seo_description: input.seo_description,
+      image_key: input.image_key,
+      image_alt: input.image_alt,
+      visibility: input.visibility,
+      category: input.category,
+      approval_status: 'approved',
+    };
+    await savePostFieldValues(c.env.DB, id, input.board, customFields.values);
+    await revisionStatement(c.env.DB, updated, c.get('adminActor').username).run();
+    await snapshotPostFieldValues(c.env.DB, id);
+    await Promise.all([
+      syncPostTerms(c.env.DB, id, input.categories, input.tags),
+      syncMediaUsage(c.env.DB, input.image_key, 'post', String(id), 'featured', input.image_alt),
+      syncMediaUsageList(c.env.DB, mediaStorageKeysFromHtml(input.body || ''), 'post', String(id), 'body'),
+    ]);
+  } else return c.json({ error: 'invalid_type' }, 404);
+  await auditFor(c, 'content.update', type, String(id), type === 'post' ? { status: data.status } : { published: data.published === true }).run();
+  return c.json({ ok: true });
+});
+
+app.post('/api/admin/posts/:id/revisions/:revision/restore', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const id = Number(c.req.param('id'));
+  const revisionNumber = Number(c.req.param('revision'));
+  if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(revisionNumber) || revisionNumber < 1) {
+    return c.json({ error: 'invalid_id' }, 400);
+  }
+  const revision = await c.env.DB.prepare(
+    `SELECT post_id,slug,type,status,board,display_order,
+       title,excerpt,body,published_at,scheduled_at,seo_title,seo_description,image_key,image_alt,visibility,category,approval_status
+     FROM post_revisions WHERE post_id=? AND revision_number=?`,
+  ).bind(id, revisionNumber).first<PostSnapshot & { post_id: number }>();
+  if (!revision) return c.json({ error: 'not_found' }, 404);
+  if (['published', 'scheduled'].includes(revision.status)) {
+    const publishDenied = requireApiPermission(c, 'content.publish');
+    if (publishDenied) return publishDenied;
+  }
+  const now = Date.now();
+  await c.env.DB.prepare(
+    `UPDATE posts SET slug=?,type=?,status=?,title=?,excerpt=?,body=?,published=?,
+     board=?,display_order=?,published_at=?,
+     scheduled_at=?,seo_title=?,seo_description=?,image_key=?,image_alt=?,visibility=?,category=?,
+     approval_status=?,approved_at=?,approved_by=?,updated_at=?
+     WHERE id=?`,
+  ).bind(
+    revision.slug, revision.type, revision.status, revision.title, revision.excerpt,
+    revision.body, revision.status === 'published' ? 1 : 0, revision.board,
+    revision.display_order, revision.published_at, revision.scheduled_at,
+    revision.seo_title, revision.seo_description, revision.image_key,
+    revision.image_alt, revision.visibility ?? 'public', revision.category ?? '', revision.approval_status ?? 'approved',
+    revision.approval_status === 'approved' && revision.status === 'published' ? now : null,
+    revision.approval_status === 'approved' ? c.get('adminActor').username : null, now, id,
+  ).run();
+  await restorePostFieldValues(c.env.DB, id, revisionNumber);
+  await c.env.DB.batch([
+    revisionStatement(c.env.DB, { ...revision, id }, c.get('adminActor').username),
+    auditFor(c, 'post.revision.restore', 'post', String(id), { revision: revisionNumber }),
+  ]);
+  await snapshotPostFieldValues(c.env.DB, id);
+  await Promise.all([
+    syncMediaUsage(c.env.DB, revision.image_key, 'post', String(id), 'featured', revision.image_alt),
+    syncMediaUsageList(c.env.DB, mediaStorageKeysFromHtml(revision.body || ''), 'post', String(id), 'body'),
+  ]);
+  return c.json({ ok: true });
+});
+
+app.delete('/api/admin/content/:type/:id', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const id = Number(c.req.param('id'));
+  if (!Number.isSafeInteger(id) || id < 1) return c.json({ error: 'invalid_id' }, 400);
+  const type = c.req.param('type');
+  if (!['case', 'faq', 'post'].includes(type)) return c.json({ error: 'invalid_type' }, 404);
+  const result = await c.env.DB.prepare('UPDATE posts SET deleted_at=?,status=\'archived\',published=0,updated_at=? WHERE id=? AND deleted_at IS NULL')
+    .bind(Date.now(), Date.now(), id).run();
+  if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
+  await c.env.DB.prepare('DELETE FROM media_usages WHERE owner_type=? AND owner_id=?')
+    .bind(type === 'case' ? 'case' : 'post', String(id)).run();
+  await auditFor(c, 'content.delete', type, String(id)).run();
+  return c.json({ ok: true });
+});
+
+app.post('/api/admin/inquiries/settings', async (c) => {
+  const denied = requireApiPermission(c, 'settings.manage');
+  if (denied) return denied;
+  const data = await jsonBody(c);
+  const current = await settings(c.env.DB, inquiryEmailSettingKeys);
+  const currentEmailSettings = await inquiryEmailSettingsFromSiteSettings(current, c.env.DATA_ENCRYPTION_KEY);
+  const values: Record<string, string> = {};
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(data, key);
+  const booleanValue = (value: unknown, fallback: boolean) => {
+    if (typeof value === 'boolean') return value;
+    if (['1', 'true', 'on'].includes(String(value ?? '').toLowerCase())) return true;
+    if (['0', 'false', 'off', ''].includes(String(value ?? '').toLowerCase())) return false;
+    return fallback;
+  };
+  if (has('inquiry_email_enabled')) values.inquiry_email_enabled = booleanValue(data.inquiry_email_enabled, currentEmailSettings.enabled) ? '1' : '0';
+  if (has('inquiry_notification_email')) {
+    const raw = optionalText(data.inquiry_notification_email, 2_600);
+    if (raw === null) return c.json({ error: 'invalid_email', message: '알림 수신 이메일을 확인해 주세요.' }, 400);
+    const recipients = raw ? parseEmailList(raw) : [];
+    if (raw && !recipients) return c.json({ error: 'invalid_email', message: '알림 수신 이메일을 쉼표나 줄바꿈으로 구분해 입력해 주세요.' }, 400);
+    values.inquiry_notification_email = raw;
+  }
+  for (const key of ['inquiry_subject_prefix', 'smtp_host', 'smtp_username', 'smtp_from_name']) {
+    if (!has(key)) continue;
+    const value = optionalText(data[key], key === 'inquiry_subject_prefix' ? 100 : key === 'smtp_host' ? 253 : 254);
+    if (value === null || /[\r\n]/.test(value)) return c.json({ error: 'invalid_input', message: '문의 메일 설정 입력값을 확인해 주세요.' }, 400);
+    values[key] = value;
+  }
+  if (has('smtp_from_email')) {
+    const value = optionalText(data.smtp_from_email, 254);
+    if (value === null || (value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) {
+      return c.json({ error: 'invalid_email', message: '보내는 이메일 형식을 확인해 주세요.' }, 400);
+    }
+    values.smtp_from_email = value.toLowerCase();
+  }
+  if (has('smtp_port')) {
+    const value = integer(data.smtp_port, 1, 65_535);
+    if (value === null || ![465, 587, 2525].includes(value)) {
+      return c.json({ error: 'invalid_smtp_port', message: 'SMTP 포트는 465, 587 또는 2525만 사용할 수 있습니다.' }, 400);
+    }
+    values.smtp_port = String(value);
+  }
+  if (has('smtp_security')) {
+    const value = String(data.smtp_security || '');
+    if (!['ssl', 'starttls'].includes(value)) return c.json({ error: 'invalid_smtp_security', message: 'SMTP 보안 방식을 확인해 주세요.' }, 400);
+    values.smtp_security = value;
+  }
+  const passwordInput = typeof data.smtp_password === 'string' ? data.smtp_password : '';
+  const clearPassword = booleanValue(data.smtp_password_clear, false);
+  if (clearPassword) values.smtp_password_cipher = '';
+  else if (passwordInput) {
+    if (passwordInput.length > 300) return c.json({ error: 'invalid_input', message: 'SMTP 비밀번호를 확인해 주세요.' }, 400);
+    values.smtp_password_cipher = await encryptJson({ value: passwordInput }, c.env.DATA_ENCRYPTION_KEY);
+  }
+  const nextRaw = { ...current, ...values };
+  const next = await inquiryEmailSettingsFromSiteSettings(nextRaw, c.env.DATA_ENCRYPTION_KEY);
+  if (next.enabled && (!next.recipients.length || !next.smtpHost || !next.smtpFromEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.smtpFromEmail))) {
+    return c.json({ error: 'smtp_config_incomplete', message: '메일 알림을 사용하려면 수신 이메일, SMTP 서버, 보내는 이메일을 입력해 주세요.' }, 400);
+  }
+  if (next.enabled && next.smtpUsername && !next.smtpPassword) {
+    return c.json({ error: 'smtp_credentials_missing', message: 'SMTP 사용자명을 입력한 경우 비밀번호도 입력해 주세요.' }, 400);
+  }
+  if (next.smtpHost && /[\s<>]/.test(next.smtpHost)) return c.json({ error: 'invalid_smtp_host', message: 'SMTP 서버 주소를 확인해 주세요.' }, 400);
+  const saveFields = Object.entries(values);
+  if (saveFields.length) {
+    const now = Date.now();
+    await c.env.DB.batch([
+      ...saveFields.map(([key, value]) => c.env.DB.prepare(
+        'INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at',
+      ).bind(key, value, now)),
+      auditFor(c, 'settings.update', 'settings', 'inquiry-email', {
+        fields: saveFields.map(([key]) => key),
+        smtpPasswordChanged: Boolean(passwordInput || clearPassword),
+      }),
+    ]);
+  }
+  return c.json({ ok: true, passwordConfigured: Boolean(next.smtpPassword) });
+});
+
+app.post('/api/admin/inquiries/settings/test', async (c) => {
+  const denied = requireApiPermission(c, 'settings.manage');
+  if (denied) return denied;
+  const data = await jsonBody(c);
+  const current = await settings(c.env.DB, inquiryEmailSettingKeys);
+  const currentEmailSettings = await inquiryEmailSettingsFromSiteSettings(current, c.env.DATA_ENCRYPTION_KEY);
+  const testSettings = { ...currentEmailSettings };
+  if (typeof data.smtp_host === 'string') testSettings.smtpHost = data.smtp_host.trim();
+  if (typeof data.smtp_username === 'string') testSettings.smtpUsername = data.smtp_username.trim();
+  if (typeof data.smtp_password === 'string' && data.smtp_password) testSettings.smtpPassword = data.smtp_password;
+  if (typeof data.smtp_from_email === 'string') testSettings.smtpFromEmail = data.smtp_from_email.trim().toLowerCase();
+  if (typeof data.smtp_from_name === 'string') testSettings.smtpFromName = data.smtp_from_name.trim();
+  if (typeof data.smtp_port === 'string' || typeof data.smtp_port === 'number') testSettings.smtpPort = Number(data.smtp_port);
+  if (data.smtp_security === 'ssl' || data.smtp_security === 'starttls') testSettings.smtpSecurity = data.smtp_security;
+  if (!testSettings.smtpHost || ![465, 587, 2525].includes(testSettings.smtpPort) || (testSettings.smtpUsername && !testSettings.smtpPassword)) {
+    return c.json({ error: 'smtp_config_incomplete', message: 'SMTP 서버, 포트, 보안 방식과 인증 정보를 확인해 주세요.' }, 400);
+  }
+  try {
+    await testInquirySmtpConnection(testSettings);
+    return c.json({ ok: true });
+  } catch {
+    return c.json({ error: 'smtp_test_failed', message: 'SMTP 연결에 실패했습니다. 서버·포트·보안 방식·인증 정보를 확인해 주세요.' }, 502);
+  }
+});
+
+app.post('/api/admin/settings', async (c) => {
+  const denied = requireApiPermission(c, 'settings.manage');
+  if (denied) return denied;
+  const data = await jsonBody(c);
+  const allowed = [
+    'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
+    'registration_enabled', 'registration_message', 'terms_title', 'terms_version', 'terms_content',
+    'privacy_title', 'privacy_version', 'privacy_content',
+    'media_max_file_size_mb', 'media_max_pixels', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp',
+    'media_duplicate_policy',
+  ];
+  const fields = allowed.filter((key) => Object.prototype.hasOwnProperty.call(data, key));
+  if (!fields.length) return c.json({ ok: true });
+  const current = await settings(c.env.DB, allowed);
+  const values: Record<string, string> = {};
+  const email = fields.includes('email') ? optionalText(data.email, 254) : '';
+  if (email === null || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    return c.json({ error: 'invalid_email', message: '이메일 형식을 확인해 주세요.' }, 400);
+  }
+  if (fields.includes('email')) values.email = email || '';
+  for (const key of ['kakao_url', 'map_url']) {
+    if (!fields.includes(key)) continue;
+    const value = optionalText(data[key], 500);
+    if (value === null || (value && !safeHttpUrl(value))) {
+      return c.json({ error: 'invalid_url', message: '링크는 http 또는 https 주소만 입력해 주세요.' }, 400);
+    }
+    values[key] = value || '';
+  }
+  for (const key of ['phone', 'office_hours', 'privacy_retention']) {
+    if (fields.includes(key)) {
+      const value = optionalText(data[key], key === 'privacy_retention' ? 500 : 300);
+      if (value === null) return c.json({ error: 'invalid_input', message: '입력값의 길이를 확인해 주세요.' }, 400);
+      values[key] = value;
+    }
+  }
+  if (fields.includes('registration_enabled')) {
+    const raw = data.registration_enabled;
+    const enabled = typeof raw === 'boolean' ? raw : ['1', 'true', 'on'].includes(String(raw).toLowerCase())
+      ? true : ['0', 'false', 'off', ''].includes(String(raw).toLowerCase()) ? false : null;
+    if (enabled === null) return c.json({ error: 'invalid_input', message: '회원가입 사용 여부를 확인해 주세요.' }, 400);
+    values.registration_enabled = enabled ? '1' : '0';
+  }
+  for (const key of ['registration_message', 'terms_title', 'terms_version', 'privacy_title', 'privacy_version']) {
+    if (!fields.includes(key)) continue;
+    const max = key === 'registration_message' ? 1000 : key.endsWith('_version') ? 50 : 100;
+    const value = optionalText(data[key], max);
+    if (value === null) return c.json({ error: 'invalid_input', message: '회원 설정 입력값의 길이를 확인해 주세요.' }, 400);
+    values[key] = value;
+  }
+  for (const key of ['terms_content', 'privacy_content']) {
+    if (!fields.includes(key)) continue;
+    if (typeof data[key] !== 'string' || data[key].length > 30000) {
+      return c.json({ error: 'invalid_input', message: '문서 본문은 30,000자 이내로 입력해 주세요.' }, 400);
+    }
+    values[key] = sanitizeRichText(data[key]).replace(/<img\b[^>]*>/gi, '');
+  }
+  const mediaFields = fields.filter((key) => key.startsWith('media_'));
+  if (mediaFields.length) {
+    const currentMediaPolicy = mediaPolicyFromSettings(current);
+    const parseMediaBoolean = (key: string, fallback: boolean) => {
+      if (!fields.includes(key)) return fallback;
+      const raw = data[key];
+      if (typeof raw === 'boolean') return raw;
+      const normalized = String(raw ?? '').toLowerCase();
+      if (['1', 'true', 'on'].includes(normalized)) return true;
+      if (['0', 'false', 'off', ''].includes(normalized)) return false;
+      return null;
+    };
+    const nextJpeg = parseMediaBoolean('media_allow_jpeg', currentMediaPolicy.allowJpeg);
+    const nextPng = parseMediaBoolean('media_allow_png', currentMediaPolicy.allowPng);
+    const nextWebp = parseMediaBoolean('media_allow_webp', currentMediaPolicy.allowWebp);
+    if (nextJpeg === null || nextPng === null || nextWebp === null) {
+      return c.json({ error: 'invalid_input', message: '미디어 허용 형식을 확인해 주세요.' }, 400);
+    }
+    for (const [key, enabled] of [['media_allow_jpeg', nextJpeg], ['media_allow_png', nextPng], ['media_allow_webp', nextWebp]] as const) {
+      if (fields.includes(key)) values[key] = enabled ? '1' : '0';
+    }
+    if (!nextJpeg && !nextPng && !nextWebp) {
+      return c.json({ error: 'invalid_input', message: '하나 이상의 미디어 형식을 허용해야 합니다.' }, 400);
+    }
+    if (fields.includes('media_max_file_size_mb')) {
+      const value = Number(data.media_max_file_size_mb);
+      if (![1, 2, 5, 10].includes(value)) return c.json({ error: 'invalid_input', message: '파일당 최대 용량을 확인해 주세요.' }, 400);
+      values.media_max_file_size_mb = String(value);
+    }
+    if (fields.includes('media_max_pixels')) {
+      const value = Number(data.media_max_pixels);
+      if (![5_000_000, 10_000_000, 20_000_000, 40_000_000].includes(value)) return c.json({ error: 'invalid_input', message: '이미지 최대 픽셀을 확인해 주세요.' }, 400);
+      values.media_max_pixels = String(value);
+    }
+    if (fields.includes('media_duplicate_policy')) {
+      if (data.media_duplicate_policy !== 'reuse' && data.media_duplicate_policy !== 'reject') {
+        return c.json({ error: 'invalid_input', message: '중복 파일 처리 방식을 확인해 주세요.' }, 400);
+      }
+      values.media_duplicate_policy = data.media_duplicate_policy;
+    }
+  }
+  const resultValue = (key: string) => Object.prototype.hasOwnProperty.call(values, key) ? values[key] : current[key] || '';
+  const registrationEnabled = resultValue('registration_enabled') === '1';
+  const hasDocumentText = (value: string) => value.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').trim().length > 0;
+  if (registrationEnabled && (!resultValue('terms_version').trim() || !hasDocumentText(resultValue('terms_content'))
+    || !resultValue('privacy_version').trim() || !hasDocumentText(resultValue('privacy_content')))) {
+    return c.json({ error: 'legal_documents_required', message: '회원가입을 사용하려면 이용약관과 개인정보처리방침의 본문·버전을 먼저 등록해 주세요.' }, 400);
+  }
+  const now = Date.now();
+  await c.env.DB.batch(
+    fields.map((key) =>
+      c.env.DB.prepare(
+        'INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at',
+      ).bind(key, values[key] ?? '', now),
+    ),
+  );
+  await auditFor(c, 'settings.update', 'settings', 'site', { fields }).run();
+  return c.json({ ok: true });
+});
+
+app.post('/api/admin/password', async (c) => {
+  const actor = c.get('adminActor');
+  const data = await jsonBody(c);
+  const currentPassword = String(data.currentPassword || '');
+  const newPassword = text(data.newPassword, 12, 72);
+  if (!newPassword) return c.json({ error: 'invalid_password' }, 400);
+  const account = await c.env.DB.prepare(
+    'SELECT password_salt,password_hash FROM admin_accounts WHERE username=?',
+  )
+    .bind(actor.username)
+    .first<{ password_salt: string; password_hash: string }>();
+  if (!account || !(await verifyPassword(currentPassword, account.password_salt, account.password_hash))) {
+    return c.json({ error: 'password_mismatch' }, 401);
+  }
+  const next = await hashPassword(newPassword);
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      'UPDATE admin_accounts SET password_salt=?,password_hash=?,updated_at=? WHERE username=?',
+    ).bind(next.salt, next.hash, Date.now(), actor.username),
+    c.env.DB.prepare('DELETE FROM admin_sessions WHERE admin_username=?').bind(actor.username),
+    auditFor(c, 'admin.password.update', 'admin', actor.username),
+  ]);
+  await clearAdminSession(c);
+  return c.json({ ok: true });
+});
+
+app.get('/health', (c) => c.json({ ok: true }));
+app.notFound((c) => c.html(notFoundPage(), 404));
+app.onError((error, c) => {
+  if (error instanceof ApiError) {
+    return new Response(JSON.stringify({
+      error: error.code,
+      message: error.message,
+      ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}),
+    }), {
+      status: error.status,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    });
+  }
+  if (error instanceof HTTPException) return error.getResponse();
+  if (isUniqueConstraint(error)) {
+    return c.json({ error: 'conflict', message: '이미 사용 중인 값입니다. 다른 값을 입력해 주세요.' }, 409);
+  }
+  const errorId = crypto.randomUUID();
+  if (new URL(c.req.url).hostname === 'localhost' || new URL(c.req.url).hostname === '127.0.0.1') {
+    console.error('request_failed', errorId, error instanceof Error ? error.message : 'unknown_error');
+  } else {
+    console.error('request_failed', errorId);
+  }
+  return c.json({ error: 'internal_error', requestId: errorId }, 500);
+});
+
+async function jsonBody(c: { req: { json: () => Promise<unknown> } }) {
+  try {
+    const value = await c.req.json();
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  } catch {
+    throw new HTTPException(400, { message: 'invalid_json' });
+  }
+}
+
+function text(value: unknown, min: number, max: number) {
+  const normalized = typeof value === 'string' ? value.trim() : '';
+  return normalized.length >= min && normalized.length <= max ? normalized : null;
+}
+
+function optionalText(value: unknown, max: number) {
+  if (value === undefined || value === null) return '';
+  const normalized = typeof value === 'string' ? value.trim() : '';
+  return normalized.length <= max ? normalized : null;
+}
+
+function integer(value: unknown, min: number, max: number) {
+  const parsed = typeof value === 'number' ? value : Number(String(value ?? '0'));
+  return Number.isSafeInteger(parsed) && parsed >= min && parsed <= max ? parsed : null;
+}
+
+function safeHttpUrl(value: unknown) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function digestHex(bytes: Uint8Array) {
+  const copy = new Uint8Array(bytes);
+  const digest = await crypto.subtle.digest('SHA-256', copy.buffer);
+  return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+function imageType(bytes: Uint8Array) {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    let offset = 2;
+    while (offset + 8 < bytes.length) {
+      if (bytes[offset] !== 0xff) { offset += 1; continue; }
+      const marker = bytes[offset + 1];
+      if (marker === 0xd8 || marker === 0xd9) { offset += 2; continue; }
+      const length = (bytes[offset + 2] << 8) | bytes[offset + 3];
+      if (length < 2 || offset + 2 + length > bytes.length) break;
+      if ([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)) {
+        const height = (bytes[offset + 5] << 8) | bytes[offset + 6];
+        const width = (bytes[offset + 7] << 8) | bytes[offset + 8];
+        return width && height ? { extension: 'jpg', contentType: 'image/jpeg', width, height } : null;
+      }
+      offset += 2 + length;
+    }
+    return null;
+  }
+  if (bytes.length >= 8 && [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((value,index)=>bytes[index]===value)) {
+    if (bytes.length < 24) return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const width = view.getUint32(16);
+    const height = view.getUint32(20);
+    return width && height ? { extension: 'png', contentType: 'image/png', width, height } : null;
+  }
+  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8,12)) === 'WEBP') {
+    const chunk = String.fromCharCode(...bytes.slice(12, 16));
+    let width = 0;
+    let height = 0;
+    if (chunk === 'VP8X' && bytes.length >= 30) {
+      width = 1 + bytes[24] + (bytes[25] << 8) + (bytes[26] << 16);
+      height = 1 + bytes[27] + (bytes[28] << 8) + (bytes[29] << 16);
+    } else if (chunk === 'VP8L' && bytes.length >= 25 && bytes[20] === 0x2f) {
+      width = 1 + bytes[21] + ((bytes[22] & 0x3f) << 8);
+      height = 1 + ((bytes[22] >> 6) | (bytes[23] << 2) | ((bytes[24] & 0x0f) << 10));
+    } else if (chunk === 'VP8 ' && bytes.length >= 30
+      && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+      width = (bytes[26] | (bytes[27] << 8)) & 0x3fff;
+      height = (bytes[28] | (bytes[29] << 8)) & 0x3fff;
+    }
+    return width && height ? { extension: 'webp', contentType: 'image/webp', width, height } : null;
+  }
+  return null;
+}
+
+const worker = Object.assign(app, {
+  scheduled(_controller: ScheduledController, env: AppEnv['Bindings'], ctx: ExecutionContext) {
+    ctx.waitUntil(runMaintenance(env, 'scheduled'));
+  },
+});
+
+export default worker;

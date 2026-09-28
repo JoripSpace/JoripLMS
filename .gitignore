@@ -1,0 +1,6 @@
+.env.joripspace
+node_modules/
+dist/
+.wrangler/
+.wrangler-smoke/
+.dev.vars
