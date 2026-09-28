@@ -1,8 +1,8 @@
 export const siteConfig = {
   id: 'jorip-admin',
   name: 'Jorip Admin',
-  adminTitle: 'JoripSpace 관리자',
-  adminDescription: '서비스 운영 및 콘텐츠 관리',
+  adminTitle: '관리자',
+  adminDescription: '운영 센터',
   modules: [
     'dashboard',
     'users',

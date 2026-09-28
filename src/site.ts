@@ -128,8 +128,8 @@ const adminNavIconPaths: Record<string, string> = {
   lms: '<path d="m3.5 6 6.5-2.7L16.5 6 10 8.7 3.5 6Z"/><path d="M5.5 8v4.5c2.5 1.8 6.5 1.8 9 0V8"/>',
   audit: '<rect x="5" y="3.5" width="10" height="13" rx="1.5"/><path d="M7.5 7.5h5M7.5 10.5h5M7.5 13.5h3"/>',
   operations: '<path d="M4 6h12M4 10h12M4 14h8"/>',
-  modules: '<circle cx="10" cy="10" r="6.5"/><path d="M10 6.5v7M6.5 10h7"/>',
-  settings: '<circle cx="10" cy="10" r="2.7"/><path d="M10 3.5v2M10 14.5v2M3.5 10h2M14.5 10h2M5.4 5.4l1.4 1.4M13.2 13.2l1.4 1.4M14.6 5.4l-1.4 1.4M6.8 13.2l-1.4 1.4"/>',
+  modules: '<rect x="3.5" y="3.5" width="5" height="5" rx="1"/><rect x="11.5" y="3.5" width="5" height="5" rx="1"/><rect x="3.5" y="11.5" width="5" height="5" rx="1"/><rect x="11.5" y="11.5" width="5" height="5" rx="1"/>',
+  settings: '<path d="M4 5h12M4 10h12M4 15h12"/><circle cx="8" cy="5" r="1.5" fill="currentColor" stroke="none"/><circle cx="13" cy="10" r="1.5" fill="currentColor" stroke="none"/><circle cx="7" cy="15" r="1.5" fill="currentColor" stroke="none"/>',
 };
 
 function adminNavIcon(id: string) {
