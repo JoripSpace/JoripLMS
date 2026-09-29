@@ -1413,6 +1413,12 @@ export const STYLES = `
 .admin-body .dashboard-content-panel .content-metric-total,.admin-body .dashboard-content-panel .content-metric-published{display:flex;align-items:baseline;justify-content:space-between;min-width:0;gap:8px;color:#7d8996;font-size:11px;line-height:18px;white-space:nowrap}
 .admin-body .dashboard-content-panel .content-metric-total strong{color:#0b63ce;font-size:24px;line-height:28px}
 .admin-body .dashboard-content-panel .content-metric-published b{color:#536b84;font-size:14px;line-height:20px}
+.admin-body .admin-dashboard-grid.single-widget{grid-template-columns:minmax(0,1fr)}
+.admin-body .dashboard-feature-panel,.admin-body .dashboard-empty-panel{margin-top:26px}
+.admin-body .dashboard-feature-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.admin-body .dashboard-feature-link{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 15px;border:1px solid var(--admin-line);border-radius:10px;background:var(--admin-panel);color:var(--admin-ink);font-size:.82rem;font-weight:750}
+.admin-body .dashboard-feature-link:hover{border-color:#c8c9cf;background:#fafafa}
+.admin-body .dashboard-empty-panel .button{justify-self:center;margin-top:2px}
 .admin-body .admin-empty{min-height:112px}
 @media (min-width:1360px){.admin-body .media-library{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}}
 

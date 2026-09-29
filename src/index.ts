@@ -850,22 +850,32 @@ app.get('/admin', async (c) => {
   const since = Date.now() - 24 * 60 * 60_000;
   const moduleIds = c.get('enabledModuleIds');
   const [countResult, recentResult, newUsers, newPosts, newOrders, contentResult] = await Promise.all([
-    c.env.DB.prepare('SELECT status,COUNT(*) count FROM inquiries GROUP BY status').all<{ status: string; count: number }>(),
-    c.env.DB.prepare(
-      `SELECT id,public_code,category,subject,status,created_at
-       FROM inquiries ORDER BY created_at DESC LIMIT 8`,
-    ).all<InquiryListRow>(),
-    c.env.DB.prepare('SELECT COUNT(*) count FROM users WHERE created_at>=?').bind(since).first<{ count: number }>(),
-    c.env.DB.prepare('SELECT COUNT(*) count FROM posts WHERE created_at>=? AND deleted_at IS NULL').bind(since).first<{ count: number }>(),
+    moduleIds.has('inquiries')
+      ? c.env.DB.prepare('SELECT status,COUNT(*) count FROM inquiries GROUP BY status').all<{ status: string; count: number }>()
+      : Promise.resolve({ results: [] as Array<{ status: string; count: number }> }),
+    moduleIds.has('inquiries')
+      ? c.env.DB.prepare(
+        `SELECT id,public_code,category,subject,status,created_at
+         FROM inquiries ORDER BY created_at DESC LIMIT 8`,
+      ).all<InquiryListRow>()
+      : Promise.resolve({ results: [] as InquiryListRow[] }),
+    moduleIds.has('users')
+      ? c.env.DB.prepare('SELECT COUNT(*) count FROM users WHERE created_at>=?').bind(since).first<{ count: number }>()
+      : Promise.resolve(null),
+    moduleIds.has('posts')
+      ? c.env.DB.prepare('SELECT COUNT(*) count FROM posts WHERE created_at>=? AND deleted_at IS NULL').bind(since).first<{ count: number }>()
+      : Promise.resolve(null),
     moduleIds.has('shop')
       ? c.env.DB.prepare('SELECT COUNT(*) count FROM orders WHERE created_at>=?').bind(since).first<{ count: number }>()
       : Promise.resolve(null),
-    c.env.DB.prepare(
-      `SELECT CASE board WHEN 'case' THEN 'cases' WHEN 'faq' THEN 'faqs' WHEN 'activity' THEN 'activities' ELSE 'posts' END kind,
-         COUNT(*) count,
-         SUM(CASE WHEN status='published' OR (status='scheduled' AND scheduled_at<=?) THEN 1 ELSE 0 END) published
-       FROM posts WHERE deleted_at IS NULL GROUP BY board`,
-    ).bind(Date.now()).all<{ kind: string; count: number; published: number }>(),
+    moduleIds.has('posts')
+      ? c.env.DB.prepare(
+        `SELECT CASE board WHEN 'case' THEN 'cases' WHEN 'faq' THEN 'faqs' WHEN 'activity' THEN 'activities' ELSE 'posts' END kind,
+           COUNT(*) count,
+           SUM(CASE WHEN status='published' OR (status='scheduled' AND scheduled_at<=?) THEN 1 ELSE 0 END) published
+         FROM posts WHERE deleted_at IS NULL GROUP BY board`,
+      ).bind(Date.now()).all<{ kind: string; count: number; published: number }>()
+      : Promise.resolve({ results: [] as Array<{ kind: string; count: number; published: number }> }),
   ]);
   const countRows = countResult.results;
   const counts = Object.fromEntries(countRows.map((row) => [row.status, row.count]));

@@ -483,15 +483,96 @@ export function adminOnboardingPage(enabledIds: ReadonlySet<string>, displayName
   return adminLayout('첫 설정', html`<div class="admin-page admin-onboarding-page"><div class="admin-page-heading"><div><p class="eyebrow">첫 설정</p><h2>관리자 첫 설정</h2><p class="muted">${displayName || '관리자'}님, 운영에 필요한 정보와 기능을 확인해 주세요.</p></div></div><section class="panel editor-panel admin-onboarding-panel"><form class="admin-onboarding-form" data-admin-onboarding><div class="field admin-onboarding-profile"><label for="onboarding-display-name">관리자 표시 이름</label><input id="onboarding-display-name" name="displayName" value="${displayName}" maxlength="80" required /></div><section class="admin-onboarding-features" aria-labelledby="onboarding-features-title"><div class="admin-onboarding-section-heading"><h3 id="onboarding-features-title">사용할 기능</h3><p>운영할 메뉴만 켜두면 관리자 화면을 더 단순하게 사용할 수 있습니다.</p></div><div class="module-check-grid">${selectable.map((module) => adminModuleToggle('modules', enabledIds.has(module.id), module.label, module.description))}</div><p class="admin-onboarding-note">쇼핑몰은 미디어, 강좌는 회원 기능이 함께 필요합니다. 기능을 끄면 관련 화면과 API도 함께 비활성화됩니다.</p></section><div class="form-actions"><button class="button" type="submit">설정 완료</button><div class="form-message" data-form-message role="status"></div></div></form></section></div>`,'/admin/onboarding', enabledIds);
 }
 
-export function adminDashboardPage(counts: Record<string, number>, recent: InquiryListRow[], contentCounts: Record<string, number> = {}, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
-  const openCount = (counts.received ?? 0) + (counts.reviewing ?? 0);
+type DashboardAction = {
+  moduleId: string;
+  label: string;
+  href: string;
+  count?: number;
+};
+
+const dashboardActionCatalog: Array<Omit<DashboardAction, 'count'>> = [
+  { moduleId: 'inquiries', label: '문의 확인', href: '/admin/inquiries' },
+  { moduleId: 'posts', label: '게시판 관리', href: '/admin/boards/notice' },
+  { moduleId: 'users', label: '회원 관리', href: '/admin/users' },
+  { moduleId: 'shop', label: '판매 관리', href: '/admin/shop' },
+  { moduleId: 'lms', label: '교육 관리', href: '/admin/lms' },
+  { moduleId: 'media', label: '미디어 관리', href: '/admin/media' },
+  { moduleId: 'operations', label: '운영 상태', href: '/admin/operations' },
+];
+
+type DashboardContext = {
+  counts: Record<string, number>;
+  recent: InquiryListRow[];
+  contentCounts: Record<string, number>;
+  enabledIds: ReadonlySet<string>;
+};
+
+function dashboardActions(context: DashboardContext) {
+  const openInquiries = (context.counts.received ?? 0) + (context.counts.reviewing ?? 0);
+  return dashboardActionCatalog
+    .filter((action) => context.enabledIds.has(action.moduleId))
+    .map((action) => action.moduleId === 'inquiries' ? { ...action, count: openInquiries } : action);
+}
+
+function dashboardWelcome(context: DashboardContext, actions: DashboardAction[]) {
+  const hasInquiries = context.enabledIds.has('inquiries');
+  const hasPosts = context.enabledIds.has('posts');
+  const title = hasInquiries
+    ? '처리할 문의부터 확인하세요.'
+    : hasPosts
+      ? '공개 콘텐츠를 관리하세요.'
+      : actions.length
+        ? '사용 중인 기능을 확인하세요.'
+        : '필요한 기능을 켜고 운영을 시작하세요.';
+  const description = hasInquiries
+    ? '문의 상태를 먼저 정리한 뒤 공개 콘텐츠를 관리할 수 있습니다.'
+    : hasPosts
+      ? '게시판과 공개 콘텐츠를 한 곳에서 관리할 수 있습니다.'
+      : actions.length
+        ? '기능 구성에서 켠 메뉴만 이 대시보드에 표시됩니다.'
+        : '기능 구성에서 사용할 운영 기능을 선택하면 관련 화면이 나타납니다.';
+  const visibleActions = actions.slice(0, 3);
+  return html`<section class="admin-welcome"><div><p class="eyebrow">오늘 할 일</p><h2>${title}</h2><p>${description}</p></div><div class="admin-welcome-actions">${visibleActions.map((action) => html`<a class="button${action.moduleId === 'inquiries' || (!hasInquiries && action === visibleActions[0]) ? '' : ' secondary'}" href=${action.href}>${action.label}${action.count !== undefined ? html` <span class="button-count">${action.count}</span>` : ''}</a>`)}${!visibleActions.length && context.enabledIds.has('modules') ? html`<a class="button" href="/admin/modules">기능 구성 열기</a>` : ''}</div></section>`;
+}
+
+function dashboardInquiryPriority(context: DashboardContext) {
   const stats: Array<[InquiryStatus, string]> = [
     ['received', '새로 접수된 문의'],
     ['reviewing', '검토 중인 문의'],
     ['replied', '답변 완료 문의'],
     ['closed', '종결된 문의'],
   ];
-  return adminLayout('대시보드', html`<section class="admin-welcome"><div><p class="eyebrow">오늘 할 일</p><h2>처리할 문의부터 확인하세요.</h2><p>문의 상태를 먼저 정리한 뒤 공개 콘텐츠를 관리할 수 있습니다.</p></div><div class="admin-welcome-actions"><a class="button" href="/admin/inquiries">처리할 문의 보기 <span class="button-count">${openCount}</span></a><a class="button secondary" href="/admin/boards/notice">게시판 관리</a></div></section><section class="dashboard-priority" aria-labelledby="dashboard-priority-title"><div class="dashboard-section-heading"><div><p class="eyebrow">문의 처리</p><h2 id="dashboard-priority-title">문의 상태</h2></div><a class="text-link" href="/admin/inquiries">상태별 보기</a></div><div class="stats dashboard-status-stats">${stats.map(([status, hint]) => html`<a class="stat stat-link" aria-label="${`${statusLabels[status]} 문의 ${counts[status] ?? 0}건 보기`}" href=${`/admin/inquiries?status=${status}`}><span class="stat-label">${statusLabels[status]}</span><strong>${counts[status] ?? 0}</strong><small>${hint}</small></a>`)}</div></section><div class="admin-dashboard-grid"><section class="panel dashboard-recent-panel"><div class="panel-heading"><div><p class="eyebrow">최근 변화</p><h2>최근 문의</h2></div><a class="text-link" href="/admin/inquiries">모두 보기</a></div>${adminInquiryTable(recent)}</section><section class="panel dashboard-content-panel"><div class="panel-heading"><div><p class="eyebrow">공개 콘텐츠</p><h2>콘텐츠 현황</h2></div><a class="text-link" href="/admin/boards/notice">콘텐츠 관리</a></div><div class="content-metrics"><a class="content-metric" href="/admin/boards/case" aria-label="${`상담사례 전체 ${contentCounts.cases ?? 0}개, 공개 ${contentCounts.publishedCases ?? 0}개`}"><span class="content-metric-name">상담사례</span><span class="content-metric-total"><small>전체</small><strong>${contentCounts.cases ?? 0}</strong></span><span class="content-metric-published"><small>공개</small><b>${contentCounts.publishedCases ?? 0}</b></span></a><a class="content-metric" href="/admin/boards/faq" aria-label="${`FAQ 전체 ${contentCounts.faqs ?? 0}개, 공개 ${contentCounts.publishedFaqs ?? 0}개`}"><span class="content-metric-name">FAQ</span><span class="content-metric-total"><small>전체</small><strong>${contentCounts.faqs ?? 0}</strong></span><span class="content-metric-published"><small>공개</small><b>${contentCounts.publishedFaqs ?? 0}</b></span></a><a class="content-metric" href="/admin/boards/notice" aria-label="${`게시판 전체 ${contentCounts.posts ?? 0}개, 공개 ${contentCounts.publishedPosts ?? 0}개`}"><span class="content-metric-name">게시판</span><span class="content-metric-total"><small>전체</small><strong>${contentCounts.posts ?? 0}</strong></span><span class="content-metric-published"><small>공개</small><b>${contentCounts.publishedPosts ?? 0}</b></span></a><a class="content-metric" href="/admin/boards/activity" aria-label="${`대외활동 전체 ${contentCounts.activities ?? 0}개, 공개 ${contentCounts.publishedActivities ?? 0}개`}"><span class="content-metric-name">대외활동</span><span class="content-metric-total"><small>전체</small><strong>${contentCounts.activities ?? 0}</strong></span><span class="content-metric-published"><small>공개</small><b>${contentCounts.publishedActivities ?? 0}</b></span></a></div></section></div>`,'/admin', enabledIds);
+  return html`<section class="dashboard-priority" aria-labelledby="dashboard-priority-title"><div class="dashboard-section-heading"><div><p class="eyebrow">문의 처리</p><h2 id="dashboard-priority-title">문의 상태</h2></div><a class="text-link" href="/admin/inquiries">상태별 보기</a></div><div class="stats dashboard-status-stats">${stats.map(([status, hint]) => html`<a class="stat stat-link" aria-label="${`${statusLabels[status]} 문의 ${context.counts[status] ?? 0}건 보기`}" href=${`/admin/inquiries?status=${status}`}><span class="stat-label">${statusLabels[status]}</span><strong>${context.counts[status] ?? 0}</strong><small>${hint}</small></a>`)}</div></section>`;
+}
+
+function dashboardInquiryPanel(context: DashboardContext) {
+  return html`<section class="panel dashboard-recent-panel"><div class="panel-heading"><div><p class="eyebrow">최근 변화</p><h2>최근 문의</h2></div><a class="text-link" href="/admin/inquiries">모두 보기</a></div>${adminInquiryTable(context.recent)}</section>`;
+}
+
+function dashboardContentPanel(context: DashboardContext) {
+  const metrics: Array<[string, string, string, string]> = [
+    ['cases', '상담사례', '/admin/boards/case', 'publishedCases'],
+    ['faqs', 'FAQ', '/admin/boards/faq', 'publishedFaqs'],
+    ['posts', '게시판', '/admin/boards/notice', 'publishedPosts'],
+    ['activities', '대외활동', '/admin/boards/activity', 'publishedActivities'],
+  ];
+  return html`<section class="panel dashboard-content-panel"><div class="panel-heading"><div><p class="eyebrow">공개 콘텐츠</p><h2>콘텐츠 현황</h2></div><a class="text-link" href="/admin/boards/notice">콘텐츠 관리</a></div><div class="content-metrics">${metrics.map(([key, label, href, publishedKey]) => html`<a class="content-metric" href=${href} aria-label="${`${label} 전체 ${context.contentCounts[key] ?? 0}개, 공개 ${context.contentCounts[publishedKey] ?? 0}개`}"><span class="content-metric-name">${label}</span><span class="content-metric-total"><small>전체</small><strong>${context.contentCounts[key] ?? 0}</strong></span><span class="content-metric-published"><small>공개</small><b>${context.contentCounts[publishedKey] ?? 0}</b></span></a>`)}</div></section>`;
+}
+
+function dashboardFeaturePanel(actions: DashboardAction[], canConfigure: boolean) {
+  if (actions.length) {
+    return html`<section class="panel dashboard-feature-panel"><div class="panel-heading"><div><p class="eyebrow">사용 중인 기능</p><h2>운영 메뉴</h2></div><span class="panel-count">${actions.length}개</span></div><div class="dashboard-feature-links">${actions.map((action) => html`<a class="dashboard-feature-link" href=${action.href}><span>${action.label}</span><span aria-hidden="true">→</span></a>`)}</div></section>`;
+  }
+  return html`<section class="panel admin-empty dashboard-empty-panel"><strong>아직 활성화된 운영 기능이 없습니다.</strong><p>기능 구성에서 사용할 메뉴를 선택하면 대시보드가 자동으로 채워집니다.</p>${canConfigure ? html`<a class="button ghost small" href="/admin/modules">기능 구성 열기</a>` : ''}</section>`;
+}
+
+export function adminDashboardPage(counts: Record<string, number>, recent: InquiryListRow[], contentCounts: Record<string, number> = {}, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
+  const context: DashboardContext = { counts, recent, contentCounts, enabledIds };
+  const actions = dashboardActions(context);
+  const hasInquiries = enabledIds.has('inquiries');
+  const hasPosts = enabledIds.has('posts');
+  const widgetCount = Number(hasInquiries) + Number(hasPosts);
+  return adminLayout('대시보드', html`${dashboardWelcome(context, actions)}${hasInquiries ? dashboardInquiryPriority(context) : ''}${widgetCount ? html`<div class="admin-dashboard-grid${widgetCount === 1 ? ' single-widget' : ''}">${hasInquiries ? dashboardInquiryPanel(context) : ''}${hasPosts ? dashboardContentPanel(context) : ''}</div>` : dashboardFeaturePanel(actions, enabledIds.has('modules'))}`,'/admin', enabledIds);
 }
 
 type ListOptions = { page?: number; total?: number; pageSize?: number; search?: string; filter?: string; mediaType?: string; mediaUsage?: string; mediaUploadOpen?: boolean; mediaPolicy?: MediaPolicy; commentsBoard?: string; commentsBoards?: Array<{ slug: string; name: string }>; enabledModuleIds?: ReadonlySet<string>; boardSettings?: { open: boolean; tab: string; fields: BoardField[] } };
