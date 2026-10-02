@@ -97,6 +97,7 @@ import {
   postStatuses,
   postTerms,
   readPostInput,
+  saveWithUniquePostSlug,
   revisionStatement,
   syncPostTerms,
   type PostSnapshot,
@@ -1628,7 +1629,6 @@ app.post('/api/admin/boards/:slug/posts', async (c) => {
   const data = await jsonBody(c);
   const input = readPostInput({ ...data, board: board.slug });
   if (!input) return c.json({ error: 'invalid_input', message: '게시물 입력값과 예약 시간을 확인해 주세요.' }, 400);
-  if (await postSlugConflict(c.env.DB, input.slug)) return c.json({ error: 'duplicate_slug', message: '이미 사용 중인 슬러그입니다. 다른 값을 입력해 주세요.' }, 409);
   const customFields = await validatePostFieldValues(c.env.DB, board.slug, activityCustomFieldPayload(data));
   if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
   const attachmentMediaIds = Array.isArray(data.attachment_media_ids)
@@ -1656,7 +1656,7 @@ app.post('/api/admin/boards/:slug/posts', async (c) => {
     if (publishDenied) return publishDenied;
   }
   const now = Date.now();
-  const result = await c.env.DB.prepare(
+  const result = await saveWithUniquePostSlug(c.env.DB, input, 0, () => c.env.DB.prepare(
     `INSERT INTO posts(slug,title,body,published,created_at,updated_at,type,status,board,display_order,
       excerpt,published_at,scheduled_at,seo_title,seo_description,
       image_key,image_alt,visibility,category,approval_status)
@@ -1664,7 +1664,7 @@ app.post('/api/admin/boards/:slug/posts', async (c) => {
   ).bind(input.slug,input.title,input.body,input.status === 'published' ? 1 : 0,now,now,input.type,input.status,
     board.slug,board.slug === 'activity' ? 0 : input.display_order,input.excerpt,
     input.publishedAt,input.scheduled_at,input.seo_title,input.seo_description,input.image_key,input.image_alt,
-    input.visibility,input.category,'approved').run();
+    input.visibility,input.category,'approved').run());
   const id = Number(result.meta.last_row_id);
   const created = await c.env.DB.prepare(
     `SELECT id,slug,type,status,board,display_order,title,excerpt,body,
@@ -1684,7 +1684,7 @@ app.post('/api/admin/boards/:slug/posts', async (c) => {
     syncMediaUsage(c.env.DB, input.image_key, 'post', String(id), 'featured', input.image_alt),
     syncMediaUsageList(c.env.DB, mediaStorageKeysFromHtml(input.body || ''), 'post', String(id), 'body'),
   ]);
-  return c.json({ ok: true, id }, 201);
+  return c.json({ ok: true, id, slug: input.slug }, 201);
 });
 app.patch('/api/admin/boards/:slug/posts/:id', async (c) => {
   const denied = requireApiPermission(c, 'content.manage');
@@ -1701,7 +1701,6 @@ app.patch('/api/admin/boards/:slug/posts/:id', async (c) => {
   const data = await jsonBody(c);
   const input = readPostInput({ ...data, board: board.slug }, current);
   if (!input) return c.json({ error: 'invalid_input', message: '게시물 입력값과 예약 시간을 확인해 주세요.' }, 400);
-  if (await postSlugConflict(c.env.DB, input.slug, id)) return c.json({ error: 'duplicate_slug', message: '이미 사용 중인 슬러그입니다. 다른 값을 입력해 주세요.' }, 409);
   const customFields = await validatePostFieldValues(c.env.DB, board.slug, activityCustomFieldPayload(data));
   if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
   if (!canTransitionPostStatus(current.status, input.status)) return c.json({ error: 'invalid_transition' }, 409);
@@ -1710,7 +1709,7 @@ app.patch('/api/admin/boards/:slug/posts/:id', async (c) => {
     if (publishDenied) return publishDenied;
   }
   const now = Date.now();
-  const result = await c.env.DB.prepare(
+  const result = await saveWithUniquePostSlug(c.env.DB, input, id, () => c.env.DB.prepare(
     `UPDATE posts SET slug=?,type=?,status=?,title=?,excerpt=?,body=?,published=?,display_order=?,published_at=?,scheduled_at=?,
       seo_title=?,seo_description=?,image_key=?,image_alt=?,
       visibility=?,category=?,approval_status='approved',approved_at=?,approved_by=?,updated_at=?
@@ -1718,7 +1717,7 @@ app.patch('/api/admin/boards/:slug/posts/:id', async (c) => {
   ).bind(input.slug,input.type,input.status,input.title,input.excerpt,input.body,input.status === 'published' ? 1 : 0,
     board.slug === 'activity' ? 0 : input.display_order,input.publishedAt,input.scheduled_at,
     input.seo_title,input.seo_description,input.image_key,input.image_alt,input.visibility,input.category,
-    input.status === 'published' ? now : null,c.get('adminActor').username,now,id,board.slug).run();
+    input.status === 'published' ? now : null,c.get('adminActor').username,now,id,board.slug).run());
   if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
   const updated: PostSnapshot = { ...current, ...input, id, board: board.slug, display_order: board.slug === 'activity' ? 0 : input.display_order, published_at: input.publishedAt, approval_status: 'approved' };
   await savePostFieldValues(c.env.DB, id, board.slug, customFields.values);
@@ -1729,7 +1728,7 @@ app.patch('/api/admin/boards/:slug/posts/:id', async (c) => {
     syncMediaUsage(c.env.DB, input.image_key, 'post', String(id), 'featured', input.image_alt),
     syncMediaUsageList(c.env.DB, mediaStorageKeysFromHtml(input.body || ''), 'post', String(id), 'body'),
   ]);
-  return c.json({ ok: true });
+  return c.json({ ok: true, slug: input.slug });
 });
 app.delete('/api/admin/boards/:slug/posts/:id', async (c) => {
   const denied = requireApiPermission(c, 'content.manage');
@@ -2228,14 +2227,13 @@ app.post('/api/admin/content/:type', async (c) => {
   } else if (type === 'post') {
     const input = readPostInput(data);
     if (!input) return c.json({ error: 'invalid_input', message: '게시물 입력값과 예약 시간을 확인해 주세요.' }, 400);
-    if (await postSlugConflict(c.env.DB, input.slug)) return c.json({ error: 'duplicate_slug', message: '이미 사용 중인 슬러그입니다. 다른 값을 입력해 주세요.' }, 409);
-    const customFields = await validatePostFieldValues(c.env.DB, input.board, activityCustomFieldPayload(data));
+      const customFields = await validatePostFieldValues(c.env.DB, input.board, activityCustomFieldPayload(data));
     if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
     if (['published', 'scheduled'].includes(input.status)) {
       const publishDenied = requireApiPermission(c, 'content.publish');
       if (publishDenied) return publishDenied;
     }
-    const result = await c.env.DB.prepare(
+    const result = await saveWithUniquePostSlug(c.env.DB, input, 0, () => c.env.DB.prepare(
       `INSERT INTO posts(
          slug,title,body,published,created_at,updated_at,type,status,board,display_order,excerpt,published_at,scheduled_at,seo_title,
          seo_description,image_key,image_alt,visibility,category,approval_status
@@ -2245,7 +2243,7 @@ app.post('/api/admin/content/:type', async (c) => {
       input.type, input.status, input.board, input.board === 'activity' ? 0 : input.display_order, input.excerpt, input.publishedAt,
       input.scheduled_at, input.seo_title, input.seo_description, input.image_key, input.image_alt,
       input.visibility, input.category, 'approved',
-    ).run();
+    ).run());
     const postId = Number(result.meta.last_row_id);
     const created = await c.env.DB.prepare(
       `SELECT id,slug,type,status,board,display_order,
@@ -2264,7 +2262,7 @@ app.post('/api/admin/content/:type', async (c) => {
       syncMediaUsage(c.env.DB, input.image_key, 'post', String(postId), 'featured', input.image_alt),
       syncMediaUsageList(c.env.DB, mediaStorageKeysFromHtml(input.body || ''), 'post', String(postId), 'body'),
     ]);
-    return c.json({ ok: true, id: result.meta.last_row_id }, 201);
+    return c.json({ ok: true, id: result.meta.last_row_id, slug: input.slug }, 201);
   } else return c.json({ error: 'invalid_type' }, 404);
   return c.json({ ok: true }, 201);
 });
@@ -2330,8 +2328,7 @@ app.patch('/api/admin/content/:type/:id', async (c) => {
     if (!current) return c.json({ error: 'not_found' }, 404);
     const input = readPostInput(data, current);
     if (!input) return c.json({ error: 'invalid_input', message: '게시물 입력값과 예약 시간을 확인해 주세요.' }, 400);
-    if (await postSlugConflict(c.env.DB, input.slug, id)) return c.json({ error: 'duplicate_slug', message: '이미 사용 중인 슬러그입니다. 다른 값을 입력해 주세요.' }, 409);
-    const customFields = await validatePostFieldValues(c.env.DB, input.board, activityCustomFieldPayload(data));
+      const customFields = await validatePostFieldValues(c.env.DB, input.board, activityCustomFieldPayload(data));
     if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
     if (!canTransitionPostStatus(current.status, input.status)) {
       return c.json({ error: 'invalid_transition', message: '현재 상태에서 선택한 상태로 변경할 수 없습니다.' }, 409);
@@ -2340,7 +2337,7 @@ app.patch('/api/admin/content/:type/:id', async (c) => {
       const publishDenied = requireApiPermission(c, 'content.publish');
       if (publishDenied) return publishDenied;
     }
-    const result = await c.env.DB.prepare(
+    const result = await saveWithUniquePostSlug(c.env.DB, input, id, () => c.env.DB.prepare(
       `UPDATE posts SET slug=?,type=?,status=?,title=?,excerpt=?,body=?,published=?,
        board=?,display_order=?,published_at=?,
        scheduled_at=?,seo_title=?,seo_description=?,image_key=?,image_alt=?,visibility=?,category=?,
@@ -2352,7 +2349,7 @@ app.patch('/api/admin/content/:type/:id', async (c) => {
       input.scheduled_at, input.seo_title, input.seo_description, input.image_key,
       input.image_alt, input.visibility, input.category, input.status === 'published' ? 'approved' : 'approved',
       input.status === 'published' ? now : null, c.get('adminActor').username, now, id,
-    ).run();
+    ).run());
     if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
     const updated: PostSnapshot = {
       id,
@@ -2382,8 +2379,10 @@ app.patch('/api/admin/content/:type/:id', async (c) => {
       syncMediaUsage(c.env.DB, input.image_key, 'post', String(id), 'featured', input.image_alt),
       syncMediaUsageList(c.env.DB, mediaStorageKeysFromHtml(input.body || ''), 'post', String(id), 'body'),
     ]);
+    await auditFor(c, 'content.update', type, String(id), { status: data.status }).run();
+    return c.json({ ok: true, slug: input.slug });
   } else return c.json({ error: 'invalid_type' }, 404);
-  await auditFor(c, 'content.update', type, String(id), type === 'post' ? { status: data.status } : { published: data.published === true }).run();
+  await auditFor(c, 'content.update', type, String(id), { published: data.published === true }).run();
   return c.json({ ok: true });
 });
 

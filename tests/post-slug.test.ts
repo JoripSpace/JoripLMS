@@ -2,9 +2,45 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { postSlugValue, slugValue } from '../src/lib/validation.ts';
-import { readPostInput } from '../src/modules/posts/service.ts';
+import { readPostInput, uniquePostSlug, saveWithUniquePostSlug } from '../src/modules/posts/service.ts';
 import { CLIENT_JS } from '../src/client.ts';
 import worker from '../src/index.ts';
+
+test('빈 슬러그는 제목에서 만들고 기존 슬러그를 생략하면 보존한다', () => {
+  const data = {title: '서울 세무사회_특강', body: '본문 안내', slug: ''};
+  assert.equal(readPostInput(data)?.slug, '서울-세무사회_특강');
+  assert.equal(readPostInput({...data, slug: '  '})?.slug, '서울-세무사회_특강');
+  const current = {...readPostInput({...data, slug: '기존-주소'})!, id: 42, published_at: null};
+  assert.equal(readPostInput({title: data.title, body: data.body}, current)?.slug, '기존-주소');
+});
+
+test('중복은 -1, -2로 증가하고 자신을 제외하며 길이를 제한한다', async () => {
+  const rows = [{id: 1, slug: '특강'}, {id: 2, slug: '특강-1'}];
+  const db = {prepare() {return {exclude: 0, bind(id: number) {this.exclude = id; return this;}, async all() {return {results: rows.filter(row => row.id !== this.exclude)};}};}} as unknown as D1Database;
+  assert.equal(await uniquePostSlug(db, '특강'), '특강-2');
+  assert.equal(await uniquePostSlug(db, '특강', 1), '특강');
+  assert.equal(await uniquePostSlug(db, '새글'), '새글');
+  rows.push({id: 3, slug: '가'.repeat(100)});
+  const slug = await uniquePostSlug(db, '가'.repeat(100));
+  assert.equal(slug.length, 100);
+  assert.ok(slug.endsWith('-1'));
+});
+
+test('동시에 저장해 충돌해도 다음 번호로 재시도하고 다른 오류는 재시도하지 않는다', async () => {
+  const rows: {slug: string}[] = [];
+  const db = {prepare() {return {bind() {return this;}, async all() {return {results: rows};}};}} as unknown as D1Database;
+  const input = {slug: '특강'};
+  let attempts = 0;
+  await saveWithUniquePostSlug(db, input, 0, async () => {
+    if (++attempts < 3) {rows.push({slug: input.slug}); throw new Error('UNIQUE constraint failed: posts.slug');}
+    return true;
+  });
+  assert.equal(input.slug, '특강-2');
+  assert.equal(attempts, 3);
+  let failures = 0;
+  await assert.rejects(saveWithUniquePostSlug(db, {slug: '새글'}, 0, async () => {failures++; throw new Error('database unavailable');}));
+  assert.equal(failures, 1);
+});
 
 test('한글과 밑줄을 저장하고 분해된 한글을 NFC로 통일한다', () => {
   assert.equal(postSlugValue('세제개편_특강-2026'), '세제개편_특강-2026');

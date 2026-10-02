@@ -57,7 +57,7 @@ function names(value: unknown) {
 }
 
 export function readPostInput(data: Record<string, unknown>, current?: PostSnapshot): PostInput | null {
-  const slug = postSlugValue(data.slug);
+  const slug = data.slug === undefined && current ? current.slug : typeof data.slug === 'string' && data.slug.trim() ? postSlugValue(data.slug) : postSlugFromTitle(data.title);
   const title = requiredText(data.title, 2, 150);
   const excerpt = optionalTextValue(data.excerpt, 300);
   const bodySource = requiredText(data.body, 2, 512_000);
@@ -184,4 +184,35 @@ const postTransitions: Record<PostStatus, readonly PostStatus[]> = {
 
 export function canTransitionPostStatus(from: PostStatus, to: PostStatus) {
   return postTransitions[from].includes(to);
+}
+
+export function postSlugFromTitle(value: unknown) {
+  return String(value ?? '').toLowerCase().normalize('NFC')
+    .replace(/[^a-z0-9가-힣ㄱ-ㅎㅏ-ㅣ_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || 'post';
+}
+
+export async function uniquePostSlug(db: D1Database, base: string, excludeId = 0) {
+  // Deleted rows retain their unique slug until physically removed.
+  const { results } = await db.prepare('SELECT slug FROM posts WHERE id<>? AND substr(slug,1,?)=?')
+    .bind(excludeId, Math.min(base.length, 80), base.slice(0, 80)).all<{ slug: string }>();
+  const used = new Set(results.map(row => row.slug));
+  if (!used.has(base)) return base;
+  for (let suffix = 1; ; suffix += 1) {
+    const ending = '-' + suffix;
+    const candidate = base.slice(0, 100 - ending.length) + ending;
+    if (!used.has(candidate)) return candidate;
+  }
+}
+
+/** Retry only a slug uniqueness collision, including simultaneous saves. */
+export async function saveWithUniquePostSlug<T>(db: D1Database, input: { slug: string }, excludeId: number, save: () => Promise<T>) {
+  const base = input.slug;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    input.slug = await uniquePostSlug(db, base, excludeId);
+    try { return await save(); } catch (error) {
+      const message = String(error) + String((error as { cause?: unknown })?.cause ?? '');
+      if (!/UNIQUE constraint failed: posts\.slug/i.test(message) || attempt === 4) throw error;
+    }
+  }
+  throw new Error('post_slug_save_failed');
 }
