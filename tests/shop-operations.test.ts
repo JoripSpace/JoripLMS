@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { hasPermission } from '../src/admin/permissions.ts';
-import { paymentsPage, returnsPage, shopDashboardPage } from '../src/modules/shop/operations.ts';
+import { paymentsPage, returnsPage, shopDashboardPage, taxesPage } from '../src/modules/shop/operations.ts';
 import { shopSettingsFromRows } from '../src/modules/shop/settings.ts';
 
 test('결제 설정 화면은 Secret 원문 입력이나 값을 렌더링하지 않는다',()=>{
@@ -36,4 +36,11 @@ test('반품 화면은 품목·수량 선택과 완료 시 재입고를 제공�
   assert.match(page,/대상 품목/);
   assert.match(page,/상품 \(검정\) × 1/);
   assert.match(page,/완료 시 재입고/);
+});
+
+test('세금 화면은 암호화 해제된 증빙 신청의 발행 상태를 처리한다',()=>{
+  const page=String(taxesPage(shopSettingsFromRows({}),[],[{id:'a',order_id:'b',order_number:'ORD-1',request_type:'cash_receipt',status:'requested',identifier:'010-1234-5678',email:'',issued_reference:null,created_at:1}]));
+  assert.match(page,/현금영수증/);
+  assert.match(page,/010-1234-5678/);
+  assert.match(page,/발행 완료/);
 });

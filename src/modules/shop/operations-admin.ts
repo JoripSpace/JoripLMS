@@ -2,11 +2,11 @@ import { Hono } from 'hono';
 import { auditFor } from '../../admin/audit.ts';
 import { requireApiPermission, requireModulePage, requirePagePermission } from '../../admin/access.ts';
 import { integerValue, optionalTextValue, readJson } from '../../lib/validation.ts';
-import { isSameOrigin, randomHex } from '../../security.ts';
+import { decryptJson, isSameOrigin, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
 import { legacyOrderStatus, type OrderStatus } from './domain.ts';
 import { confirmManualPayment } from './service.ts';
-import { paymentsPage, returnsPage, shippingPage, shopDashboardPage, shopSettingsPage, taxesPage, variantsPage, type PaymentEventRow, type PaymentProviderConfigRow, type ReturnOrderItemRow, type ReturnOrderRow, type ReturnRequestRow, type ShippingMethodRow, type TaxRateRow, type VariantAdminRow, type VariantProductRow } from './operations.ts';
+import { paymentsPage, returnsPage, shippingPage, shopDashboardPage, shopSettingsPage, taxesPage, variantsPage, type EvidenceRequestRow, type PaymentEventRow, type PaymentProviderConfigRow, type ReturnOrderItemRow, type ReturnOrderRow, type ReturnRequestRow, type ShippingMethodRow, type TaxRateRow, type VariantAdminRow, type VariantProductRow } from './operations.ts';
 import { readShopSettings, shopSettingKeys, shopSettingsToRows, type ShopSettings } from './settings.ts';
 
 function checkbox(value: unknown) {
@@ -337,10 +337,12 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
   });
 
   app.get('/admin/shop/taxes',async c=>{
-    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'shop.settings.manage');
+    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'shop.settings.manage')||await requirePagePermission(c,'customer_data.read');
     if(denied)return denied;
-    const [settings,rates]=await Promise.all([readShopSettings(c.env.DB),c.env.DB.prepare(`SELECT r.id,c.name class_name,c.code,r.rate_basis_points,r.prices_include_tax,r.shipping_taxable,r.enabled FROM tax_rates r JOIN tax_classes c ON c.id=r.tax_class_id ORDER BY r.priority,r.created_at`).all<TaxRateRow>()]);
-    return c.html(taxesPage(settings,rates.results,c.req.query('status')==='created'?'세율을 추가했습니다.':''));
+    const [settings,rates,evidenceRows]=await Promise.all([readShopSettings(c.env.DB),c.env.DB.prepare(`SELECT r.id,c.name class_name,c.code,r.rate_basis_points,r.prices_include_tax,r.shipping_taxable,r.enabled FROM tax_rates r JOIN tax_classes c ON c.id=r.tax_class_id ORDER BY r.priority,r.created_at`).all<TaxRateRow>(),c.env.DB.prepare(`SELECT e.id,e.order_id,o.order_number,e.request_type,e.status,e.request_cipher,e.issued_reference,e.created_at FROM order_evidence_requests e JOIN orders o ON o.id=e.order_id ORDER BY e.created_at DESC LIMIT 500`).all<{id:string;order_id:string;order_number:string;request_type:string;status:string;request_cipher:string;issued_reference:string|null;created_at:number}>()]);
+    const evidence:EvidenceRequestRow[]=[];for(const row of evidenceRows.results){try{const request=await decryptJson<{identifier?:string;email?:string}>(row.request_cipher,c.env.DATA_ENCRYPTION_KEY);evidence.push({...row,identifier:request.identifier??'',email:request.email??''});}catch{evidence.push({...row,identifier:'복호화 오류',email:''});}}
+    const state=c.req.query('status');
+    return c.html(taxesPage(settings,rates.results,evidence,state==='created'?'세율을 추가했습니다.':state==='evidence'?'증빙 상태를 변경했습니다.':''));
   });
 
   app.post('/admin/shop/taxes',async c=>{
@@ -358,6 +360,17 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
       ]);
     }catch(error){if(error instanceof Error&&/unique/i.test(error.message))return c.text('같은 세금 코드가 이미 있습니다.',409);throw error;}
     return c.redirect('/admin/shop/taxes?status=created',303);
+  });
+
+  app.post('/admin/shop/taxes/evidence/:id/status',async c=>{
+    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'shop.settings.manage')||await requirePagePermission(c,'customer_data.read');
+    if(denied)return denied;
+    const body=await c.req.parseBody(),status=String(body.status||''),reference=optionalTextValue(body.reference,200);
+    if(!['issued','rejected','cancelled'].includes(status)||reference===null)return c.text('처리 값을 확인해 주세요.',400);
+    const now=Date.now(),result=await c.env.DB.prepare(`UPDATE order_evidence_requests SET status=?,issued_reference=?,reviewed_by=?,updated_at=?,issued_at=? WHERE id=? AND status='requested'`).bind(status,reference||null,c.get('adminActor').username,now,status==='issued'?now:null,c.req.param('id')).run();
+    if(!result.meta.changes)return c.text('이미 처리되었거나 존재하지 않는 신청입니다.',409);
+    await auditFor(c,'evidence.status.update','order_evidence_request',c.req.param('id'),{status}).run();
+    return c.redirect('/admin/shop/taxes?status=evidence',303);
   });
 
   app.get('/admin/shop/settings', async (c) => {

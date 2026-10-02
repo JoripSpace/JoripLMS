@@ -51,6 +51,7 @@ type OrderPayment = {
 export type CheckoutInput = {
   items: Array<{ productId: string; variantId?: string; quantity: number }>;
   customer: { name: string; phone: string; postalCode: string; address: string; addressDetail: string };
+  evidence?: { type?: string; identifier?: string; email?: string };
 };
 
 function checkoutInput(value: CheckoutInput) {
@@ -65,7 +66,11 @@ function checkoutInput(value: CheckoutInput) {
   const addressDetail = String(customer.addressDetail || '').trim();
   if (name.length < 2 || name.length > 80 || phone.length < 8 || phone.length > 30) return null;
   if (!postalCode || postalCode.length > 20 || !address || address.length > 250 || addressDetail.length > 250) return null;
-  return { items, customer: { name, phone, postalCode, address, addressDetail } };
+  const evidenceType=String(value.evidence?.type||'');
+  if(evidenceType&&!['cash_receipt','tax_invoice'].includes(evidenceType))return null;
+  const identifier=String(value.evidence?.identifier||'').trim(),email=String(value.evidence?.email||'').trim();
+  if(evidenceType&&(!/^[0-9-]{6,40}$/.test(identifier)||(evidenceType==='tax_invoice'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))))return null;
+  return { items, customer: { name, phone, postalCode, address, addressDetail }, evidence:evidenceType?{type:evidenceType as 'cash_receipt'|'tax_invoice',identifier,email}:null };
 }
 
 function orderNumber(now: number, prefix = 'ORD') {
@@ -167,12 +172,14 @@ export async function createCheckout(
       currency: shopSettings.currency,
     });
     const snapshot = await encryptJson(input.customer, env.DATA_ENCRYPTION_KEY);
+    const evidenceCipher=input.evidence?await encryptJson({identifier:input.evidence.identifier,email:input.evidence.email},env.DATA_ENCRYPTION_KEY):null;
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO orders(id,order_number,user_id,status,workflow_status,subtotal_amount,shipping_amount,discount_amount,tax_amount,total_amount,currency,
          customer_snapshot_cipher,reservation_expires_at,created_at,updated_at)
          VALUES(?,?,?,'pending','pending_payment',?,?,?,?,?,?,?, ?,?,?)`,
       ).bind(orderId, number, userId, totals.subtotal, totals.shipping, totals.discount, totals.tax, totals.total, shopSettings.currency, snapshot, expiresAt, now, now),
+      ...(input.evidence&&evidenceCipher?[env.DB.prepare(`INSERT INTO order_evidence_requests(id,order_id,request_type,status,request_cipher,created_at,updated_at) VALUES(?,?,?,'requested',?,?,?)`).bind(randomHex(16),orderId,input.evidence.type,evidenceCipher,now,now)]:[]),
       ...pricedItems.map((item) => env.DB.prepare(
         `INSERT INTO order_items(id,order_id,product_id,variant_id,product_sku,product_name,variant_name,unit_price,quantity,product_type,requires_shipping)
          VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
