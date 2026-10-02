@@ -1,3 +1,4 @@
+import { postSlugValue } from './lib/validation.ts';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
@@ -454,8 +455,8 @@ app.get('/cases', async (c) => {
   return c.html(casesPage(results));
 });
 app.get('/cases/:slug', async (c) => {
-  const slug = c.req.param('slug');
-  if (!/^[a-z0-9-]{1,100}$/.test(slug)) return c.html(notFoundPage(), 404);
+  const slug = postSlugValue(c.req.param('slug'));
+  if (!slug) return c.html(notFoundPage(), 404);
   const item = await c.env.DB.prepare(
     `SELECT id,slug,category,title,excerpt summary,body FROM posts
      WHERE slug=? AND board='case' AND deleted_at IS NULL AND approval_status='approved'
@@ -498,8 +499,8 @@ app.get('/notices', async (c) => {
   return c.html(noticesPage(results));
 });
 app.get('/notices/:slug', async (c) => {
-  const slug = c.req.param('slug');
-  if (!/^[a-z0-9-]{1,100}$/.test(slug)) return c.html(notFoundPage(), 404);
+  const slug = postSlugValue(c.req.param('slug'));
+  if (!slug) return c.html(notFoundPage(), 404);
   const post = await c.env.DB.prepare(
     `SELECT id,slug,title,excerpt,body,seo_title,seo_description,image_key,image_alt,
        COALESCE(published_at,scheduled_at,created_at) published_at
@@ -2189,12 +2190,12 @@ app.post('/api/admin/content/:type', async (c) => {
   const data = await jsonBody(c);
   const now = Date.now();
   if (type === 'case') {
-    const slug = String(data.slug || '');
+    const slug = postSlugValue(data.slug);
     const category = String(data.category || '');
     const title = text(data.title, 2, 100);
     const summary = text(data.summary, 2, 300);
     const body = text(data.body, 2, 10000);
-    if (!/^[a-z0-9-]{1,100}$/.test(slug) || !categories.has(category) || !title || !summary || !body)
+    if (!postSlugValue(slug) || !categories.has(category) || !title || !summary || !body)
       return c.json({ error: 'invalid_input' }, 400);
     if (data.published === true && data.anonymizedConfirmed !== true) {
       return c.json({ error: 'anonymization_required', message: '공개 전 익명화 확인이 필요합니다.' }, 400);
@@ -2271,10 +2272,10 @@ app.post('/api/admin/content/:type', async (c) => {
 app.get('/api/admin/posts/slug-available', async (c) => {
   const denied = requireApiPermission(c, 'content.read');
   if (denied) return denied;
-  const slug = c.req.query('slug') || '';
+  const slug = postSlugValue(c.req.query('slug'));
   const excludeValue = Number(c.req.query('exclude') || '0');
   const exclude = Number.isSafeInteger(excludeValue) && excludeValue > 0 ? excludeValue : 0;
-  if (!/^[a-z0-9-]{1,100}$/.test(slug)) return c.json({ error: 'invalid_slug' }, 400);
+  if (!slug) return c.json({ error: 'invalid_slug' }, 400);
   return c.json({ available: !(await postSlugConflict(c.env.DB, slug, exclude)) });
 });
 
@@ -2287,12 +2288,12 @@ app.patch('/api/admin/content/:type/:id', async (c) => {
   const data = await jsonBody(c);
   const now = Date.now();
   if (type === 'case') {
-    const slug = String(data.slug || '');
+    const slug = postSlugValue(data.slug);
     const category = String(data.category || '');
     const title = text(data.title, 2, 100);
     const summary = text(data.summary, 2, 300);
     const body = text(data.body, 2, 10000);
-    if (!/^[a-z0-9-]{1,100}$/.test(slug) || !categories.has(category) || !title || !summary || !body)
+    if (!postSlugValue(slug) || !categories.has(category) || !title || !summary || !body)
       return c.json({ error: 'invalid_input' }, 400);
     if (data.published === true && data.anonymizedConfirmed !== true) {
       return c.json({ error: 'anonymization_required', message: '공개 전 익명화 확인이 필요합니다.' }, 400);

@@ -1,4 +1,4 @@
-import { integerValue, optionalTextValue, requiredText, slugValue } from '../../lib/validation.ts';
+import { integerValue, optionalTextValue, requiredText, postSlugValue } from '../../lib/validation.ts';
 import { randomHex } from '../../security.ts';
 import { richTextLength, sanitizeRichText } from './rich-text.ts';
 
@@ -57,7 +57,7 @@ function names(value: unknown) {
 }
 
 export function readPostInput(data: Record<string, unknown>, current?: PostSnapshot): PostInput | null {
-  const slug = slugValue(data.slug);
+  const slug = postSlugValue(data.slug);
   const title = requiredText(data.title, 2, 150);
   const excerpt = optionalTextValue(data.excerpt, 300);
   const bodySource = requiredText(data.body, 2, 512_000);

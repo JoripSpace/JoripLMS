@@ -28,3 +28,10 @@ export function integerValue(value: unknown, min: number, max: number) {
 export function slugValue(value: unknown) {
   return typeof value === 'string' && /^[a-z0-9-]{1,100}$/.test(value) ? value : null;
 }
+
+/** Post permalinks retain Korean text; encode only when constructing a URL. */
+export function postSlugValue(value: unknown) {
+  if (typeof value !== 'string') return null;
+  const slug = value.normalize('NFC');
+  return /^[a-z0-9가-힣ㄱ-ㅎㅏ-ㅣ_-]{1,100}$/.test(slug) ? slug : null;
+}
