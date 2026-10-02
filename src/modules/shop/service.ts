@@ -2,7 +2,7 @@ import { completeIdempotency, claimIdempotency, releaseIdempotency, requestHash,
 import { outboxStatement } from '../../platform/outbox.ts';
 import { encryptJson, hashOpaqueToken, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
-import { canTransitionOrder, legacyOrderStatus, normalizeCheckoutItems, orderStatusAfterRefund, orderTotals, type OrderStatus, validRefundAmount } from './domain.ts';
+import { canTransitionOrder, legacyOrderStatus, normalizeCheckoutItems, orderNeedsShipping, orderStatusAfterRefund, orderTotals, type OrderStatus, validRefundAmount } from './domain.ts';
 import { confirmTossPaymentApi, getTossPaymentApi, PaymentProviderError, paymentProvider } from './payment.ts';
 import { ensureShopDatabaseInvariants } from './schema.ts';
 import { readShippingAmount, readShopSettings, readTaxQuote } from './settings.ts';
@@ -20,6 +20,8 @@ type Product = {
   status: string;
   taxable: number;
   tax_class: string;
+  product_type: string;
+  requires_shipping: number;
 };
 
 type ProductVariant = {
@@ -97,7 +99,7 @@ export async function createCheckout(
     const productIds = [...new Set(input.items.map((item) => item.productId))];
     const placeholders = productIds.map(() => '?').join(',');
     const [{ results: products }, { results: variants }] = await Promise.all([env.DB.prepare(
-      `SELECT id,sku,slug,name,price,stock_quantity,reserved_quantity,status,taxable,tax_class FROM products WHERE id IN (${placeholders})`,
+      `SELECT id,sku,slug,name,price,stock_quantity,reserved_quantity,status,taxable,tax_class,product_type,requires_shipping FROM products WHERE id IN (${placeholders})`,
     ).bind(...productIds).all<Product>(), env.DB.prepare(
       `SELECT id,product_id,sku,option_values_json,price_adjustment,stock_quantity,reserved_quantity,status FROM product_variants WHERE product_id IN (${placeholders}) AND status<>'archived'`,
     ).bind(...productIds).all<ProductVariant>()]);
@@ -146,7 +148,9 @@ export async function createCheckout(
     const holdMinutes = shopSettings.paymentProvider === 'manual' ? shopSettings.bankDepositHours * 60 : shopSettings.holdStockMinutes;
     const expiresAt = now + holdMinutes * 60_000;
     const baseTotals = orderTotals(pricedItems, shopSettings.shippingFee, shopSettings.freeShippingThreshold);
-    const shipping = await readShippingAmount(env.DB,input.customer.postalCode,baseTotals.subtotal,baseTotals.shipping);
+    const shipping = orderNeedsShipping(pricedItems.map(item=>({requiresShipping:item.product.requires_shipping})))
+      ? await readShippingAmount(env.DB,input.customer.postalCode,baseTotals.subtotal,baseTotals.shipping)
+      : 0;
     const taxBases=pricedItems.reduce<Record<string,number>>((bases,item)=>{if(item.product.taxable)bases[item.product.tax_class]=(bases[item.product.tax_class]||0)+item.unitPrice*item.quantity;return bases;},{});
     const tax=await readTaxQuote(env.DB,taxBases,shipping,shopSettings.pricesIncludeTax);
     const totals = { ...baseTotals, shipping, tax:tax.taxAmount, total: baseTotals.subtotal + shipping + tax.exclusiveTax - baseTotals.discount };
@@ -170,10 +174,10 @@ export async function createCheckout(
          VALUES(?,?,?,'pending','pending_payment',?,?,?,?,?,?,?, ?,?,?)`,
       ).bind(orderId, number, userId, totals.subtotal, totals.shipping, totals.discount, totals.tax, totals.total, shopSettings.currency, snapshot, expiresAt, now, now),
       ...pricedItems.map((item) => env.DB.prepare(
-        `INSERT INTO order_items(id,order_id,product_id,variant_id,product_sku,product_name,variant_name,unit_price,quantity)
-         VALUES(?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO order_items(id,order_id,product_id,variant_id,product_sku,product_name,variant_name,unit_price,quantity,product_type,requires_shipping)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
       ).bind(randomHex(16), orderId, item.product.id, item.variant?.id ?? null, item.variant?.sku ?? item.product.sku, item.product.name,
-        item.variant ? Object.values(JSON.parse(item.variant.option_values_json) as Record<string,string>).join(' / ') : null, item.unitPrice, item.quantity)),
+        item.variant ? Object.values(JSON.parse(item.variant.option_values_json) as Record<string,string>).join(' / ') : null, item.unitPrice, item.quantity,item.product.product_type,item.product.requires_shipping)),
       env.DB.prepare(
         `INSERT INTO payments(id,order_id,provider,provider_payment_id,status,amount,currency,environment,created_at,updated_at)
          VALUES(?,?,?,?, 'requested',?,?,?,?,?)`,

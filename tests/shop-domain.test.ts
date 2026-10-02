@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   canTransitionOrder,
   normalizeCheckoutItems,
+  orderNeedsShipping,
   orderStatusAfterRefund,
   orderTotals,
   validRefundAmount,
@@ -47,6 +48,11 @@ test('상품 합계와 무료배송 기준을 서버 규칙으로 계산한다',
   ];
   assert.deepEqual(orderTotals(items, 3_000, 50_000), { subtotal: 30_000, shipping: 3_000, discount: 0, total: 33_000 });
   assert.deepEqual(orderTotals(items, 3_000, 30_000), { subtotal: 30_000, shipping: 0, discount: 0, total: 30_000 });
+});
+
+test('배송 없는 상품만 담긴 주문에는 배송 처리가 필요하지 않다', () => {
+  assert.equal(orderNeedsShipping([{ requiresShipping: 0 }, { requiresShipping: false }]), false);
+  assert.equal(orderNeedsShipping([{ requiresShipping: 0 }, { requiresShipping: 1 }]), true);
 });
 
 test('배송 권역은 우편번호 prefix와 무료배송 기준을 적용한다',async()=>{

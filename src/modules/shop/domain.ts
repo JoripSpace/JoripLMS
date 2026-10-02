@@ -94,6 +94,10 @@ export function orderTotals(items: readonly PricedItem[], shippingFee: number, f
   return { subtotal, shipping, discount: 0, total: subtotal + shipping };
 }
 
+export function orderNeedsShipping(items: readonly { requiresShipping: boolean | number }[]) {
+  return items.some((item) => Boolean(item.requiresShipping));
+}
+
 export function normalizeCheckoutItems(items: readonly { productId: string; variantId?: string; quantity: number }[]) {
   const quantities = new Map<string, number>();
   for (const item of items) {
