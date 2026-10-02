@@ -3,7 +3,7 @@ import { html } from 'hono/html';
 import { auditFor } from '../../admin/audit.ts';
 import { requireApiPermission, requireEnabledModule, requireModulePage } from '../../admin/access.ts';
 import { adminRoles, hasPermission, isSuperAdmin, type AdminRole } from '../../admin/permissions.ts';
-import { adminDrawer, adminLayout, adminToggle, formatAdminDate as formatDate, pagination, renderAdminPage, richDocumentEditor } from '../../site.ts';
+import { adminDrawer, adminLayout, adminListFilters, adminListHeading, adminSearchField, adminToggle, formatAdminDate as formatDate, pagination, renderAdminPage, richDocumentEditor } from '../../site.ts';
 import { readJson } from '../../lib/validation.ts';
 import { hashPassword, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
@@ -301,19 +301,8 @@ function integratedMembersPage(
   const statuses: Array<[string, string]> = [['', '전체 상태'], ['active', '활성'], ['blocked', '차단'], ['withdrawn', '탈퇴'], ['disabled', '중지']];
   const hasFilters = Boolean(search || status || kind || pageSize !== 30);
   return adminLayout('회원 관리', html`
-    <div class="admin-page-heading"><div><h2>회원 관리</h2><p class="muted">가입 회원과 관리자 계정을 한 목록에서 확인합니다.</p></div></div>
-    <div class="media-toolbar admin-list-toolbar admin-members-toolbar" data-admin-list-toolbar>
-      <div class="media-toolbar-count" aria-live="polite"><strong>${total}</strong><span>명</span></div>
-      <form class="media-filter-form" method="get" action="/admin/users">
-        <label class="media-search"><span class="skip">회원 검색</span><input id="user-search" type="search" name="q" value="${search}" maxlength="100" placeholder="이름·이메일·관리자 아이디 검색"/><button class="button small" type="submit">검색</button></label>
-        <label class="media-filter-control admin-filter-wide"><span class="skip">목록 구분</span><select name="kind" aria-label="목록 구분"><option value=""${kind === '' ? html` selected` : ''}>회원·관리자 전체</option><option value="member"${kind === 'member' ? html` selected` : ''}>회원만</option><option value="admin"${kind === 'admin' ? html` selected` : ''}>관리자만</option></select></label>
-        <label class="media-filter-control"><span class="skip">상태</span><select name="status" aria-label="상태">${statuses.map(([value, label]) => html`<option value="${value}"${status === value ? html` selected` : ''}>${label}</option>`)}</select></label>
-        <label class="media-filter-control"><span class="skip">페이지당 표시 수</span><select name="pageSize" aria-label="페이지당 표시 수">${[20, 30, 50].map((value) => html`<option value="${value}"${pageSize === value ? html` selected` : ''}>${value}개씩</option>`)}</select></label>
-        ${hasFilters ? html`<a class="button ghost small media-filter-reset" href="/admin/users">초기화</a>` : ''}
-      </form>
-      <div class="admin-list-toolbar-actions"><a class="button ghost media-settings-button" href="/admin/users/settings">회원 설정</a>${canManageUsers ? html`<a class="button media-add-button" href="/admin/users?drawer=add&entity=member" data-admin-drawer-open="user-create" data-drawer-entity="member" aria-haspopup="dialog">회원 추가</a>` : ''}</div>
-    </div>
-    <section class="panel admin-list-panel" data-admin-list>${items.length ? html`<div class="admin-table-wrap"><table class="admin-table admin-members-table"><thead><tr><th>구분</th><th>회원·계정</th><th>역할·인증</th><th>상태</th><th>최근 로그인</th><th>가입·생성일</th><th>동작</th></tr></thead><tbody>${rows}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>조건에 맞는 회원이 없습니다.</strong><p>회원 또는 관리자 계정이 등록되면 이곳에서 확인할 수 있습니다.</p></div>`}${pagination('/admin/users', { page, total, pageSize, q: search, status, kind })}</section>${drawerMarkup}`, '/admin/users');
+    ${adminListHeading('회원 관리', '가입 회원과 관리자 계정을 한 목록에서 확인합니다.', total, html`<a class="button ghost" href="/admin/users/settings">회원 설정</a>${canManageUsers ? html`<a class="button" href="/admin/users?drawer=add&entity=member" data-admin-drawer-open="user-create" data-drawer-entity="member" aria-haspopup="dialog">회원 추가</a>` : ''}`)}
+    <section class="panel admin-list-panel" data-admin-list>${adminListFilters('/admin/users', html`${adminSearchField('user-search', search, '이름·이메일·관리자 아이디 검색', '회원 검색')}<select name="kind" aria-label="목록 구분"><option value=""${kind === '' ? html` selected` : ''}>회원·관리자 전체</option><option value="member"${kind === 'member' ? html` selected` : ''}>회원만</option><option value="admin"${kind === 'admin' ? html` selected` : ''}>관리자만</option></select><select name="status" aria-label="상태">${statuses.map(([value, label]) => html`<option value="${value}"${status === value ? html` selected` : ''}>${label}</option>`)}</select><select name="pageSize" aria-label="페이지당 표시 수">${[20, 30, 50].map((value) => html`<option value="${value}"${pageSize === value ? html` selected` : ''}>${value}개씩</option>`)}</select>`, hasFilters ? '/admin/users' : '')}${items.length ? html`<div class="admin-table-wrap"><table class="admin-table admin-members-table"><thead><tr><th>구분</th><th>회원·계정</th><th>역할·인증</th><th>상태</th><th>최근 로그인</th><th>가입·생성일</th><th>동작</th></tr></thead><tbody>${rows}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>조건에 맞는 회원이 없습니다.</strong><p>회원 또는 관리자 계정이 등록되면 이곳에서 확인할 수 있습니다.</p></div>`}${pagination('/admin/users', { page, total, pageSize, q: search, status, kind })}</section>${drawerMarkup}`, '/admin/users');
 }
 
 function metaValueMap(values: Array<{ field_key: string; value: string }>) {

@@ -70,7 +70,7 @@ import { auditFor, auditStatement } from './admin/audit.ts';
 import { requireApiPermission } from './admin/access.ts';
 import { hasPermission, isSuperAdmin, type AdminPermission, type AdminRole } from './admin/permissions.ts';
 import { adminNavigation, readEnabledModuleIds, validateModuleConfiguration } from './admin/modules.ts';
-import { mediaPolicyFromSettings, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
+import { mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
 import { ApiError } from './lib/errors.ts';
 import { sanitizeRichText } from './modules/posts/rich-text.ts';
 import { outboxStatement } from './platform/outbox.ts';
@@ -233,9 +233,16 @@ app.get('/assets/site.css', (c) => {
   c.header('Cache-Control', 'public, max-age=31536000, immutable');
   return c.body(STYLES);
 });
+// 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
+// 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20260923-15';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20260923-15';
+function adminAssetCacheControl(requested: string | undefined, href: string) {
+  return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
+}
 app.get('/assets/admin.css', (c) => {
   c.header('Content-Type', 'text/css; charset=utf-8');
-  c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  c.header('Cache-Control', adminAssetCacheControl(c.req.query('v'), ADMIN_CSS_HREF));
   return c.body(ADMIN_STYLES);
 });
 app.get('/assets/site.js', (c) => {
@@ -245,7 +252,7 @@ app.get('/assets/site.js', (c) => {
 });
 app.get('/assets/admin.js', (c) => {
   c.header('Content-Type', 'text/javascript; charset=utf-8');
-  c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  c.header('Cache-Control', adminAssetCacheControl(c.req.query('v'), ADMIN_JS_HREF));
   return c.body(ADMIN_CLIENT_JS);
 });
 app.get('/assets/admin-speculation-rules.json', (c) => {
@@ -359,7 +366,7 @@ app.get('/media/attachments/:id', async (c) => {
 
 app.get('/media/*', async (c) => {
   const key = decodeURIComponent(c.req.path.slice('/media/'.length));
-  if (!/^site\/[a-z0-9/_-]+\.(?:jpe?g|png|webp)$/i.test(key)) return c.notFound();
+  if (!/^site\/[a-z0-9/_-]+\.(?:jpe?g|png|webp|gif|pdf)$/i.test(key)) return c.notFound();
   let object = await c.env.STORAGE.get(key);
   if (!object) return c.notFound();
   const assetId = c.req.query('asset') || '';
@@ -381,6 +388,13 @@ async function settings(db: D1Database, keys?: readonly string[]) {
     : db.prepare('SELECT setting_key,setting_value FROM site_settings');
   const { results } = await query.all<{ setting_key: string; setting_value: string }>();
   return Object.fromEntries(results.map((row) => [row.setting_key, row.setting_value]));
+}
+
+async function postSlugConflict(db: D1Database, slug: string, excludeId = 0) {
+  const existing = await db.prepare(
+    'SELECT id FROM posts WHERE slug=? AND deleted_at IS NULL AND (?=0 OR id<>?) LIMIT 1',
+  ).bind(slug, excludeId, excludeId).first<{ id: number }>();
+  return Boolean(existing);
 }
 
 const inquiryEmailSettingKeys = [
@@ -825,6 +839,7 @@ async function requireAdminPage(
   return null;
 }
 
+app.get('/admin/', (c) => c.redirect('/admin', 301));
 app.get('/admin/login', async (c) => {
   if (c.get('adminActor') || await readAdminSession(c)) return c.redirect('/admin');
   const configured = Boolean(
@@ -850,45 +865,33 @@ app.get('/admin', async (c) => {
   const since = Date.now() - 24 * 60 * 60_000;
   const moduleIds = c.get('enabledModuleIds');
   const [countResult, recentResult, newUsers, newPosts, newOrders, contentResult] = await Promise.all([
-    moduleIds.has('inquiries')
-      ? c.env.DB.prepare('SELECT status,COUNT(*) count FROM inquiries GROUP BY status').all<{ status: string; count: number }>()
-      : Promise.resolve({ results: [] as Array<{ status: string; count: number }> }),
-    moduleIds.has('inquiries')
-      ? c.env.DB.prepare(
-        `SELECT id,public_code,category,subject,status,created_at
-         FROM inquiries ORDER BY created_at DESC LIMIT 8`,
-      ).all<InquiryListRow>()
-      : Promise.resolve({ results: [] as InquiryListRow[] }),
-    moduleIds.has('users')
-      ? c.env.DB.prepare('SELECT COUNT(*) count FROM users WHERE created_at>=?').bind(since).first<{ count: number }>()
-      : Promise.resolve(null),
-    moduleIds.has('posts')
-      ? c.env.DB.prepare('SELECT COUNT(*) count FROM posts WHERE created_at>=? AND deleted_at IS NULL').bind(since).first<{ count: number }>()
-      : Promise.resolve(null),
+    c.env.DB.prepare('SELECT status,COUNT(*) count FROM inquiries GROUP BY status').all<{ status: string; count: number }>(),
+    c.env.DB.prepare(
+      `SELECT id,public_code,category,subject,status,created_at
+       FROM inquiries ORDER BY created_at DESC LIMIT 8`,
+    ).all<InquiryListRow>(),
+    c.env.DB.prepare('SELECT COUNT(*) count FROM users WHERE created_at>=?').bind(since).first<{ count: number }>(),
+    c.env.DB.prepare('SELECT COUNT(*) count FROM posts WHERE created_at>=? AND deleted_at IS NULL').bind(since).first<{ count: number }>(),
     moduleIds.has('shop')
       ? c.env.DB.prepare('SELECT COUNT(*) count FROM orders WHERE created_at>=?').bind(since).first<{ count: number }>()
       : Promise.resolve(null),
-    moduleIds.has('posts')
-      ? c.env.DB.prepare(
-        `SELECT b.slug,b.name,COUNT(p.id) count,
-           COALESCE(SUM(CASE WHEN p.status='published' OR (p.status='scheduled' AND p.scheduled_at<=?) THEN 1 ELSE 0 END),0) published
-         FROM boards b LEFT JOIN posts p ON p.board=b.slug AND p.deleted_at IS NULL
-         WHERE b.enabled=1 GROUP BY b.slug,b.name ORDER BY b.name,b.slug`,
-      ).bind(Date.now()).all<{ slug: string; name: string; count: number; published: number }>()
-      : Promise.resolve({ results: [] as Array<{ slug: string; name: string; count: number; published: number }> }),
+    c.env.DB.prepare(
+      `SELECT CASE board WHEN 'case' THEN 'cases' WHEN 'faq' THEN 'faqs' WHEN 'activity' THEN 'activities' ELSE 'posts' END kind,
+         COUNT(*) count,
+         SUM(CASE WHEN status='published' OR (status='scheduled' AND scheduled_at<=?) THEN 1 ELSE 0 END) published
+       FROM posts WHERE deleted_at IS NULL GROUP BY board`,
+    ).bind(Date.now()).all<{ kind: string; count: number; published: number }>(),
   ]);
   const countRows = countResult.results;
   const counts = Object.fromEntries(countRows.map((row) => [row.status, row.count]));
   counts.newUsers = Number(newUsers?.count || 0);
   counts.newPosts = Number(newPosts?.count || 0);
   counts.newOrders = Number(newOrders?.count || 0);
-  const contentBoards = contentResult.results.map((row) => ({
-    slug: row.slug,
-    name: row.name,
-    count: Number(row.count || 0),
-    published: Number(row.published || 0),
-  }));
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminDashboardPage(counts, recentResult.results, contentBoards)));
+  const contentRows = contentResult.results;
+  const contentCounts = Object.fromEntries(
+    contentRows.flatMap((row) => [[row.kind, Number(row.count)], [`published${row.kind[0].toUpperCase()}${row.kind.slice(1)}`, Number(row.published || 0)]]),
+  );
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminDashboardPage(counts, recentResult.results, contentCounts)));
 });
 app.get('/admin/inquiries', async (c) => {
   const denied = await requireAdminPage(c, 'inquiries.read');
@@ -1124,7 +1127,7 @@ app.get('/admin/settings', async (c) => {
     'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
     'registration_enabled', 'registration_message', 'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',
-    'media_max_file_size_mb', 'media_max_pixels', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp',
+    'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif',
     'media_duplicate_policy',
   ]);
   const legacySection = c.req.query('section');
@@ -1136,7 +1139,7 @@ app.get('/admin/media', async (c) => {
   if (denied) return denied;
   const page=Math.max(1,Number.parseInt(c.req.query('page')||'1',10)||1),pageSize=30;
   const search=(c.req.query('q')||'').trim().slice(0,100);
-  const mediaType=c.req.query('type') === 'image' ? 'image' : '';
+  const mediaType=['image','pdf'].includes(c.req.query('type') || '') ? c.req.query('type')! : '';
   const usageFilter=['used','unused'].includes(c.req.query('usage')||'') ? c.req.query('usage')! : '';
   const clauses=['m.status=?'];
   const params:Array<string|number>=['active'];
@@ -1145,6 +1148,7 @@ app.get('/admin/media', async (c) => {
     params.push(search,search);
   }
   if(mediaType==='image') clauses.push("m.mime_type LIKE 'image/%'");
+  if(mediaType==='pdf') clauses.push("m.mime_type='application/pdf'");
   if(usageFilter==='used') clauses.push('EXISTS (SELECT 1 FROM media_usages uf WHERE uf.media_id=m.id)');
   if(usageFilter==='unused') clauses.push('NOT EXISTS (SELECT 1 FROM media_usages uf WHERE uf.media_id=m.id)');
   const where=clauses.join(' AND ');
@@ -1156,7 +1160,7 @@ app.get('/admin/media', async (c) => {
      WHERE ${where}
      ORDER BY m.created_at DESC LIMIT ? OFFSET ?`,
   ).bind(...params,pageSize,(page-1)*pageSize).all<MediaAssetRow>(),c.env.DB.prepare(`SELECT COUNT(*) count FROM media_assets m WHERE ${where}`).bind(...params).first<{count:number}>(), settings(c.env.DB, [
-    'media_max_file_size_mb', 'media_max_pixels', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_duplicate_policy',
+    'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif', 'media_duplicate_policy',
   ])]);
   return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminMediaPage(list.results,{page,total:Number(count?.count||0),pageSize,search,mediaType,mediaUsage:usageFilter,mediaPolicy:mediaPolicyFromSettings(mediaSettings),mediaUploadOpen:c.req.query('drawer') === 'upload'})));
 });
@@ -1234,36 +1238,66 @@ app.post('/api/admin/setup', async (c) => {
 });
 
 app.use('/api/admin/*', requireAdmin);
+app.get('/api/admin/media/policy', async (c) => {
+  const denied = requireApiPermission(c, 'media.read');
+  if (denied) return denied;
+  const mediaSettings = await settings(c.env.DB, [
+    'media_optimize_max_edge', 'media_optimize_quality',
+  ]);
+  const policy = mediaPolicyFromSettings(mediaSettings);
+  return c.json({ maxEdge: policy.optimizeMaxEdge, quality: policy.optimizeQuality });
+});
 app.get('/api/admin/media/library', async (c) => {
   const denied = requireApiPermission(c, 'media.read');
   if (denied) return denied;
   const query = (c.req.query('q') || '').trim().slice(0, 100);
-  const limit = 60;
-  const result = query
-    ? await c.env.DB.prepare(
-      `SELECT m.id,m.storage_key,m.original_name,m.mime_type,m.file_size,m.width,m.height,m.created_at,COUNT(u.media_id) usage_count
-       FROM media_assets m LEFT JOIN media_usages u ON u.media_id=m.id
-       WHERE m.status='active' AND (instr(lower(m.original_name),lower(?))>0 OR instr(lower(m.storage_key),lower(?))>0)
-       GROUP BY m.id ORDER BY m.created_at DESC LIMIT ?`,
-    ).bind(query, query, limit).all<MediaAssetRow & { usage_count: number }>()
-    : await c.env.DB.prepare(
-      `SELECT m.id,m.storage_key,m.original_name,m.mime_type,m.file_size,m.width,m.height,m.created_at,COUNT(u.media_id) usage_count
-       FROM media_assets m LEFT JOIN media_usages u ON u.media_id=m.id
-       WHERE m.status='active'
-       GROUP BY m.id ORDER BY m.created_at DESC LIMIT ?`,
-    ).bind(limit).all<MediaAssetRow & { usage_count: number }>();
-  return c.json({ items: result.results.map((item) => ({
-    id: item.id,
-    key: item.storage_key,
-    name: item.original_name || item.storage_key.split('/').pop() || item.storage_key,
-    mimeType: item.mime_type,
-    fileSize: item.file_size,
-    width: item.width,
-    height: item.height,
-    usageCount: Number(item.usage_count || 0),
-     url: `/media/${item.storage_key}`,
-     thumbUrl: `/media/${item.storage_key}?variant=thumb&asset=${encodeURIComponent(item.id)}`,
-  })) });
+  const sort = c.req.query('sort') || 'newest';
+  const kind = c.req.query('kind') || 'all';
+  const offset = Math.max(0, Number.parseInt(c.req.query('offset') || '0', 10) || 0);
+  const requestedLimit = Number.parseInt(c.req.query('limit') || '11', 10) || 11;
+  const limit = Math.min(60, Math.max(1, requestedLimit));
+  const orderBy = ({
+    newest: 'm.created_at DESC,m.id DESC',
+    oldest: 'm.created_at ASC,m.id ASC',
+    name_asc: 'lower(COALESCE(m.original_name,m.storage_key)) ASC,m.id ASC',
+    name_desc: 'lower(COALESCE(m.original_name,m.storage_key)) DESC,m.id DESC',
+    size_desc: 'm.file_size DESC,m.id DESC',
+    size_asc: 'm.file_size ASC,m.id ASC',
+  } as Record<string, string>)[sort] || 'm.created_at DESC,m.id DESC';
+  const typeClause = kind === 'image'
+    ? ` AND m.mime_type IN ('image/jpeg','image/png','image/webp','image/gif')`
+    : kind === 'attachment'
+      ? ` AND m.mime_type IN ('image/jpeg','image/png','image/webp','image/gif','application/pdf')`
+      : '';
+  const where = `m.status='active'${typeClause}${query ? ' AND (instr(lower(m.original_name),lower(?))>0 OR instr(lower(m.storage_key),lower(?))>0)' : ''}`;
+  const bindings = query ? [query, query] : [];
+  const result = await c.env.DB.prepare(
+    `SELECT m.id,m.storage_key,m.original_name,m.mime_type,m.file_size,m.width,m.height,m.created_at,COUNT(u.media_id) usage_count
+     FROM media_assets m LEFT JOIN media_usages u ON u.media_id=m.id
+     WHERE ${where}
+     GROUP BY m.id ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
+  ).bind(...bindings, limit + 1, offset).all<MediaAssetRow & { usage_count: number }>();
+  const total = await c.env.DB.prepare(`SELECT COUNT(*) count FROM media_assets m WHERE ${where}`).bind(...bindings).first<{ count: number }>();
+  const items = result.results.slice(0, limit);
+  return c.json({
+    total: Number(total?.count || 0),
+    offset,
+    limit,
+    hasMore: result.results.length > limit,
+    sort,
+    items: items.map((item) => ({
+      id: item.id,
+      key: item.storage_key,
+      name: item.original_name || item.storage_key.split('/').pop() || item.storage_key,
+      mimeType: item.mime_type,
+      fileSize: item.file_size,
+      width: item.width,
+      height: item.height,
+      usageCount: Number(item.usage_count || 0),
+      url: `/media/${item.storage_key}`,
+      thumbUrl: `/media/${item.storage_key}?variant=thumb&asset=${encodeURIComponent(item.id)}`,
+    })),
+  });
 });
 app.get('/api/admin/media/:id/details', async (c) => {
   const denied = requireApiPermission(c, 'media.read');
@@ -1516,6 +1550,53 @@ app.get('/api/admin/boards/:slug/posts', async (c) => {
   ]);
   return c.json({ items: list.results, page, pageSize, total: Number(total?.count || 0) });
 });
+type MediaAttachmentSource = {
+  id: string;
+  storage_key: string;
+  original_name: string;
+  mime_type: string;
+  file_size: number;
+  sha256: string | null;
+};
+
+async function copyMediaAssetToPost(
+  db: D1Database,
+  storage: R2Bucket,
+  postId: number,
+  asset: MediaAttachmentSource,
+  username: string,
+  limit: number,
+) {
+  const source = await storage.get(asset.storage_key);
+  if (!source) throw new ApiError(404, 'not_found', '미디어 파일을 불러오지 못했습니다.');
+  const bytes = new Uint8Array(await source.arrayBuffer());
+  if (!bytes.length || bytes.length > limit) throw new ApiError(400, 'invalid_file', '게시판의 첨부파일 용량 제한을 초과하는 파일입니다.');
+  const id = randomHex(16);
+  const extension = asset.mime_type === 'image/jpeg'
+    ? 'jpg'
+    : asset.mime_type === 'image/png'
+      ? 'png'
+      : asset.mime_type === 'image/gif'
+        ? 'gif'
+        : asset.mime_type === 'application/pdf'
+          ? 'pdf'
+          : 'webp';
+  const key = `site/attachments/${id}.${extension}`;
+  const originalName = String(asset.original_name || asset.storage_key.split('/').pop() || 'attachment').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 180) || `attachment.${extension}`;
+  const sha256 = asset.sha256 || await digestHex(bytes);
+  const existing = await db.prepare('SELECT id FROM post_attachments WHERE post_id=? AND sha256=? AND deleted_at IS NULL').bind(postId, sha256).first();
+  if (existing) throw new ApiError(409, 'attachment_exists', '이미 첨부된 파일입니다.');
+  await storage.put(key, bytes, { httpMetadata: { contentType: asset.mime_type } });
+  try {
+    await db.prepare('INSERT INTO post_attachments(id,post_id,storage_key,original_name,mime_type,file_size,sha256,uploaded_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .bind(id, postId, key, originalName, asset.mime_type, bytes.length, sha256, username, Date.now()).run();
+  } catch (error) {
+    await storage.delete(key);
+    throw error;
+  }
+  return { id, key, url: '/media/attachments/' + id, originalName, mimeType: asset.mime_type, fileSize: bytes.length };
+}
+
 app.post('/api/admin/boards/:slug/posts', async (c) => {
   const denied = requireApiPermission(c, 'content.manage');
   if (denied) return denied;
@@ -1524,8 +1605,29 @@ app.post('/api/admin/boards/:slug/posts', async (c) => {
   const data = await jsonBody(c);
   const input = readPostInput({ ...data, board: board.slug });
   if (!input) return c.json({ error: 'invalid_input', message: '게시물 입력값과 예약 시간을 확인해 주세요.' }, 400);
+  if (await postSlugConflict(c.env.DB, input.slug)) return c.json({ error: 'duplicate_slug', message: '이미 사용 중인 슬러그입니다. 다른 값을 입력해 주세요.' }, 409);
   const customFields = await validatePostFieldValues(c.env.DB, board.slug, activityCustomFieldPayload(data));
   if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
+  const attachmentMediaIds = Array.isArray(data.attachment_media_ids)
+    ? [...new Set(data.attachment_media_ids.map((value) => String(value)).filter((value) => /^[a-f0-9]{16,64}$/i.test(value)))].slice(0, 30)
+    : [];
+  const attachmentAssets = attachmentMediaIds.length && board.attachments_enabled && board.max_attachment_bytes > 0
+    ? (await c.env.DB.prepare(
+      `SELECT id,storage_key,original_name,mime_type,file_size,sha256 FROM media_assets
+       WHERE status='active' AND id IN (${attachmentMediaIds.map(() => '?').join(',')})`,
+    ).bind(...attachmentMediaIds).all<{ id: string; storage_key: string; original_name: string; mime_type: string; file_size: number; sha256: string | null }>()).results
+    : [];
+  if (attachmentMediaIds.length && attachmentAssets.length !== attachmentMediaIds.length) {
+    return c.json({ error: 'invalid_file_type', message: '첨부하려는 미디어 파일을 찾지 못했습니다.' }, 400);
+  }
+  const attachmentLimit = Math.min(board.max_attachment_bytes, 50 * 1024 * 1024);
+  const allowedAttachmentTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf']);
+  if (attachmentAssets.some((asset) => !allowedAttachmentTypes.has(asset.mime_type))) {
+    return c.json({ error: 'invalid_file_type', message: '첨부할 수 없는 미디어 형식이 포함되어 있습니다.' }, 400);
+  }
+  if (attachmentAssets.some((asset) => asset.file_size > attachmentLimit)) {
+    return c.json({ error: 'invalid_file', message: '게시판의 첨부파일 용량 제한을 초과하는 파일이 포함되어 있습니다.' }, 400);
+  }
   if (['published', 'scheduled'].includes(input.status)) {
     const publishDenied = requireApiPermission(c, 'content.publish');
     if (publishDenied) return publishDenied;
@@ -1549,6 +1651,10 @@ app.post('/api/admin/boards/:slug/posts', async (c) => {
   if (!created) return c.json({ error: 'create_failed' }, 500);
   await savePostFieldValues(c.env.DB, id, board.slug, customFields.values);
   await c.env.DB.batch([revisionStatement(c.env.DB, created, c.get('adminActor').username), auditFor(c, 'content.create', 'post', String(id), { board: board.slug, status: input.status })]);
+  for (const asset of attachmentAssets) {
+    const attached = await copyMediaAssetToPost(c.env.DB, c.env.STORAGE, id, asset, c.get('adminActor').username, attachmentLimit);
+    await auditFor(c, 'post.attachment.reuse', 'post', String(id), { attachmentId: attached.id, mediaId: asset.id, mimeType: attached.mimeType, fileSize: attached.fileSize }).run();
+  }
   await snapshotPostFieldValues(c.env.DB, id);
   await Promise.all([
     syncPostTerms(c.env.DB, id, input.categories, input.tags),
@@ -1572,6 +1678,7 @@ app.patch('/api/admin/boards/:slug/posts/:id', async (c) => {
   const data = await jsonBody(c);
   const input = readPostInput({ ...data, board: board.slug }, current);
   if (!input) return c.json({ error: 'invalid_input', message: '게시물 입력값과 예약 시간을 확인해 주세요.' }, 400);
+  if (await postSlugConflict(c.env.DB, input.slug, id)) return c.json({ error: 'duplicate_slug', message: '이미 사용 중인 슬러그입니다. 다른 값을 입력해 주세요.' }, 409);
   const customFields = await validatePostFieldValues(c.env.DB, board.slug, activityCustomFieldPayload(data));
   if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
   if (!canTransitionPostStatus(current.status, input.status)) return c.json({ error: 'invalid_transition' }, 409);
@@ -1655,6 +1762,97 @@ app.post('/api/admin/comments/bulk', async (c) => {
   const updated = results.slice(0, ids.length).reduce((sum, result) => sum + Number(result.meta.changes || 0), 0);
   return c.json({ ok: true, updated, deleted: action === 'delete' ? updated : 0 });
 });
+app.post('/api/admin/boards/:slug/posts/:id/attachments/media', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  const postId = Number(c.req.param('id'));
+  if (!board || !Number.isSafeInteger(postId) || postId < 1 || !board.attachments_enabled || board.max_attachment_bytes < 1) return c.json({ error: 'not_found' }, 404);
+  const post = await c.env.DB.prepare('SELECT id FROM posts WHERE id=? AND board=? AND deleted_at IS NULL').bind(postId, board.slug).first();
+  if (!post) return c.json({ error: 'not_found' }, 404);
+  const data = await jsonBody(c);
+  const mediaId = String(data.mediaId || '').trim();
+  const asset = mediaId
+    ? await c.env.DB.prepare("SELECT id,storage_key,original_name,mime_type,file_size,sha256 FROM media_assets WHERE id=? AND status='active'").bind(mediaId).first<{
+      id: string; storage_key: string; original_name: string; mime_type: string; file_size: number; sha256: string | null;
+    }>()
+    : null;
+  const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf']);
+  if (!asset || !allowedTypes.has(asset.mime_type)) return c.json({ error: 'invalid_file_type', message: '첨부할 수 있는 미디어 파일을 찾지 못했습니다.' }, 400);
+  const limit = Math.min(board.max_attachment_bytes, 50 * 1024 * 1024);
+  if (asset.file_size > limit) return c.json({ error: 'invalid_file', message: '게시판의 첨부파일 용량 제한을 초과하는 파일입니다.' }, 400);
+  const source = await c.env.STORAGE.get(asset.storage_key);
+  if (!source) return c.json({ error: 'not_found', message: '미디어 파일을 불러오지 못했습니다.' }, 404);
+  const bytes = new Uint8Array(await source.arrayBuffer());
+  if (!bytes.length || bytes.length > limit) return c.json({ error: 'invalid_file', message: '게시판의 첨부파일 용량 제한을 초과하는 파일입니다.' }, 400);
+  const id = randomHex(16);
+  const extension = asset.mime_type === 'image/jpeg'
+    ? 'jpg'
+    : asset.mime_type === 'image/png'
+      ? 'png'
+      : asset.mime_type === 'image/gif'
+        ? 'gif'
+        : asset.mime_type === 'application/pdf'
+          ? 'pdf'
+          : 'webp';
+  const key = 'site/attachments/' + id + '.' + extension;
+  const originalName = String(asset.original_name || asset.storage_key.split('/').pop() || 'attachment').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 180) || 'attachment.' + extension;
+  const sha256 = asset.sha256 || await digestHex(bytes);
+  const existing = await c.env.DB.prepare('SELECT id FROM post_attachments WHERE post_id=? AND sha256=? AND deleted_at IS NULL').bind(postId, sha256).first();
+  if (existing) return c.json({ error: 'attachment_exists', message: '이미 첨부된 파일입니다.' }, 409);
+  await c.env.STORAGE.put(key, bytes, { httpMetadata: { contentType: asset.mime_type } });
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare('INSERT INTO post_attachments(id,post_id,storage_key,original_name,mime_type,file_size,sha256,uploaded_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(id, postId, key, originalName, asset.mime_type, bytes.length, sha256, c.get('adminActor').username, Date.now()),
+      auditFor(c, 'post.attachment.reuse', 'post', String(postId), { attachmentId: id, mediaId: asset.id, mimeType: asset.mime_type, fileSize: bytes.length }),
+    ]);
+  } catch (error) {
+    await c.env.STORAGE.delete(key);
+    throw error;
+  }
+  return c.json({ ok: true, id, key, url: '/media/attachments/' + id, originalName, mimeType: asset.mime_type, fileSize: bytes.length }, 201);
+});
+app.get('/api/admin/boards/:slug/posts/:id/attachments', async (c) => {
+  const denied = requireApiPermission(c, 'content.read');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  const postId = Number(c.req.param('id'));
+  if (!board || !Number.isSafeInteger(postId) || postId < 1) return c.json({ error: 'not_found' }, 404);
+  const post = await c.env.DB.prepare('SELECT id FROM posts WHERE id=? AND board=? AND deleted_at IS NULL').bind(postId, board.slug).first();
+  if (!post) return c.json({ error: 'not_found' }, 404);
+  const result = await c.env.DB.prepare(
+    `SELECT id,original_name,mime_type,file_size,created_at
+     FROM post_attachments WHERE post_id=? AND deleted_at IS NULL ORDER BY created_at ASC`,
+  ).bind(postId).all<{ id: string; original_name: string; mime_type: string; file_size: number; created_at: number }>();
+  return c.json({ items: result.results.map((item) => ({
+    id: item.id,
+    originalName: item.original_name,
+    mimeType: item.mime_type,
+    fileSize: item.file_size,
+    createdAt: item.created_at,
+    url: `/media/attachments/${item.id}`,
+  })) });
+});
+app.delete('/api/admin/boards/:slug/posts/:id/attachments/:attachmentId', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  const postId = Number(c.req.param('id'));
+  if (!board || !Number.isSafeInteger(postId) || postId < 1) return c.json({ error: 'not_found' }, 404);
+  const attachmentId = c.req.param('attachmentId');
+  const attachment = await c.env.DB.prepare(
+    `SELECT a.id,a.storage_key FROM post_attachments a
+     JOIN posts p ON p.id=a.post_id
+     WHERE a.id=? AND a.post_id=? AND p.board=? AND a.deleted_at IS NULL AND p.deleted_at IS NULL`,
+  ).bind(attachmentId, postId, board.slug).first<{ id: string; storage_key: string }>();
+  if (!attachment) return c.json({ error: 'not_found' }, 404);
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE post_attachments SET deleted_at=? WHERE id=?').bind(Date.now(), attachment.id),
+    auditFor(c, 'post.attachment.delete', 'post', String(postId), { attachmentId: attachment.id }),
+  ]);
+  await c.env.STORAGE.delete(attachment.storage_key);
+  return c.json({ ok: true });
+});
 app.post('/api/admin/boards/:slug/posts/:id/attachments', async (c) => {
   const denied = requireApiPermission(c, 'content.manage');
   if (denied) return denied;
@@ -1673,7 +1871,7 @@ app.post('/api/admin/boards/:slug/posts/:id/attachments', async (c) => {
   const isPdf = bytes.length >= 5 && String.fromCharCode(...bytes.slice(0, 5)) === '%PDF-';
   const detectedImage = imageType(bytes);
   const mimeType = isPdf ? 'application/pdf' : detectedImage?.contentType || '';
-  if (!mimeType || (isPdf && bytes.length > 10 * 1024 * 1024)) return c.json({ error: 'invalid_file_type', message: 'JPG, PNG, WebP 또는 PDF 파일만 업로드할 수 있습니다.' }, 400);
+  if (!mimeType || (isPdf && bytes.length > 10 * 1024 * 1024)) return c.json({ error: 'invalid_file_type', message: 'JPG, PNG, WebP, GIF 또는 PDF 파일만 업로드할 수 있습니다.' }, 400);
   const extension = isPdf ? 'pdf' : detectedImage?.extension || 'bin';
   const id = randomHex(16);
   const key = `site/attachments/${id}.${extension}`;
@@ -1720,7 +1918,7 @@ app.post('/api/admin/media', async (c) => {
   const denied = requireApiPermission(c, 'media.manage');
   if (denied) return denied;
   const mediaSettings = await settings(c.env.DB, [
-    'media_max_file_size_mb', 'media_max_pixels', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_duplicate_policy',
+    'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif', 'media_duplicate_policy',
   ]);
   const mediaPolicy = mediaPolicyFromSettings(mediaSettings);
   const maxBytes = mediaPolicy.maxFileSizeMb * 1024 * 1024;
@@ -1728,6 +1926,8 @@ app.post('/api/admin/media', async (c) => {
     mediaPolicy.allowJpeg ? 'JPG' : '',
     mediaPolicy.allowPng ? 'PNG' : '',
     mediaPolicy.allowWebp ? 'WebP' : '',
+    mediaPolicy.allowGif ? 'GIF (애니메이션 유지)' : '',
+    'PDF',
   ].filter(Boolean).join(', ');
   const contentLength = Number(c.req.header('Content-Length') || '0');
   if (contentLength > maxBytes) {
@@ -1737,14 +1937,17 @@ app.post('/api/admin/media', async (c) => {
   if (bytes.length < 1 || bytes.length > maxBytes) {
     return c.json({ error: 'invalid_file', message: `파일당 ${mediaPolicy.maxFileSizeMb}MB 이하 이미지를 선택해 주세요.` }, 400);
   }
-  const detected = imageType(bytes);
+  const isPdf = bytes.length >= 5 && String.fromCharCode(...bytes.slice(0, 5)) === '%PDF-';
+  const detected = isPdf
+    ? { extension: 'pdf', contentType: 'application/pdf', width: null, height: null }
+    : imageType(bytes);
   if (!detected) {
     return c.json({ error: 'invalid_file_type', message: `${allowedFormats || '허용된 형식'} 이미지만 업로드할 수 있습니다.` }, 400);
   }
-  if (!mediaTypeAllowed(mediaPolicy, detected.contentType)) {
+  if (!isPdf && !mediaTypeAllowed(mediaPolicy, detected.contentType)) {
     return c.json({ error: 'invalid_file_type', message: `${allowedFormats || '허용된 형식'} 이미지만 업로드할 수 있습니다.` }, 400);
   }
-  if (detected.width * detected.height > mediaPolicy.maxPixels) {
+  if (detected.width !== null && detected.height !== null && detected.width * detected.height > mediaPolicy.maxPixels) {
     return c.json({ error: 'image_too_large', message: `이미지 픽셀 수가 ${mediaPolicy.maxPixels / 1_000_000}MP를 넘을 수 없습니다.` }, 400);
   }
   const sha256 = await digestHex(bytes);
@@ -2001,6 +2204,7 @@ app.post('/api/admin/content/:type', async (c) => {
   } else if (type === 'post') {
     const input = readPostInput(data);
     if (!input) return c.json({ error: 'invalid_input', message: '게시물 입력값과 예약 시간을 확인해 주세요.' }, 400);
+    if (await postSlugConflict(c.env.DB, input.slug)) return c.json({ error: 'duplicate_slug', message: '이미 사용 중인 슬러그입니다. 다른 값을 입력해 주세요.' }, 409);
     const customFields = await validatePostFieldValues(c.env.DB, input.board, activityCustomFieldPayload(data));
     if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
     if (['published', 'scheduled'].includes(input.status)) {
@@ -2048,10 +2252,7 @@ app.get('/api/admin/posts/slug-available', async (c) => {
   const excludeValue = Number(c.req.query('exclude') || '0');
   const exclude = Number.isSafeInteger(excludeValue) && excludeValue > 0 ? excludeValue : 0;
   if (!/^[a-z0-9-]{1,100}$/.test(slug)) return c.json({ error: 'invalid_slug' }, 400);
-  const existing = await c.env.DB.prepare(
-    'SELECT id FROM posts WHERE slug=? AND (?=0 OR id<>?) LIMIT 1',
-  ).bind(slug, exclude, exclude).first();
-  return c.json({ available: !existing });
+  return c.json({ available: !(await postSlugConflict(c.env.DB, slug, exclude)) });
 });
 
 app.patch('/api/admin/content/:type/:id', async (c) => {
@@ -2105,6 +2306,7 @@ app.patch('/api/admin/content/:type/:id', async (c) => {
     if (!current) return c.json({ error: 'not_found' }, 404);
     const input = readPostInput(data, current);
     if (!input) return c.json({ error: 'invalid_input', message: '게시물 입력값과 예약 시간을 확인해 주세요.' }, 400);
+    if (await postSlugConflict(c.env.DB, input.slug, id)) return c.json({ error: 'duplicate_slug', message: '이미 사용 중인 슬러그입니다. 다른 값을 입력해 주세요.' }, 409);
     const customFields = await validatePostFieldValues(c.env.DB, input.board, activityCustomFieldPayload(data));
     if (!customFields.ok) return c.json({ error: 'invalid_custom_fields', message: customFields.message }, 400);
     if (!canTransitionPostStatus(current.status, input.status)) {
@@ -2336,7 +2538,7 @@ app.post('/api/admin/settings', async (c) => {
     'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
     'registration_enabled', 'registration_message', 'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',
-    'media_max_file_size_mb', 'media_max_pixels', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp',
+    'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif',
     'media_duplicate_policy',
   ];
   const fields = allowed.filter((key) => Object.prototype.hasOwnProperty.call(data, key));
@@ -2399,13 +2601,14 @@ app.post('/api/admin/settings', async (c) => {
     const nextJpeg = parseMediaBoolean('media_allow_jpeg', currentMediaPolicy.allowJpeg);
     const nextPng = parseMediaBoolean('media_allow_png', currentMediaPolicy.allowPng);
     const nextWebp = parseMediaBoolean('media_allow_webp', currentMediaPolicy.allowWebp);
-    if (nextJpeg === null || nextPng === null || nextWebp === null) {
+    const nextGif = parseMediaBoolean('media_allow_gif', currentMediaPolicy.allowGif);
+    if (nextJpeg === null || nextPng === null || nextWebp === null || nextGif === null) {
       return c.json({ error: 'invalid_input', message: '미디어 허용 형식을 확인해 주세요.' }, 400);
     }
-    for (const [key, enabled] of [['media_allow_jpeg', nextJpeg], ['media_allow_png', nextPng], ['media_allow_webp', nextWebp]] as const) {
+    for (const [key, enabled] of [['media_allow_jpeg', nextJpeg], ['media_allow_png', nextPng], ['media_allow_webp', nextWebp], ['media_allow_gif', nextGif]] as const) {
       if (fields.includes(key)) values[key] = enabled ? '1' : '0';
     }
-    if (!nextJpeg && !nextPng && !nextWebp) {
+    if (!nextJpeg && !nextPng && !nextWebp && !nextGif) {
       return c.json({ error: 'invalid_input', message: '하나 이상의 미디어 형식을 허용해야 합니다.' }, 400);
     }
     if (fields.includes('media_max_file_size_mb')) {
@@ -2417,6 +2620,16 @@ app.post('/api/admin/settings', async (c) => {
       const value = Number(data.media_max_pixels);
       if (![5_000_000, 10_000_000, 20_000_000, 40_000_000].includes(value)) return c.json({ error: 'invalid_input', message: '이미지 최대 픽셀을 확인해 주세요.' }, 400);
       values.media_max_pixels = String(value);
+    }
+    if (fields.includes('media_optimize_max_edge')) {
+      const value = Number(data.media_optimize_max_edge);
+      if (!(mediaPolicyOptions().optimizeMaxEdges as readonly number[]).includes(value)) return c.json({ error: 'invalid_input', message: '이미지 변환 크기를 확인해 주세요.' }, 400);
+      values.media_optimize_max_edge = String(value);
+    }
+    if (fields.includes('media_optimize_quality')) {
+      const value = Number(data.media_optimize_quality);
+      if (!(mediaPolicyOptions().optimizeQualities as readonly number[]).includes(value)) return c.json({ error: 'invalid_input', message: 'WebP 품질을 확인해 주세요.' }, 400);
+      values.media_optimize_quality = String(value);
     }
     if (fields.includes('media_duplicate_policy')) {
       if (data.media_duplicate_policy !== 'reuse' && data.media_duplicate_policy !== 'reject') {
@@ -2538,6 +2751,14 @@ async function digestHex(bytes: Uint8Array) {
 }
 
 function imageType(bytes: Uint8Array) {
+  if (bytes.length >= 10) {
+    const signature = String.fromCharCode(...bytes.slice(0, 6));
+    if (signature === 'GIF87a' || signature === 'GIF89a') {
+      const width = bytes[6] | (bytes[7] << 8);
+      const height = bytes[8] | (bytes[9] << 8);
+      return width && height ? { extension: 'gif', contentType: 'image/gif', width, height } : null;
+    }
+  }
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     let offset = 2;
     while (offset + 8 < bytes.length) {

@@ -43,7 +43,7 @@ function attributeValue(attrs: string, name: string) {
 }
 
 function safeMediaSrc(value: string) {
-  const match = value.trim().match(/^\/media\/(site\/[a-z0-9/_-]+\.(?:jpe?g|png|webp))$/i);
+  const match = value.trim().match(/^\/media\/(site\/[a-z0-9/_-]+\.(?:jpe?g|png|webp|gif))$/i);
   return match ? `/media/${match[1]}` : null;
 }
 

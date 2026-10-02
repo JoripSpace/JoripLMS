@@ -145,6 +145,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-dirty-state{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:0 10px;border:1px solid #ecd79a;border-radius:8px;background:#fffaf0;color:#7a5500;font-size:12px;line-height:18px;font-weight:700;white-space:nowrap}
 .admin-body .admin-dirty-state::before{content:"";flex:0 0 6px;width:6px;height:6px;border-radius:50%;background:#d89b00}
 .admin-body .admin-dirty-state[hidden]{display:none!important}
+.admin-body .admin-editor-form[data-type="post"] .editor-status-panel label[for="post-status"]{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:24px}
+.admin-body .admin-editor-form[data-type="post"] .editor-status-panel label[for="post-status"] .admin-dirty-state{flex:0 0 auto;min-height:24px;padding:0 8px;border-radius:7px;font-size:11px}
 
 /* 폼: 라벨과 컨트롤의 관계를 모든 화면에서 동일하게 유지한다. */
 .admin-body .field{display:grid;align-content:start;gap:8px;min-width:0;margin:0 0 16px}
@@ -154,6 +156,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .field input,.admin-body .field select,.admin-body .field textarea{box-sizing:border-box;width:100%;min-width:0;border:1px solid #cfd7df;border-radius:8px;background:#fff;color:var(--admin-ink);font-size:15px;line-height:22px}
 .admin-body .field input,.admin-body .field select{height:var(--admin-control-height);min-height:var(--admin-control-height);padding:0 12px}
 .admin-body input[type=file]{box-sizing:border-box;display:block;width:100%;max-width:100%;min-width:0;height:auto;min-height:var(--admin-control-height);padding:8px 10px}
+.admin-body input.file-picker-input{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;opacity:0!important;margin:0!important;padding:0!important;border:0!important;pointer-events:none!important}
 .admin-body .field textarea{min-height:144px;padding:10px 12px;resize:vertical}
 .admin-body .field input[type=checkbox],.admin-body .field input[type=radio]{width:auto;height:auto;min-height:0;accent-color:var(--admin-accent)}
 .admin-body .field input:focus,.admin-body .field select:focus,.admin-body .field textarea:focus{border-color:#7daef0;box-shadow:0 0 0 3px rgba(23,105,210,.12);outline:0}
@@ -290,6 +293,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-toggle{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
 .admin-body .admin-toggle:focus-within{outline:3px solid rgba(23,105,210,.2);outline-offset:3px;border-radius:8px}
 .admin-body .admin-toggle-list .admin-toggle{display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:0 14px;border:1px solid var(--admin-line);border-radius:8px;background:#fff}
+.admin-body .admin-settings-page .admin-toggle-list .admin-toggle{justify-content:flex-start}
+.admin-body .admin-settings-page .admin-toggle-list .admin-toggle-label{order:1;margin-right:auto}
+.admin-body .admin-settings-page .admin-toggle-list .admin-toggle-track{order:2;margin-left:auto}
 .admin-body .admin-toggle-list .admin-toggle-label{color:var(--admin-ink);font-size:14px;font-weight:700}
 .admin-body .admin-toggle-track{display:inline-flex;align-items:center;width:42px;height:24px;padding:3px;border-radius:999px;background:#cbd2d9;cursor:pointer}
 .admin-body .admin-toggle-thumb{width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(25,33,43,.2);transition:transform .15s ease}
@@ -336,6 +342,29 @@ export const ADMIN_THEME = String.raw`
 .admin-body .image-preview-box:not(.is-empty) .image-preview-empty{display:none}
 .admin-body .image-panel-actions{display:flex;justify-content:flex-end;min-height:34px;margin:-8px 0 14px}
 .admin-body .image-panel-actions:has([hidden]){display:none}
+.admin-body .admin-editor-form .media-panel{display:grid;gap:22px}
+.admin-body .media-panel .panel-heading{margin-bottom:0}
+.admin-body .media-role-block{display:grid;gap:10px;min-width:0}
+.admin-body .media-role-block+.media-role-block{padding-top:20px;border-top:1px solid var(--admin-line-soft)}
+.admin-body .media-role-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.admin-body .media-role-heading strong{color:var(--admin-ink);font-size:13px;line-height:20px}
+.admin-body .media-role-heading span{overflow:hidden;color:var(--admin-muted);font-size:12px;line-height:18px;text-overflow:ellipsis;white-space:nowrap}
+.admin-body .media-preview-button{display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
+.admin-body .media-preview-button:focus-visible{outline:2px solid var(--admin-accent);outline-offset:3px;border-radius:9px}
+.admin-body .media-preview-button .image-preview-box{margin:0;transition:border-color .16s ease,background .16s ease}
+.admin-body .media-preview-button:hover .image-preview-box{border-color:#a9c9ef;background:var(--admin-accent-soft)}
+.admin-body .media-attachment-list{display:grid;gap:7px;min-width:0}
+.admin-body .media-attachments-empty{margin:0;padding:14px;border:1px dashed var(--admin-line);border-radius:8px;color:var(--admin-muted);font-size:12px;line-height:18px;text-align:center}
+.admin-body .media-attachments-empty.is-error{border-color:#e4b9b5;color:#a63026}
+.admin-body .media-attachment-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:8px;min-width:0;padding:9px 0;border-bottom:1px solid var(--admin-line-soft)}
+.admin-body .media-attachment-item:last-child{border-bottom:0}
+.admin-body .media-attachment-icon{display:inline-grid;place-items:center;min-width:34px;height:26px;padding:0 5px;border-radius:5px;background:var(--admin-accent-soft);color:var(--admin-accent);font-size:10px;font-weight:800;letter-spacing:.02em}
+.admin-body .media-attachment-name{min-width:0;overflow:hidden;color:var(--admin-ink);font-size:12px;line-height:18px;text-overflow:ellipsis;white-space:nowrap}
+.admin-body a.media-attachment-name:hover{text-decoration:underline;text-underline-offset:3px}
+.admin-body .media-attachment-meta{color:var(--admin-muted);font-size:11px;line-height:17px;white-space:nowrap}
+.admin-body .media-add-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%}
+.admin-body .media-add-button svg{width:15px;height:15px}
+.admin-body .media-role-block>small{color:var(--admin-muted);font-size:12px;line-height:18px}
 .admin-body .image-upload-control{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
 .admin-body .image-upload-control .file-picker{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:34px;padding:0 11px;border:1px solid var(--admin-line);border-radius:7px;background:#fff;color:#4e5968;font-size:13px;font-weight:700;line-height:18px;cursor:pointer}
 .admin-body .image-upload-control .file-picker:hover{border-color:#bfc8d1;background:#f4f6f8;color:var(--admin-ink)}
@@ -434,7 +463,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-drawer.is-open .admin-drawer-panel{transform:translateX(0)}
 .admin-body .admin-drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex:0 0 auto;padding:20px 24px 18px;border-bottom:1px solid var(--admin-line)}
 .admin-body .admin-drawer-head h3{margin:0;color:var(--admin-ink);font-size:20px;line-height:28px;font-weight:750}
-.admin-body .admin-drawer-close{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;padding:0;border:1px solid var(--admin-line);border-radius:8px;background:#fff;color:var(--admin-muted)}
+.admin-body .admin-drawer-close{display:grid;place-items:center;box-sizing:border-box;flex:0 0 40px;width:40px;height:40px;padding:0;border:1px solid var(--admin-line);border-radius:var(--admin-control-radius);background:#fff;color:var(--admin-muted)}
 .admin-body .admin-drawer-close:hover{background:#f4f6f8;color:var(--admin-ink)}
 .admin-body .admin-drawer-close svg{width:17px;height:17px}
 .admin-body .admin-drawer-body{min-width:0;overflow:auto;padding:24px}
@@ -491,6 +520,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .media-card-open:focus-visible{outline:3px solid rgba(23,105,210,.3);outline-offset:-3px}
 .admin-body .media-card-preview{display:grid;place-items:center;box-sizing:border-box;width:100%;aspect-ratio:4/3;overflow:hidden;background:#f1f3f5}
 .admin-body .media-card-preview img{width:100%;height:100%;min-width:0;min-height:0;padding:8px;object-fit:contain}
+.admin-body .media-card-file-icon{display:grid;place-items:center;align-content:center;gap:8px;width:100%;height:100%;color:var(--admin-accent)}
+.admin-body .media-card-file-icon svg{width:38px;height:38px}
+.admin-body .media-card-file-icon strong{font-size:13px;letter-spacing:.03em}
 .admin-body .media-card-body{display:grid;gap:4px;min-width:0;padding:12px 13px 0}
 .admin-body .media-card-body>strong{min-width:0;color:var(--admin-ink);font-size:14px;line-height:20px;overflow-wrap:anywhere;word-break:break-word}
 .admin-body .media-card-body>span{min-width:0;color:var(--admin-muted);font-size:13px;line-height:19px;overflow-wrap:anywhere}
@@ -502,6 +534,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .media-card>.row-actions [data-media-delete]:disabled{border-color:#d6dbe0;background:#f0f2f4;color:#7d8996;cursor:not-allowed}
 .admin-body .media-upload-panel{width:100%;max-width:520px}
 .admin-body .media-detail-image-placeholder{padding:24px;color:var(--admin-muted);font-size:14px;line-height:21px}
+.admin-body .media-detail-file-icon{display:grid;place-items:center;align-content:center;gap:10px;height:220px;color:var(--admin-accent)}
+.admin-body .media-detail-file-icon svg{width:52px;height:52px}
+.admin-body .media-detail-file-icon strong{font-size:15px;letter-spacing:.04em}
 .admin-body .media-detail-drawer[hidden]{display:none!important}
 .admin-body.media-detail-open{overflow:hidden}
 .admin-body .media-detail-drawer{position:fixed;inset:0;z-index:1100;display:block;pointer-events:none}
@@ -535,13 +570,41 @@ export const ADMIN_THEME = String.raw`
 .admin-body .media-detail-drawer.is-expanded .media-detail-panel{top:24px;right:24px;width:min(1120px,calc(100vw - 48px));height:calc(100% - 48px);border:1px solid var(--admin-line);border-radius:10px}
 .admin-body .media-library-dialog{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:24px}
 .admin-body .media-library-dialog-backdrop{position:absolute;inset:0;background:rgba(18,25,33,.58)}
-.admin-body .media-library-dialog-panel{position:relative;display:flex;flex-direction:column;width:min(820px,100%);max-height:min(700px,calc(100vh - 48px));padding:20px;border:1px solid var(--admin-line);border-radius:10px;background:#fff;box-shadow:0 18px 50px rgba(18,25,33,.2)}
+.admin-body .media-library-dialog-panel{position:relative;display:flex;flex-direction:column;width:min(70vw,1100px);height:70vh;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);min-height:0;overflow:hidden;padding:20px;border:1px solid var(--admin-line);border-radius:10px;background:#fff;box-shadow:0 18px 50px rgba(18,25,33,.2)}
 .admin-body .media-library-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding-bottom:16px;border-bottom:1px solid var(--admin-line-soft)}
 .admin-body .media-library-dialog-head h3{margin:0;font-size:18px;line-height:26px}
 .admin-body .media-library-dialog-head p{margin:4px 0 0;color:var(--admin-muted);font-size:13px;line-height:20px}
 .admin-body .media-library-dialog-toolbar{display:flex;gap:8px;margin:16px 0 8px}
 .admin-body .media-library-dialog-toolbar input{flex:1;min-width:0;height:40px;padding:0 12px;border:1px solid var(--admin-line);border-radius:8px;font-size:14px}
+.admin-body .media-library-dialog-toolbar select{box-sizing:border-box;flex:0 0 148px;width:148px;height:40px;min-width:0;padding:0 30px 0 12px;border:1px solid var(--admin-line);border-radius:8px;background:#fff;color:var(--admin-ink);font-size:14px}
 .admin-body .media-library-dialog-status{min-height:20px;margin:0 0 10px;color:var(--admin-muted);font-size:13px;line-height:20px}
+.admin-body .media-library-picker-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:1 1 auto;align-content:start;gap:12px;min-height:0;overflow:auto;padding:2px}
+.admin-body .media-library-picker-item{display:grid;grid-template-rows:auto auto auto;gap:7px;min-width:0;padding:8px;border:1px solid var(--admin-line);border-radius:8px;background:#fff;color:var(--admin-ink);font:inherit;text-align:left;cursor:pointer}
+.admin-body .media-library-picker-item:hover,.admin-body .media-library-picker-item:focus-visible{border-color:#a9c9ef;background:var(--admin-accent-soft);outline:0}
+.admin-body .media-library-picker-item.is-selected{border-color:var(--admin-accent);background:var(--admin-accent-soft);box-shadow:0 0 0 2px rgba(23,105,210,.14)}
+.admin-body .media-library-picker-item img{display:block;width:100%;height:clamp(108px,16vh,180px);aspect-ratio:4/3;object-fit:contain;border-radius:6px;background:#f4f6f8}
+.admin-body .media-library-picker-file{display:grid;place-items:center;align-content:center;gap:7px;width:100%;height:clamp(108px,16vh,180px);border-radius:6px;background:#f4f6f8;color:var(--admin-accent)}
+.admin-body .media-library-picker-file svg{width:34px;height:34px}
+.admin-body .media-library-picker-file strong{color:var(--admin-accent);font-size:12px}
+.admin-body .media-library-picker-item strong{overflow:hidden;color:var(--admin-ink);font-size:13px;line-height:18px;text-overflow:ellipsis;white-space:nowrap}
+.admin-body .media-library-picker-item .media-library-picker-name{display:block}
+.admin-body .media-library-picker-item span{color:var(--admin-muted);font-size:12px;line-height:17px}
+.admin-body .media-library-picker-add{place-items:center;align-content:center;min-height:170px;border-style:dashed;background:#fbfcfe;text-align:center}
+.admin-body .media-library-picker-add svg{width:30px;height:30px;color:var(--admin-accent)}
+.admin-body .media-library-picker-add strong{color:var(--admin-accent);font-size:13px}
+.admin-body .media-library-picker-add span{max-width:130px;text-align:center}
+.admin-body .media-library-picker-add.is-dragover{border-color:var(--admin-accent);background:var(--admin-accent-soft)}
+.admin-body .media-library-picker-empty{grid-column:1/-1;margin:0;padding:40px 16px;border:1px dashed var(--admin-line);color:var(--admin-muted);text-align:center;font-size:13px}
+.admin-body .media-library-dialog-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--admin-line-soft)}
+.admin-body .media-library-dialog-foot span{color:var(--admin-muted);font-size:13px;line-height:20px}
+.admin-body .admin-save-modal{position:fixed;inset:0;z-index:1300;display:grid;place-items:center;padding:24px}
+.admin-body .admin-save-modal-backdrop{position:absolute;inset:0;background:rgba(10,16,24,.5);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.admin-body .admin-save-modal-panel{position:relative;width:min(420px,100%);padding:30px 28px 28px;border:1px solid var(--admin-line);border-radius:18px;background:#fff;box-shadow:0 24px 60px rgba(10,16,24,.18);text-align:center}
+.admin-body .admin-save-modal-icon{display:grid;place-items:center;width:52px;height:52px;margin:0 auto 18px;border-radius:50%;background:var(--admin-success-soft);color:var(--admin-success)}
+.admin-body .admin-save-modal-icon svg{display:block;width:28px;height:28px}
+.admin-body .admin-save-modal-panel h2{margin:0;color:var(--admin-ink);font-size:20px;line-height:28px;font-weight:780;letter-spacing:-.02em}
+.admin-body .admin-save-modal-message{margin:8px 0 22px;color:var(--admin-muted);font-size:14px;line-height:22px;text-align:center}
+.admin-body .admin-save-modal-panel .button{width:100%;text-align:center}
 
 /* 일반 모듈 화면도 같은 폼·표 규칙을 사용한다. */
 .admin-body .module-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
@@ -670,7 +733,7 @@ export const ADMIN_THEME = String.raw`
   .admin-body .rich-editor-toolbar{gap:3px;padding:6px}
   .admin-body .rich-editor-toolbar select{font-size:12px}
   .admin-body .rich-editor-surface,.admin-body .rich-editor-surface .ql-editor,.admin-body .rich-editor-source{min-height:180px}
-  .admin-body .rich-editor-surface .ql-editor,.admin-body .rich-editor-source{padding:14px}
+  .admin-body .rich-editor-surface .ql-editor,.admin-body .rich-editor-source,.admin-body .rich-editor-surface:not(:has(>.ql-editor)){padding:14px}
 }
 @media (max-width:420px){
   .admin-body .admin-main{padding-top:24px;padding-inline:12px}
@@ -697,9 +760,9 @@ export const ADMIN_THEME = String.raw`
 
 /* 2026 관리자 리디자인 — 정밀 운영 데스크 */
 .admin-body{
-  --admin-sidebar-width:248px;
+  --admin-sidebar-width:240px;
   --admin-page-max:1400px;
-  --admin-gutter:48px;
+  --admin-gutter:40px;
   --admin-canvas:#f3f5f7;
   --admin-surface:#fff;
   --admin-ink:#111827;
@@ -716,8 +779,11 @@ export const ADMIN_THEME = String.raw`
   --admin-warning-soft:#fffaeb;
   --admin-danger:#b42318;
   --admin-danger-soft:#fef3f2;
-  --admin-radius:14px;
-  --admin-control-height:46px;
+  --admin-radius:10px;
+  --admin-control-radius:8px;
+  --admin-control-height:40px;
+  --admin-control-height-sm:32px;
+  --admin-panel-pad:24px;
   --admin-type-page:28px;
   --admin-type-section:18px;
   --admin-type-subsection:16px;
@@ -736,8 +802,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body :focus-visible{outline:3px solid rgba(23,107,255,.24);outline-offset:3px}
 
 /* 어두운 내비게이션은 작업 영역과 도구 영역을 명확하게 나눈다. */
-.admin-body .admin-side{padding:0 14px;border-right:0;background:#111820;color:#fff;box-shadow:10px 0 30px rgba(17,24,32,.06)}
-.admin-body .admin-side-head{flex:0 0 84px;min-height:84px;padding:0 8px;border-bottom:1px solid rgba(255,255,255,.1)}
+.admin-body .admin-side{padding:0 12px;border-right:0;background:#111820;color:#fff;box-shadow:none}
+.admin-body .admin-side-head{flex:0 0 72px;min-height:72px;padding:0 8px;border-bottom:1px solid rgba(255,255,255,.08)}
 .admin-body .admin-brand{display:grid;grid-template-columns:36px minmax(0,1fr);gap:11px;color:#fff}
 .admin-body .admin-brand-symbol{display:block;width:36px;height:37px;border-radius:0;background:transparent;object-fit:contain;box-shadow:none}
 .admin-body .admin-brand-copy{display:grid;gap:1px;min-width:0}
@@ -745,74 +811,83 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-brand-copy small{color:#8f9bab;font-size:11px;font-weight:700;line-height:16px;letter-spacing:.04em}
 .admin-body .admin-side-head .admin-site-link,.admin-body .admin-side-close{color:#8f9bab}
 .admin-body .admin-side-head .admin-site-link:hover,.admin-body .admin-side-close:hover{background:rgba(255,255,255,.08);color:#fff}
-.admin-body .admin-nav{gap:4px;padding:18px 0 20px}
-.admin-body .admin-nav-group{gap:3px}
-.admin-body .admin-nav-group.divider-before{margin-top:14px;padding-top:14px;border-top-color:rgba(255,255,255,.1)}
-.admin-body .admin-nav-parent,.admin-body .admin-nav-parent.admin-nav-toggle{height:44px;min-height:44px;padding:0 12px;border-radius:10px;color:#aeb8c5;font-size:14px;font-weight:650}
+.admin-body .admin-nav{gap:2px;padding:12px 0 16px}
+.admin-body .admin-nav-group{gap:2px}
+.admin-body .admin-nav-group.divider-before{margin-top:8px;padding-top:8px;border-top-color:rgba(255,255,255,.08)}
+.admin-body .admin-nav-parent,.admin-body .admin-nav-parent.admin-nav-toggle{height:40px;min-height:40px;padding:0 10px;border-radius:8px;color:#aeb8c5;font-size:14px;font-weight:650}
 .admin-body .admin-nav-parent:hover,.admin-body .admin-nav-parent:focus-visible{background:rgba(255,255,255,.07);color:#fff}
-.admin-body .admin-nav-parent.is-active{background:#176bff;color:#fff;box-shadow:0 8px 24px rgba(23,107,255,.22)}
+.admin-body .admin-nav-parent.is-active{background:rgba(255,255,255,.1);color:#fff;box-shadow:none}
 .admin-body .admin-nav-icon,.admin-body .admin-nav-chevron-wrap{color:#778495}
 .admin-body .admin-nav-parent.is-active .admin-nav-icon,.admin-body .admin-nav-parent.is-active .admin-nav-chevron-wrap{color:#fff}
-.admin-body .admin-subnav{gap:2px;margin:4px 0 10px 20px;padding-left:20px;border-left-color:rgba(255,255,255,.13)}
-.admin-body .admin-subnav-link{min-height:38px;padding:0 11px;border-radius:9px;color:#8996a6;font-size:13px}
+.admin-body .admin-subnav{gap:0;margin:2px 0 6px 20px;padding-left:10px;border-left-color:rgba(255,255,255,.1)}
+.admin-body .admin-subnav-link{min-height:34px;padding:0 10px;border-radius:6px;color:#8996a6;font-size:13px}
 .admin-body .admin-subnav-link:hover,.admin-body .admin-subnav-link:focus-visible{background:rgba(255,255,255,.06);color:#fff}
-.admin-body .admin-subnav-link.is-active{background:rgba(23,107,255,.16);color:#8ab7ff}
-.admin-body .admin-side-footer{margin:0 -14px;padding:14px 22px 18px;border-top-color:rgba(255,255,255,.1);background:#111820}
-.admin-body .admin-side-logout{height:40px;min-height:40px;color:#8f9bab}
+.admin-body .admin-subnav-link.is-active{background:transparent;color:#fff;font-weight:750}
+.admin-body .admin-side-footer{margin:0 -12px;padding:12px;border-top-color:rgba(255,255,255,.08);background:#111820}
+.admin-body .admin-side-logout{height:36px;min-height:36px;color:#8f9bab}
 .admin-body .admin-side-logout:hover,.admin-body .admin-side-logout:focus-visible{background:rgba(255,255,255,.07);color:#fff}
 
 /* 본문은 넓게 쓰되 모든 페이지가 같은 시작선과 리듬을 가진다. */
-.admin-body .admin-main{padding:46px var(--admin-gutter) 88px}
+.admin-body .admin-main{padding:40px var(--admin-gutter) 80px}
 .admin-body .admin-content-frame{max-width:var(--admin-page-max)}
-.admin-body .admin-page-heading,.admin-body .admin-editor-heading,.admin-body .admin-detail-heading{align-items:flex-end;gap:24px;margin:0 0 28px}
+.admin-body .admin-page-heading,.admin-body .admin-editor-heading,.admin-body .admin-detail-heading{align-items:flex-end;gap:24px;margin:0 0 24px}
+.admin-body .admin-editor-heading-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.admin-body .admin-heading-actions .button.small,.admin-body .admin-editor-heading-actions .button.small,.admin-body .admin-page-heading>.button.small,.admin-body .admin-editor-heading>.button.small,.admin-body .admin-detail-heading>.button.small{height:var(--admin-control-height);min-height:var(--admin-control-height);padding:0 14px;font-size:14px}
 .admin-body .admin-page-heading h2,.admin-body .admin-editor-heading h2,.admin-body .admin-detail-heading h2{font-size:var(--admin-type-page);font-weight:780;line-height:36px;letter-spacing:-.03em}
 .admin-body .admin-page-heading p,.admin-body .admin-editor-heading p,.admin-body .admin-detail-heading p{max-width:68ch;margin-top:8px;color:var(--admin-muted);font-size:14px;font-weight:500;line-height:22px}
-.admin-body .admin-breadcrumb{margin-bottom:18px;color:#8b95a5;font-size:13px}
+.admin-body .admin-breadcrumb{margin-bottom:12px;color:#8b95a5;font-size:13px}
 .admin-body .admin-breadcrumb a{color:#475467;font-weight:700}
 .admin-body .admin-breadcrumb a:hover{color:var(--admin-accent)}
-.admin-body .admin-heading-meta{padding:8px 0}
+.admin-body .admin-heading-meta{padding:0}
 .admin-body .admin-heading-meta strong{font-size:24px;font-weight:800;line-height:32px}
 .admin-body .eyebrow,.admin-body .admin-kicker{display:none!important}
 
 /* 컨트롤과 표면 */
-.admin-body .panel{margin-bottom:20px;padding:28px;border-color:var(--admin-line);border-radius:var(--admin-radius);background:#fff}
-.admin-body .panel-heading{align-items:center;margin-bottom:22px}
+.admin-body .panel{margin-bottom:16px;padding:var(--admin-panel-pad);border-color:var(--admin-line);border-radius:var(--admin-radius);background:#fff}
+.admin-body .panel-heading{align-items:center;margin-bottom:16px}
+.admin-body .panel-heading:empty{display:none}
+.admin-body .panel>:last-child,.admin-body .panel>form>:last-child{margin-bottom:0}
 .admin-body .panel-heading h2,.admin-body .panel-heading h3{font-size:var(--admin-type-section);font-weight:780;line-height:26px;letter-spacing:-.02em}
-.admin-body .panel-heading p{font-size:14px;line-height:21px}
-.admin-body .button{height:44px;min-height:44px;padding:0 17px;border-radius:10px;font-size:14px;font-weight:760;line-height:20px;box-shadow:none;transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .16s cubic-bezier(.22,1,.36,1)}
-.admin-body .button:hover{transform:translateY(-1px)}
-.admin-body .button:active{transform:translateY(0)}
-.admin-body .button.small{height:36px;min-height:36px;padding:0 13px;border-radius:9px}
+.admin-body .panel-heading p{font-size:13px;line-height:20px}
+.admin-body .button{height:var(--admin-control-height);min-height:var(--admin-control-height);padding:0 14px;border-radius:var(--admin-control-radius);font-size:14px;font-weight:700;line-height:20px;box-shadow:none;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.admin-body .button.small{height:var(--admin-control-height-sm);min-height:var(--admin-control-height-sm);padding:0 10px;border-radius:6px;font-size:13px}
 .admin-body .button.ghost,.admin-body .button.secondary{border-color:#d0d5dd;background:#fff;color:#344054}
 .admin-body .button.ghost:hover,.admin-body .button.secondary:hover{border-color:#98a2b3;background:#f8fafc;color:#111827}
-.admin-body .form-actions{margin-top:30px;padding-top:22px}
-.admin-body .field{gap:9px;margin-bottom:20px}
-.admin-body .field label{font-size:14px;font-weight:750}
-.admin-body .field input,.admin-body .field select,.admin-body .field textarea{border-color:#cfd6df;border-radius:10px;font-size:var(--admin-type-body)}
-.admin-body .field input,.admin-body .field select{height:46px;min-height:46px;padding-inline:14px}
-.admin-body .field textarea{min-height:148px;padding:12px 14px}
+.admin-body .form-actions{margin-top:24px;padding-top:16px}
+.admin-body .form-message:empty{min-height:0;margin:0}
+.admin-body .field{gap:8px;margin-bottom:16px}
+.admin-body .field label{font-size:14px;font-weight:700}
+.admin-body .field input,.admin-body .field select,.admin-body .field textarea{border-color:#cfd6df;border-radius:var(--admin-control-radius);font-size:var(--admin-type-body)}
+.admin-body .field input,.admin-body .field select{height:var(--admin-control-height);min-height:var(--admin-control-height);padding-inline:12px}
+.admin-body .field textarea{min-height:140px;padding:10px 12px}
 .admin-body .field input:hover,.admin-body .field select:hover,.admin-body .field textarea:hover{border-color:#aeb7c3}
 .admin-body .field input:focus,.admin-body .field select:focus,.admin-body .field textarea:focus{border-color:#176bff;box-shadow:0 0 0 3px rgba(23,107,255,.13)}
 .admin-body .field-grid{column-gap:24px}
-.admin-body .notice{padding:14px 16px;border-radius:10px}
+.admin-body .notice{padding:12px 14px;border-radius:var(--admin-control-radius)}
 
-/* 목록 도구막대와 기록표 */
-.admin-body .admin-list-toolbar,.admin-body .media-toolbar{gap:16px;margin-bottom:16px}
-.admin-body .media-toolbar-count{gap:8px}
+/* 목록 도구막대와 기록표: 검색·필터·추가 버튼이 모두 같은 컨트롤 높이를 쓴다. */
+.admin-body .admin-list-toolbar,.admin-body .media-toolbar{gap:12px;margin-bottom:16px}
+.admin-body .media-toolbar-count{gap:6px}
 .admin-body .media-toolbar-count strong{font-size:20px;font-weight:750;line-height:28px}
-.admin-body .media-search,.admin-body .admin-search{height:42px;min-height:42px;max-width:640px;border:0;border-radius:0;background:transparent;box-shadow:none}
+.admin-body .media-search,.admin-body .admin-search{height:var(--admin-control-height);min-height:var(--admin-control-height);max-width:640px;border:0;border-radius:0;background:transparent;box-shadow:none}
 .admin-body .media-search:focus-within input,.admin-body .admin-search:focus-within input{border-color:#176bff;box-shadow:0 0 0 3px rgba(23,107,255,.12)}
-.admin-body .media-search input,.admin-body .admin-search input{height:42px;min-height:42px;padding-inline:12px;border-color:#cfd6df;border-radius:8px;background:#fff}
-.admin-body .media-search .button,.admin-body .admin-search .button{height:42px;min-height:42px;margin:0;padding-inline:14px;border-radius:8px;font-size:14px}
-.admin-body .media-filter-control select,.admin-body .admin-toolbar>select{height:42px;min-height:42px;border-color:#cfd6df;border-radius:8px;color:#344054}
+.admin-body .media-search input,.admin-body .admin-search input{height:var(--admin-control-height);min-height:var(--admin-control-height);padding-inline:12px;border-color:#cfd6df;border-radius:var(--admin-control-radius);background:#fff}
+.admin-body .media-search .button,.admin-body .admin-search .button{height:var(--admin-control-height);min-height:var(--admin-control-height);margin:0;padding-inline:14px;border-radius:var(--admin-control-radius);font-size:14px}
+.admin-body .media-filter-control select,.admin-body .admin-toolbar>select{height:var(--admin-control-height);min-height:var(--admin-control-height);border-color:#cfd6df;border-radius:var(--admin-control-radius);color:#344054}
+.admin-body .media-filter-form>.button,.admin-body .admin-list-toolbar-actions>.button,.admin-body .media-add-button,.admin-body .admin-toolbar>a.button,.admin-body .admin-toolbar>button.button,.admin-body .admin-search>.button,.admin-body .media-search>.button{height:var(--admin-control-height);min-height:var(--admin-control-height)}
 .admin-body .admin-toolbar{gap:8px;margin-bottom:16px}
-.admin-body .filter-chips{gap:4px;margin-bottom:20px;padding-bottom:0;border-bottom:1px solid var(--admin-line)}
-.admin-body .filter-chip{min-height:42px;padding:0 14px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#667085}
+.admin-body .filter-chips{gap:0;margin-bottom:16px;padding-bottom:0;border-bottom:1px solid var(--admin-line)}
+.admin-body .filter-chip{min-height:40px;padding:0 12px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#667085}
 .admin-body .filter-chip:hover{border-color:transparent;background:transparent;color:#111827}
 .admin-body .filter-chip.active{border-color:#176bff;background:transparent;color:#111827;font-weight:800}
 .admin-body .admin-table-wrap{border-color:var(--admin-line);border-radius:10px}
-.admin-body .admin-table th,.admin-body .admin-table td{padding:13px 16px}
-.admin-body .admin-table th{height:44px;background:#fbfcfd;color:#667085;font-size:13px;font-weight:700}
+.admin-body .admin-table th,.admin-body .admin-table td{padding:12px 16px}
+.admin-body .admin-table th{height:40px;padding-block:0;background:#fbfcfd;color:#667085;font-size:13px;font-weight:700}
+/* 패널 안의 표는 테두리를 겹치지 않고 패널 안쪽 여백에 맞춘다. */
+.admin-body .panel:not(.admin-list-panel) .admin-table-wrap{border:0;border-radius:0;background:transparent}
+.admin-body .panel:not(.admin-list-panel) .admin-table th{background:transparent;border-bottom-color:var(--admin-line)}
+.admin-body .panel:not(.admin-list-panel) .admin-table th:first-child,.admin-body .panel:not(.admin-list-panel) .admin-table td:first-child{padding-left:0}
+.admin-body .panel:not(.admin-list-panel) .admin-table th:last-child,.admin-body .panel:not(.admin-list-panel) .admin-table td:last-child{padding-right:0}
 .admin-body .admin-table td{color:#475467;font-size:14px;line-height:21px}
 .admin-body .admin-table:has(.admin-row-check) th:first-child,.admin-body .admin-table:has(.admin-row-check) td:first-child{box-sizing:border-box;width:40px;min-width:40px;max-width:40px;padding-left:14px;padding-right:4px}
 .admin-body .admin-table:has(.admin-row-check) th:nth-child(2),.admin-body .admin-table:has(.admin-row-check) td:nth-child(2){padding-left:8px}
@@ -844,23 +919,54 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-table .status.reviewing{color:var(--admin-accent)}
 .admin-body .pagination{margin-top:20px}
 
+/* 목록 화면: 건수는 제목 옆, 액션은 헤딩 우측, 필터·표·페이지 이동은 카드 한 장 안에 둔다. */
+.admin-body .admin-page-heading h2 .admin-count{margin-left:10px;color:var(--admin-faint);font-size:20px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.admin-body .admin-list-panel{margin:0 0 16px;overflow:hidden;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:#fff}
+.admin-body .admin-list-panel>.admin-table-wrap{border:0;border-radius:0}
+.admin-body .admin-list-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;margin:0;padding:12px 16px;border-bottom:1px solid var(--admin-line)}
+.admin-body .admin-content-frame>.admin-list-filters{margin:0 0 16px;padding:0;border:0}
+.admin-body .admin-search-field{position:relative;display:flex;align-items:center;flex:1 1 280px;max-width:400px;min-width:0}
+.admin-body .admin-search-icon{position:absolute;left:11px;width:16px;height:16px;color:var(--admin-faint);pointer-events:none}
+.admin-body .admin-search-field input,.admin-body .admin-list-filters select{box-sizing:border-box;height:36px;min-height:36px;border:1px solid #d0d5dd;border-radius:var(--admin-control-radius);background:#fff;color:var(--admin-ink);font-size:14px;line-height:20px}
+.admin-body .admin-search-field input{width:100%;min-width:0;padding:0 12px 0 34px}
+.admin-body .admin-list-filters select{min-width:0;padding:0 30px 0 12px;color:#344054}
+.admin-body .admin-search-field input:hover,.admin-body .admin-list-filters select:hover{border-color:#aeb7c3}
+.admin-body .admin-search-field input:focus,.admin-body .admin-list-filters select:focus{border-color:var(--admin-accent);box-shadow:0 0 0 3px rgba(23,107,255,.12);outline:0}
+.admin-body .admin-filter-reset{margin-left:4px;color:var(--admin-muted);font-size:13px;font-weight:650;white-space:nowrap}
+.admin-body .admin-filter-reset:hover{color:var(--admin-ink);text-decoration:underline;text-underline-offset:3px}
+.admin-body .admin-list-panel>.filter-chips{margin:0;padding:0 8px;border-bottom:1px solid var(--admin-line)}
+.admin-body .admin-list-panel>.filter-chips .filter-chip{min-height:48px}
+/* 상태 탭이 있는 목록은 탭과 검색을 한 줄의 카드 머리로 묶는다. */
+.admin-body .admin-list-panel:has(>.filter-chips){display:grid;grid-template-columns:minmax(0,1fr) auto}
+.admin-body .admin-list-panel:has(>.filter-chips)>*{grid-column:1/-1}
+.admin-body .admin-list-panel:has(>.filter-chips)>.filter-chips{grid-column:1;grid-row:1}
+.admin-body .admin-list-panel:has(>.filter-chips)>.admin-list-filters{grid-column:2;grid-row:1;flex-wrap:nowrap;padding:0 12px 0 0}
+.admin-body .admin-list-panel:has(>.filter-chips)>.admin-list-filters .admin-search-field{flex:0 1 300px}
+.admin-body .admin-list-panel>.pagination{margin:0;padding:10px 16px;border-top:1px solid var(--admin-line-soft)}
+.admin-body .admin-list-panel .admin-empty{padding:48px 16px;border-top:0!important;text-align:center}
+.admin-body .admin-list-panel .admin-empty p{margin-inline:auto}
+.admin-body .admin-content-tabs{display:flex;gap:0;margin:0 0 16px;border-bottom:1px solid var(--admin-line);overflow-x:auto}
+.admin-body .admin-content-tabs .content-tab{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-bottom:2px solid transparent;color:#667085;font-size:14px;font-weight:650;white-space:nowrap}
+.admin-body .admin-content-tabs .content-tab:hover{color:var(--admin-ink)}
+.admin-body .admin-content-tabs .content-tab.active{border-bottom-color:var(--admin-accent);color:var(--admin-ink);font-weight:800}
+
 /* 대시보드: 네 개의 카드 대신 한 장의 운영 보드로 읽힌다. */
-.admin-body .admin-welcome{align-items:flex-end;margin-bottom:34px;padding:0 0 30px;border-bottom-color:var(--admin-line)}
+.admin-body .admin-welcome{align-items:flex-end;margin-bottom:24px;padding:0 0 24px;border-bottom-color:var(--admin-line)}
 .admin-body .admin-welcome h2{font-size:var(--admin-type-page);font-weight:800;line-height:36px;letter-spacing:-.03em}
 .admin-body .admin-welcome p:not(.eyebrow){max-width:66ch;margin-top:8px;font-size:var(--admin-type-body);line-height:22px}
 .admin-body .dashboard-priority{margin-bottom:24px}
-.admin-body .dashboard-section-heading{margin-bottom:14px}
+.admin-body .dashboard-section-heading{margin-bottom:12px}
 .admin-body .dashboard-section-heading h2{font-size:var(--admin-type-section);font-weight:780;line-height:26px}
-.admin-body .dashboard-status-stats{gap:0;overflow:hidden;border:1px solid var(--admin-line);border-radius:14px;background:#fff}
-.admin-body .dashboard-status-stats .stat{position:relative;gap:5px;padding:24px;border:0;border-radius:0;background:transparent}
+.admin-body .dashboard-status-stats{gap:0;overflow:hidden;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:#fff}
+.admin-body .dashboard-status-stats .stat{position:relative;gap:4px;padding:20px 24px;border:0;border-radius:0;background:transparent}
 .admin-body .dashboard-status-stats .stat:not(:last-child)::after{content:"";position:absolute;top:20px;right:0;bottom:20px;width:1px;background:var(--admin-line-soft)}
 .admin-body .dashboard-status-stats .stat:hover{background:#f5f8ff}
 .admin-body .dashboard-status-stats .stat-label{color:#475467;font-weight:720}
-.admin-body .dashboard-status-stats .stat strong{font-size:32px;font-weight:820;line-height:38px;letter-spacing:-.03em}
+.admin-body .dashboard-status-stats .stat strong{margin-top:2px;font-size:28px;font-weight:800;line-height:36px;letter-spacing:-.03em}
 .admin-body .dashboard-status-stats .stat small{color:#8b95a5}
-.admin-body .admin-dashboard-grid{grid-template-columns:minmax(0,1.55fr) minmax(330px,.45fr);gap:20px}
-.admin-body .dashboard-content-panel .content-metrics{display:grid;grid-template-columns:1fr;gap:0;border-top:1px solid var(--admin-line-soft)}
-.admin-body .dashboard-content-panel .content-metric{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:18px;min-height:0;padding:15px 0;border:0;border-bottom:1px solid var(--admin-line-soft);border-radius:0;background:transparent}
+.admin-body .admin-dashboard-grid{grid-template-columns:minmax(0,1.55fr) minmax(330px,.45fr);gap:16px}
+.admin-body .dashboard-content-panel .content-metrics{display:grid;grid-template-columns:1fr;gap:0;border-top:1px solid var(--admin-line)}
+.admin-body .dashboard-content-panel .content-metric{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:16px;min-height:0;padding:12px 0;border:0;border-bottom:1px solid var(--admin-line-soft);border-radius:0;background:transparent}
 .admin-body .dashboard-content-panel .content-metric:last-child{border-bottom:0}
 .admin-body .dashboard-content-panel .content-metric:hover{border-color:var(--admin-line-soft);background:transparent}
 .admin-body .dashboard-content-panel .content-metric-name{color:#101828;font-weight:760}
@@ -868,12 +974,13 @@ export const ADMIN_THEME = String.raw`
 .admin-body .dashboard-content-panel .content-metric-total strong{font-size:20px;font-weight:800}
 
 /* 설정·편집·상세 화면 */
-.admin-body .admin-settings-tabs,.admin-body .board-settings-tabs{gap:6px;margin-bottom:28px;padding:0;border-bottom-color:var(--admin-line)}
-.admin-body .admin-settings-tab,.admin-body .board-settings-tab{min-height:46px;padding:0 15px;border-bottom:2px solid transparent;border-radius:0;color:#667085}
+.admin-body .admin-settings-tabs,.admin-body .board-settings-tabs{gap:0;margin-bottom:24px;padding:0;border-bottom-color:var(--admin-line)}
+.admin-body .admin-settings-tab,.admin-body .board-settings-tab{min-height:40px;padding:0 12px;border-bottom:2px solid transparent;border-radius:0;color:#667085}
 .admin-body .admin-settings-tab:hover,.admin-body .board-settings-tab:hover{background:transparent;color:#111827}
 .admin-body .admin-settings-tab.is-active,.admin-body .board-settings-tab.is-active{border-bottom-color:#176bff;background:transparent;color:#111827;font-weight:800}
-.admin-body .settings-panel,.admin-body .inquiry-settings-panel{max-width:920px;padding:32px;border-radius:14px}
-.admin-body .settings-section-heading{margin-bottom:22px}
+.admin-body .settings-panel,.admin-body .inquiry-settings-panel{max-width:920px;padding:var(--admin-panel-pad);border-radius:var(--admin-radius)}
+.admin-body .admin-settings-page .settings-panel{max-width:none}
+.admin-body .settings-section-heading{margin-bottom:16px}
 .admin-body .settings-section-heading h3{font-size:var(--admin-type-section);font-weight:780;line-height:26px}
 .admin-body .admin-login-form h1{font-size:26px;line-height:34px;letter-spacing:-.03em}
 .admin-body .admin-drawer-head h3,.admin-body .media-detail-head h3{font-size:var(--admin-type-section);font-weight:780;line-height:26px;letter-spacing:-.02em}
@@ -881,27 +988,50 @@ export const ADMIN_THEME = String.raw`
 .admin-body .module-config-panel .module-toggle-copy>strong,.admin-body .drawer-profile strong{font-size:var(--admin-type-subsection);line-height:24px}
 .admin-body .status-flow-summary strong{font-size:var(--admin-type-section);line-height:26px}
 .admin-body .module-card h3,.admin-body .drawer-section .panel-heading h4,.admin-body .media-detail-usages .panel-heading h4{font-size:var(--admin-type-subsection);line-height:24px}
-.admin-body .module-config-panel .module-grid,.admin-body .module-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
-.admin-body .module-config-panel .module-card,.admin-body .module-card{border-radius:14px}
-.admin-body .module-config-panel .module-card{padding:24px}
-.admin-body .admin-editor-form .admin-editor-layout{grid-template-columns:minmax(0,1fr) 336px;gap:28px}
-.admin-body .admin-editor-form .admin-inspector{position:sticky;top:24px;gap:18px}
-.admin-body .admin-editor-form .admin-inspector .panel{padding:22px;border-radius:14px}
-.admin-body .rich-editor{border-radius:12px}
-.admin-body .rich-editor-toolbar{padding:9px 10px;background:#f8fafc}
-.admin-body .rich-editor-toolbar select,.admin-body .rich-editor-button{border-radius:8px}
-.admin-body .rich-editor-surface,.admin-body .rich-editor-surface .ql-editor{min-height:430px}
-.admin-body .editor-note{padding:15px 17px;border-radius:11px}
-.admin-body .status-flow{border-radius:14px}
-.admin-body .inquiry-detail{gap:24px}
-.admin-body .admin-drawer-backdrop,.admin-body .media-library-dialog-backdrop{background:rgba(10,16,24,.64)}
-.admin-body .admin-drawer-panel{border:0;border-radius:18px 0 0 18px;box-shadow:-24px 0 60px rgba(10,16,24,.2)}
-.admin-body .admin-drawer-head{padding:24px 28px 20px}
-.admin-body .admin-drawer-body{padding:28px}
-.admin-body .admin-drawer-body>form>.form-actions{margin:28px -28px -28px;padding:20px 28px 24px}
+.admin-body .module-config-panel .module-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+.admin-body .module-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.admin-body .module-config-panel .module-card,.admin-body .module-card{border-radius:var(--admin-radius)}
+.admin-body .module-config-panel .module-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px;min-height:0;padding:16px 20px}
+.admin-body .module-config-panel .module-toggle-label{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px}
+.admin-body .module-config-panel .module-toggle-control{width:auto;justify-content:flex-end;gap:14px}
+.admin-body .module-config-panel .module-row-action{padding-left:24px;border-top:0;border-left:1px solid var(--admin-line-soft)}
+.admin-body .admin-editor-form .admin-editor-layout{grid-template-columns:minmax(0,1fr) 320px;gap:24px}
+/* 편집 화면은 바깥 패널 하나만 두고, 우측 설정은 카드 대신 구분선으로 나눈다. */
+.admin-body .admin-editor-form .admin-inspector{position:sticky;top:24px;gap:0;padding-left:24px;border-left:1px solid var(--admin-line-soft)}
+.admin-body .admin-editor-form .admin-inspector .panel{margin:0;padding:0;border:0;border-radius:0;background:transparent}
+.admin-body .admin-editor-form .admin-inspector .panel+.panel{margin-top:4px;padding-top:20px;border-top:1px solid var(--admin-line-soft)}
+.admin-body .image-upload-control .file-picker{min-height:var(--admin-control-height-sm);padding:0 10px;border-color:#d0d5dd;border-radius:6px}
+.admin-body .admin-editor-form .admin-inspector .panel>.field:last-child,.admin-body .admin-editor-form .admin-inspector .panel>.field-hint:last-child{margin-bottom:0}
+.admin-body .admin-editor-form .admin-inspector .editor-status-hint{margin-top:0}
+.admin-body .admin-editor-form .admin-inspector .image-preview-box{margin-bottom:16px}
+.admin-body .admin-editor-top-message:empty{display:none}
+.admin-body .rich-editor{border-radius:var(--admin-control-radius)}
+.admin-body .rich-editor-toolbar{gap:2px;padding:6px 8px;background:#f8fafc}
+.admin-body .rich-editor-toolbar .ql-formats{gap:2px}
+.admin-body .field .rich-editor-toolbar select,.admin-body .rich-editor-toolbar select{height:30px;min-height:30px;padding:0 24px 0 8px;border-color:var(--admin-line);border-radius:6px;font-size:13px}
+.admin-body .rich-editor-button{border-color:transparent;border-radius:6px;background:transparent}
+.admin-body .rich-editor-button:hover{border-color:transparent;background:#eef1f5;color:var(--admin-ink)}
+.admin-body .rich-editor-button.is-active,.admin-body .rich-editor-button.ql-active{border-color:transparent;background:var(--admin-accent-soft);color:var(--admin-accent)}
+.admin-body .rich-editor-surface,.admin-body .rich-editor-surface .ql-editor{min-height:400px}
+.admin-body .editor-note{padding:12px 14px;border-radius:var(--admin-control-radius)}
+.admin-body .editor-secondary-settings{border-radius:var(--admin-control-radius)}
+.admin-body .editor-secondary-settings summary{padding:12px 14px}
+.admin-body .editor-secondary-settings[open]>.field,.admin-body .editor-secondary-settings[open]>.field-grid{margin-inline:14px}
+.admin-body .status-flow{border-radius:var(--admin-radius)}
+.admin-body .inquiry-detail{gap:16px}
+.admin-body .inquiry-detail>div>.panel:last-child,.admin-body .inquiry-detail>aside>.panel:last-child{margin-bottom:0}
+.admin-body .admin-drawer-backdrop,.admin-body .media-library-dialog-backdrop{background:rgba(10,16,24,.5)}
+.admin-body .admin-drawer-panel{border:0;border-left:1px solid var(--admin-line);border-radius:0;box-shadow:-8px 0 24px rgba(10,16,24,.12)}
+.admin-body .admin-drawer-head{align-items:center;padding:16px 24px}
+.admin-body .admin-drawer-close{border-color:transparent;background:transparent}
+.admin-body .admin-drawer-body{padding:24px}
+.admin-body .admin-drawer-body>form>.form-actions{bottom:-24px;margin:24px -24px -24px;padding:16px 24px}
 .admin-body .admin-drawer-body .board-settings-panel:not([data-tab="fields"])>.editor-panel{padding:0;border:0;background:transparent}
-.admin-body .admin-drawer-body .board-settings-panel:not([data-tab="fields"])> .editor-panel>form>.field-grid{padding:28px;border:1px solid var(--admin-line);border-radius:14px;background:#fff}
-.admin-body .admin-drawer-body .board-settings-panel:not([data-tab="fields"]) .form-actions{margin:28px -28px -28px;padding:20px 28px 24px;border-top:1px solid var(--admin-line);background:rgba(255,255,255,.98);box-shadow:0 -10px 24px rgba(17,24,39,.045)}
+.admin-body .admin-drawer-body .board-settings-panel:not([data-tab="fields"])> .editor-panel>form>.field-grid{padding:0;border:0;border-radius:0;background:transparent}
+.admin-body .admin-drawer-body .board-settings-panel:not([data-tab="fields"]) .form-actions{margin:24px -24px -24px;padding:16px 24px;border-top:1px solid var(--admin-line);background:#fff;box-shadow:none}
+.admin-body .admin-drawer-body .board-settings-panel[data-tab="fields"]>.editor-panel{padding:0;border:0;border-radius:0;background:transparent}
+.admin-body .drawer-section{padding:16px;border-color:var(--admin-line-soft)}
+.admin-body .drawer-profile{padding:0 0 16px;border:0;border-bottom:1px solid var(--admin-line-soft);border-radius:0;background:transparent}
 .admin-body .admin-drawer-body .board-settings-panel .form-actions>.button{order:0}
 .admin-body .admin-drawer-body .board-settings-panel .admin-dirty-state{order:1}
 .admin-body .admin-drawer-body .board-settings-panel .form-message{order:2;flex:1 1 100%}
@@ -909,35 +1039,43 @@ export const ADMIN_THEME = String.raw`
 .admin-body .account-danger-zone{border-color:#f1c6c2;background:var(--admin-danger-soft)}
 .admin-body .account-danger-zone .panel-heading{margin-bottom:16px}
 .admin-body .account-danger-zone .panel-heading h4{color:var(--admin-danger)}
-.admin-body .admin-account-history{margin-top:24px;padding-top:20px;border-top:1px dashed var(--admin-line)}
-.admin-body .media-detail-panel{border:0;border-radius:18px 0 0 18px;box-shadow:-24px 0 60px rgba(10,16,24,.2)}
-.admin-body .media-library{grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}
-.admin-body .media-card{border-radius:14px;transition:transform .18s cubic-bezier(.22,1,.36,1),border-color .18s ease}
-.admin-body .media-card:hover{border-color:#b7c9e8;transform:translateY(-2px)}
+.admin-body .admin-account-history{margin-top:24px;padding-top:20px;border-top:1px solid var(--admin-line-soft)}
+.admin-body .media-detail-panel{border:0;border-left:1px solid var(--admin-line);border-radius:0;box-shadow:-8px 0 24px rgba(10,16,24,.12)}
+.admin-body .media-detail-head{align-items:center;padding:16px 24px}
+.admin-body .media-library{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.admin-body .media-card{border-radius:var(--admin-radius);transition:border-color .15s ease}
+.admin-body .media-card:hover{border-color:#b7c9e8}
+.admin-body .media-card-open{border-radius:0}
 .admin-body .media-card-preview{background:#eef1f5}
+.admin-body .media-card-body{padding:12px 12px 0}
+.admin-body .media-card>.row-actions{padding:10px 12px 12px}
+.admin-body .media-card>.row-actions .button{height:var(--admin-control-height-sm);min-height:var(--admin-control-height-sm)}
+.admin-body .media-library-dialog-panel{border-radius:var(--admin-radius);box-shadow:0 12px 32px rgba(18,25,33,.16)}
+.admin-body .media-library-dialog-toolbar input{height:var(--admin-control-height)}
+.admin-body .admin-drawer .button,.admin-body .media-detail-head .button,.admin-body .media-library-dialog .button,.admin-body .admin-save-modal-panel .button,.admin-body .form-error-modal-panel .button{height:var(--admin-control-height);min-height:var(--admin-control-height);padding:0 14px;border-radius:var(--admin-control-radius);font-size:14px}
 
 /* 게시판 추가: 공통 드로어 폭과 패딩을 유지하고, 본문과 액션 영역의 리듬만 조정한다. */
 .admin-body .admin-drawer[data-admin-drawer="board-create"] .admin-drawer-panel{width:min(640px,calc(100vw - 32px));min-width:40vw}
-.admin-body .admin-drawer[data-admin-drawer="board-create"] .admin-drawer-body{padding:24px 28px}
+.admin-body .admin-drawer[data-admin-drawer="board-create"] .admin-drawer-body{padding:24px}
 .admin-body .admin-board-create-form{align-content:start}
-.admin-body .admin-board-create-form .drawer-form-note{margin:0 0 24px;padding:14px 16px;border:1px solid #dce7f8;border-radius:11px;background:#f5f8ff;color:#536b84;font-size:14px;line-height:21px}
-.admin-body .admin-board-create-form .field-grid{column-gap:16px;row-gap:20px}
+.admin-body .admin-board-create-form .drawer-form-note{margin:0 0 20px;padding:0;border:0;border-radius:0;background:transparent;color:var(--admin-muted);font-size:13px;line-height:20px}
+.admin-body .admin-board-create-form .field-grid{column-gap:16px;row-gap:16px}
 .admin-body .admin-board-create-form .field{margin:0}
-.admin-body .admin-board-create-form textarea{min-height:148px}
-.admin-body .admin-board-create-form .form-actions{position:static;margin:24px -28px -24px;padding:16px 28px 20px;gap:8px}
+.admin-body .admin-board-create-form textarea{min-height:140px}
+.admin-body .admin-board-create-form .form-actions{position:static;margin:24px -24px -24px;padding:16px 24px;gap:8px}
 
 /* 관리자 첫 설정: 각 기능을 읽기 쉬운 독립 행으로 나누고 토글 위치를 고정한다. */
 .admin-body .admin-onboarding-panel{width:min(100%,1040px);max-width:1040px;padding:0;overflow:hidden}
 .admin-body .admin-onboarding-form{display:grid}
-.admin-body .admin-onboarding-profile{margin:0;padding:28px 32px 26px}
+.admin-body .admin-onboarding-profile{margin:0;padding:var(--admin-panel-pad)}
 .admin-body .admin-onboarding-profile input{width:min(100%,560px)}
-.admin-body .admin-onboarding-features{padding:26px 32px 30px;border-top:1px solid var(--admin-line)}
-.admin-body .admin-onboarding-section-heading{display:grid;gap:5px;margin-bottom:18px}
+.admin-body .admin-onboarding-features{padding:var(--admin-panel-pad);border-top:1px solid var(--admin-line)}
+.admin-body .admin-onboarding-section-heading{display:grid;gap:4px;margin-bottom:16px}
 .admin-body .admin-onboarding-section-heading h3{margin:0;color:var(--admin-ink);font-size:var(--admin-type-section);font-weight:780;line-height:26px;letter-spacing:-.02em}
 .admin-body .admin-onboarding-section-heading p{margin:0;color:var(--admin-muted);font-size:13px;line-height:20px}
-.admin-body .admin-onboarding-panel .module-check-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0;overflow:hidden;border:1px solid var(--admin-line);border-radius:12px;background:#fff}
-.admin-body .admin-onboarding-panel .admin-module-toggle{grid-template-columns:minmax(0,1fr) auto;gap:24px;min-height:72px;padding:16px 18px;border:0;border-radius:0;background:transparent}
-.admin-body .admin-onboarding-panel .admin-module-toggle+.admin-module-toggle{border-top:1px dashed var(--admin-line)}
+.admin-body .admin-onboarding-panel .module-check-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0;overflow:hidden;border:1px solid var(--admin-line);border-radius:var(--admin-control-radius);background:#fff}
+.admin-body .admin-onboarding-panel .admin-module-toggle{grid-template-columns:minmax(0,1fr) auto;gap:24px;min-height:0;padding:14px 16px;border:0;border-radius:0;background:transparent}
+.admin-body .admin-onboarding-panel .admin-module-toggle+.admin-module-toggle{border-top:1px solid var(--admin-line-soft)}
 .admin-body .admin-onboarding-panel .admin-module-toggle:hover{background:#f8faff}
 .admin-body .admin-onboarding-panel .admin-module-toggle:has(input:checked){background:transparent}
 .admin-body .admin-onboarding-panel .admin-module-toggle:has(input:checked):hover{background:#f8faff}
@@ -946,50 +1084,186 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-onboarding-panel .admin-module-toggle .admin-toggle-label strong{color:var(--admin-ink);font-size:14px;font-weight:750;line-height:20px}
 .admin-body .admin-onboarding-panel .admin-module-toggle .admin-toggle-label small{color:var(--admin-muted);font-size:13px;line-height:19px}
 .admin-body .admin-onboarding-panel .admin-module-toggle .admin-toggle-track{justify-self:end;margin-left:auto}
-.admin-body .admin-onboarding-note{margin:16px 0 0;padding:12px 14px;border-radius:10px;background:var(--admin-canvas);color:var(--admin-muted);font-size:13px;line-height:20px}
-.admin-body .admin-onboarding-panel .form-actions{margin:0;padding:20px 32px 24px;border-top:1px solid var(--admin-line);background:#fbfcfd}
+.admin-body .admin-onboarding-note{margin:12px 0 0;padding:0;border-radius:0;background:transparent;color:var(--admin-muted);font-size:13px;line-height:20px}
+.admin-body .admin-onboarding-panel .form-actions{margin:0;padding:16px var(--admin-panel-pad);border-top:1px solid var(--admin-line);background:#fff}
+
+/* 상세·편집·운영 화면 공통 보정 */
+.admin-body .admin-list-panel>.panel-heading{margin:0;padding:16px;border-bottom:1px solid var(--admin-line)}
+.admin-body .admin-list-panel>.empty{padding:40px 16px;text-align:center}
+.admin-body .operation-stats{margin:0 0 16px}
+.admin-body .operation-stats .stat strong{margin-top:2px}
+.admin-body .admin-heading-actions .form-message{margin:0}
+.admin-body .admin-heading-actions .form-message:empty{display:none}
+.admin-body .admin-table td>strong:has(+small),.admin-body .admin-table td>strong+small{display:block}
+.admin-body .admin-table td>strong+small{margin-top:2px}
+.admin-body .admin-table td[data-label="관리자"],.admin-body .admin-table td[data-label="처리 시각"]{white-space:nowrap}
+.admin-body .editor-status-panel .editor-status-actions{justify-content:flex-start;margin:0}
+.admin-body .editor-status-panel .admin-dirty-state{margin-top:4px}
+.admin-body .editor-danger-actions{justify-content:flex-start;margin:4px 0 0 -8px;padding:0;border-top:0}
+.admin-body .editor-status-panel>.field:has(+ .editor-status-actions){margin-bottom:8px}
+.admin-body .image-upload-control .file-picker{order:0}
+.admin-body .admin-inspector .image-upload-control{flex-wrap:nowrap}
+.admin-body .admin-inspector .image-upload-control .image-file-name{flex:1 1 0}
+.admin-body .rich-editor-surface:not(:has(>.ql-editor)){padding:18px 20px}
+/* 기능 구성: 기능별 카드 대신 한 장의 목록으로 묶고, 토글과 겹치는 상태 배지는 숨긴다. */
+.admin-body .module-config-panel .module-grid{gap:0;overflow:hidden;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:#fff}
+.admin-body .module-config-panel .module-card{min-height:0;padding:14px 20px;border:0;border-bottom:1px solid var(--admin-line-soft);border-radius:0}
+.admin-body .module-config-panel .module-card:last-child{border-bottom:0}
+.admin-body .module-config-panel .module-toggle-copy>strong{font-size:15px;line-height:22px}
+.admin-body .module-config-panel .module-toggle-copy>small{font-size:13px;line-height:20px}
+.admin-body .module-config-panel .module-state{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.admin-body .module-config-panel .module-row-action{min-width:48px;padding-left:16px;border-left:0}
+/* 드로어 안쪽 섹션은 카드 대신 구분선으로 나눈다. */
+.admin-body .admin-drawer-body .drawer-profile{margin:0;padding:0 0 16px;border-bottom:0}
+.admin-body .admin-drawer-body .drawer-section{margin:0;padding:20px 0;border:0;border-top:1px solid var(--admin-line-soft);border-radius:0;background:transparent}
+.admin-body .admin-drawer-body .drawer-section:last-child{padding-bottom:0}
+.admin-body .admin-drawer-body .account-danger-zone{background:transparent}
+.admin-body .admin-drawer-body .account-danger-zone .panel-heading h4{color:var(--admin-danger)}
+.admin-body .button.danger-text{border-color:transparent;background:transparent;color:var(--admin-danger);padding:0 8px}
+.admin-body .button.danger-text:hover{border-color:transparent;background:var(--admin-danger-soft);color:var(--admin-danger)}
+.admin-body .field input[type=file],.admin-body input[type=file]{height:auto;min-height:0;padding:0;border:0;background:transparent;color:var(--admin-muted);font-size:13px;line-height:32px}
+.admin-body input[type=file]::file-selector-button{height:var(--admin-control-height-sm);margin-right:10px;padding:0 10px;border:1px solid #d0d5dd;border-radius:6px;background:#fff;color:#344054;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.admin-body input[type=file]::file-selector-button:hover{border-color:#98a2b3;background:#f8fafc}
+.admin-body .field>.upload-row,.admin-body .field>[data-image-preview]{order:3}
+.admin-body .upload-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.admin-body .upload-row input[type=file]{flex:0 1 auto;width:auto;max-width:100%}
+.admin-body .admin-drawer-body .drawer-section .full-button{width:auto}
+.admin-body [data-image-preview]:empty{display:none}
+.admin-body [data-image-preview] img{display:block;width:auto;max-width:min(320px,100%);max-height:200px;margin-top:4px;border:1px solid var(--admin-line);border-radius:var(--admin-control-radius);object-fit:contain;background:#f4f6f8}
+.admin-body .lesson-list>.lesson-editor{padding:16px 0;border-top:1px solid var(--admin-line-soft)}
+.admin-body .lesson-list>.lesson-editor:first-child{padding-top:0;border-top:0}
+.admin-body .lesson-list+.lesson-editor{margin-top:8px;padding:16px;border-radius:var(--admin-control-radius);background:#f8fafc}
+.admin-body .lesson-editor .field-grid{align-items:end}
+.admin-body .lesson-editor .admin-toggle{min-height:var(--admin-control-height);margin-bottom:16px}
+.admin-body .lesson-editor .row-actions{margin-top:0}
+.admin-body .lesson-editor .form-message:empty{display:none}
+.admin-body .inquiry-settings-panel{max-width:none}
+.admin-body .settings-panel .admin-toggle,.admin-body .editor-panel>form>.admin-toggle{margin-bottom:8px}
+
+/* 편집 화면: 왼쪽은 종이처럼 쓰는 문서, 오른쪽은 카드 없이 설정만 모은 사이드바. */
+.admin-body .admin-editor-heading h2{font-size:22px;line-height:30px;letter-spacing:-.025em}
+.admin-body .editor-panel:has(>.admin-editor-form){padding:0;border:0;border-radius:0;background:transparent}
+.admin-body .admin-editor-form .admin-editor-layout{grid-template-columns:minmax(0,1fr) 300px;gap:32px}
+.admin-body .admin-editor-form .admin-editor-main{--editor-pad:28px;min-width:0;padding:28px var(--editor-pad) 32px;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:#fff}
+.admin-body .admin-editor-form .admin-inspector{top:24px;padding:4px 0 0;border-left:0}
+.admin-body .admin-editor-form .admin-inspector .panel+.panel{margin-top:4px;padding-top:20px;border-top:1px solid var(--admin-line)}
+.admin-body .admin-editor-form .admin-inspector .panel-heading{margin-bottom:12px}
+.admin-body .admin-editor-form .admin-inspector .panel-heading h3{font-size:14px;line-height:20px;font-weight:750;letter-spacing:-.01em}
+.admin-body .admin-editor-form .admin-inspector .field label{font-size:13px}
+.admin-body .admin-editor-form .admin-inspector .image-preview-box{aspect-ratio:3/2;min-height:0;background:#eceff3}
+.admin-body .admin-editor-form .editor-inline-pair{column-gap:12px}
+.admin-body .editor-status-panel .editor-status-actions .form-message{display:none}
+.admin-body .admin-inspector .upload-row{flex-wrap:nowrap}
+.admin-body .admin-inspector .upload-row input[type=file]{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-body .editor-title-field>label,.admin-body .editor-body-field>label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.admin-body .editor-title-field{margin:0 0 12px}
+.admin-body .field.editor-title-field input{height:auto;min-height:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--admin-ink);font-size:28px;font-weight:780;line-height:38px;letter-spacing:-.03em}
+.admin-body .editor-excerpt-field>label,.admin-body .editor-description-field>label{color:var(--admin-faint);font-size:12px;font-weight:700;line-height:18px}
+.admin-body .editor-excerpt-field{gap:4px;margin:0 0 24px}
+.admin-body .field.editor-excerpt-field textarea.editor-excerpt{min-height:52px!important;height:auto;padding:0;border:0;border-radius:0;background:transparent;color:#475467;font-size:16px;line-height:26px;resize:none;field-sizing:content}
+.admin-body .editor-description-field{gap:4px;margin:0;padding-top:20px;border-top:1px solid var(--admin-line-soft)}
+.admin-body .field.editor-description-field textarea{min-height:360px;padding:0;border:0;border-radius:0;background:transparent;color:var(--admin-ink);font-size:16px;line-height:1.8;resize:none;field-sizing:content}
+.admin-body .field.editor-title-field input:hover,.admin-body .field.editor-title-field input:focus,.admin-body .field.editor-excerpt-field textarea:hover,.admin-body .field.editor-excerpt-field textarea:focus,.admin-body .field.editor-description-field textarea:hover,.admin-body .field.editor-description-field textarea:focus{border:0;box-shadow:none;outline:0}
+.admin-body .editor-title-field input::placeholder,.admin-body .editor-excerpt-field textarea::placeholder,.admin-body .editor-description-field textarea::placeholder{color:#b4bcc6}
+.admin-body .editor-body-field{margin:0}
+.admin-body .editor-body-field .rich-editor{border:0;border-radius:0;background:transparent}
+.admin-body .editor-body-field .rich-editor-toolbar{position:sticky;top:0;z-index:5;width:auto;margin:0 calc(var(--editor-pad) * -1);padding:8px var(--editor-pad);border-top:1px solid var(--admin-line-soft);border-bottom:1px solid var(--admin-line-soft);background:rgba(255,255,255,.97)}
+.admin-body .editor-body-field .rich-editor-surface,.admin-body .editor-body-field .rich-editor-surface .ql-editor,.admin-body .editor-body-field .rich-editor-source{min-height:480px;font-size:16px;line-height:1.8}
+.admin-body .editor-body-field .rich-editor-surface .ql-editor,.admin-body .editor-body-field .rich-editor-surface:not(:has(>.ql-editor)),.admin-body .editor-body-field .rich-editor-source{padding:24px 0}
+.admin-body .editor-body-field .rich-editor-surface .ql-editor:focus{box-shadow:none}
+.admin-body .editor-body-field .rich-editor-footer{padding:12px 0 0;border-top:1px solid var(--admin-line-soft)}
+.admin-body .admin-editor-main .editor-note{display:flex;flex-wrap:wrap;gap:2px 8px;margin:0 0 24px;padding:10px 14px;border:0;border-radius:var(--admin-control-radius)}
+.admin-body .admin-editor-main .editor-note strong,.admin-body .admin-editor-main .editor-note span{font-size:13px;line-height:20px}
+.admin-body .admin-editor-main .editor-note-inline{margin:0 0 16px;padding:0;border:0;border-radius:0;background:transparent}
+.admin-body .admin-editor-main .editor-note-inline strong{color:var(--admin-warning)}
+.admin-body .admin-editor-main .editor-note-inline span{color:var(--admin-muted)}
+.admin-body .admin-editor-main .editor-secondary-settings{margin:24px calc(var(--editor-pad) * -1) 0;border:0;border-top:1px solid var(--admin-line-soft);border-radius:0}
+.admin-body .admin-editor-main .editor-secondary-settings summary{padding:16px var(--editor-pad)}
+.admin-body .admin-editor-main .editor-secondary-settings[open]>.field,.admin-body .admin-editor-main .editor-secondary-settings[open]>.field-grid{margin-inline:var(--editor-pad)}
+.admin-body .admin-editor-main .custom-fields-section,.admin-body .admin-editor-main .editor-secondary-settings+.custom-fields-section{margin:24px calc(var(--editor-pad) * -1) 0;padding:24px var(--editor-pad) 0;border-top:1px solid var(--admin-line-soft)}
 
 @media (max-width:1120px){
-  .admin-body .admin-main{padding:36px 32px 76px}
+  .admin-body .admin-main{padding:32px 32px 72px}
+  .admin-body .admin-menu-button{margin:0 0 16px}
+  .admin-body .admin-editor-form .admin-editor-main{--editor-pad:24px}
   .admin-body .admin-dashboard-grid{grid-template-columns:minmax(0,1fr)}
-  .admin-body .admin-editor-form .admin-editor-layout{grid-template-columns:minmax(0,1fr);gap:20px}
-  .admin-body .admin-editor-form .admin-inspector{position:static}
+  .admin-body .admin-editor-form .admin-editor-layout{grid-template-columns:minmax(0,1fr);gap:0}
+  .admin-body .admin-editor-form .admin-inspector{position:static;margin-top:24px;padding:24px 0 0;border-left:0;border-top:1px solid var(--admin-line-soft)}
   .admin-body .inquiry-detail{grid-template-columns:minmax(0,1fr)}
-  .admin-body .module-grid,.admin-body .module-config-panel .module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin-body .module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin-body .module-config-panel .module-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:760px){
   .admin-body .admin-main{padding:24px 16px 64px}
-  .admin-body .admin-page-heading,.admin-body .admin-editor-heading,.admin-body .admin-detail-heading{gap:14px;margin-bottom:26px}
+  .admin-body{--admin-panel-pad:16px}
+  .admin-body .media-library-dialog{padding:12px}
+  .admin-body .media-library-dialog-panel{width:calc(100vw - 24px);height:70vh;max-width:none;max-height:calc(100vh - 24px);padding:16px}
+  .admin-body .media-library-dialog-toolbar{flex-wrap:wrap}
+  .admin-body .media-library-dialog-toolbar input{flex:1 1 100%}
+  .admin-body .media-library-dialog-toolbar select{flex:1 1 0;width:auto}
+  .admin-body .media-library-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .admin-body .media-library-picker-item{padding:7px}
+  .admin-body .media-library-picker-item img{height:clamp(92px,16vh,150px)}
+  .admin-body .media-library-picker-file{height:clamp(92px,16vh,150px)}
+  .admin-body .media-library-picker-add{min-height:150px}
+  .admin-body .media-attachment-item{grid-template-columns:auto minmax(0,1fr) auto}
+  .admin-body .media-attachment-meta{grid-column:2;grid-row:2}
+  .admin-body .media-attachment-item .button{grid-column:3;grid-row:1 / span 2}
+  .admin-body .admin-save-modal{padding:16px}
+  .admin-body .admin-save-modal-panel{padding:22px}
+  .admin-body .admin-page-heading,.admin-body .admin-editor-heading,.admin-body .admin-detail-heading{align-items:stretch;gap:12px;margin-bottom:20px}
+  .admin-body .admin-editor-heading-actions{justify-content:flex-start}
   .admin-body .admin-page-heading h2,.admin-body .admin-editor-heading h2,.admin-body .admin-detail-heading h2,.admin-body .admin-welcome h2{font-size:24px;line-height:32px}
-  .admin-body .panel{padding:20px;border-radius:12px}
+  .admin-body .panel{padding:var(--admin-panel-pad);border-radius:var(--admin-radius)}
   .admin-body .admin-board-table{min-width:0;table-layout:auto}
   .admin-body .admin-board-table th:nth-child(n),.admin-body .admin-board-table td:nth-child(n){width:auto}
   .admin-body .admin-board-table .board-post-count{justify-content:flex-start}
   .admin-body .dashboard-status-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .admin-body .dashboard-status-stats .stat{padding:18px}
+  .admin-body .dashboard-status-stats .stat{padding:16px}
   .admin-body .dashboard-status-stats .stat:nth-child(2)::after{display:none}
   .admin-body .dashboard-status-stats .stat:nth-child(-n+2){border-bottom:1px solid var(--admin-line-soft)}
-  .admin-body .dashboard-status-stats .stat strong{font-size:26px;line-height:32px}
-  .admin-body .admin-table tr{padding:16px;border-radius:12px}
+  .admin-body .dashboard-status-stats .stat strong{font-size:24px;line-height:32px}
+  .admin-body .admin-table tr{padding:12px 14px;border-radius:var(--admin-radius)}
+  .admin-body .admin-table th,.admin-body .admin-table td,.admin-body .panel:not(.admin-list-panel) .admin-table td:first-child,.admin-body .panel:not(.admin-list-panel) .admin-table td:last-child{padding:4px 0}
+  .admin-body .admin-table td:first-child{padding-bottom:6px}
+  .admin-body .admin-inquiry-table td[data-label="문의"]{padding:0 0 6px}
+  .admin-body .panel:not(.admin-list-panel) .admin-table tr{margin:0;padding:12px 0;border:0;border-bottom:1px solid var(--admin-line-soft);border-radius:0}
+  .admin-body .panel:not(.admin-list-panel) .admin-table tbody tr:last-child{border-bottom:0}
   .admin-body .admin-table:has(.admin-row-check) tr{display:grid!important;grid-template-columns:24px minmax(0,1fr);column-gap:10px}
   .admin-body .admin-table:has(.admin-row-check) td:first-child{grid-column:1;grid-row:1;width:24px;min-width:24px;max-width:24px;padding:2px 0}
   .admin-body .admin-table:has(.admin-row-check) td:nth-child(2){grid-column:2;grid-row:1;width:auto;padding:0}
   .admin-body .admin-table:has(.admin-row-check) td:nth-child(n+3){grid-column:1/-1}
-  .admin-body .settings-panel,.admin-body .inquiry-settings-panel{padding:22px}
-  .admin-body .admin-drawer-panel,.admin-body .media-detail-panel{border-radius:0}
-  .admin-body .admin-drawer-body{padding:20px}
-  .admin-body .admin-drawer[data-admin-drawer="board-create"] .admin-drawer-body{padding:20px}
-  .admin-body .admin-drawer-body .board-settings-panel:not([data-tab="fields"])>.editor-panel>form>.field-grid{padding:20px}
-  .admin-body .admin-drawer-body>form>.form-actions{margin:24px -20px -20px;padding:17px 20px 20px}
-  .admin-body .admin-drawer-body .board-settings-panel:not([data-tab="fields"]) .form-actions{margin:24px -20px -20px;padding:17px 20px 20px}
-  .admin-body .admin-drawer[data-admin-drawer="board-create"] .admin-drawer-body{padding:24px 20px}
-  .admin-body .admin-board-create-form .drawer-form-note{margin-bottom:20px}
-  .admin-body .admin-board-create-form .field-grid{row-gap:20px}
-  .admin-body .admin-board-create-form .form-actions{margin:20px -20px -24px;padding:16px 20px 20px}
-  .admin-body .admin-onboarding-profile{padding:22px 20px}
-  .admin-body .admin-onboarding-features{padding:22px 20px 24px}
-  .admin-body .admin-onboarding-panel .admin-module-toggle{gap:16px;min-height:68px;padding:14px 15px}
-  .admin-body .admin-onboarding-panel .form-actions{padding:17px 20px 20px}
+  .admin-body .settings-panel,.admin-body .inquiry-settings-panel{padding:var(--admin-panel-pad)}
+  .admin-body .admin-drawer-head,.admin-body .media-detail-head{padding:12px 16px}
+  .admin-body .admin-drawer-body,.admin-body .admin-drawer[data-admin-drawer="board-create"] .admin-drawer-body,.admin-body .media-detail-content{padding:16px}
+  .admin-body .admin-drawer-body>form>.form-actions{bottom:-16px}
+  .admin-body .admin-drawer-body>form>.form-actions,.admin-body .admin-drawer-body .board-settings-panel:not([data-tab="fields"]) .form-actions,.admin-body .admin-board-create-form .form-actions{margin:20px -16px -16px;padding:12px 16px}
+  .admin-body .admin-board-create-form .drawer-form-note{margin-bottom:16px}
+  .admin-body .admin-onboarding-panel .admin-module-toggle{gap:16px;padding:12px 14px}
+  .admin-body .admin-onboarding-panel .form-actions{padding:12px var(--admin-panel-pad)}
+  .admin-body .module-config-panel .module-card{grid-template-columns:minmax(0,1fr);gap:12px;padding:16px}
+  .admin-body .module-config-panel .module-toggle-label{gap:12px}
+  .admin-body .module-config-panel .module-toggle-control{gap:8px}
+  .admin-body .media-library{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .admin-body .rich-editor-toolbar{padding:6px}
+  .admin-body .admin-page-heading h2 .admin-count{margin-left:8px;font-size:18px}
+  .admin-body .admin-editor-form .admin-editor-main{--editor-pad:16px;padding-top:20px;padding-bottom:24px}
+  .admin-body .field.editor-title-field input{font-size:22px;line-height:30px}
+  .admin-body .admin-editor-heading h2{font-size:20px;line-height:28px}
+  .admin-body .editor-body-field .rich-editor-surface,.admin-body .editor-body-field .rich-editor-surface .ql-editor,.admin-body .editor-body-field .rich-editor-source{min-height:320px}
+  .admin-body .editor-body-field .rich-editor-surface .ql-editor,.admin-body .editor-body-field .rich-editor-surface:not(:has(>.ql-editor)),.admin-body .editor-body-field .rich-editor-source{padding:16px 0}
+  .admin-body .admin-heading-actions{justify-content:flex-start}
+  .admin-body .admin-list-filters{padding:12px}
+  .admin-body .admin-search-field{flex-basis:100%;max-width:none}
+  .admin-body .admin-list-filters select{flex:1 1 140px}
+  .admin-body .admin-list-panel:has(>.filter-chips){display:block}
+  .admin-body .admin-list-panel:has(>.filter-chips)>.admin-list-filters{padding:12px}
+  .admin-body .admin-list-panel:has(>.filter-chips)>.admin-list-filters .admin-search-field{flex-basis:100%}
+  .admin-body .admin-board-table td[data-label="관리"]:before{display:none}
+  .admin-body .admin-list-panel .admin-table tr{margin:0;padding:12px 16px;border:0;border-bottom:1px solid var(--admin-line-soft);border-radius:0;background:transparent}
+  .admin-body .admin-list-panel .admin-table tbody tr:last-child{border-bottom:0}
+  .admin-body .module-config-panel .module-card{grid-template-columns:minmax(0,1fr) auto;gap:12px}
+  .admin-body .module-config-panel .module-row-action{min-width:0;padding:0;border:0}
 }
 @media (max-width:420px){
   .admin-body .admin-main{padding-inline:12px}

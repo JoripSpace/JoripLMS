@@ -1,5 +1,6 @@
 # Export information
 
-Generated from jorip-tax-office-lee-jae-hong.
+Synced from the princetax CMS source at commit `c7200b91d0ad`.
 
-Only the generic users, posts, media, shop, lms and operations schema is included. Files under reference/ are integration examples and may contain source-site copy.
+The destination keeps its own site configuration, Worker bindings, and site-specific migrations.
+Common CMS migrations are forward-only and are copied only when they are part of the reusable platform.

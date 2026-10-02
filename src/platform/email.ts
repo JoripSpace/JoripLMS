@@ -1,5 +1,6 @@
 import { decryptJson } from '../security.ts';
 import { processOutboxBatch } from './outbox.ts';
+import { siteConfig } from '../site-config.ts';
 import type { AppEnv } from '../types.ts';
 
 const encoder = new TextEncoder();
@@ -98,6 +99,19 @@ export function inquiryEmailReady(settings: InquiryEmailSettings) {
 
 function safeHeader(value: string) {
   return value.replace(/[\r\n\u0000]/g, ' ').trim();
+}
+
+function emailSiteSettings() {
+  const emailDomain = String(siteConfig.emailDomain ?? siteConfig.id)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9.-]/g, '')
+    .replace(/^[.-]+|[.-]+$/g, '') || 'localhost';
+  const adminBaseUrl = String(siteConfig.adminBaseUrl ?? '').trim().replace(/\/+$/, '');
+  return {
+    emailDomain,
+    adminUrl: adminBaseUrl ? `${adminBaseUrl}/inquiries` : '',
+  };
 }
 
 function base64Bytes(value: string) {
@@ -216,6 +230,7 @@ class SmtpConnection {
 
 async function openSmtpConnection(settings: InquiryEmailSettings) {
   const { connect } = await import('cloudflare:sockets');
+  const { emailDomain } = emailSiteSettings();
   const socket = connect(
     { hostname: settings.smtpHost, port: settings.smtpPort },
     { secureTransport: settings.smtpSecurity === 'ssl' ? 'on' : 'starttls', allowHalfOpen: false },
@@ -224,11 +239,11 @@ async function openSmtpConnection(settings: InquiryEmailSettings) {
   try {
     const greeting = await connection.reply();
     if (greeting.code !== 220) throw new Error(`smtp_${greeting.code}`);
-    let capabilities = await connection.command('EHLO princetax', [250]);
+    let capabilities = await connection.command(`EHLO ${emailDomain}`, [250]);
     if (settings.smtpSecurity === 'starttls') {
       await connection.command('STARTTLS', [220]);
       await connection.upgradeTls(settings.smtpHost);
-      capabilities = await connection.command('EHLO princetax', [250]);
+      capabilities = await connection.command(`EHLO ${emailDomain}`, [250]);
     }
     if (settings.smtpUsername) {
       if (!settings.smtpPassword) throw new Error('smtp_auth_credentials_missing');
@@ -249,6 +264,7 @@ async function openSmtpConnection(settings: InquiryEmailSettings) {
 }
 
 function inquiryMessage(settings: InquiryEmailSettings, item: { publicCode: string; category: string; subject: string; body: string }, contact: { name: string; phone: string; email: string }) {
+  const { emailDomain, adminUrl } = emailSiteSettings();
   const subject = `${settings.subjectPrefix}${item.subject}`.trim();
   const text = [
     '새 상담문의가 접수되었습니다.',
@@ -262,8 +278,7 @@ function inquiryMessage(settings: InquiryEmailSettings, item: { publicCode: stri
     '',
     '문의 내용',
     item.body,
-    '',
-    `관리자 화면: https://princetax.joripspace.run/admin/inquiries`,
+    ...(adminUrl ? ['', `관리자 화면: ${adminUrl}`] : []),
   ].join('\n');
   const headers = [
     `From: ${formatAddress(settings.smtpFromEmail, settings.smtpFromName)}`,
@@ -271,7 +286,7 @@ function inquiryMessage(settings: InquiryEmailSettings, item: { publicCode: stri
     ...(contact.email ? [`Reply-To: <${contact.email}>`] : []),
     `Subject: ${encodedHeader(subject)}`,
     `Date: ${new Date().toUTCString()}`,
-    `Message-ID: <${item.publicCode.replace(/[^A-Z0-9-]/gi, '')}@princetax>`,
+    `Message-ID: <${item.publicCode.replace(/[^A-Z0-9-]/gi, '')}@${emailDomain}>`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',

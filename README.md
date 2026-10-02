@@ -1,30 +1,12 @@
-# Jorip Admin template
+# Admin Platform Starter
 
-Hono + Cloudflare Workers + D1 + R2로 독립 실행하는 관리자 템플릿이다. 다음 운영 영역을 바로 재사용할 수 있다.
+Hono + Cloudflare Workers + D1 + R2용 관리자 백엔드 스타터다. 특정 사이트의 공개 페이지를 포함하지 않고 다음 공용 영역만 내보낸다.
 
 - 관리자 인증, 역할·권한, 감사 로그
-- 대시보드 UI와 관리자 설정
-- 문의(컨택트폼), 답변·상태 이력
-- 게시판, 게시글, 댓글 승인·스팸 처리
-- 기능 구성(모듈 활성화/비활성화)
 - 회원, 게시물, 미디어
 - 상품·주문·결제 웹훅·환불·배송
 - 강좌·차시·수강권·진도
 - 아웃박스, 실패 이벤트 재시도, 정기 정리
-
-## 로컬 개발
-
-```powershell
-npm install
-npm run db:migrate
-npm run dev
-```
-
-브라우저에서 `http://127.0.0.1:8787/admin/setup`을 열어 첫 최고 관리자 계정을 만든다. 이후 `/admin`에서 문의, 게시판·댓글, 설정, 기능 구성과 기존 회원·판매·교육 기능을 개발할 수 있다.
-
-검증 명령은 `npm run typecheck`와 `npm run build`다. 로컬 Secret은 Git에서 제외된 `.dev.vars`에만 둔다.
-
-`migrations/013_admin_template.sql`은 게시판 스키마·댓글·첨부·캡차·문의·답변 이력을 추가하고, 게시판은 설치 후 관리자 화면에서 직접 만든다. 기존 설치에 남아 있던 무변경 기본 시드는 `migrations/014_remove_default_boards.sql`에서 정리한다. `src/index.ts`, `src/site.ts`, `src/styles.ts`, `src/client.ts`가 실제 Worker에서 사용하는 관리자 템플릿 소스이며, `reference/`는 원본 결합 예시로 보존한다.
 
 ## 다른 프로젝트에서 사용
 
@@ -52,3 +34,17 @@ npm run admin:export -- C:\work\new-site\admin-platform
 ## 버전 관리
 
 이 스타터는 런타임 공유 패키지가 아니라 복제 시점의 소스 스냅샷이다. 각 사이트는 독립 Worker·D1·R2와 migration 이력을 가진다. 공용 기능 개선은 먼저 기준 프로젝트에서 검증하고, 필요한 변경만 사이트별로 반영한다.
+
+## 현재 기준 프로젝트와 갱신
+
+현재 공통 CMS 구현의 기준 프로젝트는 `princetax`다. 이 저장소는 여러 프로젝트에 재사용할 CMS 도구와 참조 Worker를 보관하며, 세무사 프로젝트에서 검증된 공통 관리자 코드와 migration을 동기화한다.
+
+```powershell
+cd ..\jorip-tax-office-lee-jae-hong
+npm run admin:sync -- ..\joripspace-admin --force
+cd ..\joripspace-admin
+npm run typecheck
+npm run build
+```
+
+`src/site-config.ts`, `wrangler.jsonc`, 사이트 전용 migration과 Secret은 프로젝트별로 유지한다. 동기화된 공통 migration은 이미 적용된 파일을 수정하지 않고, 새 기능은 다음 번호의 forward-only migration으로 추가한다.
