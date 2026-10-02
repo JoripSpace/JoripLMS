@@ -125,3 +125,17 @@ export async function readShippingAmount(db:D1Database,postalCode:string,subtota
   }
   return fallback;
 }
+
+export async function readTaxQuote(db:D1Database,bases:Record<string,number>,shipping:number,pricesIncludeTax:boolean) {
+  const {results}=await db.prepare(`SELECT c.code,r.rate_basis_points,r.shipping_taxable FROM tax_rates r JOIN tax_classes c ON c.id=r.tax_class_id WHERE c.enabled=1 AND r.enabled=1 AND r.country_code='KR' ORDER BY r.priority,r.created_at`).all<{code:string;rate_basis_points:number;shipping_taxable:number}>();
+  let taxAmount=0,exclusiveTax=0,shippingApplied=false;
+  for(const row of results){
+    const base=Number(bases[row.code]||0)+(!shippingApplied&&row.shipping_taxable?shipping:0);
+    if(!base)continue;
+    const tax=pricesIncludeTax?Math.round(base*row.rate_basis_points/(10_000+row.rate_basis_points)):Math.round(base*row.rate_basis_points/10_000);
+    taxAmount+=tax;
+    if(!pricesIncludeTax)exclusiveTax+=tax;
+    if(row.shipping_taxable)shippingApplied=true;
+  }
+  return {taxAmount,exclusiveTax};
+}

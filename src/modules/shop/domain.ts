@@ -1,36 +1,69 @@
 export const orderStatuses = [
   'pending_payment',
+  'payment_review',
   'paid',
   'preparing',
+  'ready_to_ship',
   'shipped',
+  'delivered',
   'completed',
+  'cancel_requested',
   'cancelled',
+  'return_requested',
+  'return_in_progress',
+  'returned',
+  'exchange_requested',
+  'exchange_in_progress',
+  'exchanged',
   'partially_refunded',
   'refunded',
+  'failed',
 ] as const;
 
 export type OrderStatus = (typeof orderStatuses)[number];
 
 export const orderStatusLabels: Record<OrderStatus, string> = {
   pending_payment: '결제 대기',
+  payment_review: '결제 확인 중',
   paid: '결제 완료',
   preparing: '상품 준비',
+  ready_to_ship: '배송 준비',
   shipped: '배송 중',
-  completed: '완료',
-  cancelled: '취소',
+  delivered: '배송 완료',
+  completed: '구매 확정',
+  cancel_requested: '취소 요청',
+  cancelled: '취소 완료',
+  return_requested: '반품 요청',
+  return_in_progress: '반품 진행',
+  returned: '반품 완료',
+  exchange_requested: '교환 요청',
+  exchange_in_progress: '교환 진행',
+  exchanged: '교환 완료',
   partially_refunded: '부분 환불',
   refunded: '환불 완료',
+  failed: '결제 실패',
 };
 
 const transitions: Record<OrderStatus, ReadonlySet<OrderStatus>> = {
-  pending_payment: new Set(['paid', 'cancelled']),
-  paid: new Set(['preparing', 'cancelled', 'partially_refunded', 'refunded']),
-  preparing: new Set(['shipped', 'cancelled', 'partially_refunded', 'refunded']),
-  shipped: new Set(['completed', 'partially_refunded', 'refunded']),
-  completed: new Set(['partially_refunded', 'refunded']),
+  pending_payment: new Set(['payment_review','paid','cancel_requested','cancelled','failed']),
+  payment_review: new Set(['paid','cancelled','failed']),
+  paid: new Set(['preparing','cancel_requested','cancelled','partially_refunded','refunded']),
+  preparing: new Set(['ready_to_ship','shipped','cancel_requested','cancelled','partially_refunded','refunded']),
+  ready_to_ship: new Set(['shipped','cancel_requested','cancelled','partially_refunded','refunded']),
+  shipped: new Set(['delivered','completed','return_requested','exchange_requested','partially_refunded','refunded']),
+  delivered: new Set(['completed','return_requested','exchange_requested','partially_refunded','refunded']),
+  completed: new Set(['return_requested','exchange_requested','partially_refunded','refunded']),
+  cancel_requested: new Set(['cancelled','paid','preparing']),
   cancelled: new Set(),
+  return_requested: new Set(['return_in_progress','completed']),
+  return_in_progress: new Set(['returned','completed']),
+  returned: new Set(['partially_refunded','refunded']),
+  exchange_requested: new Set(['exchange_in_progress','completed']),
+  exchange_in_progress: new Set(['exchanged','completed']),
+  exchanged: new Set(['completed']),
   partially_refunded: new Set(['refunded']),
   refunded: new Set(),
+  failed: new Set(),
 };
 
 export function isOrderStatus(value: unknown): value is OrderStatus {
@@ -81,7 +114,11 @@ export function normalizeCheckoutItems(items: readonly { productId: string; vari
 }
 
 export function legacyOrderStatus(status: OrderStatus) {
-  if (status === 'pending_payment') return 'pending';
-  if (status === 'partially_refunded') return 'paid';
+  if (['pending_payment','payment_review'].includes(status)) return 'pending';
+  if (['cancel_requested','return_requested','return_in_progress','returned','exchange_requested','exchange_in_progress','partially_refunded'].includes(status)) return 'paid';
+  if (status === 'ready_to_ship') return 'preparing';
+  if (status === 'delivered') return 'shipped';
+  if (status === 'exchanged') return 'completed';
+  if (status === 'failed') return 'cancelled';
   return status;
 }

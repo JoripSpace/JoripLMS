@@ -7,7 +7,7 @@ import {
   orderTotals,
   validRefundAmount,
 } from '../src/modules/shop/domain.ts';
-import { readShippingAmount, shopSettingsFromRows } from '../src/modules/shop/settings.ts';
+import { readShippingAmount, readTaxQuote, shopSettingsFromRows } from '../src/modules/shop/settings.ts';
 import { verifyWebhookSignature, verifyWebhookTimestamp } from '../src/modules/shop/service.ts';
 import { hashOpaqueToken } from '../src/security.ts';
 import { validateModuleConfiguration } from '../src/admin/modules.ts';
@@ -57,10 +57,19 @@ test('배송 권역은 우편번호 prefix와 무료배송 기준을 적용한�
   assert.equal(await readShippingAmount(db,'04524',40000,2500),3000);
 });
 
+test('세금은 포함가와 별도가를 구분해 주문 snapshot 금액을 계산한다',async()=>{
+  const rows=[{code:'standard',rate_basis_points:1000,shipping_taxable:1}];
+  const db={prepare(){return{async all(){return{results:rows}}}}} as unknown as D1Database;
+  assert.deepEqual(await readTaxQuote(db,{standard:11000},0,true),{taxAmount:1000,exclusiveTax:0});
+  assert.deepEqual(await readTaxQuote(db,{standard:10000},1000,false),{taxAmount:1100,exclusiveTax:1100});
+});
+
 test('주문 상태는 허용된 방향으로만 전환한다', () => {
   assert.equal(canTransitionOrder('paid', 'preparing'), true);
   assert.equal(canTransitionOrder('preparing', 'pending_payment'), false);
   assert.equal(canTransitionOrder('completed', 'shipped'), false);
+  assert.equal(canTransitionOrder('shipped','return_requested'),true);
+  assert.equal(canTransitionOrder('return_requested','return_in_progress'),true);
 });
 
 test('부분환불과 초과환불을 구분한다', () => {

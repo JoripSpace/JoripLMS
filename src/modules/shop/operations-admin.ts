@@ -4,7 +4,8 @@ import { requireApiPermission, requireModulePage, requirePagePermission } from '
 import { integerValue, optionalTextValue, readJson } from '../../lib/validation.ts';
 import { randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
-import { paymentsPage, shippingPage, shopDashboardPage, shopSettingsPage, variantsPage, type PaymentEventRow, type ShippingMethodRow, type VariantAdminRow, type VariantProductRow } from './operations.ts';
+import { legacyOrderStatus, type OrderStatus } from './domain.ts';
+import { paymentsPage, returnsPage, shippingPage, shopDashboardPage, shopSettingsPage, taxesPage, variantsPage, type PaymentEventRow, type PaymentProviderConfigRow, type ReturnOrderRow, type ReturnRequestRow, type ShippingMethodRow, type TaxRateRow, type VariantAdminRow, type VariantProductRow } from './operations.ts';
 import { readShopSettings, shopSettingKeys, shopSettingsToRows, type ShopSettings } from './settings.ts';
 
 function checkbox(value: unknown) {
@@ -92,7 +93,8 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
         (SELECT COUNT(*) FROM refunds WHERE status='requested') refundRequests,
         (SELECT COUNT(*) FROM products WHERE status='active' AND stock_quantity-reserved_quantity<=low_stock_threshold) lowStock,
         (SELECT COUNT(*) FROM payments WHERE status='failed') failedPayments,
-        (SELECT COUNT(*) FROM payment_events WHERE status='rejected') rejectedWebhooks`).bind(dayStart, dayStart).first<Record<string, number>>(),
+        (SELECT COUNT(*) FROM payment_events WHERE status='rejected') rejectedWebhooks,
+        (SELECT COALESCE(MAX(enabled),0) FROM shop_payment_provider_configs WHERE provider='webhook') providerEnabled`).bind(dayStart, dayStart).first<Record<string, number>>(),
       readShopSettings(c.env.DB),
     ]);
     return c.html(shopDashboardPage({
@@ -100,17 +102,33 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
       pendingPayments: Number(metrics?.pendingPayments || 0), preparing: Number(metrics?.preparing || 0),
       refundRequests: Number(metrics?.refundRequests || 0), lowStock: Number(metrics?.lowStock || 0),
       failedPayments: Number(metrics?.failedPayments || 0), rejectedWebhooks: Number(metrics?.rejectedWebhooks || 0),
-    }, settings, Boolean(c.env.PAYMENT_WEBHOOK_SECRET)));
+    }, settings, Boolean(c.env.PAYMENT_WEBHOOK_SECRET)&&Boolean(metrics?.providerEnabled)));
   });
 
   app.get('/admin/shop/payments', async (c) => {
     const denied = await requireModulePage(c, 'shop') || await requirePagePermission(c, 'payments.read');
     if (denied) return denied;
-    const [settings, events] = await Promise.all([
+    const [settings, config, events] = await Promise.all([
       readShopSettings(c.env.DB),
+      c.env.DB.prepare(`SELECT provider,environment,status,enabled,last_tested_at,last_test_status,last_error_code,last_webhook_at FROM shop_payment_provider_configs WHERE provider='webhook'`).first<PaymentProviderConfigRow>(),
       c.env.DB.prepare(`SELECT provider,provider_event_id,event_type,amount,status,rejection_reason,created_at FROM payment_events ORDER BY created_at DESC LIMIT 100`).all<PaymentEventRow>(),
     ]);
-    return c.html(paymentsPage(settings, Boolean(c.env.PAYMENT_WEBHOOK_SECRET), events.results));
+    const state=c.req.query('status');
+    return c.html(paymentsPage(settings, Boolean(c.env.PAYMENT_WEBHOOK_SECRET), config, events.results,state==='saved'?'결제 연결 설정을 저장했습니다.':state==='secret'?'활성화하려면 먼저 PAYMENT_WEBHOOK_SECRET을 등록해 주세요.':''));
+  });
+
+  app.post('/admin/shop/payments/webhook/config',async c=>{
+    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'payments.manage');
+    if(denied)return denied;
+    const body=await c.req.parseBody(),environment=String(body.environment||''),enabled=String(body.enabled||'')==='1';
+    if(!['test','live'].includes(environment))return c.text('결제 환경을 확인해 주세요.',400);
+    if(enabled&&!c.env.PAYMENT_WEBHOOK_SECRET)return c.redirect('/admin/shop/payments?status=secret',303);
+    const now=Date.now(),status=enabled?'configured':'disconnected';
+    await c.env.DB.batch([
+      c.env.DB.prepare(`INSERT INTO shop_payment_provider_configs(provider,display_name,environment,status,enabled,capabilities_json,created_at,updated_at) VALUES('webhook','Webhook 개발 연결',?,?,?,?,?,?) ON CONFLICT(provider) DO UPDATE SET environment=excluded.environment,status=excluded.status,enabled=excluded.enabled,updated_at=excluded.updated_at`).bind(environment,status,enabled?1:0,JSON.stringify(['refunds','webhook']),now,now),
+      auditFor(c,'payment.provider.configure','payment_provider','webhook',{environment,status,enabled}),
+    ]);
+    return c.redirect('/admin/shop/payments?status=saved',303);
   });
 
   app.get('/admin/shop/variants', async (c) => {
@@ -197,6 +215,86 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     return c.redirect('/admin/shop/shipping?status=disabled',303);
   });
 
+  app.get('/admin/shop/returns',async c=>{
+    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'returns.manage');
+    if(denied)return denied;
+    const [orders,requests]=await Promise.all([
+      c.env.DB.prepare(`SELECT id,order_number,workflow_status FROM orders WHERE workflow_status IN ('pending_payment','shipped','delivered','completed') ORDER BY created_at DESC LIMIT 200`).all<ReturnOrderRow>(),
+      c.env.DB.prepare(`SELECT r.id,r.order_id,o.order_number,r.request_type,r.status,r.reason_code,r.reason_detail,r.return_shipping_fee,r.created_at FROM return_requests r JOIN orders o ON o.id=r.order_id ORDER BY r.created_at DESC LIMIT 500`).all<ReturnRequestRow>(),
+    ]);
+    const state=c.req.query('status');
+    return c.html(returnsPage(orders.results,requests.results,state==='created'?'요청을 등록했습니다.':state==='updated'?'처리 상태를 변경했습니다.':''));
+  });
+
+  app.post('/admin/shop/returns',async c=>{
+    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'returns.manage');
+    if(denied)return denied;
+    const body=await c.req.parseBody(),orderId=String(body.orderId||''),requestType=String(body.requestType||''),reasonCode=String(body.reasonCode||''),reasonDetail=optionalTextValue(body.reasonDetail,1000),returnShippingFee=integerValue(body.returnShippingFee,0,10_000_000);
+    if(!/^[a-f0-9]{32}$/.test(orderId)||!['cancel','return','exchange'].includes(requestType)||!['customer_change','damaged','wrong_item','other'].includes(reasonCode)||!reasonDetail||returnShippingFee===null)return c.text('요청 정보를 확인해 주세요.',400);
+    const order=await c.env.DB.prepare(`SELECT workflow_status FROM orders WHERE id=?`).bind(orderId).first<{workflow_status:OrderStatus}>();
+    if(!order)return c.notFound();
+    const eligible=requestType==='cancel'?order.workflow_status==='pending_payment':['shipped','delivered','completed'].includes(order.workflow_status);
+    if(!eligible)return c.text('현재 주문 상태에서는 해당 요청을 만들 수 없습니다.',409);
+    const existing=await c.env.DB.prepare(`SELECT id FROM return_requests WHERE order_id=? AND status NOT IN ('completed','rejected','cancelled')`).bind(orderId).first();
+    if(existing)return c.text('처리 중인 요청이 이미 있습니다.',409);
+    const id=randomHex(16),now=Date.now(),next=({cancel:'cancel_requested',return:'return_requested',exchange:'exchange_requested'} as const)[requestType as 'cancel'|'return'|'exchange'];
+    await c.env.DB.batch([
+      c.env.DB.prepare(`INSERT INTO return_requests(id,order_id,request_type,status,reason_code,reason_detail,return_shipping_fee,requested_by,created_at,updated_at) VALUES(?,? ,?,'requested',?,?,?,?,?,?)`).bind(id,orderId,requestType,reasonCode,reasonDetail,returnShippingFee,c.get('adminActor').username,now,now),
+      c.env.DB.prepare(`UPDATE orders SET status=?,workflow_status=?,updated_at=? WHERE id=?`).bind(legacyOrderStatus(next),next,now,orderId),
+      c.env.DB.prepare(`INSERT INTO order_status_history(id,order_id,previous_status,next_status,reason,actor_type,actor_id,created_at) VALUES(?,?,?,?,?,'admin',?,?)`).bind(randomHex(16),orderId,order.workflow_status,next,reasonCode,c.get('adminActor').username,now),
+      auditFor(c,'return.request.create','return_request',id,{orderId,requestType}),
+    ]);
+    return c.redirect('/admin/shop/returns?status=created',303);
+  });
+
+  app.post('/admin/shop/returns/:id/status',async c=>{
+    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'returns.manage');
+    if(denied)return denied;
+    const body=await c.req.parseBody(),nextStatus=String(body.status||''),reason=optionalTextValue(body.reason,500);
+    if(reason===null)return c.text('처리 메모를 확인해 주세요.',400);
+    const request=await c.env.DB.prepare(`SELECT r.id,r.order_id,r.request_type,r.status,o.workflow_status FROM return_requests r JOIN orders o ON o.id=r.order_id WHERE r.id=?`).bind(c.req.param('id')).first<{id:string;order_id:string;request_type:'cancel'|'return'|'exchange';status:string;workflow_status:OrderStatus}>();
+    if(!request)return c.notFound();
+    const allowed:Record<string,string[]>={requested:['approved','rejected','cancelled'],approved:['collecting','completed'],collecting:['received'],received:['completed']};
+    if(!allowed[request.status]?.includes(nextStatus))return c.text('허용되지 않은 상태 변경입니다.',409);
+    let orderStatus:OrderStatus=request.workflow_status;
+    if(['rejected','cancelled'].includes(nextStatus))orderStatus=request.request_type==='cancel'?'pending_payment':'completed';
+    if(nextStatus==='collecting'||nextStatus==='received')orderStatus=request.request_type==='return'?'return_in_progress':'exchange_in_progress';
+    if(nextStatus==='completed')orderStatus=request.request_type==='cancel'?'cancelled':request.request_type==='return'?'returned':'exchanged';
+    const now=Date.now(),statements=[
+      c.env.DB.prepare(`UPDATE return_requests SET status=?,reviewed_by=?,rejection_reason=?,updated_at=?,completed_at=? WHERE id=?`).bind(nextStatus,c.get('adminActor').username,nextStatus==='rejected'?reason||'거절':null,now,nextStatus==='completed'?now:null,request.id),
+      c.env.DB.prepare(`UPDATE orders SET status=?,workflow_status=?,cancelled_at=CASE WHEN ?='cancelled' THEN ? ELSE cancelled_at END,updated_at=? WHERE id=?`).bind(legacyOrderStatus(orderStatus),orderStatus,orderStatus,now,now,request.order_id),
+      c.env.DB.prepare(`INSERT INTO order_status_history(id,order_id,previous_status,next_status,reason,actor_type,actor_id,created_at) VALUES(?,?,?,?,?,'admin',?,?)`).bind(randomHex(16),request.order_id,request.workflow_status,orderStatus,reason||`return_${nextStatus}`,c.get('adminActor').username,now),
+      auditFor(c,'return.request.status','return_request',request.id,{from:request.status,to:nextStatus,orderStatus}),
+    ];
+    if(orderStatus==='cancelled')statements.push(c.env.DB.prepare(`UPDATE inventory_reservations SET status='released',updated_at=? WHERE order_id=? AND status='active'`).bind(now,request.order_id),c.env.DB.prepare(`UPDATE payments SET status='cancelled',updated_at=? WHERE order_id=? AND status='requested'`).bind(now,request.order_id));
+    await c.env.DB.batch(statements);
+    return c.redirect('/admin/shop/returns?status=updated',303);
+  });
+
+  app.get('/admin/shop/taxes',async c=>{
+    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'shop.settings.manage');
+    if(denied)return denied;
+    const [settings,rates]=await Promise.all([readShopSettings(c.env.DB),c.env.DB.prepare(`SELECT r.id,c.name class_name,c.code,r.rate_basis_points,r.prices_include_tax,r.shipping_taxable,r.enabled FROM tax_rates r JOIN tax_classes c ON c.id=r.tax_class_id ORDER BY r.priority,r.created_at`).all<TaxRateRow>()]);
+    return c.html(taxesPage(settings,rates.results,c.req.query('status')==='created'?'세율을 추가했습니다.':''));
+  });
+
+  app.post('/admin/shop/taxes',async c=>{
+    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'shop.settings.manage');
+    if(denied)return denied;
+    const body=await c.req.parseBody(),name=optionalTextValue(body.name,80),code=String(body.code||'').trim(),percent=Number(body.ratePercent),shippingTaxable=String(body.shippingTaxable||'')==='1';
+    const rateBasisPoints=Math.round(percent*100);
+    if(!name||!/^[a-z0-9_-]{2,40}$/.test(code)||!Number.isFinite(percent)||percent<0||percent>100||!Number.isInteger(rateBasisPoints))return c.text('세율 설정값을 확인해 주세요.',400);
+    const classId=randomHex(16),rateId=randomHex(16),now=Date.now(),settings=await readShopSettings(c.env.DB);
+    try{
+      await c.env.DB.batch([
+        c.env.DB.prepare(`INSERT INTO tax_classes(id,name,code,created_at,updated_at) VALUES(?,?,?,?,?)`).bind(classId,name,code,now,now),
+        c.env.DB.prepare(`INSERT INTO tax_rates(id,tax_class_id,country_code,rate_basis_points,prices_include_tax,shipping_taxable,created_at,updated_at) VALUES(?,?,'KR',?,?,?,?,?)`).bind(rateId,classId,rateBasisPoints,settings.pricesIncludeTax?1:0,shippingTaxable?1:0,now,now),
+        auditFor(c,'tax.rate.create','tax_rate',rateId,{code,rateBasisPoints,shippingTaxable}),
+      ]);
+    }catch(error){if(error instanceof Error&&/unique/i.test(error.message))return c.text('같은 세금 코드가 이미 있습니다.',409);throw error;}
+    return c.redirect('/admin/shop/taxes?status=created',303);
+  });
+
   app.get('/admin/shop/settings', async (c) => {
     const denied = await requireModulePage(c, 'shop') || await requirePagePermission(c, 'shop.settings.manage');
     if (denied) return denied;
@@ -210,6 +308,12 @@ export function registerShopOperationsApi(app: Hono<AppEnv>) {
     if (denied) return denied;
     const settings = shopSettingsInput(await readJson(c.req));
     if (!settings) return c.json({ error: 'invalid_input', message: '설정값을 확인해 주세요.' }, 400);
+    if(settings.operatingStatus==='open'){
+      const provider=await c.env.DB.prepare(`SELECT enabled,status FROM shop_payment_provider_configs WHERE provider=?`).bind(settings.paymentProvider).first<{enabled:number;status:string}>();
+      const required=[settings.storeName,settings.businessName,settings.representativeName,settings.businessRegistrationNumber,settings.termsUrl,settings.privacyUrl,settings.refundPolicyUrl];
+      if(required.some(value=>!value))return c.json({error:'setup_incomplete',message:'운영 전환 전에 기본 정보, 사업자 정보와 정책 연결을 모두 입력해 주세요.'},409);
+      if(!c.env.PAYMENT_WEBHOOK_SECRET||!provider?.enabled)return c.json({error:'payment_not_ready',message:'운영 전환 전에 결제 Secret을 등록하고 결제 연결을 활성화해 주세요.'},409);
+    }
     const values = shopSettingsToRows(settings);
     const now = Date.now();
     await c.env.DB.batch([

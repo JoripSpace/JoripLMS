@@ -5,7 +5,7 @@ import type { AppEnv } from '../../types.ts';
 import { canTransitionOrder, legacyOrderStatus, normalizeCheckoutItems, orderStatusAfterRefund, orderTotals, type OrderStatus, validRefundAmount } from './domain.ts';
 import { paymentProvider } from './payment.ts';
 import { ensureShopDatabaseInvariants } from './schema.ts';
-import { readShippingAmount, readShopSettings } from './settings.ts';
+import { readShippingAmount, readShopSettings, readTaxQuote } from './settings.ts';
 
 type Bindings = AppEnv['Bindings'];
 
@@ -18,6 +18,8 @@ type Product = {
   stock_quantity: number;
   reserved_quantity: number;
   status: string;
+  taxable: number;
+  tax_class: string;
 };
 
 type ProductVariant = {
@@ -75,15 +77,16 @@ function isStockError(error: unknown) {
 
 export async function createCheckout(
   env: Bindings,
-  userId: string,
+  userId: string | null,
   rawInput: CheckoutInput,
   idempotencyKey: string,
+  guestActorKey?: string,
 ) {
   await ensureShopDatabaseInvariants(env.DB);
   const input = checkoutInput(rawInput);
   if (!input) return { status: 400, body: { error: 'invalid_input', message: '주문 정보를 확인해 주세요.' } };
   if (!validIdempotencyKey(idempotencyKey)) return { status: 400, body: { error: 'invalid_idempotency_key' } };
-  const scope = `checkout:${userId}`;
+  const scope = `checkout:${userId ?? guestActorKey ?? 'guest'}`;
   const hash = await requestHash(input);
   const claim = await claimIdempotency(env.DB, scope, idempotencyKey, hash);
   if (claim.kind === 'replay') return { status: claim.status, body: claim.body };
@@ -94,7 +97,7 @@ export async function createCheckout(
     const productIds = [...new Set(input.items.map((item) => item.productId))];
     const placeholders = productIds.map(() => '?').join(',');
     const [{ results: products }, { results: variants }] = await Promise.all([env.DB.prepare(
-      `SELECT id,sku,slug,name,price,stock_quantity,reserved_quantity,status FROM products WHERE id IN (${placeholders})`,
+      `SELECT id,sku,slug,name,price,stock_quantity,reserved_quantity,status,taxable,tax_class FROM products WHERE id IN (${placeholders})`,
     ).bind(...productIds).all<Product>(), env.DB.prepare(
       `SELECT id,product_id,sku,option_values_json,price_adjustment,stock_quantity,reserved_quantity,status FROM product_variants WHERE product_id IN (${placeholders}) AND status<>'archived'`,
     ).bind(...productIds).all<ProductVariant>()]);
@@ -135,7 +138,9 @@ export async function createCheckout(
     const expiresAt = now + shopSettings.holdStockMinutes * 60_000;
     const baseTotals = orderTotals(pricedItems, shopSettings.shippingFee, shopSettings.freeShippingThreshold);
     const shipping = await readShippingAmount(env.DB,input.customer.postalCode,baseTotals.subtotal,baseTotals.shipping);
-    const totals = { ...baseTotals, shipping, total: baseTotals.subtotal + shipping - baseTotals.discount };
+    const taxBases=pricedItems.reduce<Record<string,number>>((bases,item)=>{if(item.product.taxable)bases[item.product.tax_class]=(bases[item.product.tax_class]||0)+item.unitPrice*item.quantity;return bases;},{});
+    const tax=await readTaxQuote(env.DB,taxBases,shipping,shopSettings.pricesIncludeTax);
+    const totals = { ...baseTotals, shipping, tax:tax.taxAmount, total: baseTotals.subtotal + shipping + tax.exclusiveTax - baseTotals.discount };
     if (totals.total < shopSettings.minimumOrderAmount) {
       const result = { error: 'minimum_order_amount', message: `최소 주문금액은 ${shopSettings.minimumOrderAmount}원입니다.` };
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
@@ -151,10 +156,10 @@ export async function createCheckout(
     const snapshot = await encryptJson(input.customer, env.DATA_ENCRYPTION_KEY);
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO orders(id,order_number,user_id,status,workflow_status,subtotal_amount,shipping_amount,discount_amount,total_amount,currency,
+        `INSERT INTO orders(id,order_number,user_id,status,workflow_status,subtotal_amount,shipping_amount,discount_amount,tax_amount,total_amount,currency,
          customer_snapshot_cipher,reservation_expires_at,created_at,updated_at)
-         VALUES(?,?,?,'pending','pending_payment',?,?,?,?,?,?,?, ?,?)`,
-      ).bind(orderId, number, userId, totals.subtotal, totals.shipping, totals.discount, totals.total, shopSettings.currency, snapshot, expiresAt, now, now),
+         VALUES(?,?,?,'pending','pending_payment',?,?,?,?,?,?,?, ?,?,?)`,
+      ).bind(orderId, number, userId, totals.subtotal, totals.shipping, totals.discount, totals.tax, totals.total, shopSettings.currency, snapshot, expiresAt, now, now),
       ...pricedItems.map((item) => env.DB.prepare(
         `INSERT INTO order_items(id,order_id,product_id,variant_id,product_sku,product_name,variant_name,unit_price,quantity)
          VALUES(?,?,?,?,?,?,?,?,?)`,
@@ -291,6 +296,8 @@ export async function processPaymentWebhook(env: Bindings, event: PaymentWebhook
   ).bind(event.provider, event.eventId).first<{ status: string; rejection_reason: string | null }>();
   if (existing) return { status: 200, body: { ok: true, duplicate: true, eventStatus: existing.status } };
 
+  await env.DB.prepare(`INSERT INTO shop_payment_provider_configs(provider,display_name,environment,status,enabled,capabilities_json,last_webhook_at,created_at,updated_at) VALUES(?,?,'test','configured',0,'[]',?,?,?) ON CONFLICT(provider) DO UPDATE SET last_webhook_at=excluded.last_webhook_at,updated_at=excluded.updated_at`).bind(event.provider,event.provider,Date.now(),Date.now(),Date.now()).run();
+
   const order = await paymentOrder(env.DB, event.provider, event.paymentId);
   if (!order) return recordRejectedEvent(env.DB, event, payloadHash, 'payment_not_found');
   const now = Date.now();
@@ -323,8 +330,8 @@ export async function processPaymentWebhook(env: Bindings, event: PaymentWebhook
       env.DB.prepare(`INSERT INTO payment_events(id,provider,provider_event_id,provider_payment_id,event_type,amount,payload_hash,status,created_at,processed_at) VALUES(?,?,?,?,?,?,?,'processed',?,?)`).bind(randomHex(16), event.provider, event.eventId, event.paymentId, event.type, event.amount, payloadHash, now, now),
       env.DB.prepare(`UPDATE payments SET status='failed',failure_reason='provider_failed',updated_at=? WHERE id=? AND status='requested'`).bind(now, order.payment_id),
       env.DB.prepare(`UPDATE inventory_reservations SET status='released',updated_at=? WHERE order_id=? AND status='active'`).bind(now, order.order_id),
-      env.DB.prepare(`UPDATE orders SET status='cancelled',workflow_status='cancelled',cancelled_at=?,updated_at=? WHERE id=?`).bind(now, now, order.order_id),
-      env.DB.prepare(`INSERT INTO order_status_history(id,order_id,previous_status,next_status,reason,actor_type,actor_id,created_at) VALUES(?,?,'pending_payment','cancelled','payment_failed','payment',?,?)`).bind(randomHex(16), order.order_id, event.provider, now),
+      env.DB.prepare(`UPDATE orders SET status='cancelled',workflow_status='failed',cancelled_at=?,updated_at=? WHERE id=?`).bind(now, now, order.order_id),
+      env.DB.prepare(`INSERT INTO order_status_history(id,order_id,previous_status,next_status,reason,actor_type,actor_id,created_at) VALUES(?,?,'pending_payment','failed','payment_failed','payment',?,?)`).bind(randomHex(16), order.order_id, event.provider, now),
     ]);
     return { status: 200, body: { ok: true } };
   }
