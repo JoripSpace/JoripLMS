@@ -928,7 +928,7 @@ function postBodyEditor(value: unknown) {
     </div>
     <div id="post-body-editor" class="rich-editor-surface" data-rich-content aria-label="본문 입력"></div>
     <textarea class="rich-editor-source" data-rich-source aria-label="본문 HTML 원본" spellcheck="false" hidden></textarea>
-    <textarea id="post-body" name="body" class="rich-editor-value" maxlength="30000" required hidden>${body}</textarea>
+    <textarea id="post-body" name="body" class="rich-editor-value" maxlength="512000" required hidden>${body}</textarea>
     <div class="rich-editor-footer"><span data-rich-count>0자</span><span data-rich-status>서식 입력</span></div>
     <div class="media-library-dialog" data-rich-media-dialog hidden>
       <div class="media-library-dialog-backdrop" data-rich-media-close></div>

@@ -1,6 +1,6 @@
 import { integerValue, optionalTextValue, requiredText, slugValue } from '../../lib/validation.ts';
 import { randomHex } from '../../security.ts';
-import { sanitizeRichText } from './rich-text.ts';
+import { richTextLength, sanitizeRichText } from './rich-text.ts';
 
 export const postTypes = ['post', 'notice', 'page'] as const;
 export const postStatuses = ['draft', 'scheduled', 'published', 'archived'] as const;
@@ -60,7 +60,7 @@ export function readPostInput(data: Record<string, unknown>, current?: PostSnaps
   const slug = slugValue(data.slug);
   const title = requiredText(data.title, 2, 150);
   const excerpt = optionalTextValue(data.excerpt, 300);
-  const bodySource = requiredText(data.body, 2, 30_000);
+  const bodySource = requiredText(data.body, 2, 512_000);
   const body = bodySource ? sanitizeRichText(bodySource) : null;
   const type = String(data.type || 'notice') as PostType;
   const status = String(data.status || 'draft') as PostStatus;
@@ -78,7 +78,7 @@ export function readPostInput(data: Record<string, unknown>, current?: PostSnaps
     ? visibilityValue as 'public' | 'members' | 'private'
     : null;
   const scheduledAt = status === 'scheduled' ? parseKoreaDateTime(data.scheduled_at) : null;
-  if (!slug || !title || excerpt === null || !body || !postTypes.includes(type)
+  if (!slug || !title || excerpt === null || !body || richTextLength(body) > 30_000 || !postTypes.includes(type)
     || !postStatuses.includes(status) || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(board)
     || displayOrder === null || seoTitle === null || seoDescription === null || category === null || !visibility
     || imageKey === null || imageAlt === null || (imageKey && !imageAlt)

@@ -257,3 +257,9 @@ export function sanitizeRichText(value: string) {
   const result = output.join('').trim();
   return hasVisibleText(result) || /<img\b/i.test(result) ? result : '';
 }
+
+/** Count visible text separately from HTML formatting and media URLs. */
+export function richTextLength(html: string) {
+  return decodeEntities(html.replace(/<[^>]*>/g, ''))
+    .replace(/\s+/g, ' ').trim().length;
+}
