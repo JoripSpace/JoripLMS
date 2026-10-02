@@ -2,9 +2,10 @@ import { Hono } from 'hono';
 import { auditFor } from '../../admin/audit.ts';
 import { requireApiPermission, requireModulePage, requirePagePermission } from '../../admin/access.ts';
 import { integerValue, optionalTextValue, readJson } from '../../lib/validation.ts';
-import { randomHex } from '../../security.ts';
+import { isSameOrigin, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
 import { legacyOrderStatus, type OrderStatus } from './domain.ts';
+import { confirmManualPayment } from './service.ts';
 import { paymentsPage, returnsPage, shippingPage, shopDashboardPage, shopSettingsPage, taxesPage, variantsPage, type PaymentEventRow, type PaymentProviderConfigRow, type ReturnOrderRow, type ReturnRequestRow, type ShippingMethodRow, type TaxRateRow, type VariantAdminRow, type VariantProductRow } from './operations.ts';
 import { readShopSettings, shopSettingKeys, shopSettingsToRows, type ShopSettings } from './settings.ts';
 
@@ -40,9 +41,12 @@ function shopSettingsInput(data: Record<string, unknown>): ShopSettings | null {
   const termsUrl = optionalTextValue(data.termsUrl, 500);
   const privacyUrl = optionalTextValue(data.privacyUrl, 500);
   const refundPolicyUrl = optionalTextValue(data.refundPolicyUrl, 500);
+  const bankName = optionalTextValue(data.bankName, 40);
+  const bankAccount = optionalTextValue(data.bankAccount, 80);
+  const bankHolder = optionalTextValue(data.bankHolder, 80);
   const textValues = [storeName, businessName, representativeName, businessRegistrationNumber,
     ecommerceRegistrationNumber, businessAddress, supportPhone, supportEmail, privacyOfficer,
-    termsUrl, privacyUrl, refundPolicyUrl];
+    termsUrl, privacyUrl, refundPolicyUrl, bankName, bankAccount, bankHolder];
   const operatingStatus = String(data.operatingStatus || '');
   const orderPrefix = String(data.orderPrefix || '').trim().toUpperCase();
   const countryCode = String(data.countryCode || '');
@@ -54,13 +58,14 @@ function shopSettingsInput(data: Record<string, unknown>): ShopSettings | null {
   const shippingFee = integerValue(data.shippingFee, 0, 10_000_000);
   const freeShippingThreshold = integerValue(data.freeShippingThreshold, 0, 1_000_000_000);
   const autoCompleteDays = integerValue(data.autoCompleteDays, 1, 90);
+  const bankDepositHours = integerValue(data.bankDepositHours, 1, 168);
   const validUrl = (value: string) => !value || value.startsWith('/') || /^https:\/\//.test(value);
   if (textValues.some((value) => value === null)
     || !['preparing', 'open', 'paused'].includes(operatingStatus)
     || !/^[A-Z0-9-]{1,12}$/.test(orderPrefix)
     || countryCode !== 'KR' || timezone !== 'Asia/Seoul' || currency !== 'KRW'
-    || !['webhook','toss_payments_v2'].includes(paymentProvider) || minimumOrderAmount === null || holdStockMinutes === null
-    || shippingFee === null || freeShippingThreshold === null || autoCompleteDays === null) return null;
+    || !['webhook','toss_payments_v2','manual'].includes(paymentProvider) || minimumOrderAmount === null || holdStockMinutes === null
+    || shippingFee === null || freeShippingThreshold === null || autoCompleteDays === null || bankDepositHours === null) return null;
   if (supportEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)) return null;
   if (!validUrl(termsUrl!) || !validUrl(privacyUrl!) || !validUrl(refundPolicyUrl!)) return null;
   return {
@@ -74,11 +79,12 @@ function shopSettingsInput(data: Record<string, unknown>): ShopSettings | null {
     supportPhone: supportPhone!, supportEmail: supportEmail!, privacyOfficer: privacyOfficer!,
     termsUrl: termsUrl!, privacyUrl: privacyUrl!, refundPolicyUrl: refundPolicyUrl!,
     shippingFee, freeShippingThreshold, blockInsufficientStock: checkbox(data.blockInsufficientStock),
-    autoCompleteDays, paymentProvider,
+    autoCompleteDays, paymentProvider, bankName:bankName!, bankAccount:bankAccount!, bankHolder:bankHolder!, bankDepositHours,
   };
 }
 
 export function registerShopOperationsPages(app: Hono<AppEnv>) {
+  app.use('/admin/shop/*',async(c,next)=>{if(!['GET','HEAD','OPTIONS'].includes(c.req.method)&&!isSameOrigin(c))return c.text('요청 출처를 확인할 수 없습니다.',403);await next();});
   app.get('/admin/shop/dashboard', async (c) => {
     const denied = await requireModulePage(c, 'shop');
     if (denied) return denied;
@@ -104,7 +110,9 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
       failedPayments: Number(metrics?.failedPayments || 0), rejectedWebhooks: Number(metrics?.rejectedWebhooks || 0),
     }, settings, Boolean(metrics?.providerEnabled) && (settings.paymentProvider === 'webhook'
       ? Boolean(c.env.PAYMENT_WEBHOOK_SECRET)
-      : Boolean(c.env.TOSS_PAYMENTS_TEST_SECRET_KEY || c.env.TOSS_PAYMENTS_LIVE_SECRET_KEY))));
+      : settings.paymentProvider === 'manual'
+        ? Boolean(settings.bankName&&settings.bankAccount&&settings.bankHolder)
+        : Boolean(c.env.TOSS_PAYMENTS_TEST_SECRET_KEY || c.env.TOSS_PAYMENTS_LIVE_SECRET_KEY))));
   });
 
   app.get('/admin/shop/payments', async (c) => {
@@ -112,7 +120,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     if (denied) return denied;
     const [settings, configs, events] = await Promise.all([
       readShopSettings(c.env.DB),
-      c.env.DB.prepare(`SELECT provider,environment,status,enabled,public_client_key,last_tested_at,last_test_status,last_error_code,last_webhook_at FROM shop_payment_provider_configs WHERE provider IN ('webhook','toss_payments_v2') ORDER BY sort_order,provider`).all<PaymentProviderConfigRow>(),
+      c.env.DB.prepare(`SELECT provider,environment,status,enabled,public_client_key,last_tested_at,last_test_status,last_error_code,last_webhook_at FROM shop_payment_provider_configs WHERE provider IN ('manual','webhook','toss_payments_v2') ORDER BY sort_order,provider`).all<PaymentProviderConfigRow>(),
       c.env.DB.prepare(`SELECT provider,provider_event_id,event_type,amount,status,rejection_reason,created_at FROM payment_events ORDER BY created_at DESC LIMIT 100`).all<PaymentEventRow>(),
     ]);
     const state=c.req.query('status');
@@ -152,6 +160,29 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
       auditFor(c,'payment.provider.configure','payment_provider','toss_payments_v2',{environment,status,enabled}),
     ]);
     return c.redirect('/admin/shop/payments?status=saved',303);
+  });
+
+  app.post('/admin/shop/payments/manual/config',async c=>{
+    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'payments.manage');
+    if(denied)return denied;
+    const body=await c.req.parseBody(),enabled=String(body.enabled||'')==='1',bankName=optionalTextValue(body.bankName,40),bankAccount=optionalTextValue(body.bankAccount,80),bankHolder=optionalTextValue(body.bankHolder,80),depositHours=integerValue(body.depositHours,1,168);
+    if(!bankName||!bankAccount||!bankHolder||depositHours===null)return c.text('입금 계좌와 입금 기한을 확인해 주세요.',400);
+    const now=Date.now(),status=enabled?'configured':'disconnected';
+    await c.env.DB.batch([
+      c.env.DB.prepare(`INSERT INTO shop_payment_provider_configs(provider,display_name,environment,status,enabled,sort_order,capabilities_json,created_at,updated_at) VALUES('manual','무통장입금','live',?,?,20,?,?,?) ON CONFLICT(provider) DO UPDATE SET status=excluded.status,enabled=excluded.enabled,updated_at=excluded.updated_at`).bind(status,enabled?1:0,JSON.stringify(['manual_confirmation']),now,now),
+      ...[['shop_bank_name',bankName],['shop_bank_account',bankAccount],['shop_bank_holder',bankHolder],['shop_bank_deposit_hours',String(depositHours)]].map(([key,value])=>c.env.DB.prepare(`INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at`).bind(key,value,now)),
+      auditFor(c,'payment.provider.configure','payment_provider','manual',{status,enabled,depositHours}),
+    ]);
+    return c.redirect('/admin/shop/payments?status=saved',303);
+  });
+
+  app.post('/admin/shop/orders/:id/payment-confirm',async c=>{
+    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'payments.manage');
+    if(denied)return denied;
+    const result=await confirmManualPayment(c.env,c.req.param('id'),c.get('adminActor').username);
+    if(result.status!==200)return c.text(result.status===404?'결제 정보를 찾을 수 없습니다.':'현재 상태에서는 입금 확인을 처리할 수 없습니다.',result.status as 404|409);
+    await auditFor(c,'payment.manual.confirm','order',c.req.param('id'),{}).run();
+    return c.redirect(`/admin/shop/orders/${c.req.param('id')}?payment=confirmed`,303);
   });
 
   app.get('/admin/shop/variants', async (c) => {
@@ -326,6 +357,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
 }
 
 export function registerShopOperationsApi(app: Hono<AppEnv>) {
+  app.use('/api/admin/shop/*',async(c,next)=>{if(!isSameOrigin(c))return c.json({error:'invalid_origin'},403);await next();});
   app.post('/api/admin/shop/settings', async (c) => {
     const denied = requireApiPermission(c, 'shop.settings.manage');
     if (denied) return denied;
@@ -337,8 +369,10 @@ export function registerShopOperationsApi(app: Hono<AppEnv>) {
       if(required.some(value=>!value))return c.json({error:'setup_incomplete',message:'운영 전환 전에 기본 정보, 사업자 정보와 정책 연결을 모두 입력해 주세요.'},409);
       const secretReady=settings.paymentProvider==='webhook'
         ? Boolean(c.env.PAYMENT_WEBHOOK_SECRET)
-        : settings.paymentProvider==='toss_payments_v2' && (provider?.status==='configured'||provider?.status==='verified')
-          && Boolean((await c.env.DB.prepare(`SELECT environment FROM shop_payment_provider_configs WHERE provider='toss_payments_v2'`).first<{environment:string}>())?.environment==='live'?c.env.TOSS_PAYMENTS_LIVE_SECRET_KEY:c.env.TOSS_PAYMENTS_TEST_SECRET_KEY);
+        : settings.paymentProvider==='manual'
+          ? Boolean(settings.bankName&&settings.bankAccount&&settings.bankHolder)
+          : settings.paymentProvider==='toss_payments_v2' && (provider?.status==='configured'||provider?.status==='verified')
+            && Boolean((await c.env.DB.prepare(`SELECT environment FROM shop_payment_provider_configs WHERE provider='toss_payments_v2'`).first<{environment:string}>())?.environment==='live'?c.env.TOSS_PAYMENTS_LIVE_SECRET_KEY:c.env.TOSS_PAYMENTS_TEST_SECRET_KEY);
       if(!secretReady||!provider?.enabled)return c.json({error:'payment_not_ready',message:'운영 전환 전에 선택한 결제사의 키를 등록하고 연결을 활성화해 주세요.'},409);
     }
     const values = shopSettingsToRows(settings);

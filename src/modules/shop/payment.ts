@@ -86,6 +86,22 @@ const webhookProvider: PaymentProvider = {
   },
 };
 
+const manualProvider: PaymentProvider = {
+  id: 'manual',
+  async createIntent(input) {
+    return {
+      provider: 'manual',
+      providerPaymentId: `bank_${input.orderId}`,
+      amount: input.amount,
+      currency: input.currency,
+    };
+  },
+  async requestRefund() {
+    // 계좌 환불은 관리자 확인이 필요한 수동 처리다.
+    return { accepted: true };
+  },
+};
+
 function tossProvider(env: Bindings, environment: 'test' | 'live'): PaymentProvider {
   return {
     id: 'toss_payments_v2',
@@ -121,6 +137,7 @@ function tossProvider(env: Bindings, environment: 'test' | 'live'): PaymentProvi
 
 export function paymentProvider(id: string, env?: Bindings, environment: 'test' | 'live' = 'test'): PaymentProvider {
   if (id === webhookProvider.id) return webhookProvider;
+  if (id === manualProvider.id) return manualProvider;
   if (id === 'toss_payments_v2' && env) return tossProvider(env, environment);
   throw new PaymentProviderError('unsupported_provider', 400, '지원하지 않는 결제 Provider입니다.');
 }

@@ -52,3 +52,8 @@ test('토스 부분환불은 환불 ID를 멱등키로 전달하고 완료 거�
     globalThis.fetch = originalFetch;
   }
 });
+
+test('무통장입금 Provider는 외부 호출 없이 입금 대기 거래를 만든다',async()=>{
+  const intent=await paymentProvider('manual').createIntent({orderId:'order-id',orderNumber:'ORD-123456',amount:22000,currency:'KRW'});
+  assert.deepEqual(intent,{provider:'manual',providerPaymentId:'bank_order-id',amount:22000,currency:'KRW'});
+});

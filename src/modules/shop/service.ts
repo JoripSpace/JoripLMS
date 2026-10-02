@@ -143,7 +143,8 @@ export async function createCheckout(
     const now = Date.now();
     const orderId = randomHex(16);
     const paymentId = randomHex(16);
-    const expiresAt = now + shopSettings.holdStockMinutes * 60_000;
+    const holdMinutes = shopSettings.paymentProvider === 'manual' ? shopSettings.bankDepositHours * 60 : shopSettings.holdStockMinutes;
+    const expiresAt = now + holdMinutes * 60_000;
     const baseTotals = orderTotals(pricedItems, shopSettings.shippingFee, shopSettings.freeShippingThreshold);
     const shipping = await readShippingAmount(env.DB,input.customer.postalCode,baseTotals.subtotal,baseTotals.shipping);
     const taxBases=pricedItems.reduce<Record<string,number>>((bases,item)=>{if(item.product.taxable)bases[item.product.tax_class]=(bases[item.product.tax_class]||0)+item.unitPrice*item.quantity;return bases;},{});
@@ -423,6 +424,21 @@ export async function confirmTossPayment(
     ).bind(now, code, now).run();
     return { status: error instanceof PaymentProviderError ? Math.max(400, Math.min(503, error.status)) : 503, body: { error: code } };
   }
+}
+
+export async function confirmManualPayment(env: Bindings, orderId: string, actorId: string) {
+  const row = await env.DB.prepare(
+    `SELECT o.id,o.total_amount,p.id payment_id,p.provider_payment_id,p.status
+     FROM orders o JOIN payments p ON p.order_id=o.id
+     WHERE o.id=? AND p.provider='manual' ORDER BY p.created_at DESC LIMIT 1`,
+  ).bind(orderId).first<{ id:string; total_amount:number; payment_id:string; provider_payment_id:string; status:string }>();
+  if (!row) return { status: 404, body: { error: 'payment_not_found' } };
+  if (row.status === 'paid') return { status: 200, body: { ok: true, duplicate: true } };
+  if (row.status !== 'requested') return { status: 409, body: { error: 'invalid_payment_state' } };
+  await env.DB.prepare(`UPDATE payments SET payment_method='bank_transfer',updated_at=? WHERE id=?`).bind(Date.now(),row.payment_id).run();
+  const event:PaymentWebhook={provider:'manual',eventId:`manual-confirm:${row.payment_id}`,paymentId:row.provider_payment_id,type:'payment.paid',amount:row.total_amount};
+  const result=await processPaymentWebhook(env,event,JSON.stringify({...event,actorId}));
+  return result.status===200?{status:200,body:{ok:true}}:result;
 }
 
 export async function processTossWebhook(env: Bindings, transmissionId: string, rawBody: string) {
