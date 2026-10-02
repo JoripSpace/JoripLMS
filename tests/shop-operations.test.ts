@@ -5,8 +5,9 @@ import { paymentsPage, shopDashboardPage } from '../src/modules/shop/operations.
 import { shopSettingsFromRows } from '../src/modules/shop/settings.ts';
 
 test('결제 설정 화면은 Secret 원문 입력이나 값을 렌더링하지 않는다',()=>{
-  const page=String(paymentsPage(shopSettingsFromRows({shop_payment_provider:'webhook'}),true,null,[]));
+  const page=String(paymentsPage(shopSettingsFromRows({shop_payment_provider:'webhook'}),{webhook:true,tossTest:false,tossLive:false},[{provider:'webhook',environment:'test',status:'configured',enabled:1,public_client_key:null,last_tested_at:null,last_test_status:null,last_error_code:null,last_webhook_at:null}],[]));
   assert.match(page,/PAYMENT_WEBHOOK_SECRET 등록됨/);
+  assert.match(page,/토스페이먼츠 V2/);
   assert.doesNotMatch(page,/type="password"/);
   assert.doesNotMatch(page,/name="secret"/);
 });

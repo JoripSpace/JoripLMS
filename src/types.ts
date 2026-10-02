@@ -24,6 +24,8 @@ export type AppEnv = {
     EMAIL_WEBHOOK_URL?: string;
     EMAIL_WEBHOOK_TOKEN?: string;
     PAYMENT_WEBHOOK_SECRET?: string;
+    TOSS_PAYMENTS_TEST_SECRET_KEY?: string;
+    TOSS_PAYMENTS_LIVE_SECRET_KEY?: string;
   };
   Variables: {
     adminSessionHash: string;

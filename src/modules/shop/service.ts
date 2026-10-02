@@ -3,7 +3,7 @@ import { outboxStatement } from '../../platform/outbox.ts';
 import { encryptJson, hashOpaqueToken, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
 import { canTransitionOrder, legacyOrderStatus, normalizeCheckoutItems, orderStatusAfterRefund, orderTotals, type OrderStatus, validRefundAmount } from './domain.ts';
-import { paymentProvider } from './payment.ts';
+import { confirmTossPaymentApi, getTossPaymentApi, PaymentProviderError, paymentProvider } from './payment.ts';
 import { ensureShopDatabaseInvariants } from './schema.ts';
 import { readShippingAmount, readShopSettings, readTaxQuote } from './settings.ts';
 
@@ -132,6 +132,14 @@ export async function createCheckout(
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
       return { status: 409, body: result };
     }
+    const providerConfig = await env.DB.prepare(
+      `SELECT environment,enabled,status FROM shop_payment_provider_configs WHERE provider=?`,
+    ).bind(shopSettings.paymentProvider).first<{ environment: 'test' | 'live'; enabled: number; status: string }>();
+    if (!providerConfig?.enabled || !['configured', 'verified'].includes(providerConfig.status)) {
+      const result = { error: 'payment_not_ready', message: '현재 결제 연결을 사용할 수 없습니다.' };
+      await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
+      return { status: 409, body: result };
+    }
     const now = Date.now();
     const orderId = randomHex(16);
     const paymentId = randomHex(16);
@@ -147,7 +155,7 @@ export async function createCheckout(
       return { status: 409, body: result };
     }
     const number = orderNumber(now, shopSettings.orderPrefix);
-    const intent = await paymentProvider(shopSettings.paymentProvider).createIntent({
+    const intent = await paymentProvider(shopSettings.paymentProvider, env, providerConfig.environment).createIntent({
       orderId,
       orderNumber: number,
       amount: totals.total,
@@ -167,8 +175,8 @@ export async function createCheckout(
         item.variant ? Object.values(JSON.parse(item.variant.option_values_json) as Record<string,string>).join(' / ') : null, item.unitPrice, item.quantity)),
       env.DB.prepare(
         `INSERT INTO payments(id,order_id,provider,provider_payment_id,status,amount,currency,environment,created_at,updated_at)
-         VALUES(?,?,?,?, 'requested',?,?, 'test',?,?)`,
-      ).bind(paymentId, orderId, intent.provider, intent.providerPaymentId, totals.total, shopSettings.currency, now, now),
+         VALUES(?,?,?,?, 'requested',?,?,?,?,?)`,
+      ).bind(paymentId, orderId, intent.provider, intent.providerPaymentId, totals.total, shopSettings.currency, providerConfig.environment, now, now),
       ...pricedItems.map((item) => env.DB.prepare(
         `INSERT INTO inventory_reservations(id,order_id,product_id,variant_id,quantity,status,expires_at,created_at,updated_at)
          VALUES(?,?,?,?,?,'active',?,?,?)`,
@@ -357,6 +365,98 @@ export async function processPaymentWebhook(env: Bindings, event: PaymentWebhook
   return { status: 200, body: { ok: true } };
 }
 
+export async function confirmTossPayment(
+  env: Bindings,
+  input: { paymentKey: string; orderNumber: string; amount: number },
+) {
+  if (!/^.{6,200}$/.test(input.paymentKey) || !/^[A-Za-z0-9_-]{6,64}$/.test(input.orderNumber)
+    || !Number.isSafeInteger(input.amount) || input.amount < 1) {
+    return { status: 400, body: { error: 'invalid_payment_result' } };
+  }
+  const row = await env.DB.prepare(
+    `SELECT o.id order_id,o.total_amount,o.workflow_status,p.id payment_id,p.status payment_status,p.provider_payment_id,
+      p.environment FROM orders o JOIN payments p ON p.order_id=o.id
+     WHERE o.order_number=? AND p.provider='toss_payments_v2' ORDER BY p.created_at DESC LIMIT 1`,
+  ).bind(input.orderNumber).first<{
+    order_id: string; total_amount: number; workflow_status: OrderStatus; payment_id: string;
+    payment_status: string; provider_payment_id: string; environment: 'test' | 'live';
+  }>();
+  if (!row) return { status: 404, body: { error: 'payment_not_found' } };
+  if (row.payment_status === 'paid' && row.provider_payment_id === input.paymentKey) {
+    return { status: 200, body: { ok: true, duplicate: true, orderId: row.order_id } };
+  }
+  if (row.total_amount !== input.amount) return { status: 409, body: { error: 'amount_mismatch' } };
+  if (row.workflow_status !== 'pending_payment' || row.payment_status !== 'requested') {
+    return { status: 409, body: { error: 'invalid_payment_state' } };
+  }
+  try {
+    const payment = await confirmTossPaymentApi(env, row.environment, {
+      paymentKey: input.paymentKey,
+      orderId: input.orderNumber,
+      amount: input.amount,
+    });
+    if (payment.paymentKey !== input.paymentKey || payment.orderId !== input.orderNumber
+      || payment.totalAmount !== input.amount || payment.status !== 'DONE') {
+      return { status: 422, body: { error: 'provider_result_mismatch' } };
+    }
+    const now = Date.now();
+    await env.DB.prepare(
+      `UPDATE payments SET provider_payment_id=?,payment_method=?,receipt_url=?,updated_at=?
+       WHERE id=? AND status='requested'`,
+    ).bind(payment.paymentKey, payment.method ?? null, payment.receipt?.url ?? null, now, row.payment_id).run();
+    const event: PaymentWebhook = {
+      provider: 'toss_payments_v2', eventId: `confirm:${payment.paymentKey}`,
+      paymentId: payment.paymentKey, type: 'payment.paid', amount: payment.totalAmount,
+    };
+    const processed = await processPaymentWebhook(env, event, JSON.stringify(payment));
+    await env.DB.prepare(
+      `UPDATE shop_payment_provider_configs SET status='verified',last_tested_at=?,last_test_status='success',last_error_code=NULL,updated_at=? WHERE provider='toss_payments_v2'`,
+    ).bind(now, now).run();
+    return processed.status === 200
+      ? { status: 200, body: { ok: true, orderId: row.order_id } }
+      : processed;
+  } catch (error) {
+    const code = error instanceof PaymentProviderError ? error.code : 'provider_unavailable';
+    const now = Date.now();
+    await env.DB.prepare(
+      `UPDATE shop_payment_provider_configs SET last_tested_at=?,last_test_status='failed',last_error_code=?,updated_at=? WHERE provider='toss_payments_v2'`,
+    ).bind(now, code, now).run();
+    return { status: error instanceof PaymentProviderError ? Math.max(400, Math.min(503, error.status)) : 503, body: { error: code } };
+  }
+}
+
+export async function processTossWebhook(env: Bindings, transmissionId: string, rawBody: string) {
+  if (!/^[A-Za-z0-9_-]{6,200}$/.test(transmissionId)) return { status: 400, body: { error: 'invalid_event_id' } };
+  let payload: { eventType?: string; data?: { paymentKey?: string } };
+  try { payload = JSON.parse(rawBody) as typeof payload; } catch { return { status: 400, body: { error: 'invalid_json' } }; }
+  const paymentKey = String(payload.data?.paymentKey || '');
+  if (!paymentKey || !['PAYMENT_STATUS_CHANGED', 'CANCEL_STATUS_CHANGED', 'DEPOSIT_CALLBACK'].includes(String(payload.eventType || ''))) {
+    return { status: 400, body: { error: 'unsupported_event' } };
+  }
+  const local = await env.DB.prepare(
+    `SELECT environment FROM payments WHERE provider='toss_payments_v2' AND provider_payment_id=?`,
+  ).bind(paymentKey).first<{ environment: 'test' | 'live' }>();
+  if (!local) return { status: 404, body: { error: 'payment_not_found' } };
+  try {
+    const payment = await getTossPaymentApi(env, local.environment, paymentKey);
+    if (payment.status === 'DONE') {
+      return processPaymentWebhook(env, {
+        provider: 'toss_payments_v2', eventId: transmissionId, paymentId: payment.paymentKey,
+        type: 'payment.paid', amount: payment.totalAmount,
+      }, JSON.stringify(payment));
+    }
+    if (['ABORTED', 'EXPIRED'].includes(payment.status)) {
+      return processPaymentWebhook(env, {
+        provider: 'toss_payments_v2', eventId: transmissionId, paymentId: payment.paymentKey,
+        type: 'payment.failed', amount: payment.totalAmount,
+      }, JSON.stringify(payment));
+    }
+    return { status: 200, body: { ok: true, ignored: true } };
+  } catch (error) {
+    return { status: error instanceof PaymentProviderError ? 502 : 503, body: { error: 'provider_verification_failed' } };
+  }
+}
+
 export async function transitionOrder(
   db: D1Database,
   orderId: string,
@@ -415,15 +515,27 @@ export async function requestRefund(env: Bindings, orderId: string, amount: numb
       db.prepare(`INSERT INTO refunds(id,order_id,payment_id,amount,reason,status,requested_by,created_at,updated_at) VALUES(?,?,?,?,?,'requested',?,?,?)`).bind(id, orderId, row.payment_id, amount, reason.trim(), actorId, now, now),
       outboxStatement(db, { eventType: 'payment.refund_requested', aggregateType: 'refund', aggregateId: id, payload: { refundId: id, orderId, paymentId: row.payment_id, amount } }),
     ]);
-    const providerResult = await paymentProvider(row.provider).requestRefund({
+    const environment = await db.prepare(`SELECT environment FROM payments WHERE id=?`).bind(row.payment_id).first<{ environment: 'test' | 'live' }>();
+    const providerResult = await paymentProvider(row.provider, env, environment?.environment ?? 'test').requestRefund({
       paymentId: row.provider_payment_id,
       refundId: id,
       amount,
       reason: reason.trim(),
     });
     if (!providerResult.accepted) {
-      await db.prepare(`UPDATE refunds SET status='failed',updated_at=? WHERE id=? AND status='requested'`).bind(Date.now(), id).run();
-      return { status: 409, body: { error: 'refund_provider_rejected' } };
+      await db.prepare(`UPDATE refunds SET status='failed',provider_error_code=?,updated_at=? WHERE id=? AND status='requested'`).bind(providerResult.errorCode ?? 'provider_rejected',Date.now(), id).run();
+      return { status: 409, body: { error: 'refund_provider_rejected', code: providerResult.errorCode } };
+    }
+    if (providerResult.completed) {
+      await processPaymentWebhook(env, {
+        provider: row.provider,
+        eventId: `refund:${id}`,
+        paymentId: row.provider_payment_id,
+        type: 'refund.completed',
+        amount,
+        refundId: id,
+        providerRefundId: providerResult.providerRefundId,
+      }, JSON.stringify({ refundId: id, paymentId: row.provider_payment_id, amount }));
     }
     return { status: 201, body: { ok: true, id } };
   } catch (error) {

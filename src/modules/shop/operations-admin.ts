@@ -59,7 +59,7 @@ function shopSettingsInput(data: Record<string, unknown>): ShopSettings | null {
     || !['preparing', 'open', 'paused'].includes(operatingStatus)
     || !/^[A-Z0-9-]{1,12}$/.test(orderPrefix)
     || countryCode !== 'KR' || timezone !== 'Asia/Seoul' || currency !== 'KRW'
-    || paymentProvider !== 'webhook' || minimumOrderAmount === null || holdStockMinutes === null
+    || !['webhook','toss_payments_v2'].includes(paymentProvider) || minimumOrderAmount === null || holdStockMinutes === null
     || shippingFee === null || freeShippingThreshold === null || autoCompleteDays === null) return null;
   if (supportEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)) return null;
   if (!validUrl(termsUrl!) || !validUrl(privacyUrl!) || !validUrl(refundPolicyUrl!)) return null;
@@ -94,7 +94,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
         (SELECT COUNT(*) FROM products WHERE status='active' AND stock_quantity-reserved_quantity<=low_stock_threshold) lowStock,
         (SELECT COUNT(*) FROM payments WHERE status='failed') failedPayments,
         (SELECT COUNT(*) FROM payment_events WHERE status='rejected') rejectedWebhooks,
-        (SELECT COALESCE(MAX(enabled),0) FROM shop_payment_provider_configs WHERE provider='webhook') providerEnabled`).bind(dayStart, dayStart).first<Record<string, number>>(),
+        (SELECT COALESCE(MAX(enabled),0) FROM shop_payment_provider_configs WHERE provider=(SELECT setting_value FROM site_settings WHERE setting_key='shop_payment_provider')) providerEnabled`).bind(dayStart, dayStart).first<Record<string, number>>(),
       readShopSettings(c.env.DB),
     ]);
     return c.html(shopDashboardPage({
@@ -102,19 +102,25 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
       pendingPayments: Number(metrics?.pendingPayments || 0), preparing: Number(metrics?.preparing || 0),
       refundRequests: Number(metrics?.refundRequests || 0), lowStock: Number(metrics?.lowStock || 0),
       failedPayments: Number(metrics?.failedPayments || 0), rejectedWebhooks: Number(metrics?.rejectedWebhooks || 0),
-    }, settings, Boolean(c.env.PAYMENT_WEBHOOK_SECRET)&&Boolean(metrics?.providerEnabled)));
+    }, settings, Boolean(metrics?.providerEnabled) && (settings.paymentProvider === 'webhook'
+      ? Boolean(c.env.PAYMENT_WEBHOOK_SECRET)
+      : Boolean(c.env.TOSS_PAYMENTS_TEST_SECRET_KEY || c.env.TOSS_PAYMENTS_LIVE_SECRET_KEY))));
   });
 
   app.get('/admin/shop/payments', async (c) => {
     const denied = await requireModulePage(c, 'shop') || await requirePagePermission(c, 'payments.read');
     if (denied) return denied;
-    const [settings, config, events] = await Promise.all([
+    const [settings, configs, events] = await Promise.all([
       readShopSettings(c.env.DB),
-      c.env.DB.prepare(`SELECT provider,environment,status,enabled,last_tested_at,last_test_status,last_error_code,last_webhook_at FROM shop_payment_provider_configs WHERE provider='webhook'`).first<PaymentProviderConfigRow>(),
+      c.env.DB.prepare(`SELECT provider,environment,status,enabled,public_client_key,last_tested_at,last_test_status,last_error_code,last_webhook_at FROM shop_payment_provider_configs WHERE provider IN ('webhook','toss_payments_v2') ORDER BY sort_order,provider`).all<PaymentProviderConfigRow>(),
       c.env.DB.prepare(`SELECT provider,provider_event_id,event_type,amount,status,rejection_reason,created_at FROM payment_events ORDER BY created_at DESC LIMIT 100`).all<PaymentEventRow>(),
     ]);
     const state=c.req.query('status');
-    return c.html(paymentsPage(settings, Boolean(c.env.PAYMENT_WEBHOOK_SECRET), config, events.results,state==='saved'?'결제 연결 설정을 저장했습니다.':state==='secret'?'활성화하려면 먼저 PAYMENT_WEBHOOK_SECRET을 등록해 주세요.':''));
+    return c.html(paymentsPage(settings, {
+      webhook: Boolean(c.env.PAYMENT_WEBHOOK_SECRET),
+      tossTest: Boolean(c.env.TOSS_PAYMENTS_TEST_SECRET_KEY),
+      tossLive: Boolean(c.env.TOSS_PAYMENTS_LIVE_SECRET_KEY),
+    }, configs.results, events.results,state==='saved'?'결제 연결 설정을 저장했습니다.':state==='secret'?'선택한 환경의 Secret을 먼저 등록해 주세요.':state==='key'?'환경과 일치하는 Client Key를 입력해 주세요.':''));
   });
 
   app.post('/admin/shop/payments/webhook/config',async c=>{
@@ -127,6 +133,23 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     await c.env.DB.batch([
       c.env.DB.prepare(`INSERT INTO shop_payment_provider_configs(provider,display_name,environment,status,enabled,capabilities_json,created_at,updated_at) VALUES('webhook','Webhook 개발 연결',?,?,?,?,?,?) ON CONFLICT(provider) DO UPDATE SET environment=excluded.environment,status=excluded.status,enabled=excluded.enabled,updated_at=excluded.updated_at`).bind(environment,status,enabled?1:0,JSON.stringify(['refunds','webhook']),now,now),
       auditFor(c,'payment.provider.configure','payment_provider','webhook',{environment,status,enabled}),
+    ]);
+    return c.redirect('/admin/shop/payments?status=saved',303);
+  });
+
+  app.post('/admin/shop/payments/toss/config',async c=>{
+    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'payments.manage');
+    if(denied)return denied;
+    const body=await c.req.parseBody(),environment=String(body.environment||'') as 'test'|'live',enabled=String(body.enabled||'')==='1',clientKey=String(body.clientKey||'').trim();
+    if(!['test','live'].includes(environment))return c.text('결제 환경을 확인해 주세요.',400);
+    const prefixOk=environment==='test'?/^test_(?:g?ck)_/.test(clientKey):/^live_(?:g?ck)_/.test(clientKey);
+    if(!prefixOk)return c.redirect('/admin/shop/payments?status=key',303);
+    const secretConfigured=environment==='test'?Boolean(c.env.TOSS_PAYMENTS_TEST_SECRET_KEY):Boolean(c.env.TOSS_PAYMENTS_LIVE_SECRET_KEY);
+    if(enabled&&!secretConfigured)return c.redirect('/admin/shop/payments?status=secret',303);
+    const now=Date.now(),status=enabled?'configured':'disconnected';
+    await c.env.DB.batch([
+      c.env.DB.prepare(`INSERT INTO shop_payment_provider_configs(provider,display_name,environment,status,enabled,sort_order,public_client_key,capabilities_json,created_at,updated_at) VALUES('toss_payments_v2','토스페이먼츠 V2',?,?,?,?,?, ?,?,?) ON CONFLICT(provider) DO UPDATE SET environment=excluded.environment,status=excluded.status,enabled=excluded.enabled,public_client_key=excluded.public_client_key,updated_at=excluded.updated_at`).bind(environment,status,enabled?1:0,10,clientKey,JSON.stringify(['payments','partial_refunds','webhook']),now,now),
+      auditFor(c,'payment.provider.configure','payment_provider','toss_payments_v2',{environment,status,enabled}),
     ]);
     return c.redirect('/admin/shop/payments?status=saved',303);
   });
@@ -312,7 +335,11 @@ export function registerShopOperationsApi(app: Hono<AppEnv>) {
       const provider=await c.env.DB.prepare(`SELECT enabled,status FROM shop_payment_provider_configs WHERE provider=?`).bind(settings.paymentProvider).first<{enabled:number;status:string}>();
       const required=[settings.storeName,settings.businessName,settings.representativeName,settings.businessRegistrationNumber,settings.termsUrl,settings.privacyUrl,settings.refundPolicyUrl];
       if(required.some(value=>!value))return c.json({error:'setup_incomplete',message:'운영 전환 전에 기본 정보, 사업자 정보와 정책 연결을 모두 입력해 주세요.'},409);
-      if(!c.env.PAYMENT_WEBHOOK_SECRET||!provider?.enabled)return c.json({error:'payment_not_ready',message:'운영 전환 전에 결제 Secret을 등록하고 결제 연결을 활성화해 주세요.'},409);
+      const secretReady=settings.paymentProvider==='webhook'
+        ? Boolean(c.env.PAYMENT_WEBHOOK_SECRET)
+        : settings.paymentProvider==='toss_payments_v2' && (provider?.status==='configured'||provider?.status==='verified')
+          && Boolean((await c.env.DB.prepare(`SELECT environment FROM shop_payment_provider_configs WHERE provider='toss_payments_v2'`).first<{environment:string}>())?.environment==='live'?c.env.TOSS_PAYMENTS_LIVE_SECRET_KEY:c.env.TOSS_PAYMENTS_TEST_SECRET_KEY);
+      if(!secretReady||!provider?.enabled)return c.json({error:'payment_not_ready',message:'운영 전환 전에 선택한 결제사의 키를 등록하고 연결을 활성화해 주세요.'},409);
     }
     const values = shopSettingsToRows(settings);
     const now = Date.now();
