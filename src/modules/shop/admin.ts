@@ -1,119 +1,2351 @@
-import { Hono } from 'hono';
-import { html } from 'hono/html';
-import { auditFor } from '../../admin/audit.ts';
-import { requireApiPermission, requireEnabledModule, requireModulePage, requirePagePermission } from '../../admin/access.ts';
-import { syncMediaUsage } from '../../admin/media.ts';
-import { integerValue, optionalTextValue, readJson, requiredText, slugValue } from '../../lib/validation.ts';
-import { decryptJson, randomHex } from '../../security.ts';
-import { adminDrawer, adminLayout, adminListHeading, formatDate, pagination } from '../../site.ts';
-import type { AppEnv } from '../../types.ts';
-import { orderStatusLabels, type OrderStatus } from './domain.ts';
-import { requestRefund, transitionOrder } from './service.ts';
-import { readShopSettings, shopSettingKeys, type ShopSettings } from './settings.ts';
+import { Hono } from "hono";
+import { html } from "hono/html";
+import { auditFor } from "../../admin/audit.ts";
+import {
+  requireApiPermission,
+  requireEnabledModule,
+  requireModulePage,
+  requirePagePermission,
+} from "../../admin/access.ts";
+import { syncMediaUsage } from "../../admin/media.ts";
+import {
+  integerValue,
+  optionalTextValue,
+  readJson,
+  requiredText,
+  slugValue,
+} from "../../lib/validation.ts";
+import { decryptJson, randomHex } from "../../security.ts";
+import {
+  adminDrawer,
+  adminLayout,
+  adminListHeading,
+  formatDate,
+  pagination,
+} from "../../site.ts";
+import type { AppEnv } from "../../types.ts";
+import { orderStatusLabels, type OrderStatus } from "./domain.ts";
+import {
+  processPaymentWebhook,
+  requestRefund,
+  transitionOrder,
+} from "./service.ts";
+import {
+  readShopSettings,
+  shopSettingKeys,
+  type ShopSettings,
+} from "./settings.ts";
 
-type ProductRow = { id:string; sku:string|null; slug:string; name:string; description:string; price:number; compare_at_price:number|null; stock_quantity:number; reserved_quantity:number; status:'draft'|'active'|'archived'; image_key:string|null; product_type:string; requires_shipping:number; shipping_class:string; weight_grams:number|null; length_mm:number|null; width_mm:number|null; height_mm:number|null; seo_title:string; seo_description:string; tags_json:string; created_at:number; updated_at:number };
-type OrderRow = { id:string; order_number:string; workflow_status:OrderStatus; total_amount:number; created_at:number; item_count:number; user_email?:string|null };
-type OrderItemRow = { product_name:string; product_sku:string|null; unit_price:number; quantity:number };
-const productStatusLabels = { draft:'판매 대기', active:'판매 중', archived:'판매 중지·보관' } as const;
-const won = (value:number) => `${new Intl.NumberFormat('ko-KR').format(value)}원`;
+type ProductRow = {
+  id: string;
+  sku: string | null;
+  slug: string;
+  name: string;
+  description: string;
+  price: number;
+  compare_at_price: number | null;
+  stock_quantity: number;
+  reserved_quantity: number;
+  status: "draft" | "active" | "archived";
+  image_key: string | null;
+  product_type: string;
+  requires_shipping: number;
+  shipping_class: string;
+  weight_grams: number | null;
+  length_mm: number | null;
+  width_mm: number | null;
+  height_mm: number | null;
+  seo_title: string;
+  seo_description: string;
+  tags_json: string;
+  created_at: number;
+  updated_at: number;
+};
+type OrderRow = {
+  id: string;
+  order_number: string;
+  workflow_status: OrderStatus;
+  total_amount: number;
+  created_at: number;
+  item_count: number;
+  user_email?: string | null;
+};
+type OrderItemRow = {
+  product_name: string;
+  product_sku: string | null;
+  unit_price: number;
+  quantity: number;
+};
+type CategoryRow = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  enabled: number;
+  sort_order: number;
+  product_count?: number;
+};
+type OrderNoteRow = {
+  id: string;
+  visibility: "internal" | "customer";
+  body: string;
+  author_id: string;
+  created_at: number;
+};
+const productStatusLabels = {
+  draft: "판매 대기",
+  active: "판매 중",
+  archived: "판매 중지·보관",
+} as const;
+const won = (value: number) =>
+  `${new Intl.NumberFormat("ko-KR").format(value)}원`;
 
 function productCreateDrawer(open: boolean) {
-  return adminDrawer('product-create', '상품 등록', html`<form data-product-form data-id=""><p class="drawer-form-note">상품을 등록한 뒤 상세 화면에서 내용을 계속 편집할 수 있습니다.</p><div class="field"><label for="product-drawer-sku">SKU</label><input id="product-drawer-sku" name="sku" maxlength="80" placeholder="선택 입력"/></div><div class="field"><label for="product-drawer-slug">슬러그</label><input id="product-drawer-slug" name="slug" pattern="[a-z0-9-]+" required/></div><div class="field"><label for="product-drawer-status">판매 상태</label><select id="product-drawer-status" name="status">${Object.entries(productStatusLabels).map(([value,label])=>html`<option value=${value}${value==='draft' ? html` selected` : ''}>${label}</option>`)}</select></div><div class="field"><label for="product-drawer-name">상품명</label><input id="product-drawer-name" name="name" maxlength="150" required/></div><div class="field"><label for="product-drawer-price">가격</label><input id="product-drawer-price" name="price" type="number" min="0" max="1000000000" value="0" required/></div><div class="field"><label for="product-drawer-stock">재고</label><input id="product-drawer-stock" name="stock_quantity" type="number" min="0" max="1000000" value="0" required/></div><div class="field"><label for="product-drawer-description">상품 설명</label><textarea id="product-drawer-description" name="description" maxlength="10000"></textarea></div><div class="field"><label for="product-drawer-image">이미지 키</label><input id="product-drawer-image" name="image_key" /></div><div class="form-actions"><button class="button" type="submit">상품 등록</button><button class="button ghost" type="button" data-admin-drawer-close>취소</button><div class="form-message" data-form-message></div></div></form>`, open, '판매');
+  return adminDrawer(
+    "product-create",
+    "상품 등록",
+    html`<form data-product-form data-id="">
+      <p class="drawer-form-note">
+        상품을 등록한 뒤 상세 화면에서 내용을 계속 편집할 수 있습니다.
+      </p>
+      <div class="field">
+        <label for="product-drawer-sku">SKU</label
+        ><input
+          id="product-drawer-sku"
+          name="sku"
+          maxlength="80"
+          placeholder="선택 입력"
+        />
+      </div>
+      <div class="field">
+        <label for="product-drawer-slug">슬러그</label
+        ><input
+          id="product-drawer-slug"
+          name="slug"
+          pattern="[a-z0-9-]+"
+          required
+        />
+      </div>
+      <div class="field">
+        <label for="product-drawer-status">판매 상태</label
+        ><select id="product-drawer-status" name="status">
+          ${Object.entries(productStatusLabels).map(
+            ([value, label]) =>
+              html`<option
+                value="${value}${value === "draft" ? html` selected` : ""}"
+              >
+                ${label}
+              </option>`,
+          )}
+        </select>
+      </div>
+      <div class="field">
+        <label for="product-drawer-name">상품명</label
+        ><input id="product-drawer-name" name="name" maxlength="150" required />
+      </div>
+      <div class="field">
+        <label for="product-drawer-price">가격</label
+        ><input
+          id="product-drawer-price"
+          name="price"
+          type="number"
+          min="0"
+          max="1000000000"
+          value="0"
+          required
+        />
+      </div>
+      <div class="field">
+        <label for="product-drawer-stock">재고</label
+        ><input
+          id="product-drawer-stock"
+          name="stock_quantity"
+          type="number"
+          min="0"
+          max="1000000"
+          value="0"
+          required
+        />
+      </div>
+      <div class="field">
+        <label for="product-drawer-description">상품 설명</label
+        ><textarea
+          id="product-drawer-description"
+          name="description"
+          maxlength="10000"
+        ></textarea>
+      </div>
+      <div class="field">
+        <label for="product-drawer-image">이미지 키</label
+        ><input id="product-drawer-image" name="image_key" />
+      </div>
+      <div class="form-actions">
+        <button class="button" type="submit">상품 등록</button
+        ><button class="button ghost" type="button" data-admin-drawer-close>
+          취소
+        </button>
+        <div class="form-message" data-form-message></div>
+      </div>
+    </form>`,
+    open,
+    "판매",
+  );
 }
 
-type ShopFilters = { search?:string; status?:string; from?:string; to?:string };
+type ShopFilters = {
+  search?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+};
 
-function shopPage(products: ProductRow[], orders: OrderRow[], view: string, page: number, total: number, pageSize: number, drawerOpen = false, filters:ShopFilters = {}) {
-  const selected = view === 'orders' ? 'orders' : 'products';
-  const exportQuery=new URLSearchParams({q:filters.search??'',status:filters.status??'',from:filters.from??'',to:filters.to??''}).toString();
-  const orderFilters = html`<form class="admin-toolbar shop-order-filters" method="get"><input type="hidden" name="view" value="orders"/><div class="admin-search"><label class="skip" for="shop-order-search">주문 검색</label><input id="shop-order-search" name="q" value="${filters.search??''}" maxlength="100" placeholder="주문번호 또는 구매자 이메일"/><button class="button small" type="submit">검색</button></div><select name="status" aria-label="주문 상태"><option value="">전체 상태</option>${Object.entries(orderStatusLabels).map(([value,label])=>html`<option value=${value}${filters.status===value?html` selected`:''}>${label}</option>`)}</select><label class="date-filter">시작일<input name="from" type="date" value="${filters.from??''}"/></label><label class="date-filter">종료일<input name="to" type="date" value="${filters.to??''}"/></label><a class="button ghost small" href="/admin/shop?view=orders">초기화</a><a class="button ghost small" href=${`/admin/shop/orders/export.csv?${exportQuery}`} download>CSV</a></form>`;
-  const productTable = products.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>상품</th><th>SKU</th><th>가격</th><th>판매 가능 / 총 재고</th><th>상태</th><th>동작</th></tr></thead><tbody>${products.map(item=>html`<tr><td data-label="상품"><a class="table-title" href=${`/admin/shop/products/${item.id}`}><strong>${item.name}</strong><small>/${item.slug}</small></a></td><td data-label="SKU">${item.sku??'-'}</td><td data-label="가격">${won(item.price)}</td><td data-label="재고">${item.stock_quantity-item.reserved_quantity} / ${item.stock_quantity}</td><td data-label="상태"><span class=${`publish-state ${item.status==='active'?'on':'off'}`}>${productStatusLabels[item.status]}</span></td><td data-label="동작"><a class="table-action" href=${`/admin/shop/products/${item.id}`}>편집</a></td></tr>`)}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>등록된 상품이 없습니다.</strong><p>판매할 상품과 초기 재고를 등록해 주세요.</p><button class="button small" type="button" data-admin-drawer-open="product-create">첫 상품 등록</button></div>`;
-  const orderTable = orders.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>주문번호</th><th>구매자</th><th>상태</th><th>상품 수</th><th>결제 금액</th><th>주문일</th></tr></thead><tbody>${orders.map(item=>html`<tr><td data-label="주문번호"><a class="table-title" href=${`/admin/shop/orders/${item.id}`}><strong>${item.order_number}</strong></a></td><td data-label="구매자">${item.user_email??'탈퇴 회원'}</td><td data-label="상태">${orderStatusLabels[item.workflow_status]}</td><td data-label="상품 수">${item.item_count}</td><td data-label="결제 금액">${won(item.total_amount)}</td><td data-label="주문일">${formatDate(item.created_at)}</td></tr>`)}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>검색 조건에 맞는 주문이 없습니다.</strong><p>조건을 초기화하거나 다른 기간을 선택해 주세요.</p></div>`;
-  return adminLayout('상품·주문', html`${adminListHeading('상품·주문', '상품, 재고와 주문 처리 현황을 관리합니다.', total, selected==='products'?html`<button class="button" type="button" data-admin-drawer-open="product-create" aria-haspopup="dialog">상품 등록</button>`:'')}<nav class="content-tabs admin-content-tabs"><a class="content-tab ${selected==='products'?'active':''}" href="/admin/shop">상품</a><a class="content-tab ${selected==='orders'?'active':''}" href="/admin/shop?view=orders">주문</a></nav><section class="panel admin-list-panel">${selected==='orders'?orderFilters:''}${selected==='products'?productTable:orderTable}${pagination('/admin/shop',{page,total,pageSize,view:selected,q:filters.search??'',status:filters.status??'',from:filters.from??'',to:filters.to??''})}</section>${selected==='products'?productCreateDrawer(drawerOpen):''}`,'/admin/shop');
+function shopPage(
+  products: ProductRow[],
+  orders: OrderRow[],
+  view: string,
+  page: number,
+  total: number,
+  pageSize: number,
+  drawerOpen = false,
+  filters: ShopFilters = {},
+) {
+  const selected = view === "orders" ? "orders" : "products";
+  const exportQuery = new URLSearchParams({
+    q: filters.search ?? "",
+    status: filters.status ?? "",
+    from: filters.from ?? "",
+    to: filters.to ?? "",
+  }).toString();
+  const orderFilters = html`<form
+    class="admin-toolbar shop-order-filters"
+    method="get"
+  >
+    <input type="hidden" name="view" value="orders" />
+    <div class="admin-search">
+      <label class="skip" for="shop-order-search">주문 검색</label
+      ><input
+        id="shop-order-search"
+        name="q"
+        value="${filters.search ?? ""}"
+        maxlength="100"
+        placeholder="주문번호 또는 구매자 이메일"
+      /><button class="button small" type="submit">검색</button>
+    </div>
+    <select name="status" aria-label="주문 상태">
+      <option value="">전체 상태</option>
+      ${Object.entries(orderStatusLabels).map(
+        ([value, label]) =>
+          html`<option
+            value="${value}${filters.status === value ? html` selected` : ""}"
+          >
+            ${label}
+          </option>`,
+      )}</select
+    ><label class="date-filter"
+      >시작일<input
+        name="from"
+        type="date"
+        value="${filters.from ?? ""}" /></label
+    ><label class="date-filter"
+      >종료일<input name="to" type="date" value="${filters.to ?? ""}" /></label
+    ><a class="button ghost small" href="/admin/shop?view=orders">초기화</a
+    ><a
+      class="button ghost small"
+      href=${`/admin/shop/orders/export.csv?${exportQuery}`}
+      download
+      >CSV</a
+    >
+  </form>`;
+  const productTable = products.length
+    ? html`<div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>상품</th>
+              <th>SKU</th>
+              <th>가격</th>
+              <th>판매 가능 / 총 재고</th>
+              <th>상태</th>
+              <th>동작</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${products.map(
+              (item) =>
+                html`<tr>
+                  <td data-label="상품">
+                    <a
+                      class="table-title"
+                      href=${`/admin/shop/products/${item.id}`}
+                      ><strong>${item.name}</strong
+                      ><small>/${item.slug}</small></a
+                    >
+                  </td>
+                  <td data-label="SKU">${item.sku ?? "-"}</td>
+                  <td data-label="가격">${won(item.price)}</td>
+                  <td data-label="재고">
+                    ${item.stock_quantity - item.reserved_quantity} /
+                    ${item.stock_quantity}
+                  </td>
+                  <td data-label="상태">
+                    <span
+                      class=${`publish-state ${item.status === "active" ? "on" : "off"}`}
+                      >${productStatusLabels[item.status]}</span
+                    >
+                  </td>
+                  <td data-label="동작">
+                    <a
+                      class="table-action"
+                      href=${`/admin/shop/products/${item.id}`}
+                      >편집</a
+                    >
+                  </td>
+                </tr>`,
+            )}
+          </tbody>
+        </table>
+      </div>`
+    : html`<div class="empty admin-empty">
+        <strong>등록된 상품이 없습니다.</strong>
+        <p>판매할 상품과 초기 재고를 등록해 주세요.</p>
+        <button
+          class="button small"
+          type="button"
+          data-admin-drawer-open="product-create"
+        >
+          첫 상품 등록
+        </button>
+      </div>`;
+  const orderBulk = html`<form
+    class="admin-bulk-bar"
+    data-admin-bulk
+    data-endpoint="/api/admin/shop/orders/bulk"
+    hidden
+  >
+    <select name="action" aria-label="선택한 주문 작업">
+      <option value="">선택 작업</option>
+      <option value="preparing">상품 준비 시작</option>
+      <option value="completed">배송 완료</option>
+      <option value="cancelled">결제 전 취소</option></select
+    ><button class="button ghost small" type="submit">일괄 적용</button>
+  </form>`;
+  const orderTable = orders.length
+    ? html`<div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>
+                <input
+                  class="admin-row-check"
+                  type="checkbox"
+                  data-admin-select-all
+                  aria-label="전체 선택"
+                />
+              </th>
+              <th>주문번호</th>
+              <th>구매자</th>
+              <th>상태</th>
+              <th>상품 수</th>
+              <th>결제 금액</th>
+              <th>주문일</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${orders.map(
+              (item) =>
+                html`<tr>
+                  <td data-label="선택">
+                    <input
+                      class="admin-row-check"
+                      type="checkbox"
+                      value=${item.id}
+                      data-admin-row-select
+                      aria-label="주문 선택"
+                    />
+                  </td>
+                  <td data-label="주문번호">
+                    <a
+                      class="table-title"
+                      href=${`/admin/shop/orders/${item.id}`}
+                      ><strong>${item.order_number}</strong></a
+                    >
+                  </td>
+                  <td data-label="구매자">${item.user_email ?? "탈퇴 회원"}</td>
+                  <td data-label="상태">
+                    ${orderStatusLabels[item.workflow_status]}
+                  </td>
+                  <td data-label="상품 수">${item.item_count}</td>
+                  <td data-label="결제 금액">${won(item.total_amount)}</td>
+                  <td data-label="주문일">${formatDate(item.created_at)}</td>
+                </tr>`,
+            )}
+          </tbody>
+        </table>
+      </div>`
+    : html`<div class="empty admin-empty">
+        <strong>검색 조건에 맞는 주문이 없습니다.</strong>
+        <p>조건을 초기화하거나 다른 기간을 선택해 주세요.</p>
+      </div>`;
+  return adminLayout(
+    "상품·주문",
+    html`${adminListHeading(
+        "상품·주문",
+        "상품, 재고와 주문 처리 현황을 관리합니다.",
+        total,
+        selected === "products"
+          ? html`<button
+              class="button"
+              type="button"
+              data-admin-drawer-open="product-create"
+              aria-haspopup="dialog"
+            >
+              상품 등록
+            </button>`
+          : "",
+      )}
+      <nav class="content-tabs admin-content-tabs">
+        <a
+          class="content-tab ${selected === "products" ? "active" : ""}"
+          href="/admin/shop"
+          >상품</a
+        ><a
+          class="content-tab ${selected === "orders" ? "active" : ""}"
+          href="/admin/shop?view=orders"
+          >주문</a
+        >
+      </nav>
+      <section
+        class="panel admin-list-panel"
+        ${selected === "orders" ? html` data-admin-list` : ""}
+      >
+        ${selected === "orders"
+          ? html`${orderFilters}${orderBulk}`
+          : ""}${selected === "products"
+          ? productTable
+          : orderTable}${pagination("/admin/shop", {
+          page,
+          total,
+          pageSize,
+          view: selected,
+          q: filters.search ?? "",
+          status: filters.status ?? "",
+          from: filters.from ?? "",
+          to: filters.to ?? "",
+        })}
+      </section>
+      ${selected === "products" ? productCreateDrawer(drawerOpen) : ""}`,
+    "/admin/shop",
+  );
 }
-export function productEditorPage(item?: ProductRow) {
+export function productEditorPage(
+  item?: ProductRow,
+  categories: CategoryRow[] = [],
+  selectedCategoryIds: string[] = [],
+) {
   const editing = Boolean(item);
-  const formId = 'product-editor-form';
-  return adminLayout(editing?'상품 편집':'상품 등록', html`<div class="admin-breadcrumb"><a href="/admin/shop">상품·주문</a><span>/</span><span>${editing?item?.name:'새 상품'}</span></div><div class="admin-editor-heading"><div><h2>${editing?'상품 편집':'새 상품 등록'}</h2><p class="muted">가격은 원 단위 정수로, 재고는 실제 판매 가능 수량으로 입력합니다.</p></div><div class="admin-editor-heading-actions"><a class="button ghost small" href="/admin/shop">목록으로</a><button class="button" type="submit" form="${formId}">${editing?'변경사항 저장':'상품 등록'}</button></div></div><section class="panel editor-panel"><form id="${formId}" class="admin-editor-form" data-product-form data-id="${item?.id??''}"><div class="form-message admin-editor-top-message" data-form-message role="status" aria-live="polite"></div><div class="admin-editor-layout"><div class="admin-editor-main"><div class="field editor-title-field"><label for="product-name">상품명</label><input id="product-name" name="name" value="${item?.name??''}" maxlength="150" placeholder="상품명을 입력하세요" required/></div><div class="field editor-description-field"><label for="product-description">상품 설명</label><textarea id="product-description" name="description" maxlength="10000" placeholder="상품 설명을 입력하세요">${item?.description??''}</textarea></div><section class="panel"><div class="panel-heading"><h3>판매·배송 정보</h3></div><div class="field-grid"><div class="field"><label>상품 유형</label><select name="product_type"><option value="physical"${!item||item.product_type==='physical'?html` selected`:''}>배송 상품</option><option value="no_shipping"${item?.product_type==='no_shipping'?html` selected`:''}>배송 없는 상품</option><option value="digital"${item?.product_type==='digital'?html` selected`:''}>디지털 상품</option></select></div><div class="field"><label>정상가</label><input name="compare_at_price" type="number" min="0" max="1000000000" value=${item?.compare_at_price??''} placeholder="판매가보다 큰 경우 표시"/></div><div class="field"><label>배송 필요</label><select name="requires_shipping"><option value="1"${item?.requires_shipping!==0?html` selected`:''}>필요</option><option value="0"${item?.requires_shipping===0?html` selected`:''}>필요 없음</option></select></div><div class="field"><label>배송 클래스</label><input name="shipping_class" value=${item?.shipping_class??''} maxlength="80"/></div><div class="field"><label>무게(g)</label><input name="weight_grams" type="number" min="0" value=${item?.weight_grams??''}/></div><div class="field"><label>크기(mm)</label><div class="field-grid"><input name="length_mm" type="number" min="0" value=${item?.length_mm??''} placeholder="길이"/><input name="width_mm" type="number" min="0" value=${item?.width_mm??''} placeholder="너비"/><input name="height_mm" type="number" min="0" value=${item?.height_mm??''} placeholder="높이"/></div></div></div><div class="field"><label>태그</label><input name="tags" value=${item?((JSON.parse(item.tags_json||'[]') as string[]).join(', ')):''} maxlength="820" placeholder="쉼표로 구분"/></div></section><section class="panel"><div class="panel-heading"><h3>검색 노출</h3></div><div class="field"><label>SEO 제목</label><input name="seo_title" value=${item?.seo_title??''} maxlength="150"/></div><div class="field"><label>SEO 설명</label><textarea name="seo_description" maxlength="320">${item?.seo_description??''}</textarea></div></section></div><aside class="admin-inspector"><section class="panel editor-status-panel"><div class="field"><label for="product-status">판매 상태</label><select id="product-status" name="status">${Object.entries(productStatusLabels).map(([value,label])=>html`<option value=${value}${item?.status===value ? html` selected` : ''}>${label}</option>`)}</select></div><div class="field-grid editor-inline-pair"><div class="field"><label for="product-price">판매가</label><input id="product-price" name="price" type="number" min="0" max="1000000000" value="${String(item?.price??0)}" required/></div><div class="field"><label for="product-stock">재고</label><input id="product-stock" name="stock_quantity" type="number" min="0" max="1000000" value="${String(item?.stock_quantity??0)}" required/></div></div><div class="editor-status-actions"></div></section><section class="panel"><div class="panel-heading"><h3>상품 식별 정보</h3></div><div class="field"><label for="product-sku">SKU</label><input id="product-sku" name="sku" value="${item?.sku??''}" maxlength="80" placeholder="선택 입력"/></div><div class="field"><label for="product-slug">슬러그</label><input id="product-slug" name="slug" value="${item?.slug??''}" pattern="[a-z0-9-]+" required/><small>영문 소문자, 숫자, 하이픈만 입력하세요.</small></div></section><section class="panel image-panel"><div class="panel-heading"><h3>대표 이미지</h3></div><div class="image-preview-box ${item?.image_key?'':'is-empty'}" data-image-preview>${item?.image_key?html`<img class="image-preview" src=${`/media/${item.image_key}`} alt="현재 상품 이미지"/>`:''}<span class="image-preview-empty">대표 이미지 없음</span></div><div class="field upload-field"><label for="product-file">새 이미지 업로드</label><div class="upload-row"><input id="product-file" type="file" accept="image/jpeg,image/png,image/webp" data-image-file/><button class="button ghost small" type="button" data-image-upload>업로드</button></div></div><div class="field"><label for="product-image">이미지 키</label><input id="product-image" name="image_key" value="${item?.image_key??''}"/></div></section></aside></div></form></section>`,'/admin/shop');
+  const formId = "product-editor-form";
+  return adminLayout(
+    editing ? "상품 편집" : "상품 등록",
+    html`<div class="admin-breadcrumb">
+        <a href="/admin/shop">상품·주문</a><span>/</span
+        ><span>${editing ? item?.name : "새 상품"}</span>
+      </div>
+      <div class="admin-editor-heading">
+        <div>
+          <h2>${editing ? "상품 편집" : "새 상품 등록"}</h2>
+          <p class="muted">
+            가격은 원 단위 정수로, 재고는 실제 판매 가능 수량으로 입력합니다.
+          </p>
+        </div>
+        <div class="admin-editor-heading-actions">
+          <a class="button ghost small" href="/admin/shop">목록으로</a
+          ><button class="button" type="submit" form="${formId}">
+            ${editing ? "변경사항 저장" : "상품 등록"}
+          </button>
+        </div>
+      </div>
+      <section class="panel editor-panel">
+        <form
+          id="${formId}"
+          class="admin-editor-form"
+          data-product-form
+          data-id="${item?.id ?? ""}"
+        >
+          <div
+            class="form-message admin-editor-top-message"
+            data-form-message
+            role="status"
+            aria-live="polite"
+          ></div>
+          <div class="admin-editor-layout">
+            <div class="admin-editor-main">
+              <div class="field editor-title-field">
+                <label for="product-name">상품명</label
+                ><input
+                  id="product-name"
+                  name="name"
+                  value="${item?.name ?? ""}"
+                  maxlength="150"
+                  placeholder="상품명을 입력하세요"
+                  required
+                />
+              </div>
+              <div class="field editor-description-field">
+                <label for="product-description">상품 설명</label
+                ><textarea
+                  id="product-description"
+                  name="description"
+                  maxlength="10000"
+                  placeholder="상품 설명을 입력하세요"
+                >
+${item?.description ?? ""}</textarea
+                >
+              </div>
+              <section class="panel">
+                <div class="panel-heading"><h3>판매·배송 정보</h3></div>
+                <div class="field-grid">
+                  <div class="field">
+                    <label>상품 유형</label
+                    ><select name="product_type">
+                      <option
+                        value="physical"
+                        ${!item || item.product_type === "physical"
+                          ? html` selected`
+                          : ""}
+                      >
+                        배송 상품
+                      </option>
+                      <option
+                        value="no_shipping"
+                        ${item?.product_type === "no_shipping"
+                          ? html` selected`
+                          : ""}
+                      >
+                        배송 없는 상품
+                      </option>
+                      <option
+                        value="digital"
+                        ${item?.product_type === "digital"
+                          ? html` selected`
+                          : ""}
+                      >
+                        디지털 상품
+                      </option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>정상가</label
+                    ><input
+                      name="compare_at_price"
+                      type="number"
+                      min="0"
+                      max="1000000000"
+                      value=${item?.compare_at_price ?? ""}
+                      placeholder="판매가보다 큰 경우 표시"
+                    />
+                  </div>
+                  <div class="field">
+                    <label>배송 필요</label
+                    ><select name="requires_shipping">
+                      <option
+                        value="1"
+                        ${item?.requires_shipping !== 0 ? html` selected` : ""}
+                      >
+                        필요
+                      </option>
+                      <option
+                        value="0"
+                        ${item?.requires_shipping === 0 ? html` selected` : ""}
+                      >
+                        필요 없음
+                      </option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>배송 클래스</label
+                    ><input
+                      name="shipping_class"
+                      value=${item?.shipping_class ?? ""}
+                      maxlength="80"
+                    />
+                  </div>
+                  <div class="field">
+                    <label>무게(g)</label
+                    ><input
+                      name="weight_grams"
+                      type="number"
+                      min="0"
+                      value=${item?.weight_grams ?? ""}
+                    />
+                  </div>
+                  <div class="field">
+                    <label>크기(mm)</label>
+                    <div class="field-grid">
+                      <input
+                        name="length_mm"
+                        type="number"
+                        min="0"
+                        value=${item?.length_mm ?? ""}
+                        placeholder="길이"
+                      /><input
+                        name="width_mm"
+                        type="number"
+                        min="0"
+                        value=${item?.width_mm ?? ""}
+                        placeholder="너비"
+                      /><input
+                        name="height_mm"
+                        type="number"
+                        min="0"
+                        value=${item?.height_mm ?? ""}
+                        placeholder="높이"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>태그</label
+                  ><input
+                    name="tags"
+                    value=${item
+                      ? (JSON.parse(item.tags_json || "[]") as string[]).join(
+                          ", ",
+                        )
+                      : ""}
+                    maxlength="820"
+                    placeholder="쉼표로 구분"
+                  />
+                </div>
+                <div class="field">
+                  <label>카테고리</label>
+                  <select
+                    name="category_ids"
+                    multiple
+                    size=${String(Math.min(6, Math.max(3, categories.length)))}
+                  >
+                    ${categories.map(
+                      (category) =>
+                        html`<option
+                          value=${category.id}
+                          ${selectedCategoryIds.includes(category.id)
+                            ? html` selected`
+                            : ""}
+                        >
+                          ${category.name}
+                        </option>`,
+                    )}
+                  </select>
+                  <small
+                    >여러 개를 선택할 수 있습니다. 카테고리는
+                    <a href="/admin/shop/categories">카테고리 관리</a>에서
+                    만듭니다.</small
+                  >
+                </div>
+              </section>
+              <section class="panel">
+                <div class="panel-heading"><h3>검색 노출</h3></div>
+                <div class="field">
+                  <label>SEO 제목</label
+                  ><input
+                    name="seo_title"
+                    value=${item?.seo_title ?? ""}
+                    maxlength="150"
+                  />
+                </div>
+                <div class="field">
+                  <label>SEO 설명</label
+                  ><textarea name="seo_description" maxlength="320">
+${item?.seo_description ?? ""}</textarea
+                  >
+                </div>
+              </section>
+            </div>
+            <aside class="admin-inspector">
+              <section class="panel editor-status-panel">
+                <div class="field">
+                  <label for="product-status">판매 상태</label
+                  ><select id="product-status" name="status">
+                    ${Object.entries(productStatusLabels).map(
+                      ([value, label]) =>
+                        html`<option
+                          value="${value}${item?.status === value
+                            ? html` selected`
+                            : ""}"
+                        >
+                          ${label}
+                        </option>`,
+                    )}
+                  </select>
+                </div>
+                <div class="field-grid editor-inline-pair">
+                  <div class="field">
+                    <label for="product-price">판매가</label
+                    ><input
+                      id="product-price"
+                      name="price"
+                      type="number"
+                      min="0"
+                      max="1000000000"
+                      value="${String(item?.price ?? 0)}"
+                      required
+                    />
+                  </div>
+                  <div class="field">
+                    <label for="product-stock">재고</label
+                    ><input
+                      id="product-stock"
+                      name="stock_quantity"
+                      type="number"
+                      min="0"
+                      max="1000000"
+                      value="${String(item?.stock_quantity ?? 0)}"
+                      required
+                    />
+                  </div>
+                </div>
+                <div class="editor-status-actions"></div>
+              </section>
+              <section class="panel">
+                <div class="panel-heading"><h3>상품 식별 정보</h3></div>
+                <div class="field">
+                  <label for="product-sku">SKU</label
+                  ><input
+                    id="product-sku"
+                    name="sku"
+                    value="${item?.sku ?? ""}"
+                    maxlength="80"
+                    placeholder="선택 입력"
+                  />
+                </div>
+                <div class="field">
+                  <label for="product-slug">슬러그</label
+                  ><input
+                    id="product-slug"
+                    name="slug"
+                    value="${item?.slug ?? ""}"
+                    pattern="[a-z0-9-]+"
+                    required
+                  /><small>영문 소문자, 숫자, 하이픈만 입력하세요.</small>
+                </div>
+              </section>
+              <section class="panel image-panel">
+                <div class="panel-heading"><h3>대표 이미지</h3></div>
+                <div
+                  class="image-preview-box ${item?.image_key ? "" : "is-empty"}"
+                  data-image-preview
+                >
+                  ${item?.image_key
+                    ? html`<img
+                        class="image-preview"
+                        src=${`/media/${item.image_key}`}
+                        alt="현재 상품 이미지"
+                      />`
+                    : ""}<span class="image-preview-empty"
+                    >대표 이미지 없음</span
+                  >
+                </div>
+                <div class="field upload-field">
+                  <label for="product-file">새 이미지 업로드</label>
+                  <div class="upload-row">
+                    <input
+                      id="product-file"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      data-image-file
+                    /><button
+                      class="button ghost small"
+                      type="button"
+                      data-image-upload
+                    >
+                      업로드
+                    </button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="product-image">이미지 키</label
+                  ><input
+                    id="product-image"
+                    name="image_key"
+                    value="${item?.image_key ?? ""}"
+                  />
+                </div>
+              </section>
+            </aside>
+          </div>
+        </form>
+      </section>`,
+    "/admin/shop",
+  );
 }
 
 type OrderDetail = OrderRow & {
-  user_email:string|null; subtotal_amount:number; shipping_amount:number; discount_amount:number;
-  customer_snapshot_cipher:string|null; payment_id:string; payment_status:string;
-  refunded_amount:number; refund_pending_amount:number; provider:string; provider_payment_id:string|null;
-  carrier:string|null; tracking_number:string|null;
+  user_email: string | null;
+  subtotal_amount: number;
+  shipping_amount: number;
+  discount_amount: number;
+  customer_snapshot_cipher: string | null;
+  payment_id: string;
+  payment_status: string;
+  refunded_amount: number;
+  refund_pending_amount: number;
+  provider: string;
+  provider_payment_id: string | null;
+  carrier: string | null;
+  tracking_number: string | null;
 };
 
-function orderDetailPage(item:OrderDetail, items:OrderItemRow[], customer:{name?:string;phone?:string;postalCode?:string;address?:string;addressDetail?:string}, history:Array<{previous_status:string|null;next_status:string;reason:string|null;actor_type:string;created_at:number}>, refunds:Array<{id:string;amount:number;reason:string;status:string;created_at:number}>) {
-  const canPrepare=item.workflow_status==='paid';
-  const canShip=item.workflow_status==='preparing';
-  const canComplete=item.workflow_status==='shipped';
-  const canCancel=item.workflow_status==='pending_payment';
-  const refundable=item.payment_status==='paid'&&item.total_amount-item.refunded_amount-item.refund_pending_amount>0;
-  const canConfirmBank=item.provider==='manual'&&item.payment_status==='requested'&&item.workflow_status==='pending_payment';
-  return adminLayout('주문 상세',html`<div class="admin-breadcrumb"><a href="/admin/shop?view=orders">주문</a><span>/</span><span>${item.order_number}</span></div><div class="admin-detail-heading"><div><h2>${item.order_number}</h2><p class="muted">${formatDate(item.created_at)}</p></div><span class=${`publish-state ${['paid','preparing','shipped','completed'].includes(item.workflow_status)?'on':'off'}`}>${orderStatusLabels[item.workflow_status]}</span></div><div class="inquiry-detail"><div><section class="panel"><div class="panel-heading"><h3>주문 품목</h3><span class="panel-count">${items.length}종</span></div><div class="order-item-list">${items.map(orderItem=>html`<div><strong>${orderItem.product_name}</strong>${orderItem.product_sku?html`<small>SKU ${orderItem.product_sku}</small>`:''}<span>${won(orderItem.unit_price)} × ${orderItem.quantity}</span></div>`)}</div><dl class="contact-list"><div><dt>상품 금액</dt><dd>${won(item.subtotal_amount)}</dd></div><div><dt>배송비</dt><dd>${item.shipping_amount?won(item.shipping_amount):'무료'}</dd></div>${item.discount_amount?html`<div><dt>할인</dt><dd>-${won(item.discount_amount)}</dd></div>`:''}<div><dt>주문 금액</dt><dd><strong>${won(item.total_amount)}</strong></dd></div><div><dt>결제</dt><dd>${item.provider} · ${item.payment_status} · ${item.provider_payment_id??'-'}</dd></div><div><dt>환불 완료 / 요청</dt><dd>${won(item.refunded_amount)} / ${won(item.refund_pending_amount)}</dd></div></dl></section><section class="panel"><div class="panel-heading"><h3>구매자·배송지</h3></div><dl class="contact-list"><div><dt>회원</dt><dd>${item.user_email??'비회원'}</dd></div><div><dt>받는 분</dt><dd>${customer.name??'-'}</dd></div><div><dt>연락처</dt><dd>${customer.phone??'-'}</dd></div><div><dt>주소</dt><dd>${customer.postalCode??''} ${customer.address??''} ${customer.addressDetail??''}</dd></div><div><dt>배송</dt><dd>${item.tracking_number?`${item.carrier} ${item.tracking_number}`:'미등록'}</dd></div></dl></section><section class="panel"><div class="panel-heading"><h3>처리 이력</h3></div><div class="history-list">${history.map(entry=>html`<div><strong>${entry.previous_status?`${entry.previous_status} → `:''}${entry.next_status}</strong><span>${entry.actor_type}${entry.reason?` · ${entry.reason}`:''}</span><small>${formatDate(entry.created_at)}</small></div>`)}</div></section></div><aside>${canConfirmBank?html`<section class="panel"><div class="panel-heading"><h3>무통장입금</h3></div><p class="muted">실제 입금 내역을 확인한 뒤 처리하세요.</p><form method="post" action=${`/admin/shop/orders/${item.id}/payment-confirm`}><button class="button full-button" type="submit">입금 확인</button></form></section>`:''}<section class="panel"><div class="panel-heading"><h3>배송 처리</h3></div>${canPrepare?html`<form data-order-transition data-id=${item.id}><input type="hidden" name="status" value="preparing"/><button class="button full-button" type="submit">상품 준비 시작</button><div class="form-message" data-form-message></div></form>`:''}${canShip?html`<form data-order-transition data-id=${item.id}><input type="hidden" name="status" value="shipped"/><div class="field"><label>택배사</label><input name="carrier" maxlength="80" required/></div><div class="field"><label>운송장 번호</label><input name="trackingNumber" maxlength="100" required/></div><button class="button full-button" type="submit">발송 처리</button><div class="form-message" data-form-message></div></form>`:''}${canComplete?html`<form data-order-transition data-id=${item.id}><input type="hidden" name="status" value="completed"/><button class="button full-button" type="submit">배송 완료</button><div class="form-message" data-form-message></div></form>`:''}${canCancel?html`<form data-order-transition data-id=${item.id}><input type="hidden" name="status" value="cancelled"/><button class="button ghost full-button" type="submit">결제 전 주문 취소</button><div class="form-message" data-form-message></div></form>`:''}${!canPrepare&&!canShip&&!canComplete&&!canCancel?html`<p class="muted">현재 단계에서 처리할 배송 작업이 없습니다.</p>`:''}</section><section class="panel"><div class="panel-heading"><h3>환불 요청</h3></div>${refundable?html`<form data-refund-request data-id=${item.id}><div class="field"><label>환불 금액</label><input name="amount" type="number" min="1" max=${String(item.total_amount-item.refunded_amount-item.refund_pending_amount)} required/></div><div class="field"><label>사유${['shipped','completed'].includes(item.workflow_status)?'·반품 확인':''}</label><textarea name="reason" maxlength="500" required></textarea></div><button class="button ghost full-button" type="submit">환불 요청 생성</button><div class="form-message" data-form-message></div></form>`:html`<p class="muted">환불 가능한 결제 금액이 없습니다.</p>`}${refunds.length?html`<div class="history-list">${refunds.map(refund=>html`<div><strong>${won(refund.amount)} · ${refund.status}</strong><span>${refund.reason}</span><small>${formatDate(refund.created_at)}</small></div>`)}</div>`:''}</section></aside></div>`,'/admin/shop');
+function orderDetailPage(
+  item: OrderDetail,
+  items: OrderItemRow[],
+  customer: {
+    name?: string;
+    phone?: string;
+    postalCode?: string;
+    address?: string;
+    addressDetail?: string;
+  },
+  history: Array<{
+    previous_status: string | null;
+    next_status: string;
+    reason: string | null;
+    actor_type: string;
+    created_at: number;
+  }>,
+  refunds: Array<{
+    id: string;
+    amount: number;
+    reason: string;
+    status: string;
+    created_at: number;
+  }>,
+  notes: OrderNoteRow[],
+) {
+  const canPrepare = item.workflow_status === "paid";
+  const canShip = item.workflow_status === "preparing";
+  const canComplete = item.workflow_status === "shipped";
+  const canCancel = item.workflow_status === "pending_payment";
+  const refundable =
+    item.payment_status === "paid" &&
+    item.total_amount - item.refunded_amount - item.refund_pending_amount > 0;
+  const canConfirmBank =
+    item.provider === "manual" &&
+    item.payment_status === "requested" &&
+    item.workflow_status === "pending_payment";
+  return adminLayout(
+    "주문 상세",
+    html`<div class="admin-breadcrumb">
+        <a href="/admin/shop?view=orders">주문</a><span>/</span
+        ><span>${item.order_number}</span>
+      </div>
+      <div class="admin-detail-heading">
+        <div>
+          <h2>${item.order_number}</h2>
+          <p class="muted">${formatDate(item.created_at)}</p>
+        </div>
+        <span
+          class=${`publish-state ${["paid", "preparing", "shipped", "completed"].includes(item.workflow_status) ? "on" : "off"}`}
+          >${orderStatusLabels[item.workflow_status]}</span
+        >
+      </div>
+      <div class="inquiry-detail">
+        <div>
+          <section class="panel">
+            <div class="panel-heading">
+              <h3>주문 품목</h3>
+              <span class="panel-count">${items.length}종</span>
+            </div>
+            <div class="order-item-list">
+              ${items.map(
+                (orderItem) =>
+                  html`<div>
+                    <strong>${orderItem.product_name}</strong
+                    >${orderItem.product_sku
+                      ? html`<small>SKU ${orderItem.product_sku}</small>`
+                      : ""}<span
+                      >${won(orderItem.unit_price)} ×
+                      ${orderItem.quantity}</span
+                    >
+                  </div>`,
+              )}
+            </div>
+            <dl class="contact-list">
+              <div>
+                <dt>상품 금액</dt>
+                <dd>${won(item.subtotal_amount)}</dd>
+              </div>
+              <div>
+                <dt>배송비</dt>
+                <dd>
+                  ${item.shipping_amount ? won(item.shipping_amount) : "무료"}
+                </dd>
+              </div>
+              ${item.discount_amount
+                ? html`<div>
+                    <dt>할인</dt>
+                    <dd>-${won(item.discount_amount)}</dd>
+                  </div>`
+                : ""}
+              <div>
+                <dt>주문 금액</dt>
+                <dd><strong>${won(item.total_amount)}</strong></dd>
+              </div>
+              <div>
+                <dt>결제</dt>
+                <dd>
+                  ${item.provider} · ${item.payment_status} ·
+                  ${item.provider_payment_id ?? "-"}
+                </dd>
+              </div>
+              <div>
+                <dt>환불 완료 / 요청</dt>
+                <dd>
+                  ${won(item.refunded_amount)} /
+                  ${won(item.refund_pending_amount)}
+                </dd>
+              </div>
+            </dl>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><h3>구매자·배송지</h3></div>
+            <dl class="contact-list">
+              <div>
+                <dt>회원</dt>
+                <dd>${item.user_email ?? "비회원"}</dd>
+              </div>
+              <div>
+                <dt>받는 분</dt>
+                <dd>${customer.name ?? "-"}</dd>
+              </div>
+              <div>
+                <dt>연락처</dt>
+                <dd>${customer.phone ?? "-"}</dd>
+              </div>
+              <div>
+                <dt>주소</dt>
+                <dd>
+                  ${customer.postalCode ?? ""} ${customer.address ?? ""}
+                  ${customer.addressDetail ?? ""}
+                </dd>
+              </div>
+              <div>
+                <dt>배송</dt>
+                <dd>
+                  ${item.tracking_number
+                    ? `${item.carrier} ${item.tracking_number}`
+                    : "미등록"}
+                </dd>
+              </div>
+            </dl>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><h3>주문 메모</h3></div>
+            <form data-order-note data-id=${item.id}>
+              <div class="field">
+                <label>공개 범위</label>
+                <select name="visibility">
+                  <option value="internal">관리자 전용</option>
+                  <option value="customer">고객 공개</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>메모</label
+                ><textarea name="body" maxlength="2000" required></textarea>
+              </div>
+              <button class="button ghost small" type="submit">
+                메모 추가
+              </button>
+              <div class="form-message" data-form-message></div>
+            </form>
+            ${notes.length
+              ? html`<div class="history-list">
+                  ${notes.map(
+                    (note) =>
+                      html`<div>
+                        <strong
+                          >${note.visibility === "internal"
+                            ? "관리자 전용"
+                            : "고객 공개"}</strong
+                        ><span>${note.body}</span
+                        ><small
+                          >${note.author_id} ·
+                          ${formatDate(note.created_at)}</small
+                        >
+                      </div>`,
+                  )}
+                </div>`
+              : html`<p class="muted">등록된 메모가 없습니다.</p>`}
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><h3>처리 이력</h3></div>
+            <div class="history-list">
+              ${history.map(
+                (entry) =>
+                  html`<div>
+                    <strong
+                      >${entry.previous_status
+                        ? `${entry.previous_status} → `
+                        : ""}${entry.next_status}</strong
+                    ><span
+                      >${entry.actor_type}${entry.reason
+                        ? ` · ${entry.reason}`
+                        : ""}</span
+                    ><small>${formatDate(entry.created_at)}</small>
+                  </div>`,
+              )}
+            </div>
+          </section>
+        </div>
+        <aside>
+          ${canConfirmBank
+            ? html`<section class="panel">
+                <div class="panel-heading"><h3>무통장입금</h3></div>
+                <p class="muted">실제 입금 내역을 확인한 뒤 처리하세요.</p>
+                <form
+                  method="post"
+                  action=${`/admin/shop/orders/${item.id}/payment-confirm`}
+                >
+                  <button class="button full-button" type="submit">
+                    입금 확인
+                  </button>
+                </form>
+              </section>`
+            : ""}
+          <section class="panel">
+            <div class="panel-heading"><h3>배송 처리</h3></div>
+            ${canPrepare
+              ? html`<form data-order-transition data-id=${item.id}>
+                  <input type="hidden" name="status" value="preparing" /><button
+                    class="button full-button"
+                    type="submit"
+                  >
+                    상품 준비 시작
+                  </button>
+                  <div class="form-message" data-form-message></div>
+                </form>`
+              : ""}${canShip
+              ? html`<form data-order-transition data-id=${item.id}>
+                  <input type="hidden" name="status" value="shipped" />
+                  <div class="field">
+                    <label>택배사</label
+                    ><input name="carrier" maxlength="80" required />
+                  </div>
+                  <div class="field">
+                    <label>운송장 번호</label
+                    ><input name="trackingNumber" maxlength="100" required />
+                  </div>
+                  <button class="button full-button" type="submit">
+                    발송 처리
+                  </button>
+                  <div class="form-message" data-form-message></div>
+                </form>`
+              : ""}${canComplete
+              ? html`<form data-order-transition data-id=${item.id}>
+                  <input type="hidden" name="status" value="completed" /><button
+                    class="button full-button"
+                    type="submit"
+                  >
+                    배송 완료
+                  </button>
+                  <div class="form-message" data-form-message></div>
+                </form>`
+              : ""}${canCancel
+              ? html`<form data-order-transition data-id=${item.id}>
+                  <input type="hidden" name="status" value="cancelled" /><button
+                    class="button ghost full-button"
+                    type="submit"
+                  >
+                    결제 전 주문 취소
+                  </button>
+                  <div class="form-message" data-form-message></div>
+                </form>`
+              : ""}${!canPrepare && !canShip && !canComplete && !canCancel
+              ? html`<p class="muted">
+                  현재 단계에서 처리할 배송 작업이 없습니다.
+                </p>`
+              : ""}
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><h3>환불 요청</h3></div>
+            ${refundable
+              ? html`<form data-refund-request data-id=${item.id}>
+                  <div class="field">
+                    <label>환불 금액</label
+                    ><input
+                      name="amount"
+                      type="number"
+                      min="1"
+                      max=${String(
+                        item.total_amount -
+                          item.refunded_amount -
+                          item.refund_pending_amount,
+                      )}
+                      required
+                    />
+                  </div>
+                  <div class="field">
+                    <label
+                      >사유${["shipped", "completed"].includes(
+                        item.workflow_status,
+                      )
+                        ? "·반품 확인"
+                        : ""}</label
+                    ><textarea
+                      name="reason"
+                      maxlength="500"
+                      required
+                    ></textarea>
+                  </div>
+                  <button class="button ghost full-button" type="submit">
+                    환불 요청 생성
+                  </button>
+                  <div class="form-message" data-form-message></div>
+                </form>`
+              : html`<p class="muted">
+                  환불 가능한 결제 금액이 없습니다.
+                </p>`}${refunds.length
+              ? html`<div class="history-list">
+                  ${refunds.map(
+                    (refund) =>
+                      html`<div>
+                        <strong>${won(refund.amount)} · ${refund.status}</strong
+                        ><span>${refund.reason}</span
+                        ><small>${formatDate(refund.created_at)}</small>
+                      </div>`,
+                  )}
+                </div>`
+              : ""}
+          </section>
+        </aside>
+      </div>`,
+    "/admin/shop",
+  );
 }
 
-function inventoryPage(items:ProductRow[]) {
-  return adminLayout('재고 관리',html`${adminListHeading('재고 관리','판매 가능 수량과 예약 수량을 확인합니다.',items.length)}<section class="panel admin-list-panel">${items.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>상품</th><th>SKU</th><th>판매 가능</th><th>예약</th><th>총 재고</th><th>동작</th></tr></thead><tbody>${items.map(item=>html`<tr><td data-label="상품"><a class="table-title" href=${`/admin/shop/products/${item.id}`}><strong>${item.name}</strong></a></td><td data-label="SKU">${item.sku??'-'}</td><td data-label="판매 가능">${item.stock_quantity-item.reserved_quantity}</td><td data-label="예약">${item.reserved_quantity}</td><td data-label="총 재고">${item.stock_quantity}</td><td data-label="동작"><a class="table-action" href=${`/admin/shop/products/${item.id}`}>조정</a></td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>등록된 상품이 없습니다.</strong></div>`}</section>`,'/admin/shop/inventory');
+function inventoryPage(
+  items: ProductRow[],
+  movements: Array<{
+    product_name: string;
+    quantity_delta: number;
+    reason: string;
+    created_at: number;
+  }>,
+) {
+  return adminLayout(
+    "재고 관리",
+    html`${adminListHeading(
+        "재고 관리",
+        "판매 가능 수량과 예약 수량을 확인합니다.",
+        items.length,
+      )}
+      <section class="panel admin-list-panel">
+        ${items.length
+          ? html`<div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>상품</th>
+                    <th>SKU</th>
+                    <th>판매 가능</th>
+                    <th>예약</th>
+                    <th>총 재고</th>
+                    <th>동작</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${items.map(
+                    (item) =>
+                      html`<tr>
+                        <td data-label="상품">
+                          <a
+                            class="table-title"
+                            href=${`/admin/shop/products/${item.id}`}
+                            ><strong>${item.name}</strong></a
+                          >
+                        </td>
+                        <td data-label="SKU">${item.sku ?? "-"}</td>
+                        <td data-label="판매 가능">
+                          ${item.stock_quantity - item.reserved_quantity}
+                        </td>
+                        <td data-label="예약">${item.reserved_quantity}</td>
+                        <td data-label="총 재고">${item.stock_quantity}</td>
+                        <td data-label="동작">
+                          <form data-inventory-adjust data-id=${item.id}>
+                            <div class="field-grid">
+                              <input
+                                name="quantityDelta"
+                                type="number"
+                                min=${String(
+                                  -item.stock_quantity + item.reserved_quantity,
+                                )}
+                                max="1000000"
+                                placeholder="증감 수량"
+                                required
+                              /><input
+                                name="reason"
+                                maxlength="200"
+                                placeholder="조정 사유"
+                                required
+                              /><button
+                                class="button ghost small"
+                                type="submit"
+                              >
+                                조정
+                              </button>
+                            </div>
+                            <div class="form-message" data-form-message></div>
+                          </form>
+                        </td>
+                      </tr>`,
+                  )}
+                </tbody>
+              </table>
+            </div>`
+          : html`<div class="empty admin-empty">
+              <strong>등록된 상품이 없습니다.</strong>
+            </div>`}
+      </section>
+      <section class="panel admin-list-panel">
+        <div class="panel-heading">
+          <h3>최근 재고 이력</h3>
+          <span class="panel-count">${movements.length}</span>
+        </div>
+        ${movements.length
+          ? html`<div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>상품</th>
+                    <th>증감</th>
+                    <th>사유</th>
+                    <th>처리일</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${movements.map(
+                    (row) =>
+                      html`<tr>
+                        <td>${row.product_name}</td>
+                        <td>
+                          ${row.quantity_delta > 0
+                            ? "+"
+                            : ""}${row.quantity_delta}
+                        </td>
+                        <td>${row.reason}</td>
+                        <td>${formatDate(row.created_at)}</td>
+                      </tr>`,
+                  )}
+                </tbody>
+              </table>
+            </div>`
+          : html`<div class="empty admin-empty">
+              <strong>재고 이력이 없습니다.</strong>
+            </div>`}
+      </section>`,
+    "/admin/shop/inventory",
+  );
 }
 
-function refundsPage(items:Array<{id:string;order_id:string;order_number:string;amount:number;reason:string;status:string;created_at:number}>) {
-  return adminLayout('취소·환불',html`${adminListHeading('취소·환불','환불 요청과 처리 결과를 확인합니다.',items.length)}<section class="panel admin-list-panel"><nav class="filter-chips"><a class="filter-chip active" href="/admin/shop/refunds">전체</a><a class="filter-chip" href="/admin/shop/orders">주문 목록</a></nav>${items.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>주문번호</th><th>금액</th><th>상태</th><th>사유</th><th>요청일</th></tr></thead><tbody>${items.map(item=>html`<tr><td data-label="주문번호"><a class="table-title" href=${`/admin/shop/orders/${item.order_id}`}><strong>${item.order_number}</strong></a></td><td data-label="금액">${won(item.amount)}</td><td data-label="상태">${item.status}</td><td data-label="사유">${item.reason}</td><td data-label="요청일">${formatDate(item.created_at)}</td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>환불 요청이 없습니다.</strong><p>환불 요청을 만들면 이곳에서 처리 상태를 확인할 수 있습니다.</p></div>`}</section>`,'/admin/shop/refunds');
+function categoriesPage(items: CategoryRow[]) {
+  return adminLayout(
+    "상품 카테고리",
+    html`${adminListHeading(
+        "상품 카테고리",
+        "상품을 분류하고 공개 여부와 정렬 순서를 관리합니다.",
+        items.length,
+      )}
+      <section class="panel editor-panel">
+        <form data-shop-category>
+          <div class="field-grid">
+            <div class="field">
+              <label>이름</label><input name="name" maxlength="100" required />
+            </div>
+            <div class="field">
+              <label>슬러그</label
+              ><input name="slug" pattern="[a-z0-9-]+" required />
+            </div>
+            <div class="field">
+              <label>정렬 순서</label
+              ><input
+                name="sortOrder"
+                type="number"
+                min="0"
+                max="100000"
+                value="0"
+                required
+              />
+            </div>
+          </div>
+          <div class="field">
+            <label>설명</label
+            ><textarea name="description" maxlength="1000"></textarea>
+          </div>
+          <button class="button" type="submit">카테고리 추가</button>
+          <div class="form-message" data-form-message></div>
+        </form>
+      </section>
+      <section class="panel admin-list-panel">
+        ${items.length
+          ? html`<div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>이름</th>
+                    <th>슬러그</th>
+                    <th>상품</th>
+                    <th>상태</th>
+                    <th>정렬</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${items.map(
+                    (item) =>
+                      html`<tr>
+                        <td>
+                          <strong>${item.name}</strong
+                          ><small>${item.description}</small>
+                        </td>
+                        <td>${item.slug}</td>
+                        <td>${item.product_count ?? 0}</td>
+                        <td>${item.enabled ? "사용" : "숨김"}</td>
+                        <td>${item.sort_order}</td>
+                      </tr>`,
+                  )}
+                </tbody>
+              </table>
+            </div>`
+          : html`<div class="empty admin-empty">
+              <strong>등록된 카테고리가 없습니다.</strong>
+              <p>
+                필요할 때 직접 추가하세요. 기본 카테고리는 생성하지 않습니다.
+              </p>
+            </div>`}
+      </section>`,
+    "/admin/shop/categories",
+  );
 }
 
-function shopSettingsPage(settings:ShopSettings,paymentSecretConfigured:boolean) {
-  return adminLayout('쇼핑몰 설정',html`<div class="admin-page-heading"><div><h2>쇼핑몰 설정</h2><p class="muted">배송, 재고와 주문 처리 기본값을 관리합니다.</p></div></div><section class="panel editor-panel"><form data-shop-settings><section class="settings-section"><div class="settings-section-heading"><div><h3>배송 정책</h3><p class="muted">주문 생성 시 서버가 이 설정으로 최종 금액을 계산합니다.</p></div></div><div class="field-grid"><div class="field"><label for="shop-shipping-fee">기본 배송비</label><input id="shop-shipping-fee" name="shippingFee" type="number" min="0" max="10000000" value=${String(settings.shippingFee)} required/></div><div class="field"><label for="shop-free-shipping">무료배송 기준</label><input id="shop-free-shipping" name="freeShippingThreshold" type="number" min="0" max="1000000000" value=${String(settings.freeShippingThreshold)} required/><small>0이면 무료배송 기준을 사용하지 않습니다.</small></div></div></section><section class="settings-section"><div class="settings-section-heading"><div><h3>재고·주문</h3></div></div><label class="toggle-row"><input name="blockInsufficientStock" type="checkbox"${settings.blockInsufficientStock?html` checked`:''}/><span>재고 부족 상품의 주문 차단</span></label><div class="field"><label for="shop-auto-complete">배송 후 자동완료 기간</label><input id="shop-auto-complete" name="autoCompleteDays" type="number" min="1" max="90" value=${String(settings.autoCompleteDays)} required/><small>일 단위로 입력합니다.</small></div></section><section class="settings-section"><div class="settings-section-heading"><div><h3>결제 연결</h3><p class="muted">결제사 구현은 주문 로직과 분리되어 있습니다.</p></div></div><div class="field"><label for="shop-payment-provider">결제 Provider</label><select id="shop-payment-provider" name="paymentProvider"><option value="webhook"${settings.paymentProvider==='webhook'?html` selected`:''}>Webhook 개발 연결</option></select></div><p class="notice compact-notice">웹훅 비밀값: ${paymentSecretConfigured?'Secret에 설정됨':'미설정'} · 비밀값 원문은 화면에 표시하지 않습니다.</p></section><div class="form-actions"><button class="button" type="submit">변경사항 저장</button><div class="form-message" data-form-message></div></div></form></section>`,'/admin/shop/settings');
+function refundsPage(
+  items: Array<{
+    id: string;
+    order_id: string;
+    order_number: string;
+    amount: number;
+    reason: string;
+    status: string;
+    provider: string;
+    created_at: number;
+  }>,
+) {
+  return adminLayout(
+    "취소·환불",
+    html`${adminListHeading(
+        "취소·환불",
+        "환불 요청과 처리 결과를 확인합니다.",
+        items.length,
+      )}
+      <section class="panel admin-list-panel">
+        <nav class="filter-chips">
+          <a class="filter-chip active" href="/admin/shop/refunds">전체</a
+          ><a class="filter-chip" href="/admin/shop/orders">주문 목록</a>
+        </nav>
+        ${items.length
+          ? html`<div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>주문번호</th>
+                    <th>금액</th>
+                    <th>상태</th>
+                    <th>사유</th>
+                    <th>요청일</th>
+                    <th>처리</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${items.map(
+                    (item) =>
+                      html`<tr>
+                        <td data-label="주문번호">
+                          <a
+                            class="table-title"
+                            href=${`/admin/shop/orders/${item.order_id}`}
+                            ><strong>${item.order_number}</strong></a
+                          >
+                        </td>
+                        <td data-label="금액">${won(item.amount)}</td>
+                        <td data-label="상태">${item.status}</td>
+                        <td data-label="사유">${item.reason}</td>
+                        <td data-label="요청일">
+                          ${formatDate(item.created_at)}
+                        </td>
+                        <td data-label="처리">
+                          ${item.provider === "manual" &&
+                          item.status === "requested"
+                            ? html`<form data-manual-refund data-id=${item.id}>
+                                <select name="action">
+                                  <option value="completed">환불 완료</option>
+                                  <option value="failed">
+                                    환불 실패
+                                  </option></select
+                                ><button
+                                  class="button ghost small"
+                                  type="submit"
+                                >
+                                  적용
+                                </button>
+                                <div
+                                  class="form-message"
+                                  data-form-message
+                                ></div>
+                              </form>`
+                            : "-"}
+                        </td>
+                      </tr>`,
+                  )}
+                </tbody>
+              </table>
+            </div>`
+          : html`<div class="empty admin-empty">
+              <strong>환불 요청이 없습니다.</strong>
+              <p>환불 요청을 만들면 이곳에서 처리 상태를 확인할 수 있습니다.</p>
+            </div>`}
+      </section>`,
+    "/admin/shop/refunds",
+  );
 }
 
-export function registerShopAdminPages(app:Hono<AppEnv>) {
-  app.get('/admin/shop', async c=>{ const denied=await requireModulePage(c,'shop'); if(denied)return denied; const view=c.req.query('view')==='orders'?'orders':'products'; const page=Math.max(1,Number.parseInt(c.req.query('page')||'1',10)||1),pageSize=30,offset=(page-1)*pageSize;
-    if(view==='orders'){
-      const search=(c.req.query('q')||'').trim().slice(0,100),status=c.req.query('status')||'',from=c.req.query('from')||'',to=c.req.query('to')||'';
-      const clauses:string[]=[],values:Array<string|number>=[];
-      if(search){clauses.push('(instr(o.order_number,?)>0 OR instr(COALESCE(u.email,\'\'),?)>0)');values.push(search,search);}
-      if(status&&status in orderStatusLabels){clauses.push('o.workflow_status=?');values.push(status);}
-      if(/^\d{4}-\d{2}-\d{2}$/.test(from)){clauses.push('o.created_at>=?');values.push(new Date(`${from}T00:00:00+09:00`).getTime());}
-      if(/^\d{4}-\d{2}-\d{2}$/.test(to)){clauses.push('o.created_at<?');values.push(new Date(`${to}T00:00:00+09:00`).getTime()+86_400_000);}
-      const where=clauses.length?` WHERE ${clauses.join(' AND ')}`:'';
-      const [items,count]=await Promise.all([
-        c.env.DB.prepare(`SELECT o.id,o.order_number,o.workflow_status,o.total_amount,o.created_at,u.email user_email,COUNT(i.id) item_count FROM orders o LEFT JOIN users u ON u.id=o.user_id LEFT JOIN order_items i ON i.order_id=o.id${where} GROUP BY o.id ORDER BY o.created_at DESC LIMIT ? OFFSET ?`).bind(...values,pageSize,offset).all<OrderRow>(),
-        c.env.DB.prepare(`SELECT COUNT(*) count FROM orders o LEFT JOIN users u ON u.id=o.user_id${where}`).bind(...values).first<{count:number}>(),
+function shopSettingsPage(
+  settings: ShopSettings,
+  paymentSecretConfigured: boolean,
+) {
+  return adminLayout(
+    "쇼핑몰 설정",
+    html`<div class="admin-page-heading">
+        <div>
+          <h2>쇼핑몰 설정</h2>
+          <p class="muted">배송, 재고와 주문 처리 기본값을 관리합니다.</p>
+        </div>
+      </div>
+      <section class="panel editor-panel">
+        <form data-shop-settings>
+          <section class="settings-section">
+            <div class="settings-section-heading">
+              <div>
+                <h3>배송 정책</h3>
+                <p class="muted">
+                  주문 생성 시 서버가 이 설정으로 최종 금액을 계산합니다.
+                </p>
+              </div>
+            </div>
+            <div class="field-grid">
+              <div class="field">
+                <label for="shop-shipping-fee">기본 배송비</label
+                ><input
+                  id="shop-shipping-fee"
+                  name="shippingFee"
+                  type="number"
+                  min="0"
+                  max="10000000"
+                  value=${String(settings.shippingFee)}
+                  required
+                />
+              </div>
+              <div class="field">
+                <label for="shop-free-shipping">무료배송 기준</label
+                ><input
+                  id="shop-free-shipping"
+                  name="freeShippingThreshold"
+                  type="number"
+                  min="0"
+                  max="1000000000"
+                  value=${String(settings.freeShippingThreshold)}
+                  required
+                /><small>0이면 무료배송 기준을 사용하지 않습니다.</small>
+              </div>
+            </div>
+          </section>
+          <section class="settings-section">
+            <div class="settings-section-heading">
+              <div><h3>재고·주문</h3></div>
+            </div>
+            <label class="toggle-row"
+              ><input
+                name="blockInsufficientStock"
+                type="checkbox"
+                ${settings.blockInsufficientStock ? html` checked` : ""}
+              /><span>재고 부족 상품의 주문 차단</span></label
+            >
+            <div class="field">
+              <label for="shop-auto-complete">배송 후 자동완료 기간</label
+              ><input
+                id="shop-auto-complete"
+                name="autoCompleteDays"
+                type="number"
+                min="1"
+                max="90"
+                value=${String(settings.autoCompleteDays)}
+                required
+              /><small>일 단위로 입력합니다.</small>
+            </div>
+          </section>
+          <section class="settings-section">
+            <div class="settings-section-heading">
+              <div>
+                <h3>결제 연결</h3>
+                <p class="muted">
+                  결제사 구현은 주문 로직과 분리되어 있습니다.
+                </p>
+              </div>
+            </div>
+            <div class="field">
+              <label for="shop-payment-provider">결제 Provider</label
+              ><select id="shop-payment-provider" name="paymentProvider">
+                <option
+                  value="webhook"
+                  ${settings.paymentProvider === "webhook"
+                    ? html` selected`
+                    : ""}
+                >
+                  Webhook 개발 연결
+                </option>
+              </select>
+            </div>
+            <p class="notice compact-notice">
+              웹훅 비밀값:
+              ${paymentSecretConfigured ? "Secret에 설정됨" : "미설정"} · 비밀값
+              원문은 화면에 표시하지 않습니다.
+            </p>
+          </section>
+          <div class="form-actions">
+            <button class="button" type="submit">변경사항 저장</button>
+            <div class="form-message" data-form-message></div>
+          </div>
+        </form>
+      </section>`,
+    "/admin/shop/settings",
+  );
+}
+
+export function registerShopAdminPages(app: Hono<AppEnv>) {
+  app.get("/admin/shop", async (c) => {
+    const denied = await requireModulePage(c, "shop");
+    if (denied) return denied;
+    const view = c.req.query("view") === "orders" ? "orders" : "products";
+    const page = Math.max(
+        1,
+        Number.parseInt(c.req.query("page") || "1", 10) || 1,
+      ),
+      pageSize = 30,
+      offset = (page - 1) * pageSize;
+    if (view === "orders") {
+      const search = (c.req.query("q") || "").trim().slice(0, 100),
+        status = c.req.query("status") || "",
+        from = c.req.query("from") || "",
+        to = c.req.query("to") || "";
+      const clauses: string[] = [],
+        values: Array<string | number> = [];
+      if (search) {
+        clauses.push(
+          "(instr(o.order_number,?)>0 OR instr(COALESCE(u.email,''),?)>0)",
+        );
+        values.push(search, search);
+      }
+      if (status && status in orderStatusLabels) {
+        clauses.push("o.workflow_status=?");
+        values.push(status);
+      }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(from)) {
+        clauses.push("o.created_at>=?");
+        values.push(new Date(`${from}T00:00:00+09:00`).getTime());
+      }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+        clauses.push("o.created_at<?");
+        values.push(new Date(`${to}T00:00:00+09:00`).getTime() + 86_400_000);
+      }
+      const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
+      const [items, count] = await Promise.all([
+        c.env.DB.prepare(
+          `SELECT o.id,o.order_number,o.workflow_status,o.total_amount,o.created_at,u.email user_email,COUNT(i.id) item_count FROM orders o LEFT JOIN users u ON u.id=o.user_id LEFT JOIN order_items i ON i.order_id=o.id${where} GROUP BY o.id ORDER BY o.created_at DESC LIMIT ? OFFSET ?`,
+        )
+          .bind(...values, pageSize, offset)
+          .all<OrderRow>(),
+        c.env.DB.prepare(
+          `SELECT COUNT(*) count FROM orders o LEFT JOIN users u ON u.id=o.user_id${where}`,
+        )
+          .bind(...values)
+          .first<{ count: number }>(),
       ]);
-      return c.html(shopPage([],items.results,view,page,Number(count?.count||0),pageSize,false,{search,status,from,to}));
+      return c.html(
+        shopPage(
+          [],
+          items.results,
+          view,
+          page,
+          Number(count?.count || 0),
+          pageSize,
+          false,
+          { search, status, from, to },
+        ),
+      );
     }
-    const [items,count]=await Promise.all([c.env.DB.prepare('SELECT id,sku,slug,name,description,price,stock_quantity,reserved_quantity,status,image_key,created_at,updated_at FROM products ORDER BY created_at DESC LIMIT ? OFFSET ?').bind(pageSize,offset).all<ProductRow>(),c.env.DB.prepare('SELECT COUNT(*) count FROM products').first<{count:number}>()]);return c.html(shopPage(items.results,[],view,page,Number(count?.count||0),pageSize,c.req.query('drawer')==='add')); });
-  app.get('/admin/shop/products/new',async c=>{const denied=await requireModulePage(c,'shop');if(denied)return denied;return c.redirect('/admin/shop?drawer=add',301);});
-  app.get('/admin/shop/orders/export.csv',async c=>{const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'orders.export')||await requirePagePermission(c,'customer_data.read');if(denied)return denied;const search=(c.req.query('q')||'').trim().slice(0,100),status=c.req.query('status')||'',from=c.req.query('from')||'',to=c.req.query('to')||'',clauses:string[]=[],values:Array<string|number>=[];if(search){clauses.push('(instr(o.order_number,?)>0 OR instr(COALESCE(u.email,\'\'),?)>0)');values.push(search,search);}if(status&&status in orderStatusLabels){clauses.push('o.workflow_status=?');values.push(status);}if(/^\d{4}-\d{2}-\d{2}$/.test(from)){clauses.push('o.created_at>=?');values.push(new Date(`${from}T00:00:00+09:00`).getTime());}if(/^\d{4}-\d{2}-\d{2}$/.test(to)){clauses.push('o.created_at<?');values.push(new Date(`${to}T00:00:00+09:00`).getTime()+86_400_000);}const where=clauses.length?` WHERE ${clauses.join(' AND ')}`:'';const{results}=await c.env.DB.prepare(`SELECT o.order_number,o.workflow_status,o.total_amount,o.currency,o.created_at,COALESCE(u.email,'') user_email,p.provider,p.status payment_status FROM orders o LEFT JOIN users u ON u.id=o.user_id JOIN payments p ON p.order_id=o.id${where} ORDER BY o.created_at DESC LIMIT 5000`).bind(...values).all<{order_number:string;workflow_status:string;total_amount:number;currency:string;created_at:number;user_email:string;provider:string;payment_status:string}>();const cell=(value:unknown)=>`"${String(value??'').replaceAll('"','""')}"`;const lines=[['주문번호','주문상태','결제상태','결제사','구매자 이메일','금액','통화','주문일'],...results.map(row=>[row.order_number,row.workflow_status,row.payment_status,row.provider,row.user_email,row.total_amount,row.currency,new Date(row.created_at).toISOString()])];c.header('Content-Type','text/csv; charset=utf-8');c.header('Content-Disposition',`attachment; filename="orders-${new Date().toISOString().slice(0,10)}.csv"`);c.header('Cache-Control','private, no-store');return c.body(`\uFEFF${lines.map(row=>row.map(cell).join(',')).join('\r\n')}`);});
-  app.get('/admin/shop/products/:id',async c=>{const denied=await requireModulePage(c,'shop');if(denied)return denied;const item=await c.env.DB.prepare('SELECT * FROM products WHERE id=?').bind(c.req.param('id')).first<ProductRow>();return item?c.html(productEditorPage(item)):c.notFound();});
-  app.get('/admin/shop/orders/:id',async c=>{const denied=await requireModulePage(c,'shop');if(denied)return denied;const item=await c.env.DB.prepare(`SELECT o.id,o.order_number,o.workflow_status,o.subtotal_amount,o.shipping_amount,o.discount_amount,o.total_amount,o.created_at,o.customer_snapshot_cipher,u.email user_email,p.id payment_id,p.status payment_status,p.refunded_amount,p.refund_pending_amount,p.provider,p.provider_payment_id,s.carrier,s.tracking_number,(SELECT COUNT(*) FROM order_items WHERE order_id=o.id) item_count FROM orders o LEFT JOIN users u ON u.id=o.user_id JOIN payments p ON p.order_id=o.id LEFT JOIN shipments s ON s.order_id=o.id WHERE o.id=?`).bind(c.req.param('id')).first<OrderDetail>();if(!item)return c.notFound();const[itemResult,historyResult,refundResult]=await Promise.all([c.env.DB.prepare(`SELECT product_name,product_sku,unit_price,quantity FROM order_items WHERE order_id=? ORDER BY rowid`).bind(item.id).all<OrderItemRow>(),c.env.DB.prepare(`SELECT previous_status,next_status,reason,actor_type,created_at FROM order_status_history WHERE order_id=? ORDER BY created_at DESC`).bind(item.id).all<{previous_status:string|null;next_status:string;reason:string|null;actor_type:string;created_at:number}>(),c.env.DB.prepare(`SELECT id,amount,reason,status,created_at FROM refunds WHERE order_id=? ORDER BY created_at DESC`).bind(item.id).all<{id:string;amount:number;reason:string;status:string;created_at:number}>()]);let customer={};if(item.customer_snapshot_cipher){try{customer=await decryptJson(item.customer_snapshot_cipher,c.env.DATA_ENCRYPTION_KEY)}catch{customer={};}}return c.html(orderDetailPage(item,itemResult.results,customer,historyResult.results,refundResult.results));});
-  app.get('/admin/shop/inventory',async c=>{const denied=await requireModulePage(c,'shop');if(denied)return denied;const{results}=await c.env.DB.prepare(`SELECT id,sku,slug,name,description,price,stock_quantity,reserved_quantity,status,image_key,created_at,updated_at FROM products ORDER BY (stock_quantity-reserved_quantity),name LIMIT 500`).all<ProductRow>();return c.html(inventoryPage(results));});
-  app.get('/admin/shop/refunds',async c=>{const denied=await requireModulePage(c,'shop');if(denied)return denied;const{results}=await c.env.DB.prepare(`SELECT r.id,r.order_id,o.order_number,r.amount,r.reason,r.status,r.created_at FROM refunds r JOIN orders o ON o.id=r.order_id ORDER BY r.created_at DESC LIMIT 500`).all<{id:string;order_id:string;order_number:string;amount:number;reason:string;status:string;created_at:number}>();return c.html(refundsPage(results));});
-  app.get('/admin/shop/settings',async c=>{const denied=await requireModulePage(c,'shop');if(denied)return denied;return c.html(shopSettingsPage(await readShopSettings(c.env.DB),Boolean(c.env.PAYMENT_WEBHOOK_SECRET)));});
+    const [items, count] = await Promise.all([
+      c.env.DB.prepare(
+        "SELECT id,sku,slug,name,description,price,stock_quantity,reserved_quantity,status,image_key,created_at,updated_at FROM products ORDER BY created_at DESC LIMIT ? OFFSET ?",
+      )
+        .bind(pageSize, offset)
+        .all<ProductRow>(),
+      c.env.DB.prepare("SELECT COUNT(*) count FROM products").first<{
+        count: number;
+      }>(),
+    ]);
+    return c.html(
+      shopPage(
+        items.results,
+        [],
+        view,
+        page,
+        Number(count?.count || 0),
+        pageSize,
+        c.req.query("drawer") === "add",
+      ),
+    );
+  });
+  app.get("/admin/shop/products/new", async (c) => {
+    const denied = await requireModulePage(c, "shop");
+    if (denied) return denied;
+    return c.redirect("/admin/shop?drawer=add", 301);
+  });
+  app.get("/admin/shop/orders/export.csv", async (c) => {
+    const denied =
+      (await requireModulePage(c, "shop")) ||
+      (await requirePagePermission(c, "orders.export")) ||
+      (await requirePagePermission(c, "customer_data.read"));
+    if (denied) return denied;
+    const search = (c.req.query("q") || "").trim().slice(0, 100),
+      status = c.req.query("status") || "",
+      from = c.req.query("from") || "",
+      to = c.req.query("to") || "",
+      clauses: string[] = [],
+      values: Array<string | number> = [];
+    if (search) {
+      clauses.push(
+        "(instr(o.order_number,?)>0 OR instr(COALESCE(u.email,''),?)>0)",
+      );
+      values.push(search, search);
+    }
+    if (status && status in orderStatusLabels) {
+      clauses.push("o.workflow_status=?");
+      values.push(status);
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(from)) {
+      clauses.push("o.created_at>=?");
+      values.push(new Date(`${from}T00:00:00+09:00`).getTime());
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+      clauses.push("o.created_at<?");
+      values.push(new Date(`${to}T00:00:00+09:00`).getTime() + 86_400_000);
+    }
+    const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
+    const { results } = await c.env.DB.prepare(
+      `SELECT o.order_number,o.workflow_status,o.total_amount,o.currency,o.created_at,COALESCE(u.email,'') user_email,p.provider,p.status payment_status FROM orders o LEFT JOIN users u ON u.id=o.user_id JOIN payments p ON p.order_id=o.id${where} ORDER BY o.created_at DESC LIMIT 5000`,
+    )
+      .bind(...values)
+      .all<{
+        order_number: string;
+        workflow_status: string;
+        total_amount: number;
+        currency: string;
+        created_at: number;
+        user_email: string;
+        provider: string;
+        payment_status: string;
+      }>();
+    const cell = (value: unknown) =>
+      `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const lines = [
+      [
+        "주문번호",
+        "주문상태",
+        "결제상태",
+        "결제사",
+        "구매자 이메일",
+        "금액",
+        "통화",
+        "주문일",
+      ],
+      ...results.map((row) => [
+        row.order_number,
+        row.workflow_status,
+        row.payment_status,
+        row.provider,
+        row.user_email,
+        row.total_amount,
+        row.currency,
+        new Date(row.created_at).toISOString(),
+      ]),
+    ];
+    c.header("Content-Type", "text/csv; charset=utf-8");
+    c.header(
+      "Content-Disposition",
+      `attachment; filename="orders-${new Date().toISOString().slice(0, 10)}.csv"`,
+    );
+    c.header("Cache-Control", "private, no-store");
+    return c.body(
+      `\uFEFF${lines.map((row) => row.map(cell).join(",")).join("\r\n")}`,
+    );
+  });
+  app.get("/admin/shop/products/:id", async (c) => {
+    const denied = await requireModulePage(c, "shop");
+    if (denied) return denied;
+    const [item, categoryResult, assignmentResult] = await Promise.all([
+      c.env.DB.prepare("SELECT * FROM products WHERE id=?")
+        .bind(c.req.param("id"))
+        .first<ProductRow>(),
+      c.env.DB.prepare(
+        "SELECT id,name,slug,description,enabled,sort_order FROM product_categories WHERE enabled=1 ORDER BY sort_order,name",
+      ).all<CategoryRow>(),
+      c.env.DB.prepare(
+        "SELECT category_id FROM product_category_assignments WHERE product_id=?",
+      )
+        .bind(c.req.param("id"))
+        .all<{ category_id: string }>(),
+    ]);
+    return item
+      ? c.html(
+          productEditorPage(
+            item,
+            categoryResult.results,
+            assignmentResult.results.map((row) => row.category_id),
+          ),
+        )
+      : c.notFound();
+  });
+  app.get("/admin/shop/orders/:id", async (c) => {
+    const denied = await requireModulePage(c, "shop");
+    if (denied) return denied;
+    const item = await c.env.DB.prepare(
+      `SELECT o.id,o.order_number,o.workflow_status,o.subtotal_amount,o.shipping_amount,o.discount_amount,o.total_amount,o.created_at,o.customer_snapshot_cipher,u.email user_email,p.id payment_id,p.status payment_status,p.refunded_amount,p.refund_pending_amount,p.provider,p.provider_payment_id,s.carrier,s.tracking_number,(SELECT COUNT(*) FROM order_items WHERE order_id=o.id) item_count FROM orders o LEFT JOIN users u ON u.id=o.user_id JOIN payments p ON p.order_id=o.id LEFT JOIN shipments s ON s.order_id=o.id WHERE o.id=?`,
+    )
+      .bind(c.req.param("id"))
+      .first<OrderDetail>();
+    if (!item) return c.notFound();
+    const [itemResult, historyResult, refundResult, noteResult] =
+      await Promise.all([
+        c.env.DB.prepare(
+          `SELECT product_name,product_sku,unit_price,quantity FROM order_items WHERE order_id=? ORDER BY rowid`,
+        )
+          .bind(item.id)
+          .all<OrderItemRow>(),
+        c.env.DB.prepare(
+          `SELECT previous_status,next_status,reason,actor_type,created_at FROM order_status_history WHERE order_id=? ORDER BY created_at DESC`,
+        )
+          .bind(item.id)
+          .all<{
+            previous_status: string | null;
+            next_status: string;
+            reason: string | null;
+            actor_type: string;
+            created_at: number;
+          }>(),
+        c.env.DB.prepare(
+          `SELECT id,amount,reason,status,created_at FROM refunds WHERE order_id=? ORDER BY created_at DESC`,
+        )
+          .bind(item.id)
+          .all<{
+            id: string;
+            amount: number;
+            reason: string;
+            status: string;
+            created_at: number;
+          }>(),
+        c.env.DB.prepare(
+          `SELECT id,visibility,body,author_id,created_at FROM order_notes WHERE order_id=? ORDER BY created_at DESC`,
+        )
+          .bind(item.id)
+          .all<OrderNoteRow>(),
+      ]);
+    let customer = {};
+    if (item.customer_snapshot_cipher) {
+      try {
+        customer = await decryptJson(
+          item.customer_snapshot_cipher,
+          c.env.DATA_ENCRYPTION_KEY,
+        );
+      } catch {
+        customer = {};
+      }
+    }
+    return c.html(
+      orderDetailPage(
+        item,
+        itemResult.results,
+        customer,
+        historyResult.results,
+        refundResult.results,
+        noteResult.results,
+      ),
+    );
+  });
+  app.get("/admin/shop/inventory", async (c) => {
+    const denied = await requireModulePage(c, "shop");
+    if (denied) return denied;
+    const [products, movements] = await Promise.all([
+      c.env.DB.prepare(
+        `SELECT id,sku,slug,name,description,price,stock_quantity,reserved_quantity,status,image_key,created_at,updated_at FROM products ORDER BY (stock_quantity-reserved_quantity),name LIMIT 500`,
+      ).all<ProductRow>(),
+      c.env.DB.prepare(
+        `SELECT p.name product_name,m.quantity_delta,m.reason,m.created_at FROM inventory_movements m JOIN products p ON p.id=m.product_id ORDER BY m.created_at DESC LIMIT 100`,
+      ).all<{
+        product_name: string;
+        quantity_delta: number;
+        reason: string;
+        created_at: number;
+      }>(),
+    ]);
+    return c.html(inventoryPage(products.results, movements.results));
+  });
+  app.get("/admin/shop/categories", async (c) => {
+    const denied = await requireModulePage(c, "shop");
+    if (denied) return denied;
+    const { results } = await c.env.DB.prepare(
+      `SELECT c.id,c.name,c.slug,c.description,c.enabled,c.sort_order,COUNT(a.product_id) product_count FROM product_categories c LEFT JOIN product_category_assignments a ON a.category_id=c.id GROUP BY c.id ORDER BY c.sort_order,c.name`,
+    ).all<CategoryRow>();
+    return c.html(categoriesPage(results));
+  });
+  app.get("/admin/shop/refunds", async (c) => {
+    const denied = await requireModulePage(c, "shop");
+    if (denied) return denied;
+    const { results } = await c.env.DB.prepare(
+      `SELECT r.id,r.order_id,o.order_number,r.amount,r.reason,r.status,r.created_at,p.provider FROM refunds r JOIN orders o ON o.id=r.order_id JOIN payments p ON p.id=r.payment_id ORDER BY r.created_at DESC LIMIT 500`,
+    ).all<{
+      id: string;
+      order_id: string;
+      order_number: string;
+      amount: number;
+      reason: string;
+      status: string;
+      provider: string;
+      created_at: number;
+    }>();
+    return c.html(refundsPage(results));
+  });
+  app.get("/admin/shop/settings", async (c) => {
+    const denied = await requireModulePage(c, "shop");
+    if (denied) return denied;
+    return c.html(
+      shopSettingsPage(
+        await readShopSettings(c.env.DB),
+        Boolean(c.env.PAYMENT_WEBHOOK_SECRET),
+      ),
+    );
+  });
 }
 
-function productInput(data:Record<string,unknown>) {
-  const sku=optionalTextValue(data.sku,80),slug=slugValue(data.slug), name=requiredText(data.name,2,150), description=optionalTextValue(data.description,10000), price=integerValue(data.price,0,1_000_000_000), stock=integerValue(data.stock_quantity,0,1_000_000), status=String(data.status||''), imageKey=optionalTextValue(data.image_key,250),productType=String(data.product_type||'physical'),requiresShipping=String(data.requires_shipping??'1')!=='0',shippingClass=optionalTextValue(data.shipping_class,80),seoTitle=optionalTextValue(data.seo_title,150),seoDescription=optionalTextValue(data.seo_description,320);
-  const optionalInteger=(value:unknown,max:number):number|null|undefined=>{if(String(value??'').trim()==='')return null;const parsed=integerValue(value,0,max);return parsed===null?undefined:parsed;},compareAtPrice=optionalInteger(data.compare_at_price,1_000_000_000),weightGrams=optionalInteger(data.weight_grams,10_000_000),lengthMm=optionalInteger(data.length_mm,1_000_000),widthMm=optionalInteger(data.width_mm,1_000_000),heightMm=optionalInteger(data.height_mm,1_000_000);
-  const tags=[...new Set(String(data.tags||'').split(',').map(value=>value.trim()).filter(Boolean))];
-  if(sku===null||!slug||!name||description===null||price===null||stock===null||!(status in productStatusLabels)||imageKey===null||!['physical','no_shipping','digital'].includes(productType)||shippingClass===null||seoTitle===null||seoDescription===null||tags.length>20||tags.some(tag=>tag.length>40)||[compareAtPrice,weightGrams,lengthMm,widthMm,heightMm].some(value=>value===undefined))return null;
-  if(typeof compareAtPrice==='number'&&compareAtPrice<=price)return null;
-  return {sku:sku.toUpperCase(),slug,name,description,price,compareAtPrice,stock,status,imageKey,productType,requiresShipping:productType==='physical'&&requiresShipping,shippingClass:shippingClass!,weightGrams,lengthMm,widthMm,heightMm,seoTitle:seoTitle!,seoDescription:seoDescription!,tagsJson:JSON.stringify(tags)};
+function productInput(data: Record<string, unknown>) {
+  const sku = optionalTextValue(data.sku, 80),
+    slug = slugValue(data.slug),
+    name = requiredText(data.name, 2, 150),
+    description = optionalTextValue(data.description, 10000),
+    price = integerValue(data.price, 0, 1_000_000_000),
+    stock = integerValue(data.stock_quantity, 0, 1_000_000),
+    status = String(data.status || ""),
+    imageKey = optionalTextValue(data.image_key, 250),
+    productType = String(data.product_type || "physical"),
+    requiresShipping = String(data.requires_shipping ?? "1") !== "0",
+    shippingClass = optionalTextValue(data.shipping_class, 80),
+    seoTitle = optionalTextValue(data.seo_title, 150),
+    seoDescription = optionalTextValue(data.seo_description, 320);
+  const optionalInteger = (
+      value: unknown,
+      max: number,
+    ): number | null | undefined => {
+      if (String(value ?? "").trim() === "") return null;
+      const parsed = integerValue(value, 0, max);
+      return parsed === null ? undefined : parsed;
+    },
+    compareAtPrice = optionalInteger(data.compare_at_price, 1_000_000_000),
+    weightGrams = optionalInteger(data.weight_grams, 10_000_000),
+    lengthMm = optionalInteger(data.length_mm, 1_000_000),
+    widthMm = optionalInteger(data.width_mm, 1_000_000),
+    heightMm = optionalInteger(data.height_mm, 1_000_000);
+  const tags = [
+    ...new Set(
+      String(data.tags || "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean),
+    ),
+  ];
+  const categoryIds = [
+    ...new Set(
+      Array.isArray(data.category_ids) ? data.category_ids.map(String) : [],
+    ),
+  ];
+  if (
+    sku === null ||
+    !slug ||
+    !name ||
+    description === null ||
+    price === null ||
+    stock === null ||
+    !(status in productStatusLabels) ||
+    imageKey === null ||
+    !["physical", "no_shipping", "digital"].includes(productType) ||
+    shippingClass === null ||
+    seoTitle === null ||
+    seoDescription === null ||
+    tags.length > 20 ||
+    tags.some((tag) => tag.length > 40) ||
+    categoryIds.length > 20 ||
+    categoryIds.some((id) => !/^[a-f0-9]{32}$/.test(id)) ||
+    [compareAtPrice, weightGrams, lengthMm, widthMm, heightMm].some(
+      (value) => value === undefined,
+    )
+  )
+    return null;
+  if (typeof compareAtPrice === "number" && compareAtPrice <= price)
+    return null;
+  return {
+    sku: sku.toUpperCase(),
+    slug,
+    name,
+    description,
+    price,
+    compareAtPrice,
+    stock,
+    status,
+    imageKey,
+    productType,
+    requiresShipping: productType === "physical" && requiresShipping,
+    shippingClass: shippingClass!,
+    weightGrams,
+    lengthMm,
+    widthMm,
+    heightMm,
+    seoTitle: seoTitle!,
+    seoDescription: seoDescription!,
+    tagsJson: JSON.stringify(tags),
+    categoryIds,
+  };
 }
 
-export function registerShopAdminApi(app:Hono<AppEnv>) {
-  app.post('/api/admin/shop/products',async c=>{const denied=requireEnabledModule(c,'shop');if(denied)return denied;const input=productInput(await readJson(c.req));if(!input)return c.json({error:'invalid_input'},400);const id=randomHex(16),now=Date.now();await c.env.DB.batch([
-    c.env.DB.prepare('INSERT INTO products(id,sku,slug,name,description,price,compare_at_price,stock_quantity,status,image_key,product_type,requires_shipping,shipping_class,weight_grams,length_mm,width_mm,height_mm,seo_title,seo_description,tags_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,input.sku||null,input.slug,input.name,input.description,input.price,input.compareAtPrice??null,input.stock,input.status,input.imageKey||null,input.productType,input.requiresShipping?1:0,input.shippingClass,input.weightGrams??null,input.lengthMm??null,input.widthMm??null,input.heightMm??null,input.seoTitle,input.seoDescription,input.tagsJson,now,now),
-    c.env.DB.prepare('INSERT INTO inventory_movements(id,product_id,quantity_delta,reason,created_at) VALUES(?,?,?,?,?)').bind(randomHex(16),id,input.stock,'initial_stock',now),
-    auditFor(c,'product.create','product',id,{status:input.status,stock:input.stock}),
-  ]);await syncMediaUsage(c.env.DB,input.imageKey,'product',id,'image');return c.json({ok:true,id},201);});
-  app.patch('/api/admin/shop/products/:id',async c=>{const denied=requireEnabledModule(c,'shop');if(denied)return denied;const input=productInput(await readJson(c.req));if(!input)return c.json({error:'invalid_input'},400);const current=await c.env.DB.prepare('SELECT stock_quantity,reserved_quantity FROM products WHERE id=?').bind(c.req.param('id')).first<{stock_quantity:number;reserved_quantity:number}>();if(!current)return c.json({error:'not_found'},404);if(input.stock<current.reserved_quantity)return c.json({error:'stock_below_reserved',message:'예약된 수량보다 재고를 적게 설정할 수 없습니다.'},409);const delta=input.stock-current.stock_quantity,now=Date.now();const statements=[c.env.DB.prepare('UPDATE products SET sku=?,slug=?,name=?,description=?,price=?,compare_at_price=?,stock_quantity=?,status=?,image_key=?,product_type=?,requires_shipping=?,shipping_class=?,weight_grams=?,length_mm=?,width_mm=?,height_mm=?,seo_title=?,seo_description=?,tags_json=?,updated_at=? WHERE id=?').bind(input.sku||null,input.slug,input.name,input.description,input.price,input.compareAtPrice??null,input.stock,input.status,input.imageKey||null,input.productType,input.requiresShipping?1:0,input.shippingClass,input.weightGrams??null,input.lengthMm??null,input.widthMm??null,input.heightMm??null,input.seoTitle,input.seoDescription,input.tagsJson,now,c.req.param('id')),auditFor(c,'product.update','product',c.req.param('id'),{status:input.status,stockDelta:delta,productType:input.productType})];if(delta)statements.push(c.env.DB.prepare('INSERT INTO inventory_movements(id,product_id,quantity_delta,reason,created_at) VALUES(?,?,?,?,?)').bind(randomHex(16),c.req.param('id'),delta,'admin_adjustment',now));await c.env.DB.batch(statements);await syncMediaUsage(c.env.DB,input.imageKey,'product',c.req.param('id'),'image');return c.json({ok:true});});
-  app.post('/api/admin/shop/orders/:id/transition',async c=>{const denied=requireApiPermission(c,'orders.fulfill');if(denied)return denied;const data=await readJson(c.req);const status=String(data.status||'') as OrderStatus;if(!['preparing','shipped','completed','cancelled'].includes(status))return c.json({error:'invalid_status'},400);const actor=c.get('adminActor');const result=await transitionOrder(c.env.DB,c.req.param('id'),status,actor.username,{carrier:String(data.carrier||''),trackingNumber:String(data.trackingNumber||'')});if(result.status===200)await auditFor(c,'order.transition','order',c.req.param('id'),{status}).run();return c.json(result.body,result.status as 200|400|404|409);});
-  app.post('/api/admin/shop/orders/:id/refunds',async c=>{const denied=requireApiPermission(c,'payments.refund');if(denied)return denied;const data=await readJson(c.req);const amount=integerValue(data.amount,1,1_000_000_000);if(amount===null)return c.json({error:'invalid_amount'},400);const result=await requestRefund(c.env,c.req.param('id'),amount,String(data.reason||''),c.get('adminActor').username);if(result.status===201)await auditFor(c,'refund.request','order',c.req.param('id'),{amount}).run();return c.json(result.body,result.status as 201|400|404|409);});
-  app.post('/api/admin/shop/settings',async c=>{const denied=requireApiPermission(c,'shop.manage');if(denied)return denied;const data=await readJson(c.req);const shippingFee=integerValue(data.shippingFee,0,10_000_000),freeShippingThreshold=integerValue(data.freeShippingThreshold,0,1_000_000_000),autoCompleteDays=integerValue(data.autoCompleteDays,1,90),provider=String(data.paymentProvider||'');if(shippingFee===null||freeShippingThreshold===null||autoCompleteDays===null||provider!=='webhook')return c.json({error:'invalid_input'},400);const values:Record<string,string>={shop_shipping_fee:String(shippingFee),shop_free_shipping_threshold:String(freeShippingThreshold),shop_block_insufficient_stock:data.blockInsufficientStock===true?'1':'0',shop_auto_complete_days:String(autoCompleteDays),shop_payment_provider:provider};const now=Date.now();await c.env.DB.batch([...shopSettingKeys.filter(key=>key in values).map(key=>c.env.DB.prepare(`INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at`).bind(key,values[key],now)),auditFor(c,'shop.settings.update','settings','shop',values)]);return c.json({ok:true});});
+async function categoryIdsExist(db: D1Database, ids: string[]) {
+  if (!ids.length) return true;
+  const placeholders = ids.map(() => "?").join(",");
+  const row = await db
+    .prepare(
+      `SELECT COUNT(*) count FROM product_categories WHERE enabled=1 AND id IN (${placeholders})`,
+    )
+    .bind(...ids)
+    .first<{ count: number }>();
+  return Number(row?.count || 0) === ids.length;
+}
+
+export function registerShopAdminApi(app: Hono<AppEnv>) {
+  app.post("/api/admin/shop/products", async (c) => {
+    const denied = requireEnabledModule(c, "shop");
+    if (denied) return denied;
+    const input = productInput(await readJson(c.req));
+    if (!input) return c.json({ error: "invalid_input" }, 400);
+    if (!(await categoryIdsExist(c.env.DB, input.categoryIds)))
+      return c.json({ error: "invalid_categories" }, 400);
+    const id = randomHex(16),
+      now = Date.now();
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "INSERT INTO products(id,sku,slug,name,description,price,compare_at_price,stock_quantity,status,image_key,product_type,requires_shipping,shipping_class,weight_grams,length_mm,width_mm,height_mm,seo_title,seo_description,tags_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      ).bind(
+        id,
+        input.sku || null,
+        input.slug,
+        input.name,
+        input.description,
+        input.price,
+        input.compareAtPrice ?? null,
+        input.stock,
+        input.status,
+        input.imageKey || null,
+        input.productType,
+        input.requiresShipping ? 1 : 0,
+        input.shippingClass,
+        input.weightGrams ?? null,
+        input.lengthMm ?? null,
+        input.widthMm ?? null,
+        input.heightMm ?? null,
+        input.seoTitle,
+        input.seoDescription,
+        input.tagsJson,
+        now,
+        now,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO inventory_movements(id,product_id,quantity_delta,reason,created_at) VALUES(?,?,?,?,?)",
+      ).bind(randomHex(16), id, input.stock, "initial_stock", now),
+      auditFor(c, "product.create", "product", id, {
+        status: input.status,
+        stock: input.stock,
+      }),
+      ...input.categoryIds.map((categoryId, index) =>
+        c.env.DB.prepare(
+          `INSERT INTO product_category_assignments(product_id,category_id,is_primary,created_at) VALUES(?,?,?,?)`,
+        ).bind(id, categoryId, index === 0 ? 1 : 0, now),
+      ),
+    ]);
+    await syncMediaUsage(c.env.DB, input.imageKey, "product", id, "image");
+    return c.json({ ok: true, id }, 201);
+  });
+  app.patch("/api/admin/shop/products/:id", async (c) => {
+    const denied = requireEnabledModule(c, "shop");
+    if (denied) return denied;
+    const input = productInput(await readJson(c.req));
+    if (!input) return c.json({ error: "invalid_input" }, 400);
+    if (!(await categoryIdsExist(c.env.DB, input.categoryIds)))
+      return c.json({ error: "invalid_categories" }, 400);
+    const current = await c.env.DB.prepare(
+      "SELECT stock_quantity,reserved_quantity FROM products WHERE id=?",
+    )
+      .bind(c.req.param("id"))
+      .first<{ stock_quantity: number; reserved_quantity: number }>();
+    if (!current) return c.json({ error: "not_found" }, 404);
+    if (input.stock < current.reserved_quantity)
+      return c.json(
+        {
+          error: "stock_below_reserved",
+          message: "예약된 수량보다 재고를 적게 설정할 수 없습니다.",
+        },
+        409,
+      );
+    const delta = input.stock - current.stock_quantity,
+      now = Date.now();
+    const statements = [
+      c.env.DB.prepare(
+        "UPDATE products SET sku=?,slug=?,name=?,description=?,price=?,compare_at_price=?,stock_quantity=?,status=?,image_key=?,product_type=?,requires_shipping=?,shipping_class=?,weight_grams=?,length_mm=?,width_mm=?,height_mm=?,seo_title=?,seo_description=?,tags_json=?,updated_at=? WHERE id=?",
+      ).bind(
+        input.sku || null,
+        input.slug,
+        input.name,
+        input.description,
+        input.price,
+        input.compareAtPrice ?? null,
+        input.stock,
+        input.status,
+        input.imageKey || null,
+        input.productType,
+        input.requiresShipping ? 1 : 0,
+        input.shippingClass,
+        input.weightGrams ?? null,
+        input.lengthMm ?? null,
+        input.widthMm ?? null,
+        input.heightMm ?? null,
+        input.seoTitle,
+        input.seoDescription,
+        input.tagsJson,
+        now,
+        c.req.param("id"),
+      ),
+      auditFor(c, "product.update", "product", c.req.param("id"), {
+        status: input.status,
+        stockDelta: delta,
+        productType: input.productType,
+      }),
+      c.env.DB.prepare(
+        `DELETE FROM product_category_assignments WHERE product_id=?`,
+      ).bind(c.req.param("id")),
+      ...input.categoryIds.map((categoryId, index) =>
+        c.env.DB.prepare(
+          `INSERT INTO product_category_assignments(product_id,category_id,is_primary,created_at) VALUES(?,?,?,?)`,
+        ).bind(c.req.param("id"), categoryId, index === 0 ? 1 : 0, now),
+      ),
+    ];
+    if (delta)
+      statements.push(
+        c.env.DB.prepare(
+          "INSERT INTO inventory_movements(id,product_id,quantity_delta,reason,created_at) VALUES(?,?,?,?,?)",
+        ).bind(
+          randomHex(16),
+          c.req.param("id"),
+          delta,
+          "admin_adjustment",
+          now,
+        ),
+      );
+    await c.env.DB.batch(statements);
+    await syncMediaUsage(
+      c.env.DB,
+      input.imageKey,
+      "product",
+      c.req.param("id"),
+      "image",
+    );
+    return c.json({ ok: true });
+  });
+  app.post("/api/admin/shop/categories", async (c) => {
+    const denied = requireApiPermission(c, "shop.manage");
+    if (denied) return denied;
+    const data = await readJson(c.req),
+      name = requiredText(data.name, 1, 100),
+      slug = slugValue(data.slug),
+      description = optionalTextValue(data.description, 1000),
+      sortOrder = integerValue(data.sortOrder, 0, 100000);
+    if (!name || !slug || description === null || sortOrder === null)
+      return c.json({ error: "invalid_input" }, 400);
+    const id = randomHex(16),
+      now = Date.now();
+    try {
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          `INSERT INTO product_categories(id,name,slug,description,enabled,sort_order,created_at,updated_at) VALUES(?,?,?,?,1,?,?,?)`,
+        ).bind(id, name, slug, description, sortOrder, now, now),
+        auditFor(c, "product_category.create", "product_category", id, {
+          name,
+          slug,
+        }),
+      ]);
+    } catch {
+      return c.json(
+        { error: "category_conflict", message: "이미 사용 중인 슬러그입니다." },
+        409,
+      );
+    }
+    return c.json({ ok: true, id }, 201);
+  });
+  app.post("/api/admin/shop/inventory/:id/adjust", async (c) => {
+    const denied = requireApiPermission(c, "shop.manage");
+    if (denied) return denied;
+    const data = await readJson(c.req),
+      delta = integerValue(data.quantityDelta, -1000000, 1000000),
+      reason = requiredText(data.reason, 2, 200);
+    if (delta === null || delta === 0 || !reason)
+      return c.json({ error: "invalid_input" }, 400);
+    const product = await c.env.DB.prepare(
+      `SELECT stock_quantity,reserved_quantity FROM products WHERE id=?`,
+    )
+      .bind(c.req.param("id"))
+      .first<{ stock_quantity: number; reserved_quantity: number }>();
+    if (!product) return c.json({ error: "not_found" }, 404);
+    const next = product.stock_quantity + delta;
+    if (next < product.reserved_quantity || next < 0)
+      return c.json(
+        {
+          error: "stock_below_reserved",
+          message: "예약 수량보다 재고를 낮출 수 없습니다.",
+        },
+        409,
+      );
+    const now = Date.now();
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `UPDATE products SET stock_quantity=?,updated_at=? WHERE id=?`,
+      ).bind(next, now, c.req.param("id")),
+      c.env.DB.prepare(
+        `INSERT INTO inventory_movements(id,product_id,quantity_delta,reason,reference_type,reference_id,created_at) VALUES(?,?,?,?,?,?,?)`,
+      ).bind(
+        randomHex(16),
+        c.req.param("id"),
+        delta,
+        reason,
+        "admin",
+        c.get("adminActor").username,
+        now,
+      ),
+      auditFor(c, "inventory.adjust", "product", c.req.param("id"), {
+        delta,
+        reason,
+        next,
+      }),
+    ]);
+    return c.json({ ok: true, stock: next });
+  });
+  app.post("/api/admin/shop/orders/:id/notes", async (c) => {
+    const denied = requireApiPermission(c, "orders.fulfill");
+    if (denied) return denied;
+    const data = await readJson(c.req),
+      visibility = String(data.visibility || ""),
+      body = requiredText(data.body, 1, 2000);
+    if (!["internal", "customer"].includes(visibility) || !body)
+      return c.json({ error: "invalid_input" }, 400);
+    const order = await c.env.DB.prepare(`SELECT id FROM orders WHERE id=?`)
+      .bind(c.req.param("id"))
+      .first();
+    if (!order) return c.json({ error: "not_found" }, 404);
+    const id = randomHex(16),
+      now = Date.now(),
+      actor = c.get("adminActor").username;
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO order_notes(id,order_id,visibility,body,author_id,created_at) VALUES(?,?,?,?,?,?)`,
+      ).bind(id, c.req.param("id"), visibility, body, actor, now),
+      auditFor(c, "order.note.create", "order", c.req.param("id"), {
+        visibility,
+        noteId: id,
+      }),
+    ]);
+    return c.json({ ok: true, id }, 201);
+  });
+  app.post("/api/admin/shop/orders/bulk", async (c) => {
+    const denied = requireApiPermission(c, "orders.fulfill");
+    if (denied) return denied;
+    const data = await readJson(c.req),
+      ids = [...new Set(Array.isArray(data.ids) ? data.ids.map(String) : [])],
+      status = String(data.action || "") as OrderStatus;
+    if (
+      !ids.length ||
+      ids.length > 100 ||
+      ids.some((id) => !/^[a-f0-9]{32}$/.test(id)) ||
+      !["preparing", "completed", "cancelled"].includes(status)
+    )
+      return c.json({ error: "invalid_input" }, 400);
+    let updated = 0;
+    const skipped: string[] = [];
+    for (const id of ids) {
+      const result = await transitionOrder(
+        c.env.DB,
+        id,
+        status,
+        c.get("adminActor").username,
+      );
+      if (result.status === 200) {
+        updated++;
+        await auditFor(c, "order.transition.bulk", "order", id, {
+          status,
+        }).run();
+      } else skipped.push(id);
+    }
+    return c.json({ ok: true, updated, skipped });
+  });
+  app.post("/api/admin/shop/orders/:id/transition", async (c) => {
+    const denied = requireApiPermission(c, "orders.fulfill");
+    if (denied) return denied;
+    const data = await readJson(c.req);
+    const status = String(data.status || "") as OrderStatus;
+    if (!["preparing", "shipped", "completed", "cancelled"].includes(status))
+      return c.json({ error: "invalid_status" }, 400);
+    const actor = c.get("adminActor");
+    const result = await transitionOrder(
+      c.env.DB,
+      c.req.param("id"),
+      status,
+      actor.username,
+      {
+        carrier: String(data.carrier || ""),
+        trackingNumber: String(data.trackingNumber || ""),
+      },
+    );
+    if (result.status === 200)
+      await auditFor(c, "order.transition", "order", c.req.param("id"), {
+        status,
+      }).run();
+    return c.json(result.body, result.status as 200 | 400 | 404 | 409);
+  });
+  app.post("/api/admin/shop/orders/:id/refunds", async (c) => {
+    const denied = requireApiPermission(c, "payments.refund");
+    if (denied) return denied;
+    const data = await readJson(c.req);
+    const amount = integerValue(data.amount, 1, 1_000_000_000);
+    if (amount === null) return c.json({ error: "invalid_amount" }, 400);
+    const result = await requestRefund(
+      c.env,
+      c.req.param("id"),
+      amount,
+      String(data.reason || ""),
+      c.get("adminActor").username,
+    );
+    if (result.status === 201)
+      await auditFor(c, "refund.request", "order", c.req.param("id"), {
+        amount,
+      }).run();
+    return c.json(result.body, result.status as 201 | 400 | 404 | 409);
+  });
+  app.post("/api/admin/shop/refunds/:id/manual-status", async (c) => {
+    const denied = requireApiPermission(c, "payments.refund");
+    if (denied) return denied;
+    const data = await readJson(c.req),
+      action = String(data.action || "");
+    if (!["completed", "failed"].includes(action))
+      return c.json({ error: "invalid_input" }, 400);
+    const row = await c.env.DB.prepare(
+      `SELECT r.id,r.amount,r.status,p.provider,p.provider_payment_id FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE r.id=?`,
+    )
+      .bind(c.req.param("id"))
+      .first<{
+        id: string;
+        amount: number;
+        status: string;
+        provider: string;
+        provider_payment_id: string;
+      }>();
+    if (!row) return c.json({ error: "not_found" }, 404);
+    if (row.provider !== "manual" || row.status !== "requested")
+      return c.json({ error: "invalid_refund_state" }, 409);
+    const event = {
+      provider: "manual",
+      eventId: `manual-refund:${row.id}:${action}`,
+      paymentId: row.provider_payment_id,
+      type: (action === "completed" ? "refund.completed" : "refund.failed") as
+        | "refund.completed"
+        | "refund.failed",
+      amount: row.amount,
+      refundId: row.id,
+      providerRefundId: action === "completed" ? `manual_${row.id}` : undefined,
+    };
+    const result = await processPaymentWebhook(
+      c.env,
+      event,
+      JSON.stringify(event),
+    );
+    if (result.status === 200)
+      await auditFor(c, `refund.manual.${action}`, "refund", row.id, {
+        amount: row.amount,
+      }).run();
+    return c.json(result.body, result.status as 200 | 400 | 422);
+  });
+  app.post("/api/admin/shop/settings", async (c) => {
+    const denied = requireApiPermission(c, "shop.manage");
+    if (denied) return denied;
+    const data = await readJson(c.req);
+    const shippingFee = integerValue(data.shippingFee, 0, 10_000_000),
+      freeShippingThreshold = integerValue(
+        data.freeShippingThreshold,
+        0,
+        1_000_000_000,
+      ),
+      autoCompleteDays = integerValue(data.autoCompleteDays, 1, 90),
+      provider = String(data.paymentProvider || "");
+    if (
+      shippingFee === null ||
+      freeShippingThreshold === null ||
+      autoCompleteDays === null ||
+      provider !== "webhook"
+    )
+      return c.json({ error: "invalid_input" }, 400);
+    const values: Record<string, string> = {
+      shop_shipping_fee: String(shippingFee),
+      shop_free_shipping_threshold: String(freeShippingThreshold),
+      shop_block_insufficient_stock:
+        data.blockInsufficientStock === true ? "1" : "0",
+      shop_auto_complete_days: String(autoCompleteDays),
+      shop_payment_provider: provider,
+    };
+    const now = Date.now();
+    await c.env.DB.batch([
+      ...shopSettingKeys
+        .filter((key) => key in values)
+        .map((key) =>
+          c.env.DB.prepare(
+            `INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at`,
+          ).bind(key, values[key], now),
+        ),
+      auditFor(c, "shop.settings.update", "settings", "shop", values),
+    ]);
+    return c.json({ ok: true });
+  });
 }
 
 export function registerShopAdminCmsPages(app: Hono<AppEnv>) {
-  app.get('/admin/shop/orders', (c) => c.redirect('/admin/shop?view=orders', 301));
-  app.get('/admin/shop/orders/refunds', (c) => c.redirect('/admin/shop/refunds', 301));
+  app.get("/admin/shop/orders", (c) =>
+    c.redirect("/admin/shop?view=orders", 301),
+  );
+  app.get("/admin/shop/orders/refunds", (c) =>
+    c.redirect("/admin/shop/refunds", 301),
+  );
 }
