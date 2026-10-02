@@ -870,23 +870,25 @@ app.get('/admin', async (c) => {
       : Promise.resolve(null),
     moduleIds.has('posts')
       ? c.env.DB.prepare(
-        `SELECT CASE board WHEN 'case' THEN 'cases' WHEN 'faq' THEN 'faqs' WHEN 'activity' THEN 'activities' ELSE 'posts' END kind,
-           COUNT(*) count,
-           SUM(CASE WHEN status='published' OR (status='scheduled' AND scheduled_at<=?) THEN 1 ELSE 0 END) published
-         FROM posts WHERE deleted_at IS NULL GROUP BY board`,
-      ).bind(Date.now()).all<{ kind: string; count: number; published: number }>()
-      : Promise.resolve({ results: [] as Array<{ kind: string; count: number; published: number }> }),
+        `SELECT b.slug,b.name,COUNT(p.id) count,
+           COALESCE(SUM(CASE WHEN p.status='published' OR (p.status='scheduled' AND p.scheduled_at<=?) THEN 1 ELSE 0 END),0) published
+         FROM boards b LEFT JOIN posts p ON p.board=b.slug AND p.deleted_at IS NULL
+         WHERE b.enabled=1 GROUP BY b.slug,b.name ORDER BY b.name,b.slug`,
+      ).bind(Date.now()).all<{ slug: string; name: string; count: number; published: number }>()
+      : Promise.resolve({ results: [] as Array<{ slug: string; name: string; count: number; published: number }> }),
   ]);
   const countRows = countResult.results;
   const counts = Object.fromEntries(countRows.map((row) => [row.status, row.count]));
   counts.newUsers = Number(newUsers?.count || 0);
   counts.newPosts = Number(newPosts?.count || 0);
   counts.newOrders = Number(newOrders?.count || 0);
-  const contentRows = contentResult.results;
-  const contentCounts = Object.fromEntries(
-    contentRows.flatMap((row) => [[row.kind, Number(row.count)], [`published${row.kind[0].toUpperCase()}${row.kind.slice(1)}`, Number(row.published || 0)]]),
-  );
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminDashboardPage(counts, recentResult.results, contentCounts)));
+  const contentBoards = contentResult.results.map((row) => ({
+    slug: row.slug,
+    name: row.name,
+    count: Number(row.count || 0),
+    published: Number(row.published || 0),
+  }));
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminDashboardPage(counts, recentResult.results, contentBoards)));
 });
 app.get('/admin/inquiries', async (c) => {
   const denied = await requireAdminPage(c, 'inquiries.read');

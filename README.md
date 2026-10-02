@@ -24,7 +24,7 @@ npm run dev
 
 검증 명령은 `npm run typecheck`와 `npm run build`다. 로컬 Secret은 Git에서 제외된 `.dev.vars`에만 둔다.
 
-`migrations/013_admin_template.sql`은 게시판·댓글·첨부·캡차·문의·답변 이력과 기본 게시판을 추가한다. `src/index.ts`, `src/site.ts`, `src/styles.ts`, `src/client.ts`가 실제 Worker에서 사용하는 관리자 템플릿 소스이며, `reference/`는 원본 결합 예시로 보존한다.
+`migrations/013_admin_template.sql`은 게시판 스키마·댓글·첨부·캡차·문의·답변 이력을 추가하고, 게시판은 설치 후 관리자 화면에서 직접 만든다. 기존 설치에 남아 있던 무변경 기본 시드는 `migrations/014_remove_default_boards.sql`에서 정리한다. `src/index.ts`, `src/site.ts`, `src/styles.ts`, `src/client.ts`가 실제 Worker에서 사용하는 관리자 템플릿 소스이며, `reference/`는 원본 결합 예시로 보존한다.
 
 ## 다른 프로젝트에서 사용
 

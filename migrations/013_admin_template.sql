@@ -159,16 +159,7 @@ CREATE TABLE IF NOT EXISTS inquiry_status_history (
 );
 CREATE INDEX IF NOT EXISTS idx_inquiry_status_history_inquiry ON inquiry_status_history(inquiry_id,created_at DESC,id DESC);
 
-INSERT OR IGNORE INTO boards(
-  slug,name,board_type,description,enabled,admin_menu_posts_enabled,categories_enabled,comments_enabled,
-  attachments_enabled,private_enabled,member_only,search_enabled,write_access,comment_access,approval_policy,
-  posts_per_page,default_sort,date_format,editor_type,max_attachment_bytes,captcha_enabled,seo_title,seo_description,
-  created_at,updated_at
-) VALUES
-  ('notice','게시판','post','공지와 일반 게시물을 관리합니다.',1,1,1,1,1,1,0,1,'admin','public','guest',20,'updated_desc','YYYY.MM.DD','rich',10485760,1,'','',0,0),
-  ('faq','FAQ','faq','자주 묻는 질문과 답변을 관리합니다.',1,1,1,0,0,0,0,1,'admin','disabled','none',20,'updated_desc','YYYY.MM.DD','rich',0,0,'','',0,0),
-  ('case','상담사례','case','익명화한 사례 콘텐츠를 관리합니다.',1,1,1,0,1,0,0,1,'admin','disabled','none',20,'updated_desc','YYYY.MM.DD','rich',10485760,0,'','',0,0),
-  ('activity','대외활동','activity','강의·출판·칼럼·수상 이력을 관리합니다.',1,1,1,0,1,0,0,1,'admin','disabled','none',20,'display_asc','YYYY.MM.DD','rich',10485760,0,'','',0,0);
+-- Board rows are intentionally empty. Each site creates only the boards it uses.
 
 INSERT OR IGNORE INTO site_settings(setting_key,setting_value,updated_at)
 VALUES('enabled_modules','["dashboard","users","inquiries","posts","media","shop","lms","shop-lms","operations","modules","settings"]',0);

@@ -492,7 +492,7 @@ type DashboardAction = {
 
 const dashboardActionCatalog: Array<Omit<DashboardAction, 'count'>> = [
   { moduleId: 'inquiries', label: '문의 확인', href: '/admin/inquiries' },
-  { moduleId: 'posts', label: '게시판 관리', href: '/admin/boards/notice' },
+  { moduleId: 'posts', label: '게시판 관리', href: '/admin/boards' },
   { moduleId: 'users', label: '회원 관리', href: '/admin/users' },
   { moduleId: 'shop', label: '판매 관리', href: '/admin/shop' },
   { moduleId: 'lms', label: '교육 관리', href: '/admin/lms' },
@@ -500,10 +500,17 @@ const dashboardActionCatalog: Array<Omit<DashboardAction, 'count'>> = [
   { moduleId: 'operations', label: '운영 상태', href: '/admin/operations' },
 ];
 
+type DashboardContentBoard = {
+  slug: string;
+  name: string;
+  count: number;
+  published: number;
+};
+
 type DashboardContext = {
   counts: Record<string, number>;
   recent: InquiryListRow[];
-  contentCounts: Record<string, number>;
+  contentBoards: DashboardContentBoard[];
   enabledIds: ReadonlySet<string>;
 };
 
@@ -550,13 +557,7 @@ function dashboardInquiryPanel(context: DashboardContext) {
 }
 
 function dashboardContentPanel(context: DashboardContext) {
-  const metrics: Array<[string, string, string, string]> = [
-    ['cases', '상담사례', '/admin/boards/case', 'publishedCases'],
-    ['faqs', 'FAQ', '/admin/boards/faq', 'publishedFaqs'],
-    ['posts', '게시판', '/admin/boards/notice', 'publishedPosts'],
-    ['activities', '대외활동', '/admin/boards/activity', 'publishedActivities'],
-  ];
-  return html`<section class="panel dashboard-content-panel"><div class="panel-heading"><div><p class="eyebrow">공개 콘텐츠</p><h2>콘텐츠 현황</h2></div><a class="text-link" href="/admin/boards/notice">콘텐츠 관리</a></div><div class="content-metrics">${metrics.map(([key, label, href, publishedKey]) => html`<a class="content-metric" href=${href} aria-label="${`${label} 전체 ${context.contentCounts[key] ?? 0}개, 공개 ${context.contentCounts[publishedKey] ?? 0}개`}"><span class="content-metric-name">${label}</span><span class="content-metric-total"><small>전체</small><strong>${context.contentCounts[key] ?? 0}</strong></span><span class="content-metric-published"><small>공개</small><b>${context.contentCounts[publishedKey] ?? 0}</b></span></a>`)}</div></section>`;
+  return html`<section class="panel dashboard-content-panel"><div class="panel-heading"><div><p class="eyebrow">공개 콘텐츠</p><h2>콘텐츠 현황</h2></div><a class="text-link" href="/admin/boards">콘텐츠 관리</a></div>${context.contentBoards.length ? html`<div class="content-metrics">${context.contentBoards.map((board) => html`<a class="content-metric" href=${`/admin/boards/${encodeURIComponent(board.slug)}`} aria-label="${`${board.name} 전체 ${board.count}개, 공개 ${board.published}개`}"><span class="content-metric-name">${board.name}</span><span class="content-metric-total"><small>전체</small><strong>${board.count}</strong></span><span class="content-metric-published"><small>공개</small><b>${board.published}</b></span></a>`)}</div>` : html`<div class="empty admin-empty"><strong>등록된 게시판이 없습니다.</strong><p>게시판을 추가하면 콘텐츠 현황이 여기에 표시됩니다.</p><a class="button ghost small" href="/admin/boards?drawer=add">게시판 추가</a></div>`}</section>`;
 }
 
 function dashboardFeaturePanel(actions: DashboardAction[], canConfigure: boolean) {
@@ -566,8 +567,8 @@ function dashboardFeaturePanel(actions: DashboardAction[], canConfigure: boolean
   return html`<section class="panel admin-empty dashboard-empty-panel"><strong>아직 활성화된 운영 기능이 없습니다.</strong><p>기능 구성에서 사용할 메뉴를 선택하면 대시보드가 자동으로 채워집니다.</p>${canConfigure ? html`<a class="button ghost small" href="/admin/modules">기능 구성 열기</a>` : ''}</section>`;
 }
 
-export function adminDashboardPage(counts: Record<string, number>, recent: InquiryListRow[], contentCounts: Record<string, number> = {}, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
-  const context: DashboardContext = { counts, recent, contentCounts, enabledIds };
+export function adminDashboardPage(counts: Record<string, number>, recent: InquiryListRow[], contentBoards: DashboardContentBoard[] = [], enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
+  const context: DashboardContext = { counts, recent, contentBoards, enabledIds };
   const actions = dashboardActions(context);
   const hasInquiries = enabledIds.has('inquiries');
   const hasPosts = enabledIds.has('posts');
