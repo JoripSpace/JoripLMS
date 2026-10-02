@@ -22,7 +22,13 @@ export const adminPermissions = [
   'content.publish',
   'shop.read',
   'shop.manage',
+  'shop.settings.manage',
+  'inventory.manage',
   'orders.fulfill',
+  'orders.export',
+  'customer_data.read',
+  'payments.read',
+  'payments.manage',
   'payments.refund',
   'lms.read',
   'lms.manage',
@@ -43,7 +49,7 @@ export type AdminPermission = (typeof adminPermissions)[number];
 
 const allPermissions = new Set<AdminPermission>(adminPermissions);
 const readPermissions = new Set<AdminPermission>(
-  adminPermissions.filter((permission) => permission.endsWith('.read')),
+  adminPermissions.filter((permission) => permission.endsWith('.read') && permission !== 'customer_data.read'),
 );
 
 const rolePermissions: Record<AdminRole, ReadonlySet<AdminPermission>> = {
@@ -70,7 +76,13 @@ const rolePermissions: Record<AdminRole, ReadonlySet<AdminPermission>> = {
     'users.read',
     'shop.read',
     'shop.manage',
+    'shop.settings.manage',
+    'inventory.manage',
     'orders.fulfill',
+    'orders.export',
+    'customer_data.read',
+    'payments.read',
+    'payments.manage',
     'payments.refund',
     'media.read',
     'media.manage',

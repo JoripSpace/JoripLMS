@@ -1,9 +1,10 @@
 const SHOP_TRIGGER_NAMES = [
-  'trg_inventory_reservation_before_insert',
-  'trg_inventory_reservation_after_insert',
-  'trg_inventory_reservation_consume',
-  'trg_inventory_reservation_release',
-  'trg_products_stock_not_below_reserved',
+  'trg_inventory_reservation_before_insert_v2',
+  'trg_inventory_reservation_after_insert_v2',
+  'trg_inventory_reservation_consume_v2',
+  'trg_inventory_reservation_release_v2',
+  'trg_products_stock_not_below_reserved_v2',
+  'trg_variants_stock_not_below_reserved_v2',
   'trg_refund_before_insert',
   'trg_refund_after_insert',
   'trg_refund_complete',
@@ -11,21 +12,27 @@ const SHOP_TRIGGER_NAMES = [
 ] as const;
 
 const SHOP_TRIGGER_SQL = [
-  `CREATE TRIGGER IF NOT EXISTS trg_inventory_reservation_before_insert
+  `CREATE TRIGGER IF NOT EXISTS trg_inventory_reservation_before_insert_v2
    BEFORE INSERT ON inventory_reservations WHEN NEW.status = 'active'
    BEGIN
      SELECT CASE WHEN NOT EXISTS (
        SELECT 1 FROM products WHERE id = NEW.product_id AND status = 'active'
          AND stock_quantity - reserved_quantity >= NEW.quantity
      ) THEN RAISE(ABORT, 'insufficient_stock') END;
+     SELECT CASE WHEN NEW.variant_id IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM product_variants WHERE id = NEW.variant_id AND product_id = NEW.product_id
+         AND status = 'active' AND stock_quantity - reserved_quantity >= NEW.quantity
+     ) THEN RAISE(ABORT, 'insufficient_variant_stock') END;
    END`,
-  `CREATE TRIGGER IF NOT EXISTS trg_inventory_reservation_after_insert
+  `CREATE TRIGGER IF NOT EXISTS trg_inventory_reservation_after_insert_v2
    AFTER INSERT ON inventory_reservations WHEN NEW.status = 'active'
    BEGIN
      UPDATE products SET reserved_quantity = reserved_quantity + NEW.quantity
      WHERE id = NEW.product_id;
+     UPDATE product_variants SET reserved_quantity = reserved_quantity + NEW.quantity, updated_at = NEW.updated_at
+     WHERE id = NEW.variant_id;
    END`,
-  `CREATE TRIGGER IF NOT EXISTS trg_inventory_reservation_consume
+  `CREATE TRIGGER IF NOT EXISTS trg_inventory_reservation_consume_v2
    AFTER UPDATE OF status ON inventory_reservations
    WHEN OLD.status = 'active' AND NEW.status = 'consumed'
    BEGIN
@@ -34,8 +41,13 @@ const SHOP_TRIGGER_SQL = [
          stock_quantity = stock_quantity - NEW.quantity,
          updated_at = NEW.updated_at
      WHERE id = NEW.product_id;
+     UPDATE product_variants
+     SET reserved_quantity = reserved_quantity - NEW.quantity,
+         stock_quantity = stock_quantity - NEW.quantity,
+         updated_at = NEW.updated_at
+     WHERE id = NEW.variant_id;
    END`,
-  `CREATE TRIGGER IF NOT EXISTS trg_inventory_reservation_release
+  `CREATE TRIGGER IF NOT EXISTS trg_inventory_reservation_release_v2
    AFTER UPDATE OF status ON inventory_reservations
    WHEN OLD.status = 'active' AND NEW.status IN ('released','expired')
    BEGIN
@@ -43,12 +55,22 @@ const SHOP_TRIGGER_SQL = [
      SET reserved_quantity = reserved_quantity - NEW.quantity,
          updated_at = NEW.updated_at
      WHERE id = NEW.product_id;
+     UPDATE product_variants
+     SET reserved_quantity = reserved_quantity - NEW.quantity,
+         updated_at = NEW.updated_at
+     WHERE id = NEW.variant_id;
    END`,
-  `CREATE TRIGGER IF NOT EXISTS trg_products_stock_not_below_reserved
+  `CREATE TRIGGER IF NOT EXISTS trg_products_stock_not_below_reserved_v2
    BEFORE UPDATE OF stock_quantity ON products
    WHEN NEW.stock_quantity < NEW.reserved_quantity
    BEGIN
      SELECT RAISE(ABORT, 'stock_below_reserved');
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS trg_variants_stock_not_below_reserved_v2
+   BEFORE UPDATE OF stock_quantity ON product_variants
+   WHEN NEW.stock_quantity < NEW.reserved_quantity
+   BEGIN
+     SELECT RAISE(ABORT, 'variant_stock_below_reserved');
    END`,
   `CREATE TRIGGER IF NOT EXISTS trg_refund_before_insert
    BEFORE INSERT ON refunds WHEN NEW.status = 'requested'

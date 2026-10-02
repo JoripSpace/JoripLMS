@@ -7,8 +7,8 @@ import {
   orderTotals,
   validRefundAmount,
 } from '../src/modules/shop/domain.ts';
-import { shopSettingsFromRows } from '../src/modules/shop/settings.ts';
-import { verifyWebhookSignature } from '../src/modules/shop/service.ts';
+import { readShippingAmount, shopSettingsFromRows } from '../src/modules/shop/settings.ts';
+import { verifyWebhookSignature, verifyWebhookTimestamp } from '../src/modules/shop/service.ts';
 import { hashOpaqueToken } from '../src/security.ts';
 import { validateModuleConfiguration } from '../src/admin/modules.ts';
 
@@ -31,6 +31,15 @@ test('비정상 수량과 빈 장바구니를 거부한다', () => {
   assert.equal(normalizeCheckoutItems([{ productId: 'not-an-id', quantity: 1 }]), null);
 });
 
+test('같은 상품의 서로 다른 옵션은 별도 품목으로 유지한다', () => {
+  const productId='a'.repeat(32),first='b'.repeat(32),second='c'.repeat(32);
+  assert.deepEqual(normalizeCheckoutItems([
+    {productId,variantId:first,quantity:1},{productId,variantId:second,quantity:2},{productId,variantId:first,quantity:2},
+  ]),[
+    {productId,variantId:first,quantity:3},{productId,variantId:second,quantity:2},
+  ]);
+});
+
 test('상품 합계와 무료배송 기준을 서버 규칙으로 계산한다', () => {
   const items = [
     { productId: 'a', unitPrice: 12_000, quantity: 2 },
@@ -38,6 +47,14 @@ test('상품 합계와 무료배송 기준을 서버 규칙으로 계산한다',
   ];
   assert.deepEqual(orderTotals(items, 3_000, 50_000), { subtotal: 30_000, shipping: 3_000, discount: 0, total: 33_000 });
   assert.deepEqual(orderTotals(items, 3_000, 30_000), { subtotal: 30_000, shipping: 0, discount: 0, total: 30_000 });
+});
+
+test('배송 권역은 우편번호 prefix와 무료배송 기준을 적용한다',async()=>{
+  const rows=[{postal_patterns_json:'["63"]',method_type:'flat_rate',fee_amount:6000,free_over_amount:100000},{postal_patterns_json:'[]',method_type:'flat_rate',fee_amount:3000,free_over_amount:50000}];
+  const db={prepare(){return{async all(){return{results:rows}}}}} as unknown as D1Database;
+  assert.equal(await readShippingAmount(db,'63123',40000,2500),6000);
+  assert.equal(await readShippingAmount(db,'63123',120000,2500),0);
+  assert.equal(await readShippingAmount(db,'04524',40000,2500),3000);
 });
 
 test('주문 상태는 허용된 방향으로만 전환한다', () => {
@@ -54,19 +71,29 @@ test('부분환불과 초과환불을 구분한다', () => {
 });
 
 test('쇼핑몰 설정은 허용 범위 밖 값을 안전한 기본값으로 복구한다', () => {
-  assert.deepEqual(shopSettingsFromRows({
+  const settings = shopSettingsFromRows({
     shop_shipping_fee: '-1',
     shop_free_shipping_threshold: '50000',
     shop_block_insufficient_stock: '0',
     shop_auto_complete_days: '999',
     shop_payment_provider: '../bad',
-  }), {
-    shippingFee: 0,
-    freeShippingThreshold: 50_000,
-    blockInsufficientStock: false,
-    autoCompleteDays: 7,
-    paymentProvider: 'webhook',
   });
+  assert.equal(settings.shippingFee, 0);
+  assert.equal(settings.freeShippingThreshold, 50_000);
+  assert.equal(settings.blockInsufficientStock, false);
+  assert.equal(settings.autoCompleteDays, 7);
+  assert.equal(settings.paymentProvider, 'webhook');
+  assert.equal(settings.operatingStatus, 'preparing');
+  assert.equal(settings.guestCheckout, false);
+  assert.equal(settings.holdStockMinutes, 15);
+});
+
+test('결제 웹훅 timestamp는 허용 시간 밖 요청과 잘못된 값을 거부한다', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(verifyWebhookTimestamp(String(now), now), true);
+  assert.equal(verifyWebhookTimestamp(String(Math.floor(now / 1000)), now), true);
+  assert.equal(verifyWebhookTimestamp(String(now - 301_000), now), false);
+  assert.equal(verifyWebhookTimestamp('not-a-time', now), false);
 });
 
 test('결제 웹훅은 올바른 서명만 통과시킨다', async () => {

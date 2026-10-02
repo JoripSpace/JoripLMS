@@ -85,6 +85,7 @@ import {
 import { registerUserAdminApi, registerUserAdminPages } from './modules/users/admin.ts';
 import { registerUserPublicRoutes } from './modules/users/public.ts';
 import { registerShopAdminApi, registerShopAdminCmsPages, registerShopAdminPages } from './modules/shop/admin.ts';
+import { registerShopOperationsApi, registerShopOperationsPages } from './modules/shop/operations-admin.ts';
 import { registerShopPublicRoutes } from './modules/shop/public.ts';
 import { registerLmsAdminApi, registerLmsAdminCmsPages, registerLmsAdminPages } from './modules/lms/admin.ts';
 import { registerLmsPublicRoutes } from './modules/lms/public.ts';
@@ -1204,6 +1205,7 @@ app.get('/admin/modules', async (c) => {
   return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminModulesPage(c.get('enabledModuleIds'))));
 });
 registerUserAdminPages(app);
+registerShopOperationsPages(app);
 registerShopAdminPages(app);
 registerShopAdminCmsPages(app);
 registerLmsAdminPages(app);
@@ -1926,6 +1928,7 @@ app.post('/api/admin/modules', async (c) => {
   return c.json({ ok: true });
 });
 registerUserAdminApi(app);
+registerShopOperationsApi(app);
 registerShopAdminApi(app);
 registerLmsAdminApi(app);
 registerOperationsAdminApi(app);

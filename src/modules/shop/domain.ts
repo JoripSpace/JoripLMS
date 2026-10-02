@@ -61,18 +61,23 @@ export function orderTotals(items: readonly PricedItem[], shippingFee: number, f
   return { subtotal, shipping, discount: 0, total: subtotal + shipping };
 }
 
-export function normalizeCheckoutItems(items: readonly { productId: string; quantity: number }[]) {
+export function normalizeCheckoutItems(items: readonly { productId: string; variantId?: string; quantity: number }[]) {
   const quantities = new Map<string, number>();
   for (const item of items) {
     const productId = String(item.productId || '');
+    const variantId = item.variantId ? String(item.variantId) : '';
     const quantity = Number(item.quantity);
-    if (!/^[a-f0-9]{32}$/.test(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) return null;
-    const combined = (quantities.get(productId) ?? 0) + quantity;
+    if (!/^[a-f0-9]{32}$/.test(productId) || (variantId && !/^[a-f0-9]{32}$/.test(variantId)) || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) return null;
+    const key = `${productId}:${variantId}`;
+    const combined = (quantities.get(key) ?? 0) + quantity;
     if (combined > 99) return null;
-    quantities.set(productId, combined);
+    quantities.set(key, combined);
   }
   if (!quantities.size || quantities.size > 50) return null;
-  return [...quantities].map(([productId, quantity]) => ({ productId, quantity }));
+  return [...quantities].map(([key, quantity]) => {
+    const [productId, variantId] = key.split(':');
+    return variantId ? { productId, variantId, quantity } : { productId, quantity };
+  });
 }
 
 export function legacyOrderStatus(status: OrderStatus) {

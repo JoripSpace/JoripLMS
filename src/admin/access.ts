@@ -39,3 +39,11 @@ export function requireApiPermission(c: Context<AppEnv>, permission: AdminPermis
   }
   return null;
 }
+
+export async function requirePagePermission(c: Context<AppEnv>, permission: AdminPermission) {
+  const actor = c.get('adminActor') || await readAdminSession(c);
+  if (!actor) return c.redirect('/admin/login');
+  c.set('adminActor', actor);
+  if (!hasPermission(actor.role, permission)) return c.text('이 기능을 사용할 권한이 없습니다.', 403);
+  return null;
+}

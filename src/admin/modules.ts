@@ -70,10 +70,14 @@ export const adminNavigation: AdminNavigationItem[] = [
   {
     id: 'shop', label: '판매', href: '/admin/shop', match: '/admin/shop', moduleId: 'shop', dividerBefore: true,
     children: [
+      { label: '쇼핑 대시보드', href: '/admin/shop/dashboard', match: '/admin/shop/dashboard', moduleId: 'shop' },
       { label: '상품', href: '/admin/shop', match: '/admin/shop', moduleId: 'shop' },
+      { label: '상품 옵션', href: '/admin/shop/variants', match: '/admin/shop/variants', moduleId: 'shop' },
       { label: '주문', href: '/admin/shop/orders', match: '/admin/shop/orders', moduleId: 'shop' },
       { label: '취소·환불', href: '/admin/shop/refunds', match: '/admin/shop/refunds', moduleId: 'shop' },
       { label: '재고', href: '/admin/shop/inventory', match: '/admin/shop/inventory', moduleId: 'shop' },
+      { label: '결제·PG', href: '/admin/shop/payments', match: '/admin/shop/payments', moduleId: 'shop' },
+      { label: '배송', href: '/admin/shop/shipping', match: '/admin/shop/shipping', moduleId: 'shop' },
       { label: '쇼핑몰 설정', href: '/admin/shop/settings', match: '/admin/shop/settings', moduleId: 'shop' },
     ],
   },

@@ -30,7 +30,7 @@ test('예약 만료는 한 주문의 모든 활성 예약을 함께 해제한다
   const batches:RecordedStatement[][]=[];
   const db={
     prepare(sql:string){
-      if(sql.includes('sqlite_schema'))return statement(sql,{count:9});
+      if(sql.includes('sqlite_schema'))return statement(sql,{count:10});
       if(sql.includes('SELECT DISTINCT r.order_id'))return statement(sql,null,[{order_id:'order-a'}]);
       return statement(sql);
     },
@@ -48,7 +48,7 @@ test('동일 결제 이벤트는 다시 처리하지 않고 성공 응답을 재
   let batchCalled=false;
   const db={
     prepare(sql:string){
-      if(sql.includes('sqlite_schema'))return statement(sql,{count:9});
+      if(sql.includes('sqlite_schema'))return statement(sql,{count:10});
       if(sql.includes('SELECT status,rejection_reason FROM payment_events'))return statement(sql,{status:'processed',rejection_reason:null});
       return statement(sql);
     },

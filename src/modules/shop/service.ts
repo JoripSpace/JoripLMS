@@ -5,7 +5,7 @@ import type { AppEnv } from '../../types.ts';
 import { canTransitionOrder, legacyOrderStatus, normalizeCheckoutItems, orderStatusAfterRefund, orderTotals, type OrderStatus, validRefundAmount } from './domain.ts';
 import { paymentProvider } from './payment.ts';
 import { ensureShopDatabaseInvariants } from './schema.ts';
-import { readShopSettings } from './settings.ts';
+import { readShippingAmount, readShopSettings } from './settings.ts';
 
 type Bindings = AppEnv['Bindings'];
 
@@ -15,6 +15,17 @@ type Product = {
   slug: string;
   name: string;
   price: number;
+  stock_quantity: number;
+  reserved_quantity: number;
+  status: string;
+};
+
+type ProductVariant = {
+  id: string;
+  product_id: string;
+  sku: string | null;
+  option_values_json: string;
+  price_adjustment: number;
   stock_quantity: number;
   reserved_quantity: number;
   status: string;
@@ -34,7 +45,7 @@ type OrderPayment = {
 };
 
 export type CheckoutInput = {
-  items: Array<{ productId: string; quantity: number }>;
+  items: Array<{ productId: string; variantId?: string; quantity: number }>;
   customer: { name: string; phone: string; postalCode: string; address: string; addressDetail: string };
 };
 
@@ -53,9 +64,9 @@ function checkoutInput(value: CheckoutInput) {
   return { items, customer: { name, phone, postalCode, address, addressDetail } };
 }
 
-function orderNumber(now: number) {
+function orderNumber(now: number, prefix = 'ORD') {
   const date = new Date(now).toISOString().slice(0, 10).replaceAll('-', '');
-  return `ORD-${date}-${randomHex(4).toUpperCase()}`;
+  return `${prefix}-${date}-${randomHex(4).toUpperCase()}`;
 }
 
 function isStockError(error: unknown) {
@@ -80,57 +91,83 @@ export async function createCheckout(
   if (claim.kind === 'in_progress') return { status: 409, body: { error: 'request_in_progress' } };
 
   try {
-    const placeholders = input.items.map(() => '?').join(',');
-    const { results: products } = await env.DB.prepare(
+    const productIds = [...new Set(input.items.map((item) => item.productId))];
+    const placeholders = productIds.map(() => '?').join(',');
+    const [{ results: products }, { results: variants }] = await Promise.all([env.DB.prepare(
       `SELECT id,sku,slug,name,price,stock_quantity,reserved_quantity,status FROM products WHERE id IN (${placeholders})`,
-    ).bind(...input.items.map((item) => item.productId)).all<Product>();
+    ).bind(...productIds).all<Product>(), env.DB.prepare(
+      `SELECT id,product_id,sku,option_values_json,price_adjustment,stock_quantity,reserved_quantity,status FROM product_variants WHERE product_id IN (${placeholders}) AND status<>'archived'`,
+    ).bind(...productIds).all<ProductVariant>()]);
     const productsById = new Map(products.map((product) => [product.id, product]));
-    if (products.length !== input.items.length || products.some((product) => product.status !== 'active')) {
+    const variantsById = new Map(variants.map((variant) => [variant.id, variant]));
+    const productsWithVariants = new Set(variants.map((variant) => variant.product_id));
+    if (products.length !== productIds.length || products.some((product) => product.status !== 'active')) {
       const result = { error: 'product_unavailable', message: '현재 구매할 수 없는 상품입니다.' };
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
       return { status: 409, body: result };
     }
     const pricedItems = input.items.map((item) => {
       const product = productsById.get(item.productId)!;
-      return { ...item, product, unitPrice: product.price };
+      const variant = item.variantId ? variantsById.get(item.variantId) : undefined;
+      return { ...item, product, variant, unitPrice: product.price + (variant?.price_adjustment ?? 0) };
     });
-    if (pricedItems.some((item) => item.quantity > item.product.stock_quantity - item.product.reserved_quantity)) {
+    if (pricedItems.some((item) => (productsWithVariants.has(item.productId) && !item.variant)
+      || (item.variant && (item.variant.product_id !== item.productId || item.variant.status !== 'active')))) {
+      const result = { error: 'variant_unavailable', message: '상품 옵션을 다시 선택해 주세요.' };
+      await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
+      return { status: 409, body: result };
+    }
+    if (pricedItems.some((item) => item.quantity > item.product.stock_quantity - item.product.reserved_quantity
+      || (item.variant && item.quantity > item.variant.stock_quantity - item.variant.reserved_quantity))) {
       const result = { error: 'insufficient_stock', message: '재고가 부족한 상품이 있습니다.' };
+      await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
+      return { status: 409, body: result };
+    }
+    const shopSettings = await readShopSettings(env.DB);
+    if (shopSettings.operatingStatus !== 'open') {
+      const result = { error: 'shop_not_accepting_orders', message: shopSettings.operatingStatus === 'paused' ? '현재 주문 접수가 일시 중지되었습니다.' : '쇼핑몰 운영 준비 중입니다.' };
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
       return { status: 409, body: result };
     }
     const now = Date.now();
     const orderId = randomHex(16);
     const paymentId = randomHex(16);
-    const expiresAt = now + 15 * 60_000;
-    const shopSettings = await readShopSettings(env.DB);
-    const totals = orderTotals(pricedItems, shopSettings.shippingFee, shopSettings.freeShippingThreshold);
-    const number = orderNumber(now);
+    const expiresAt = now + shopSettings.holdStockMinutes * 60_000;
+    const baseTotals = orderTotals(pricedItems, shopSettings.shippingFee, shopSettings.freeShippingThreshold);
+    const shipping = await readShippingAmount(env.DB,input.customer.postalCode,baseTotals.subtotal,baseTotals.shipping);
+    const totals = { ...baseTotals, shipping, total: baseTotals.subtotal + shipping - baseTotals.discount };
+    if (totals.total < shopSettings.minimumOrderAmount) {
+      const result = { error: 'minimum_order_amount', message: `최소 주문금액은 ${shopSettings.minimumOrderAmount}원입니다.` };
+      await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
+      return { status: 409, body: result };
+    }
+    const number = orderNumber(now, shopSettings.orderPrefix);
     const intent = await paymentProvider(shopSettings.paymentProvider).createIntent({
       orderId,
       orderNumber: number,
       amount: totals.total,
-      currency: 'KRW',
+      currency: shopSettings.currency,
     });
     const snapshot = await encryptJson(input.customer, env.DATA_ENCRYPTION_KEY);
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO orders(id,order_number,user_id,status,workflow_status,subtotal_amount,shipping_amount,discount_amount,total_amount,currency,
          customer_snapshot_cipher,reservation_expires_at,created_at,updated_at)
-         VALUES(?,?,?,'pending','pending_payment',?,?,?,?,'KRW',?,?,?,?)`,
-      ).bind(orderId, number, userId, totals.subtotal, totals.shipping, totals.discount, totals.total, snapshot, expiresAt, now, now),
+         VALUES(?,?,?,'pending','pending_payment',?,?,?,?,?,?,?, ?,?)`,
+      ).bind(orderId, number, userId, totals.subtotal, totals.shipping, totals.discount, totals.total, shopSettings.currency, snapshot, expiresAt, now, now),
       ...pricedItems.map((item) => env.DB.prepare(
-        `INSERT INTO order_items(id,order_id,product_id,product_sku,product_name,unit_price,quantity)
-         VALUES(?,?,?,?,?,?,?)`,
-      ).bind(randomHex(16), orderId, item.product.id, item.product.sku, item.product.name, item.product.price, item.quantity)),
+        `INSERT INTO order_items(id,order_id,product_id,variant_id,product_sku,product_name,variant_name,unit_price,quantity)
+         VALUES(?,?,?,?,?,?,?,?,?)`,
+      ).bind(randomHex(16), orderId, item.product.id, item.variant?.id ?? null, item.variant?.sku ?? item.product.sku, item.product.name,
+        item.variant ? Object.values(JSON.parse(item.variant.option_values_json) as Record<string,string>).join(' / ') : null, item.unitPrice, item.quantity)),
       env.DB.prepare(
-        `INSERT INTO payments(id,order_id,provider,provider_payment_id,status,amount,created_at,updated_at)
-         VALUES(?,?,?,?, 'requested',?,?,?)`,
-      ).bind(paymentId, orderId, intent.provider, intent.providerPaymentId, totals.total, now, now),
+        `INSERT INTO payments(id,order_id,provider,provider_payment_id,status,amount,currency,environment,created_at,updated_at)
+         VALUES(?,?,?,?, 'requested',?,?, 'test',?,?)`,
+      ).bind(paymentId, orderId, intent.provider, intent.providerPaymentId, totals.total, shopSettings.currency, now, now),
       ...pricedItems.map((item) => env.DB.prepare(
-        `INSERT INTO inventory_reservations(id,order_id,product_id,quantity,status,expires_at,created_at,updated_at)
-         VALUES(?,?,?,?,'active',?,?,?)`,
-      ).bind(randomHex(16), orderId, item.product.id, item.quantity, expiresAt, now, now)),
+        `INSERT INTO inventory_reservations(id,order_id,product_id,variant_id,quantity,status,expires_at,created_at,updated_at)
+         VALUES(?,?,?,?,?,'active',?,?,?)`,
+      ).bind(randomHex(16), orderId, item.product.id, item.variant?.id ?? null, item.quantity, expiresAt, now, now)),
       env.DB.prepare(
         `INSERT INTO order_status_history(id,order_id,previous_status,next_status,actor_type,actor_id,created_at)
          VALUES(?,?,NULL,'pending_payment','user',?,?)`,
@@ -143,7 +180,7 @@ export async function createCheckout(
       providerPaymentId: intent.providerPaymentId,
       checkoutUrl: intent.checkoutUrl,
       amount: totals.total,
-      currency: 'KRW',
+      currency: shopSettings.currency,
       expiresAt,
     };
     await completeIdempotency(env.DB, scope, idempotencyKey, 201, body);
@@ -234,6 +271,13 @@ export async function verifyWebhookSignature(rawBody: string, signature: string,
   return difference === 0;
 }
 
+export function verifyWebhookTimestamp(value: string, now = Date.now(), toleranceMs = 5 * 60_000) {
+  if (!/^\d{10,13}$/.test(value)) return false;
+  const parsed = Number(value);
+  const timestamp = value.length === 10 ? parsed * 1000 : parsed;
+  return Number.isSafeInteger(timestamp) && Math.abs(now - timestamp) <= toleranceMs;
+}
+
 export async function processPaymentWebhook(env: Bindings, event: PaymentWebhook, rawBody: string) {
   await ensureShopDatabaseInvariants(env.DB);
   const eventTypes = new Set(['payment.paid', 'payment.failed', 'refund.completed', 'refund.failed']);
@@ -262,7 +306,7 @@ export async function processPaymentWebhook(env: Bindings, event: PaymentWebhook
         env.DB.prepare(`UPDATE payments SET status='paid',paid_at=?,updated_at=? WHERE id=? AND status='requested'`).bind(now, now, order.payment_id),
         env.DB.prepare(`UPDATE inventory_reservations SET status='consumed',updated_at=? WHERE order_id=? AND status='active'`).bind(now, order.order_id),
         env.DB.prepare(`UPDATE orders SET status='paid',workflow_status='paid',updated_at=? WHERE id=? AND workflow_status='pending_payment'`).bind(now, order.order_id),
-        env.DB.prepare(`INSERT INTO inventory_movements(id,product_id,quantity_delta,reason,reference_type,reference_id,created_at) SELECT lower(hex(randomblob(16))),product_id,-quantity,'order_paid','order',order_id,? FROM inventory_reservations WHERE order_id=?`).bind(now, order.order_id),
+        env.DB.prepare(`INSERT INTO inventory_movements(id,product_id,variant_id,quantity_delta,reason,reference_type,reference_id,created_at) SELECT lower(hex(randomblob(16))),product_id,variant_id,-quantity,'order_paid','order',order_id,? FROM inventory_reservations WHERE order_id=?`).bind(now, order.order_id),
         env.DB.prepare(`INSERT INTO order_status_history(id,order_id,previous_status,next_status,actor_type,actor_id,created_at) VALUES(?,?,'pending_payment','paid','payment',?,?)`).bind(randomHex(16), order.order_id, event.provider, now),
         outboxStatement(env.DB, { eventType: 'order.paid', aggregateType: 'order', aggregateId: order.order_id, payload: { orderId: order.order_id, orderNumber: order.order_number } }),
       ]);
