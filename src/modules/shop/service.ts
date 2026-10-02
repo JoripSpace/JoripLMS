@@ -2,13 +2,16 @@ import { completeIdempotency, claimIdempotency, releaseIdempotency, requestHash,
 import { outboxStatement } from '../../platform/outbox.ts';
 import { encryptJson, hashOpaqueToken, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
-import { canTransitionOrder, legacyOrderStatus, orderStatusAfterRefund, type OrderStatus, validRefundAmount } from './domain.ts';
+import { canTransitionOrder, legacyOrderStatus, normalizeCheckoutItems, orderStatusAfterRefund, orderTotals, type OrderStatus, validRefundAmount } from './domain.ts';
+import { paymentProvider } from './payment.ts';
 import { ensureShopDatabaseInvariants } from './schema.ts';
+import { readShopSettings } from './settings.ts';
 
 type Bindings = AppEnv['Bindings'];
 
 type Product = {
   id: string;
+  sku: string | null;
   slug: string;
   name: string;
   price: number;
@@ -31,15 +34,14 @@ type OrderPayment = {
 };
 
 export type CheckoutInput = {
-  productId: string;
-  quantity: number;
+  items: Array<{ productId: string; quantity: number }>;
   customer: { name: string; phone: string; postalCode: string; address: string; addressDetail: string };
 };
 
 function checkoutInput(value: CheckoutInput) {
-  const quantity = Number(value.quantity);
+  const items = normalizeCheckoutItems(Array.isArray(value.items) ? value.items : []);
   const customer = value.customer;
-  if (!/^[a-f0-9]{32}$/.test(value.productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) return null;
+  if (!items) return null;
   if (!customer || typeof customer !== 'object') return null;
   const name = String(customer.name || '').trim();
   const phone = String(customer.phone || '').trim();
@@ -48,7 +50,7 @@ function checkoutInput(value: CheckoutInput) {
   const addressDetail = String(customer.addressDetail || '').trim();
   if (name.length < 2 || name.length > 80 || phone.length < 8 || phone.length > 30) return null;
   if (!postalCode || postalCode.length > 20 || !address || address.length > 250 || addressDetail.length > 250) return null;
-  return { productId: value.productId, quantity, customer: { name, phone, postalCode, address, addressDetail } };
+  return { items, customer: { name, phone, postalCode, address, addressDetail } };
 }
 
 function orderNumber(now: number) {
@@ -78,47 +80,72 @@ export async function createCheckout(
   if (claim.kind === 'in_progress') return { status: 409, body: { error: 'request_in_progress' } };
 
   try {
-    const product = await env.DB.prepare(
-      `SELECT id,slug,name,price,stock_quantity,reserved_quantity,status FROM products WHERE id=?`,
-    ).bind(input.productId).first<Product>();
-    if (!product || product.status !== 'active') {
+    const placeholders = input.items.map(() => '?').join(',');
+    const { results: products } = await env.DB.prepare(
+      `SELECT id,sku,slug,name,price,stock_quantity,reserved_quantity,status FROM products WHERE id IN (${placeholders})`,
+    ).bind(...input.items.map((item) => item.productId)).all<Product>();
+    const productsById = new Map(products.map((product) => [product.id, product]));
+    if (products.length !== input.items.length || products.some((product) => product.status !== 'active')) {
       const result = { error: 'product_unavailable', message: '현재 구매할 수 없는 상품입니다.' };
+      await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
+      return { status: 409, body: result };
+    }
+    const pricedItems = input.items.map((item) => {
+      const product = productsById.get(item.productId)!;
+      return { ...item, product, unitPrice: product.price };
+    });
+    if (pricedItems.some((item) => item.quantity > item.product.stock_quantity - item.product.reserved_quantity)) {
+      const result = { error: 'insufficient_stock', message: '재고가 부족한 상품이 있습니다.' };
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
       return { status: 409, body: result };
     }
     const now = Date.now();
     const orderId = randomHex(16);
-    const itemId = randomHex(16);
     const paymentId = randomHex(16);
-    const providerPaymentId = `pay_${randomHex(12)}`;
-    const reservationId = randomHex(16);
     const expiresAt = now + 15 * 60_000;
-    const total = product.price * input.quantity;
+    const shopSettings = await readShopSettings(env.DB);
+    const totals = orderTotals(pricedItems, shopSettings.shippingFee, shopSettings.freeShippingThreshold);
+    const number = orderNumber(now);
+    const intent = await paymentProvider(shopSettings.paymentProvider).createIntent({
+      orderId,
+      orderNumber: number,
+      amount: totals.total,
+      currency: 'KRW',
+    });
     const snapshot = await encryptJson(input.customer, env.DATA_ENCRYPTION_KEY);
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO orders(id,order_number,user_id,status,workflow_status,total_amount,currency,
+        `INSERT INTO orders(id,order_number,user_id,status,workflow_status,subtotal_amount,shipping_amount,discount_amount,total_amount,currency,
          customer_snapshot_cipher,reservation_expires_at,created_at,updated_at)
-         VALUES(?,?,?,'pending','pending_payment',?,'KRW',?,?,?,?)`,
-      ).bind(orderId, orderNumber(now), userId, total, snapshot, expiresAt, now, now),
-      env.DB.prepare(
-        `INSERT INTO order_items(id,order_id,product_id,product_name,unit_price,quantity)
-         VALUES(?,?,?,?,?,?)`,
-      ).bind(itemId, orderId, product.id, product.name, product.price, input.quantity),
+         VALUES(?,?,?,'pending','pending_payment',?,?,?,?,'KRW',?,?,?,?)`,
+      ).bind(orderId, number, userId, totals.subtotal, totals.shipping, totals.discount, totals.total, snapshot, expiresAt, now, now),
+      ...pricedItems.map((item) => env.DB.prepare(
+        `INSERT INTO order_items(id,order_id,product_id,product_sku,product_name,unit_price,quantity)
+         VALUES(?,?,?,?,?,?,?)`,
+      ).bind(randomHex(16), orderId, item.product.id, item.product.sku, item.product.name, item.product.price, item.quantity)),
       env.DB.prepare(
         `INSERT INTO payments(id,order_id,provider,provider_payment_id,status,amount,created_at,updated_at)
-         VALUES(?,?,'webhook',?,'requested',?,?,?)`,
-      ).bind(paymentId, orderId, providerPaymentId, total, now, now),
-      env.DB.prepare(
+         VALUES(?,?,?,?, 'requested',?,?,?)`,
+      ).bind(paymentId, orderId, intent.provider, intent.providerPaymentId, totals.total, now, now),
+      ...pricedItems.map((item) => env.DB.prepare(
         `INSERT INTO inventory_reservations(id,order_id,product_id,quantity,status,expires_at,created_at,updated_at)
          VALUES(?,?,?,?,'active',?,?,?)`,
-      ).bind(reservationId, orderId, product.id, input.quantity, expiresAt, now, now),
+      ).bind(randomHex(16), orderId, item.product.id, item.quantity, expiresAt, now, now)),
       env.DB.prepare(
         `INSERT INTO order_status_history(id,order_id,previous_status,next_status,actor_type,actor_id,created_at)
          VALUES(?,?,NULL,'pending_payment','user',?,?)`,
       ).bind(randomHex(16), orderId, userId, now),
     ]);
-    const body = { ok: true, orderId, providerPaymentId, amount: total, currency: 'KRW', expiresAt };
+    const body = {
+      ok: true,
+      orderId,
+      provider: intent.provider,
+      providerPaymentId: intent.providerPaymentId,
+      checkoutUrl: intent.checkoutUrl,
+      amount: totals.total,
+      currency: 'KRW',
+      expiresAt,
+    };
     await completeIdempotency(env.DB, scope, idempotencyKey, 201, body);
     return { status: 201, body };
   } catch (error) {
@@ -131,17 +158,35 @@ export async function createCheckout(
 export async function expireReservations(db: D1Database, now = Date.now()) {
   await ensureShopDatabaseInvariants(db);
   const { results } = await db.prepare(
-    `SELECT r.id,r.order_id FROM inventory_reservations r
+    `SELECT DISTINCT r.order_id FROM inventory_reservations r
      JOIN orders o ON o.id=r.order_id
      WHERE r.status='active' AND r.expires_at<=? AND o.workflow_status='pending_payment'
      ORDER BY r.expires_at LIMIT 100`,
-  ).bind(now).all<{ id: string; order_id: string }>();
+  ).bind(now).all<{ order_id: string }>();
   for (const row of results) {
     await db.batch([
-      db.prepare(`UPDATE inventory_reservations SET status='expired',updated_at=? WHERE id=? AND status='active'`).bind(now, row.id),
+      db.prepare(`UPDATE inventory_reservations SET status='expired',updated_at=? WHERE order_id=? AND status='active'`).bind(now, row.order_id),
       db.prepare(`UPDATE orders SET status='cancelled',workflow_status='cancelled',cancelled_at=?,updated_at=? WHERE id=? AND workflow_status='pending_payment'`).bind(now, now, row.order_id),
       db.prepare(`UPDATE payments SET status='cancelled',updated_at=? WHERE order_id=? AND status='requested'`).bind(now, row.order_id),
       db.prepare(`INSERT INTO order_status_history(id,order_id,previous_status,next_status,reason,actor_type,created_at) VALUES(?,?,'pending_payment','cancelled','reservation_expired','system',?)`).bind(randomHex(16), row.order_id, now),
+    ]);
+  }
+  return results.length;
+}
+
+export async function autoCompleteShippedOrders(db: D1Database, now = Date.now()) {
+  const settings = await readShopSettings(db);
+  const cutoff = now - settings.autoCompleteDays * 24 * 60 * 60_000;
+  const { results } = await db.prepare(
+    `SELECT o.id FROM orders o JOIN shipments s ON s.order_id=o.id
+     WHERE o.workflow_status='shipped' AND s.status='shipped' AND s.shipped_at<=?
+     ORDER BY s.shipped_at LIMIT 100`,
+  ).bind(cutoff).all<{ id: string }>();
+  for (const order of results) {
+    await db.batch([
+      db.prepare(`UPDATE orders SET status='completed',workflow_status='completed',completed_at=?,updated_at=? WHERE id=? AND workflow_status='shipped'`).bind(now, now, order.id),
+      db.prepare(`UPDATE shipments SET status='delivered',delivered_at=?,updated_at=? WHERE order_id=? AND status='shipped'`).bind(now, now, order.id),
+      db.prepare(`INSERT INTO order_status_history(id,order_id,previous_status,next_status,reason,actor_type,created_at) VALUES(?,?,'shipped','completed','auto_complete','system',?)`).bind(randomHex(16), order.id, now),
     ]);
   }
   return results.length;
@@ -217,7 +262,7 @@ export async function processPaymentWebhook(env: Bindings, event: PaymentWebhook
         env.DB.prepare(`UPDATE payments SET status='paid',paid_at=?,updated_at=? WHERE id=? AND status='requested'`).bind(now, now, order.payment_id),
         env.DB.prepare(`UPDATE inventory_reservations SET status='consumed',updated_at=? WHERE order_id=? AND status='active'`).bind(now, order.order_id),
         env.DB.prepare(`UPDATE orders SET status='paid',workflow_status='paid',updated_at=? WHERE id=? AND workflow_status='pending_payment'`).bind(now, order.order_id),
-        env.DB.prepare(`INSERT INTO inventory_movements(id,product_id,quantity_delta,reason,reference_type,reference_id,created_at) SELECT ?,product_id,-quantity,'order_paid','order',order_id,? FROM inventory_reservations WHERE order_id=?`).bind(randomHex(16), now, order.order_id),
+        env.DB.prepare(`INSERT INTO inventory_movements(id,product_id,quantity_delta,reason,reference_type,reference_id,created_at) SELECT lower(hex(randomblob(16))),product_id,-quantity,'order_paid','order',order_id,? FROM inventory_reservations WHERE order_id=?`).bind(now, order.order_id),
         env.DB.prepare(`INSERT INTO order_status_history(id,order_id,previous_status,next_status,actor_type,actor_id,created_at) VALUES(?,?,'pending_payment','paid','payment',?,?)`).bind(randomHex(16), order.order_id, event.provider, now),
         outboxStatement(env.DB, { eventType: 'order.paid', aggregateType: 'order', aggregateId: order.order_id, payload: { orderId: order.order_id, orderNumber: order.order_number } }),
       ]);
@@ -282,6 +327,10 @@ export async function transitionOrder(
     db.prepare(`UPDATE orders SET status=?,workflow_status=?,updated_at=?,cancelled_at=CASE WHEN ?='cancelled' THEN ? ELSE cancelled_at END,completed_at=CASE WHEN ?='completed' THEN ? ELSE completed_at END WHERE id=? AND workflow_status=?`).bind(legacyOrderStatus(next), next, now, next, now, next, now, orderId, current.workflow_status),
     db.prepare(`INSERT INTO order_status_history(id,order_id,previous_status,next_status,actor_type,actor_id,created_at) VALUES(?,?,?,?, 'admin',?,?)`).bind(randomHex(16), orderId, current.workflow_status, next, actorId, now),
   ];
+  if (next === 'cancelled') {
+    statements.push(db.prepare(`UPDATE inventory_reservations SET status='released',updated_at=? WHERE order_id=? AND status='active'`).bind(now, orderId));
+    statements.push(db.prepare(`UPDATE payments SET status='cancelled',updated_at=? WHERE order_id=? AND status='requested'`).bind(now, orderId));
+  }
   if (next === 'preparing') {
     statements.push(db.prepare(`INSERT INTO shipments(id,order_id,status,created_at,updated_at) VALUES(?,?,'preparing',?,?) ON CONFLICT(order_id) DO UPDATE SET status='preparing',updated_at=excluded.updated_at`).bind(randomHex(16), orderId, now, now));
   }
@@ -293,12 +342,13 @@ export async function transitionOrder(
   return { status: 200, body: { ok: true } };
 }
 
-export async function requestRefund(db: D1Database, orderId: string, amount: number, reason: string, actorId: string) {
+export async function requestRefund(env: Bindings, orderId: string, amount: number, reason: string, actorId: string) {
+  const db = env.DB;
   await ensureShopDatabaseInvariants(db);
   const row = await db.prepare(
-    `SELECT p.id payment_id,p.amount,p.refunded_amount,p.refund_pending_amount,p.status,o.workflow_status
+    `SELECT p.id payment_id,p.provider,p.provider_payment_id,p.amount,p.refunded_amount,p.refund_pending_amount,p.status,o.workflow_status
      FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.id=? ORDER BY p.created_at DESC LIMIT 1`,
-  ).bind(orderId).first<{ payment_id: string; amount: number; refunded_amount: number; refund_pending_amount: number; status: string; workflow_status: OrderStatus }>();
+  ).bind(orderId).first<{ payment_id: string; provider: string; provider_payment_id: string; amount: number; refunded_amount: number; refund_pending_amount: number; status: string; workflow_status: OrderStatus }>();
   if (!row) return { status: 404, body: { error: 'not_found' } };
   if (row.status !== 'paid' || !validRefundAmount(row.amount, row.refunded_amount, row.refund_pending_amount, amount)) {
     return { status: 409, body: { error: 'invalid_refund_amount', message: '환불 가능 금액을 확인해 주세요.' } };
@@ -314,6 +364,16 @@ export async function requestRefund(db: D1Database, orderId: string, amount: num
       db.prepare(`INSERT INTO refunds(id,order_id,payment_id,amount,reason,status,requested_by,created_at,updated_at) VALUES(?,?,?,?,?,'requested',?,?,?)`).bind(id, orderId, row.payment_id, amount, reason.trim(), actorId, now, now),
       outboxStatement(db, { eventType: 'payment.refund_requested', aggregateType: 'refund', aggregateId: id, payload: { refundId: id, orderId, paymentId: row.payment_id, amount } }),
     ]);
+    const providerResult = await paymentProvider(row.provider).requestRefund({
+      paymentId: row.provider_payment_id,
+      refundId: id,
+      amount,
+      reason: reason.trim(),
+    });
+    if (!providerResult.accepted) {
+      await db.prepare(`UPDATE refunds SET status='failed',updated_at=? WHERE id=? AND status='requested'`).bind(Date.now(), id).run();
+      return { status: 409, body: { error: 'refund_provider_rejected' } };
+    }
     return { status: 201, body: { ok: true, id } };
   } catch (error) {
     if (error instanceof Error && /refund_exceeds_paid_amount/i.test(error.message)) return { status: 409, body: { error: 'invalid_refund_amount' } };

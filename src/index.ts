@@ -891,7 +891,26 @@ app.get('/admin', async (c) => {
   const contentCounts = Object.fromEntries(
     contentRows.flatMap((row) => [[row.kind, Number(row.count)], [`published${row.kind[0].toUpperCase()}${row.kind.slice(1)}`, Number(row.published || 0)]]),
   );
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminDashboardPage(counts, recentResult.results, contentCounts)));
+  if (moduleIds.has('shop')) {
+    const shop = await c.env.DB.prepare(
+      `SELECT
+        (SELECT COUNT(*) FROM orders WHERE created_at>=?) shop_today_orders,
+        (SELECT COALESCE(SUM(amount),0) FROM payments WHERE status IN ('paid','refunded') AND paid_at>=?) shop_today_sales,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='pending_payment') shop_pending,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='paid') shop_preparing,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='preparing') shop_shipping,
+        (SELECT COUNT(*) FROM refunds WHERE status='requested') shop_refunds,
+        (SELECT COUNT(*) FROM products WHERE status='active' AND stock_quantity-reserved_quantity<=5) shop_low_stock`,
+    ).bind(since, since).first<Record<string, number>>();
+    counts.shopTodayOrders = Number(shop?.shop_today_orders || 0);
+    counts.shopTodaySales = Number(shop?.shop_today_sales || 0);
+    counts.shopPending = Number(shop?.shop_pending || 0);
+    counts.shopPreparing = Number(shop?.shop_preparing || 0);
+    counts.shopShipping = Number(shop?.shop_shipping || 0);
+    counts.shopRefunds = Number(shop?.shop_refunds || 0);
+    counts.shopLowStock = Number(shop?.shop_low_stock || 0);
+  }
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminDashboardPage(counts, recentResult.results, contentCounts, moduleIds)));
 });
 app.get('/admin/inquiries', async (c) => {
   const denied = await requireAdminPage(c, 'inquiries.read');

@@ -526,16 +526,45 @@ export function adminOnboardingPage(enabledIds: ReadonlySet<string>, displayName
 }
 
 export function adminDashboardPage(counts: Record<string, number>, recent: InquiryListRow[], contentCounts: Record<string, number> = {}, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
+  const inquiryEnabled = enabledIds.has('inquiries');
+  const contentEnabled = enabledIds.has('posts');
+  const shopEnabled = enabledIds.has('shop');
   const openCount = (counts.received ?? 0) + (counts.reviewing ?? 0);
-  const stats: Array<[InquiryStatus, string]> = [
+  const inquiryStats: Array<[InquiryStatus, string]> = [
     ['received', '새로 접수된 문의'],
     ['reviewing', '검토 중인 문의'],
     ['replied', '답변 완료 문의'],
     ['closed', '종결된 문의'],
   ];
-  return adminLayout('대시보드', html`<section class="admin-welcome"><div><p class="eyebrow">오늘 할 일</p><h2>처리할 문의부터 확인하세요.</h2><p>문의 상태를 먼저 정리한 뒤 공개 콘텐츠를 관리할 수 있습니다.</p></div><div class="admin-welcome-actions"><a class="button" href="/admin/inquiries">처리할 문의 보기 <span class="button-count">${openCount}</span></a><a class="button secondary" href="/admin/boards/notice">게시판 관리</a></div></section><section class="dashboard-priority" aria-labelledby="dashboard-priority-title"><div class="dashboard-section-heading"><div><p class="eyebrow">문의 처리</p><h2 id="dashboard-priority-title">문의 상태</h2></div><a class="text-link" href="/admin/inquiries">상태별 보기</a></div><div class="stats dashboard-status-stats">${stats.map(([status, hint]) => html`<a class="stat stat-link" aria-label="${`${statusLabels[status]} 문의 ${counts[status] ?? 0}건 보기`}" href=${`/admin/inquiries?status=${status}`}><span class="stat-label">${statusLabels[status]}</span><strong>${counts[status] ?? 0}</strong><small>${hint}</small></a>`)}</div></section><div class="admin-dashboard-grid"><section class="panel dashboard-recent-panel"><div class="panel-heading"><div><p class="eyebrow">최근 변화</p><h2>최근 문의</h2></div><a class="text-link" href="/admin/inquiries">모두 보기</a></div>${adminInquiryTable(recent)}</section><section class="panel dashboard-content-panel"><div class="panel-heading"><div><p class="eyebrow">공개 콘텐츠</p><h2>콘텐츠 현황</h2></div><a class="text-link" href="/admin/boards/notice">콘텐츠 관리</a></div><div class="content-metrics"><a class="content-metric" href="/admin/boards/case" aria-label="${`상담사례 전체 ${contentCounts.cases ?? 0}개, 공개 ${contentCounts.publishedCases ?? 0}개`}"><span class="content-metric-name">상담사례</span><span class="content-metric-total"><small>전체</small><strong>${contentCounts.cases ?? 0}</strong></span><span class="content-metric-published"><small>공개</small><b>${contentCounts.publishedCases ?? 0}</b></span></a><a class="content-metric" href="/admin/boards/faq" aria-label="${`FAQ 전체 ${contentCounts.faqs ?? 0}개, 공개 ${contentCounts.publishedFaqs ?? 0}개`}"><span class="content-metric-name">FAQ</span><span class="content-metric-total"><small>전체</small><strong>${contentCounts.faqs ?? 0}</strong></span><span class="content-metric-published"><small>공개</small><b>${contentCounts.publishedFaqs ?? 0}</b></span></a><a class="content-metric" href="/admin/boards/notice" aria-label="${`게시판 전체 ${contentCounts.posts ?? 0}개, 공개 ${contentCounts.publishedPosts ?? 0}개`}"><span class="content-metric-name">게시판</span><span class="content-metric-total"><small>전체</small><strong>${contentCounts.posts ?? 0}</strong></span><span class="content-metric-published"><small>공개</small><b>${contentCounts.publishedPosts ?? 0}</b></span></a><a class="content-metric" href="/admin/boards/activity" aria-label="${`대외활동 전체 ${contentCounts.activities ?? 0}개, 공개 ${contentCounts.publishedActivities ?? 0}개`}"><span class="content-metric-name">대외활동</span><span class="content-metric-total"><small>전체</small><strong>${contentCounts.activities ?? 0}</strong></span><span class="content-metric-published"><small>공개</small><b>${contentCounts.publishedActivities ?? 0}</b></span></a></div></section></div>`,'/admin', enabledIds);
+  const welcome = shopEnabled
+    ? html`<section class="admin-welcome"><div><p class="eyebrow">판매 운영</p><h2>처리할 주문과 환불을 확인하세요.</h2><p>결제, 상품 준비, 배송과 재고 상태를 한눈에 확인할 수 있습니다.</p></div><div class="admin-welcome-actions"><a class="button" href="/admin/shop/orders">주문 관리 <span class="button-count">${counts.shopPending ?? 0}</span></a><a class="button secondary" href="/admin/shop">상품 관리</a></div></section>`
+    : inquiryEnabled
+      ? html`<section class="admin-welcome"><div><p class="eyebrow">오늘 할 일</p><h2>처리할 문의부터 확인하세요.</h2><p>문의 상태를 먼저 정리한 뒤 공개 콘텐츠를 관리할 수 있습니다.</p></div><div class="admin-welcome-actions"><a class="button" href="/admin/inquiries">처리할 문의 보기 <span class="button-count">${openCount}</span></a>${contentEnabled ? html`<a class="button secondary" href="/admin/boards">게시판 관리</a>` : ''}</div></section>`
+      : html`<section class="admin-welcome"><div><p class="eyebrow">관리자</p><h2>사용할 기능을 구성해 주세요.</h2><p>기능 구성에서 필요한 모듈만 켜고 운영할 수 있습니다.</p></div><div class="admin-welcome-actions"><a class="button" href="/admin/modules">기능 구성</a></div></section>`;
+  const shopSection = shopEnabled ? html`
+    <section class="dashboard-priority" aria-labelledby="shop-dashboard-title">
+      <div class="dashboard-section-heading"><div><p class="eyebrow">쇼핑몰</p><h2 id="shop-dashboard-title">판매 운영 현황</h2></div><a class="text-link" href="/admin/shop/orders">주문 전체 보기</a></div>
+      <div class="stats dashboard-status-stats">
+        <a class="stat stat-link" href="/admin/shop/orders"><span class="stat-label">오늘 주문</span><strong>${counts.shopTodayOrders ?? 0}</strong><small>오늘 생성된 주문</small></a>
+        <a class="stat stat-link" href="/admin/shop/orders"><span class="stat-label">오늘 결제</span><strong>${new Intl.NumberFormat('ko-KR').format(counts.shopTodaySales ?? 0)}원</strong><small>결제 완료 금액</small></a>
+        <a class="stat stat-link" href="/admin/shop/orders?status=paid"><span class="stat-label">상품 준비 필요</span><strong>${counts.shopPreparing ?? 0}</strong><small>결제 완료 주문</small></a>
+        <a class="stat stat-link" href="/admin/shop/refunds"><span class="stat-label">환불 요청</span><strong>${counts.shopRefunds ?? 0}</strong><small>처리 대기 환불</small></a>
+      </div>
+      <div class="stats dashboard-status-stats shop-secondary-stats">
+        <a class="stat stat-link" href="/admin/shop/orders?status=pending_payment"><span class="stat-label">결제 대기</span><strong>${counts.shopPending ?? 0}</strong><small>결제 전 주문</small></a>
+        <a class="stat stat-link" href="/admin/shop/orders?status=preparing"><span class="stat-label">배송 처리 필요</span><strong>${counts.shopShipping ?? 0}</strong><small>상품 준비 중</small></a>
+        <a class="stat stat-link" href="/admin/shop/inventory"><span class="stat-label">재고 부족</span><strong>${counts.shopLowStock ?? 0}</strong><small>판매 가능 5개 이하</small></a>
+      </div>
+    </section>` : '';
+  const inquirySection = inquiryEnabled ? html`
+    <section class="dashboard-priority" aria-labelledby="dashboard-priority-title"><div class="dashboard-section-heading"><div><p class="eyebrow">문의 처리</p><h2 id="dashboard-priority-title">문의 상태</h2></div><a class="text-link" href="/admin/inquiries">상태별 보기</a></div><div class="stats dashboard-status-stats">${inquiryStats.map(([status, hint]) => html`<a class="stat stat-link" href=${`/admin/inquiries?status=${status}`}><span class="stat-label">${statusLabels[status]}</span><strong>${counts[status] ?? 0}</strong><small>${hint}</small></a>`)}</div></section>` : '';
+  const detailPanels = inquiryEnabled || contentEnabled ? html`
+    <div class="admin-dashboard-grid">
+      ${inquiryEnabled ? html`<section class="panel dashboard-recent-panel"><div class="panel-heading"><div><p class="eyebrow">최근 변화</p><h2>최근 문의</h2></div><a class="text-link" href="/admin/inquiries">모두 보기</a></div>${adminInquiryTable(recent)}</section>` : ''}
+      ${contentEnabled ? html`<section class="panel dashboard-content-panel"><div class="panel-heading"><div><p class="eyebrow">공개 콘텐츠</p><h2>콘텐츠 현황</h2></div><a class="text-link" href="/admin/boards">콘텐츠 관리</a></div><div class="content-metrics"><a class="content-metric" href="/admin/boards"><span class="content-metric-name">게시판</span><span class="content-metric-total"><small>전체</small><strong>${contentCounts.posts ?? 0}</strong></span><span class="content-metric-published"><small>공개</small><b>${contentCounts.publishedPosts ?? 0}</b></span></a><a class="content-metric" href="/admin/comments"><span class="content-metric-name">오늘 작성</span><span class="content-metric-total"><small>게시글</small><strong>${counts.newPosts ?? 0}</strong></span></a></div></section>` : ''}
+    </div>` : '';
+  return adminLayout('대시보드', html`${welcome}${shopSection}${inquirySection}${detailPanels}`, '/admin', enabledIds);
 }
-
 type ListOptions = { page?: number; total?: number; pageSize?: number; search?: string; filter?: string; mediaType?: string; mediaUsage?: string; mediaUploadOpen?: boolean; mediaPolicy?: MediaPolicy; commentsBoard?: string; commentsBoards?: Array<{ slug: string; name: string }>; enabledModuleIds?: ReadonlySet<string>; boardSettings?: { open: boolean; tab: string; fields: BoardField[] } };
 
 export function adminInquiriesPage(items: InquiryListRow[], filter = '', search = '', options: ListOptions = {}) {

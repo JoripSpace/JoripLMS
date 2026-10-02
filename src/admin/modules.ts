@@ -70,9 +70,11 @@ export const adminNavigation: AdminNavigationItem[] = [
   {
     id: 'shop', label: '판매', href: '/admin/shop', match: '/admin/shop', moduleId: 'shop', dividerBefore: true,
     children: [
-      { label: '상품 목록', href: '/admin/shop', match: '/admin/shop', moduleId: 'shop' },
-      { label: '주문 목록', href: '/admin/shop/orders', match: '/admin/shop', moduleId: 'shop' },
-      { label: '취소·환불', href: '/admin/shop/orders?filter=refunds', match: '/admin/shop', moduleId: 'shop' },
+      { label: '상품', href: '/admin/shop', match: '/admin/shop', moduleId: 'shop' },
+      { label: '주문', href: '/admin/shop/orders', match: '/admin/shop/orders', moduleId: 'shop' },
+      { label: '취소·환불', href: '/admin/shop/refunds', match: '/admin/shop/refunds', moduleId: 'shop' },
+      { label: '재고', href: '/admin/shop/inventory', match: '/admin/shop/inventory', moduleId: 'shop' },
+      { label: '쇼핑몰 설정', href: '/admin/shop/settings', match: '/admin/shop/settings', moduleId: 'shop' },
     ],
   },
   {

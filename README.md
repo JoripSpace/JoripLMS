@@ -48,3 +48,20 @@ npm run build
 ```
 
 `src/site-config.ts`, `wrangler.jsonc`, 사이트 전용 migration과 Secret은 프로젝트별로 유지한다. 동기화된 공통 migration은 이미 적용된 파일을 수정하지 않고, 새 기능은 다음 번호의 forward-only migration으로 추가한다.
+
+공통 CMS 기능을 이 저장소에서 수정한 경우에는 `princetax` 작업공간에서 역방향 동기화를 실행한다.
+
+```powershell
+npm run admin:pull -- --check
+npm run admin:pull -- --force
+npm run typecheck
+npm run build
+```
+
+역방향 동기화 뒤에는 양쪽 저장소의 공통 코드가 같아진다. 사이트별 설정과 migration은 각 프로젝트의 소유 영역으로 남는다.
+
+## 쇼핑몰 모듈
+
+`shop`은 선택형 기능이며 신규 설치에서 자동으로 켜지거나 샘플 상품을 만들지 않는다. 기능 구성에서 `shop`과 의존 모듈인 `media`를 활성화하면 상품, 다상품 장바구니, 주문, 재고 예약, 배송, 취소·환불과 쇼핑몰 설정 화면을 사용할 수 있다.
+
+실제 PG를 연결할 때는 `src/modules/shop/payment.ts`에 provider 어댑터를 추가하고 결제 비밀값은 JoripSpace Secret으로 저장한다. 주문 금액과 재고는 항상 서버에서 다시 계산하며, 결제 완료는 서명이 검증된 웹훅으로 확정한다.
