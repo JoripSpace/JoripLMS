@@ -62,6 +62,10 @@ npm run build
 
 ## 쇼핑몰 모듈
 
-`shop`은 선택형 기능이며 신규 설치에서 자동으로 켜지거나 샘플 상품을 만들지 않는다. 기능 구성에서 `shop`과 의존 모듈인 `media`를 활성화하면 상품, 다상품 장바구니, 주문, 재고 예약, 배송, 취소·환불과 쇼핑몰 설정 화면을 사용할 수 있다.
+`shop`은 선택형 기능이며 신규 설치에서 자동으로 켜지거나 샘플 상품·카테고리·쿠폰을 만들지 않는다. 기능 구성에서 `shop`과 의존 모듈인 `media`를 활성화하면 상품·카테고리·옵션, 다상품 장바구니, 회원/비회원 주문, 재고 예약과 조정 이력, 배송, 취소·반품·교환·환불, 세금·증빙과 쇼핑몰 설정 화면을 사용할 수 있다.
 
-실제 PG를 연결할 때는 `src/modules/shop/payment.ts`에 provider 어댑터를 추가하고 결제 비밀값은 JoripSpace Secret으로 저장한다. 주문 금액과 재고는 항상 서버에서 다시 계산하며, 결제 완료는 서명이 검증된 웹훅으로 확정한다.
+토스페이먼츠 V2와 무통장입금 Provider가 구현되어 있다. 토스 Client Key는 관리자 결제·PG 화면에 저장하고 Secret Key는 JoripSpace Secret `TOSS_PAYMENTS_TEST_SECRET_KEY` 또는 `TOSS_PAYMENTS_LIVE_SECRET_KEY`로만 등록한다. 주문 금액과 재고는 항상 서버에서 다시 계산하며, 결제 완료는 서버 승인 또는 검증된 이벤트로만 확정한다.
+
+쿠폰, 포인트, 주문 금액 조정과 알림 발송은 `019_shop_growth_extensions.sql`의 빈 스키마를 사용한다. 실제 정책/발송 사업자를 붙일 때는 `src/modules/shop/extensions.ts`의 `PromotionEngine`, `LoyaltyProvider`, `ShopNotificationProvider`, `ShipmentTrackingProvider` 계약을 구현한다. 연결 전에는 어떤 쿠폰·포인트·알림 레코드도 기본 생성되거나 자동 실행되지 않는다.
+
+운영 시작 전에는 쇼핑몰 설정의 사업자 정보·정책 URL·배송 정책·증빙 정보를 채우고, 결제·PG 화면에서 테스트 결제를 승인·취소한 뒤 운영 키로 전환한다. PG 심사와 카드사 계약은 코드 배포와 별개이며 실제 사업자 계정으로 완료해야 한다.
