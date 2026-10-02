@@ -6,7 +6,7 @@ import { isSameOrigin, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
 import { legacyOrderStatus, type OrderStatus } from './domain.ts';
 import { confirmManualPayment } from './service.ts';
-import { paymentsPage, returnsPage, shippingPage, shopDashboardPage, shopSettingsPage, taxesPage, variantsPage, type PaymentEventRow, type PaymentProviderConfigRow, type ReturnOrderRow, type ReturnRequestRow, type ShippingMethodRow, type TaxRateRow, type VariantAdminRow, type VariantProductRow } from './operations.ts';
+import { paymentsPage, returnsPage, shippingPage, shopDashboardPage, shopSettingsPage, taxesPage, variantsPage, type PaymentEventRow, type PaymentProviderConfigRow, type ReturnOrderItemRow, type ReturnOrderRow, type ReturnRequestRow, type ShippingMethodRow, type TaxRateRow, type VariantAdminRow, type VariantProductRow } from './operations.ts';
 import { readShopSettings, shopSettingKeys, shopSettingsToRows, type ShopSettings } from './settings.ts';
 
 function checkbox(value: unknown) {
@@ -272,28 +272,33 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
   app.get('/admin/shop/returns',async c=>{
     const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'returns.manage');
     if(denied)return denied;
-    const [orders,requests]=await Promise.all([
+    const [orders,orderItems,requests]=await Promise.all([
       c.env.DB.prepare(`SELECT id,order_number,workflow_status FROM orders WHERE workflow_status IN ('pending_payment','shipped','delivered','completed') ORDER BY created_at DESC LIMIT 200`).all<ReturnOrderRow>(),
-      c.env.DB.prepare(`SELECT r.id,r.order_id,o.order_number,r.request_type,r.status,r.reason_code,r.reason_detail,r.return_shipping_fee,r.created_at FROM return_requests r JOIN orders o ON o.id=r.order_id ORDER BY r.created_at DESC LIMIT 500`).all<ReturnRequestRow>(),
+      c.env.DB.prepare(`SELECT i.id,i.order_id,o.order_number,i.product_name,i.variant_name,i.quantity FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.workflow_status IN ('shipped','delivered','completed') ORDER BY o.created_at DESC,i.rowid LIMIT 1000`).all<ReturnOrderItemRow>(),
+      c.env.DB.prepare(`SELECT r.id,r.order_id,o.order_number,r.request_type,r.status,r.reason_code,r.reason_detail,r.return_shipping_fee,group_concat(i.product_name||CASE WHEN i.variant_name IS NULL THEN '' ELSE ' ('||i.variant_name||')' END||' × '||ri.quantity,' / ') item_summary,r.created_at FROM return_requests r JOIN orders o ON o.id=r.order_id LEFT JOIN return_request_items ri ON ri.return_request_id=r.id LEFT JOIN order_items i ON i.id=ri.order_item_id GROUP BY r.id ORDER BY r.created_at DESC LIMIT 500`).all<ReturnRequestRow>(),
     ]);
     const state=c.req.query('status');
-    return c.html(returnsPage(orders.results,requests.results,state==='created'?'요청을 등록했습니다.':state==='updated'?'처리 상태를 변경했습니다.':''));
+    return c.html(returnsPage(orders.results,orderItems.results,requests.results,state==='created'?'요청을 등록했습니다.':state==='updated'?'처리 상태를 변경했습니다.':''));
   });
 
   app.post('/admin/shop/returns',async c=>{
     const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'returns.manage');
     if(denied)return denied;
-    const body=await c.req.parseBody(),orderId=String(body.orderId||''),requestType=String(body.requestType||''),reasonCode=String(body.reasonCode||''),reasonDetail=optionalTextValue(body.reasonDetail,1000),returnShippingFee=integerValue(body.returnShippingFee,0,10_000_000);
-    if(!/^[a-f0-9]{32}$/.test(orderId)||!['cancel','return','exchange'].includes(requestType)||!['customer_change','damaged','wrong_item','other'].includes(reasonCode)||!reasonDetail||returnShippingFee===null)return c.text('요청 정보를 확인해 주세요.',400);
+    const body=await c.req.parseBody(),orderId=String(body.orderId||''),orderItemId=String(body.orderItemId||''),quantity=integerValue(body.quantity,1,99),requestType=String(body.requestType||''),reasonCode=String(body.reasonCode||''),reasonDetail=optionalTextValue(body.reasonDetail,1000),returnShippingFee=integerValue(body.returnShippingFee,0,10_000_000);
+    if(!/^[a-f0-9]{32}$/.test(orderId)||(orderItemId&&!/^[a-f0-9]{32}$/.test(orderItemId))||quantity===null||!['cancel','return','exchange'].includes(requestType)||!['customer_change','damaged','wrong_item','other'].includes(reasonCode)||!reasonDetail||returnShippingFee===null)return c.text('요청 정보를 확인해 주세요.',400);
     const order=await c.env.DB.prepare(`SELECT workflow_status FROM orders WHERE id=?`).bind(orderId).first<{workflow_status:OrderStatus}>();
     if(!order)return c.notFound();
     const eligible=requestType==='cancel'?order.workflow_status==='pending_payment':['shipped','delivered','completed'].includes(order.workflow_status);
     if(!eligible)return c.text('현재 주문 상태에서는 해당 요청을 만들 수 없습니다.',409);
     const existing=await c.env.DB.prepare(`SELECT id FROM return_requests WHERE order_id=? AND status NOT IN ('completed','rejected','cancelled')`).bind(orderId).first();
     if(existing)return c.text('처리 중인 요청이 이미 있습니다.',409);
+    const{results:items}=await c.env.DB.prepare(`SELECT id,quantity FROM order_items WHERE order_id=? ORDER BY rowid`).bind(orderId).all<{id:string;quantity:number}>();
+    const selected=orderItemId?items.filter(item=>item.id===orderItemId).map(item=>({...item,quantity:Math.min(item.quantity,quantity)})):items;
+    if(!selected.length||(orderItemId&&selected[0].quantity!==quantity))return c.text('반품 품목과 수량을 확인해 주세요.',400);
     const id=randomHex(16),now=Date.now(),next=({cancel:'cancel_requested',return:'return_requested',exchange:'exchange_requested'} as const)[requestType as 'cancel'|'return'|'exchange'];
     await c.env.DB.batch([
       c.env.DB.prepare(`INSERT INTO return_requests(id,order_id,request_type,status,reason_code,reason_detail,return_shipping_fee,requested_by,created_at,updated_at) VALUES(?,? ,?,'requested',?,?,?,?,?,?)`).bind(id,orderId,requestType,reasonCode,reasonDetail,returnShippingFee,c.get('adminActor').username,now,now),
+      ...selected.map(item=>c.env.DB.prepare(`INSERT INTO return_request_items(id,return_request_id,order_item_id,quantity,restock) VALUES(?,?,?,?,0)`).bind(randomHex(16),id,item.id,item.quantity)),
       c.env.DB.prepare(`UPDATE orders SET status=?,workflow_status=?,updated_at=? WHERE id=?`).bind(legacyOrderStatus(next),next,now,orderId),
       c.env.DB.prepare(`INSERT INTO order_status_history(id,order_id,previous_status,next_status,reason,actor_type,actor_id,created_at) VALUES(?,?,?,?,?,'admin',?,?)`).bind(randomHex(16),orderId,order.workflow_status,next,reasonCode,c.get('adminActor').username,now),
       auditFor(c,'return.request.create','return_request',id,{orderId,requestType}),
@@ -304,7 +309,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
   app.post('/admin/shop/returns/:id/status',async c=>{
     const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'returns.manage');
     if(denied)return denied;
-    const body=await c.req.parseBody(),nextStatus=String(body.status||''),reason=optionalTextValue(body.reason,500);
+    const body=await c.req.parseBody(),nextStatus=String(body.status||''),reason=optionalTextValue(body.reason,500),restock=String(body.restock||'')==='1';
     if(reason===null)return c.text('처리 메모를 확인해 주세요.',400);
     const request=await c.env.DB.prepare(`SELECT r.id,r.order_id,r.request_type,r.status,o.workflow_status FROM return_requests r JOIN orders o ON o.id=r.order_id WHERE r.id=?`).bind(c.req.param('id')).first<{id:string;order_id:string;request_type:'cancel'|'return'|'exchange';status:string;workflow_status:OrderStatus}>();
     if(!request)return c.notFound();
@@ -321,6 +326,12 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
       auditFor(c,'return.request.status','return_request',request.id,{from:request.status,to:nextStatus,orderStatus}),
     ];
     if(orderStatus==='cancelled')statements.push(c.env.DB.prepare(`UPDATE inventory_reservations SET status='released',updated_at=? WHERE order_id=? AND status='active'`).bind(now,request.order_id),c.env.DB.prepare(`UPDATE payments SET status='cancelled',updated_at=? WHERE order_id=? AND status='requested'`).bind(now,request.order_id));
+    if(nextStatus==='completed'&&restock&&request.request_type!=='cancel')statements.push(
+      c.env.DB.prepare(`UPDATE return_request_items SET restock=1 WHERE return_request_id=?`).bind(request.id),
+      c.env.DB.prepare(`UPDATE products SET stock_quantity=stock_quantity+COALESCE((SELECT SUM(ri.quantity) FROM return_request_items ri JOIN order_items oi ON oi.id=ri.order_item_id WHERE ri.return_request_id=? AND oi.product_id=products.id),0),updated_at=? WHERE id IN (SELECT oi.product_id FROM return_request_items ri JOIN order_items oi ON oi.id=ri.order_item_id WHERE ri.return_request_id=? AND oi.product_id IS NOT NULL)`).bind(request.id,now,request.id),
+      c.env.DB.prepare(`UPDATE product_variants SET stock_quantity=stock_quantity+COALESCE((SELECT SUM(ri.quantity) FROM return_request_items ri JOIN order_items oi ON oi.id=ri.order_item_id WHERE ri.return_request_id=? AND oi.variant_id=product_variants.id),0),updated_at=? WHERE id IN (SELECT oi.variant_id FROM return_request_items ri JOIN order_items oi ON oi.id=ri.order_item_id WHERE ri.return_request_id=? AND oi.variant_id IS NOT NULL)`).bind(request.id,now,request.id),
+      c.env.DB.prepare(`INSERT INTO inventory_movements(id,product_id,variant_id,quantity_delta,reason,reference_type,reference_id,created_at) SELECT lower(hex(randomblob(16))),oi.product_id,oi.variant_id,ri.quantity,'return_restock','return_request',ri.return_request_id,? FROM return_request_items ri JOIN order_items oi ON oi.id=ri.order_item_id WHERE ri.return_request_id=?`).bind(now,request.id),
+    );
     await c.env.DB.batch(statements);
     return c.redirect('/admin/shop/returns?status=updated',303);
   });

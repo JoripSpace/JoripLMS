@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { hasPermission } from '../src/admin/permissions.ts';
-import { paymentsPage, shopDashboardPage } from '../src/modules/shop/operations.ts';
+import { paymentsPage, returnsPage, shopDashboardPage } from '../src/modules/shop/operations.ts';
 import { shopSettingsFromRows } from '../src/modules/shop/settings.ts';
 
 test('결제 설정 화면은 Secret 원문 입력이나 값을 렌더링하지 않는다',()=>{
@@ -25,4 +25,15 @@ test('개인 주문정보와 고위험 쇼핑 작업 권한을 일반 조회 역
   assert.equal(hasPermission('commerce','payments.refund'),true);
   assert.equal(hasPermission('commerce','shop.settings.manage'),true);
   assert.equal(hasPermission('commerce','returns.manage'),true);
+});
+
+test('반품 화면은 품목·수량 선택과 완료 시 재입고를 제공한다',()=>{
+  const page=String(returnsPage(
+    [{id:'a'.repeat(32),order_number:'ORD-1',workflow_status:'delivered'}],
+    [{id:'b'.repeat(32),order_id:'a'.repeat(32),order_number:'ORD-1',product_name:'상품',variant_name:'검정',quantity:2}],
+    [{id:'c'.repeat(32),order_id:'a'.repeat(32),order_number:'ORD-1',request_type:'return',status:'received',reason_code:'damaged',reason_detail:'파손',return_shipping_fee:0,item_summary:'상품 (검정) × 1',created_at:1}],
+  ));
+  assert.match(page,/대상 품목/);
+  assert.match(page,/상품 \(검정\) × 1/);
+  assert.match(page,/완료 시 재입고/);
 });
