@@ -143,6 +143,11 @@ function isUniqueConstraint(error: unknown) {
 app.use('*', async (c, next) => {
   const path = new URL(c.req.url).pathname;
   const isAdminRequest = path === '/admin' || path.startsWith('/admin/') || path === '/api/admin' || path.startsWith('/api/admin/');
+  const isAdminAsset = path.startsWith('/assets/') || path.startsWith('/media/') || path === '/favicon.svg' || path === '/favicon.ico' || path === '/health';
+  const blockedPublicGet = !isAdminRequest && !isAdminAsset && path !== '/' && c.req.method === 'GET' && !path.startsWith('/api/');
+  if (!isAdminRequest && !isAdminAsset && path !== '/' && !blockedPublicGet) {
+    return c.json({ error: 'not_found' }, 404);
+  }
   const needsModuleContext = isAdminRequest
     || path.startsWith('/account') || path.startsWith('/shop') || path.startsWith('/cart')
     || path.startsWith('/courses') || path.startsWith('/api/payments');
@@ -191,6 +196,12 @@ app.use('*', async (c, next) => {
           })).catch(() => ({} as Record<string, number>))
     : Promise.resolve({} as Record<string, number>);
   await next();
+  if (blockedPublicGet) {
+    c.res = new Response('Not Found', {
+      status: 404,
+      headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+  }
   if (path.startsWith('/admin') && c.res.headers.get('content-type')?.includes('text/html')) {
     const htmlBody = await c.res.text();
     const enabledModules = c.get('enabledModuleIds');

@@ -564,6 +564,7 @@ function unifiedAdminLayout(title: string, body: ReturnType<typeof html>, active
 
 export function adminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
   return String(unifiedAdminLayout(title, body, active, enabledIds))
+    .replace(/<a class="admin-site-link"[^>]*>[\s\S]*?<\/a>/, '')
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
     .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261006-10')
