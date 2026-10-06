@@ -821,10 +821,10 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-nav-parent.is-active{background:rgba(255,255,255,.1);color:#fff;box-shadow:none}
 .admin-body .admin-nav-icon,.admin-body .admin-nav-chevron-wrap{color:#778495}
 .admin-body .admin-nav-parent.is-active .admin-nav-icon,.admin-body .admin-nav-parent.is-active .admin-nav-chevron-wrap{color:#fff}
-.admin-body .admin-subnav{gap:0;margin:2px 0 6px 20px;padding-left:10px;border-left-color:rgba(255,255,255,.1)}
-.admin-body .admin-subnav-link{min-height:34px;padding:0 10px;border-radius:6px;color:#8996a6;font-size:13px}
+.admin-body .admin-subnav{gap:2px;margin:4px 0 10px 20px;padding-left:10px;border-left-color:rgba(255,255,255,.1)}
+.admin-body .admin-subnav-link{min-height:38px;padding:0 10px;border-radius:6px;color:#7f9fca;font-size:13px}
 .admin-body .admin-subnav-link:hover,.admin-body .admin-subnav-link:focus-visible{background:rgba(255,255,255,.06);color:#fff}
-.admin-body .admin-subnav-link.is-active{background:transparent;color:#fff;font-weight:750}
+.admin-body .admin-subnav-link.is-active{background:transparent;color:#8ab7ff;font-weight:700}
 .admin-body .admin-subnav-link.is-group-start{margin-top:10px}
 .admin-body .admin-subnav-link.is-subgroup-start{margin-top:5px}
 .admin-body .admin-subnav-section{display:flex;align-items:center;gap:8px;min-height:30px;margin-top:8px;padding:0 10px;color:#d7dee8;font-size:11px;font-weight:800;line-height:16px;letter-spacing:.055em;text-transform:uppercase}
