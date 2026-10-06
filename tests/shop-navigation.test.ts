@@ -37,14 +37,15 @@ test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한
   }
 });
 
-test('쇼핑몰 메뉴는 기본 하위 링크 형태로 현재 상태만 활성화한다', () => {
+test('쇼핑몰 메뉴는 게시판과 같은 단일 기본 하위 메뉴 형태다', () => {
   const output = String(adminLayout('주문 관리', '본문' as never, '/admin/shop/orders?status=cancel_requested'));
-  assert.doesNotMatch(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>쇼핑몰<\/span>/);
-  assert.match(output, /id=admin-subnav-shop-products/);
-  assert.match(output, /id=admin-subnav-shop-orders/);
-  assert.match(output, /id=admin-subnav-shop-operations/);
-  assert.match(output, /aria-controls=admin-subnav-shop-orders/);
-  assert.match(output, /<span>주문<\/span>/);
+  assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>쇼핑몰<\/span>/);
+  assert.match(output, /id=admin-subnav-shop/);
+  assert.doesNotMatch(output, /id=admin-subnav-shop-(?:products|orders|operations)/);
+  assert.match(output, /aria-controls=admin-subnav-shop/);
+  assert.doesNotMatch(output, /<span>상품<\/span><span class="admin-nav-chevron-wrap"/);
+  assert.doesNotMatch(output, /<span>주문<\/span><span class="admin-nav-chevron-wrap"/);
+  assert.doesNotMatch(output, /<span>쇼핑몰 운영<\/span><span class="admin-nav-chevron-wrap"/);
   assert.doesNotMatch(output, /admin-subnav-section|admin-subnav-subsection/);
   assert.doesNotMatch(output, /<span>요청 처리<\/span>/);
   assert.match(output, /data-admin-nav-status=cancel_requested/);
@@ -52,5 +53,6 @@ test('쇼핑몰 메뉴는 기본 하위 링크 형태로 현재 상태만 활성
   assert.match(output, /class=(?:"admin-subnav-link is-active"|admin-subnav-link is-active)/);
   assert.doesNotMatch(output, /admin-subnav-link is-nested/);
   assert.doesNotMatch(output, /href=""/);
-  assert.match(output, /<!-- shop-nav-count:actionable -->/);
+  assert.match(output, /<!-- shop-nav-count:all -->/);
+  assert.match(output, /<!-- shop-nav-count:cancel_requested -->/);
 });

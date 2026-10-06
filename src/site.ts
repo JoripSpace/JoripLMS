@@ -187,55 +187,12 @@ function adminNavigationForRender() {
   const shop = adminNavigation.find((item) => item.id === 'shop');
   if (!shop) return adminNavigation;
 
-  const children = shop.children ?? [];
-  const sectionIndex = (label: string) => children.findIndex((child) => child.kind === 'section' && child.label === label);
-  const productsStart = sectionIndex('상품');
-  const ordersStart = sectionIndex('주문');
-  const operationsStart = sectionIndex('쇼핑몰 운영');
-  const home = children.find((child) => child.kind !== 'section' && child.kind !== 'subsection' && child.href === '/admin/shop/dashboard');
   const normalizeShopChildren = (items: AdminNavigationChild[]) => items
     .filter((child) => child.kind !== 'section' && child.kind !== 'subsection' && child.label !== '요청 처리')
     .map((child) => ({ ...child, nested: false }));
-  const products = productsStart >= 0 && ordersStart > productsStart ? normalizeShopChildren(children.slice(productsStart + 1, ordersStart)) : [];
-  const orders = ordersStart >= 0 && operationsStart > ordersStart ? normalizeShopChildren(children.slice(ordersStart + 1, operationsStart)) : [];
-  const operations = operationsStart >= 0 ? normalizeShopChildren(children.slice(operationsStart + 1)) : [];
-
-  const shopItems: AdminNavigationItem[] = [
-    ...(home ? [{
-      id: 'shop-home',
-      label: home.label,
-      href: home.href,
-      match: home.match,
-      moduleId: home.moduleId,
-      dividerBefore: shop.dividerBefore,
-    }] : []),
-    {
-      id: 'shop-products',
-      label: '상품',
-      href: '/admin/shop',
-      match: '/admin/shop',
-      moduleId: 'shop',
-      children: products,
-    },
-    {
-      id: 'shop-orders',
-      label: '주문',
-      href: '/admin/shop/orders',
-      match: '/admin/shop/orders',
-      moduleId: 'shop',
-      children: orders,
-    },
-    {
-      id: 'shop-operations',
-      label: '쇼핑몰 운영',
-      href: '/admin/shop/settings',
-      match: '/admin/shop/settings',
-      moduleId: 'shop',
-      children: operations,
-    },
-  ];
-
-  return adminNavigation.flatMap((item) => item.id === 'shop' ? shopItems : [item]);
+  return adminNavigation.map((item) => item.id === 'shop'
+    ? { ...item, children: normalizeShopChildren(item.children ?? []) }
+    : item);
 }
 
 function adminNavigationMarkup(
@@ -246,15 +203,13 @@ function adminNavigationMarkup(
   isActive: (id: string, match: string) => boolean,
 ) {
   return raw(items.filter((item) => enabledIds.has(item.moduleId)).map((item) => {
-    const isShopItem = item.id.startsWith('shop-');
-    const childItemId = isShopItem ? 'shop' : item.id;
-    const childActive = (child: AdminNavigationChild) => adminChildIsActive(childItemId, child, activePath, activeSearch);
+    const childActive = (child: AdminNavigationChild) => adminChildIsActive(item.id, child, activePath, activeSearch);
     const activeItem = item.children?.length
-      ? (isShopItem ? item.children.some(childActive) : isActive(item.id, item.match) || item.children.some(childActive))
+      ? isActive(item.id, item.match) || item.children.some(childActive)
       : isActive(item.id, item.match);
     const open = Boolean(item.children?.length && activeItem);
     const submenuId = `admin-subnav-${item.id}`;
-    return String(html`<div class="admin-nav-group ${item.dividerBefore ? 'divider-before' : ''} ${open ? 'is-open' : ''}" data-admin-nav-group data-module-id=${item.moduleId}>${item.children?.length ? html`<button class="admin-nav-parent admin-nav-toggle ${activeItem ? 'is-active' : ''}" type="button" data-admin-nav-toggle data-module-id=${item.moduleId} aria-expanded=${open ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(item.id)}<span>${item.label}</span>${item.id === 'shop-orders' ? adminNavCount('actionable', 'danger') : ''}<span class="admin-nav-chevron-wrap">${adminChevron()}</span></button>` : html`<a class="admin-nav-parent ${activeItem ? 'is-active' : ''}" data-admin-nav-link data-module-id=${item.moduleId} href=${item.href} aria-current=${activeItem ? 'page' : undefined}>${adminNavIcon(item.id === 'shop-home' ? 'shop' : item.id)}<span>${item.label}</span></a>`}${item.children?.length ? html`<div class="admin-subnav" id=${submenuId} data-admin-subnav>${adminSubnav(childItemId, item.children, activePath, activeSearch)}${item.id === 'boards' ? html`<!-- admin-board-post-links -->` : ''}</div>` : ''}</div>`);
+    return String(html`<div class="admin-nav-group ${item.dividerBefore ? 'divider-before' : ''} ${open ? 'is-open' : ''}" data-admin-nav-group data-module-id=${item.moduleId}>${item.children?.length ? html`<button class="admin-nav-parent admin-nav-toggle ${activeItem ? 'is-active' : ''}" type="button" data-admin-nav-toggle data-module-id=${item.moduleId} aria-expanded=${open ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(item.id)}<span>${item.label}</span><span class="admin-nav-chevron-wrap">${adminChevron()}</span></button>` : html`<a class="admin-nav-parent ${activeItem ? 'is-active' : ''}" data-admin-nav-link data-module-id=${item.moduleId} href=${item.href} aria-current=${activeItem ? 'page' : undefined}>${adminNavIcon(item.id)}<span>${item.label}</span></a>`}${item.children?.length ? html`<div class="admin-subnav" id=${submenuId} data-admin-subnav>${adminSubnav(item.id, item.children, activePath, activeSearch)}${item.id === 'boards' ? html`<!-- admin-board-post-links -->` : ''}</div>` : ''}</div>`);
   }).join(''));
 }
 
