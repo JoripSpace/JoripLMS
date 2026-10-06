@@ -70,6 +70,14 @@ export function isOrderStatus(value: unknown): value is OrderStatus {
   return typeof value === 'string' && (orderStatuses as readonly string[]).includes(value);
 }
 
+export function parseOrderStatusFilter(value: string): OrderStatus[] {
+  if (!value) return [];
+  const values = value.split(',');
+  return values.every(isOrderStatus) && new Set(values).size === values.length
+    ? values
+    : [];
+}
+
 export function canTransitionOrder(previous: OrderStatus, next: OrderStatus) {
   return transitions[previous].has(next);
 }

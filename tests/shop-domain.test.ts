@@ -7,6 +7,7 @@ import {
   orderStatusAfterRefund,
   orderTotals,
   validRefundAmount,
+  parseOrderStatusFilter,
 } from '../src/modules/shop/domain.ts';
 import { readShippingAmount, readTaxQuote, shopSettingsFromRows } from '../src/modules/shop/settings.ts';
 import { verifyWebhookSignature, verifyWebhookTimestamp } from '../src/modules/shop/service.ts';
@@ -83,6 +84,14 @@ test('부분환불과 초과환불을 구분한다', () => {
   assert.equal(validRefundAmount(100_000, 20_000, 10_000, 70_001), false);
   assert.equal(orderStatusAfterRefund('completed', 100_000, 40_000), 'partially_refunded');
   assert.equal(orderStatusAfterRefund('completed', 100_000, 100_000), 'refunded');
+});
+
+test('주문 상태 필터는 단일 상태와 배송 전 복수 상태만 안전하게 해석한다', () => {
+  assert.deepEqual(parseOrderStatusFilter('paid'), ['paid']);
+  assert.deepEqual(parseOrderStatusFilter('preparing,ready_to_ship'), ['preparing', 'ready_to_ship']);
+  assert.deepEqual(parseOrderStatusFilter('preparing,unknown'), []);
+  assert.deepEqual(parseOrderStatusFilter('paid,paid'), []);
+  assert.deepEqual(parseOrderStatusFilter(''), []);
 });
 
 test('쇼핑몰 설정은 허용 범위 밖 값을 안전한 기본값으로 복구한다', () => {

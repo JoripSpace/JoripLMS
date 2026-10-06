@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { html } from "hono/html";
 import { auditFor } from "../../admin/audit.ts";
 import {
@@ -24,7 +24,7 @@ import {
   pagination,
 } from "../../site.ts";
 import type { AppEnv } from "../../types.ts";
-import { orderStatusLabels, type OrderStatus } from "./domain.ts";
+import { orderStatusLabels, parseOrderStatusFilter, type OrderStatus } from "./domain.ts";
 import {
   processPaymentWebhook,
   requestRefund,
@@ -219,8 +219,8 @@ function shopPage(
   const orderFilters = html`<form
     class="admin-toolbar shop-order-filters"
     method="get"
+    action="/admin/shop/orders"
   >
-    <input type="hidden" name="view" value="orders" />
     <div class="admin-search">
       <label class="skip" for="shop-order-search">주문 검색</label
       ><input
@@ -233,6 +233,7 @@ function shopPage(
     </div>
     <select name="status" aria-label="주문 상태">
       <option value="">전체 상태</option>
+      <option value="preparing,ready_to_ship"${filters.status === "preparing,ready_to_ship" ? html` selected` : ""}>배송 전</option>
       ${Object.entries(orderStatusLabels).map(
         ([value, label]) =>
           html`<option
@@ -248,7 +249,7 @@ function shopPage(
         value="${filters.from ?? ""}" /></label
     ><label class="date-filter"
       >종료일<input name="to" type="date" value="${filters.to ?? ""}" /></label
-    ><a class="button ghost small" href="/admin/shop?view=orders">초기화</a
+    ><a class="button ghost small" href="/admin/shop/orders">초기화</a
     ><a
       class="button ghost small"
       href=${`/admin/shop/orders/export.csv?${exportQuery}`}
@@ -387,10 +388,10 @@ function shopPage(
         <p>조건을 초기화하거나 다른 기간을 선택해 주세요.</p>
       </div>`;
   return adminLayout(
-    "상품·주문",
+    selected === "orders" ? "주문 관리" : "상품 관리",
     html`${adminListHeading(
-        "상품·주문",
-        "상품, 재고와 주문 처리 현황을 관리합니다.",
+        selected === "orders" ? "주문 관리" : "상품 관리",
+        selected === "orders" ? "상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다." : "상품, 가격과 판매 상태를 관리합니다.",
         total,
         selected === "products"
           ? html`<button
@@ -410,7 +411,7 @@ function shopPage(
           >상품</a
         ><a
           class="content-tab ${selected === "orders" ? "active" : ""}"
-          href="/admin/shop?view=orders"
+          href="/admin/shop/orders"
           >주문</a
         >
       </nav>
@@ -422,11 +423,10 @@ function shopPage(
           ? html`${orderFilters}${orderBulk}`
           : ""}${selected === "products"
           ? productTable
-          : orderTable}${pagination("/admin/shop", {
+          : orderTable}${pagination(selected === "orders" ? "/admin/shop/orders" : "/admin/shop", {
           page,
           total,
           pageSize,
-          view: selected,
           q: filters.search ?? "",
           status: filters.status ?? "",
           from: filters.from ?? "",
@@ -434,7 +434,9 @@ function shopPage(
         })}
       </section>
       ${selected === "products" ? productCreateDrawer(drawerOpen) : ""}`,
-    "/admin/shop",
+    selected === "orders"
+      ? `/admin/shop/orders${filters.status ? `?status=${encodeURIComponent(filters.status)}` : ""}`
+      : "/admin/shop",
   );
 }
 export function productEditorPage(
@@ -1335,6 +1337,7 @@ function refundsPage(
     provider: string;
     created_at: number;
   }>,
+  filter = "",
 ) {
   return adminLayout(
     "취소·환불",
@@ -1345,7 +1348,9 @@ function refundsPage(
       )}
       <section class="panel admin-list-panel">
         <nav class="filter-chips">
-          <a class="filter-chip active" href="/admin/shop/refunds">전체</a
+          <a class=${`filter-chip ${!filter ? "active" : ""}`} href="/admin/shop/refunds">전체</a
+          ><a class=${`filter-chip ${filter === "requested" ? "active" : ""}`} href="/admin/shop/refunds?status=requested">환불 대기</a
+          ><a class=${`filter-chip ${filter === "completed" ? "active" : ""}`} href="/admin/shop/refunds?status=completed">환불 완료</a
           ><a class="filter-chip" href="/admin/shop/orders">주문 목록</a>
         </nav>
         ${items.length
@@ -1410,7 +1415,7 @@ function refundsPage(
               <p>환불 요청을 만들면 이곳에서 처리 상태를 확인할 수 있습니다.</p>
             </div>`}
       </section>`,
-    "/admin/shop/refunds",
+    `/admin/shop/refunds${filter ? `?status=${filter}` : ""}`,
   );
 }
 
@@ -1527,10 +1532,10 @@ function shopSettingsPage(
 }
 
 export function registerShopAdminPages(app: Hono<AppEnv>) {
-  app.get("/admin/shop", async (c) => {
+  const renderShopList = async (c: Context<AppEnv>, forcedView?: "orders") => {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
-    const view = c.req.query("view") === "orders" ? "orders" : "products";
+    const view = forcedView === "orders" || c.req.query("view") === "orders" ? "orders" : "products";
     const page = Math.max(
         1,
         Number.parseInt(c.req.query("page") || "1", 10) || 1,
@@ -1539,9 +1544,11 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       offset = (page - 1) * pageSize;
     if (view === "orders") {
       const search = (c.req.query("q") || "").trim().slice(0, 100),
-        status = c.req.query("status") || "",
+        requestedStatus = c.req.query("status") || "",
         from = c.req.query("from") || "",
         to = c.req.query("to") || "";
+      const selectedStatuses = parseOrderStatusFilter(requestedStatus);
+      const status = selectedStatuses.length ? requestedStatus : '';
       const clauses: string[] = [],
         values: Array<string | number> = [];
       if (search) {
@@ -1550,9 +1557,9 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         );
         values.push(search, search);
       }
-      if (status && status in orderStatusLabels) {
-        clauses.push("o.workflow_status=?");
-        values.push(status);
+      if (selectedStatuses.length && status) {
+        clauses.push(`o.workflow_status IN (${selectedStatuses.map(() => '?').join(',')})`);
+        values.push(...selectedStatuses);
       }
       if (/^\d{4}-\d{2}-\d{2}$/.test(from)) {
         clauses.push("o.created_at>=?");
@@ -1609,7 +1616,9 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         c.req.query("drawer") === "add",
       ),
     );
-  });
+  };
+  app.get("/admin/shop", (c) => renderShopList(c));
+  app.get("/admin/shop/orders", (c) => renderShopList(c, "orders"));
   app.get("/admin/shop/products/new", async (c) => {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
@@ -1627,15 +1636,16 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       to = c.req.query("to") || "",
       clauses: string[] = [],
       values: Array<string | number> = [];
+    const selectedStatuses = parseOrderStatusFilter(status);
     if (search) {
       clauses.push(
         "(instr(o.order_number,?)>0 OR instr(COALESCE(u.email,''),?)>0)",
       );
       values.push(search, search);
     }
-    if (status && status in orderStatusLabels) {
-      clauses.push("o.workflow_status=?");
-      values.push(status);
+    if (selectedStatuses.length) {
+      clauses.push(`o.workflow_status IN (${selectedStatuses.map(() => '?').join(',')})`);
+      values.push(...selectedStatuses);
     }
     if (/^\d{4}-\d{2}-\d{2}$/.test(from)) {
       clauses.push("o.created_at>=?");
@@ -1815,9 +1825,11 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
   app.get("/admin/shop/refunds", async (c) => {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
+    const requestedFilter = c.req.query("status") || "";
+    const filter = ["requested", "completed", "failed"].includes(requestedFilter) ? requestedFilter : "";
     const { results } = await c.env.DB.prepare(
-      `SELECT r.id,r.order_id,o.order_number,r.amount,r.reason,r.status,r.created_at,p.provider FROM refunds r JOIN orders o ON o.id=r.order_id JOIN payments p ON p.id=r.payment_id ORDER BY r.created_at DESC LIMIT 500`,
-    ).all<{
+      `SELECT r.id,r.order_id,o.order_number,r.amount,r.reason,r.status,r.created_at,p.provider FROM refunds r JOIN orders o ON o.id=r.order_id JOIN payments p ON p.id=r.payment_id${filter ? " WHERE r.status=?" : ""} ORDER BY r.created_at DESC LIMIT 500`,
+    ).bind(...(filter ? [filter] : [])).all<{
       id: string;
       order_id: string;
       order_number: string;
@@ -1827,7 +1839,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       provider: string;
       created_at: number;
     }>();
-    return c.html(refundsPage(results));
+    return c.html(refundsPage(results, filter));
   });
   app.get("/admin/shop/settings", async (c) => {
     const denied = await requireModulePage(c, "shop");
@@ -2342,9 +2354,6 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
 }
 
 export function registerShopAdminCmsPages(app: Hono<AppEnv>) {
-  app.get("/admin/shop/orders", (c) =>
-    c.redirect("/admin/shop?view=orders", 301),
-  );
   app.get("/admin/shop/orders/refunds", (c) =>
     c.redirect("/admin/shop/refunds", 301),
   );

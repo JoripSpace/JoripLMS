@@ -162,6 +162,35 @@ app.use('*', async (c, next) => {
       'SELECT slug,name FROM boards WHERE enabled=1 AND admin_menu_posts_enabled=1 ORDER BY name,slug',
     ).all<{ slug: string; name: string }>().then((result) => result.results).catch(() => [])
     : Promise.resolve([] as Array<{ slug: string; name: string }>);
+  const shopNavCountsPromise = path.startsWith('/admin') && shellActor && enabledModules.has('shop')
+    ? c.env.DB.prepare(`SELECT
+        (SELECT COUNT(*) FROM orders) AS all_orders,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='pending_payment') AS pending_payment,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='payment_review') AS payment_review,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='paid') AS paid,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status IN ('preparing','ready_to_ship')) AS pre_shipping,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='shipped') AS shipped,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='delivered') AS delivered,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='completed') AS completed,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='cancel_requested') AS cancel_requested,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='cancelled') AS cancelled,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='return_requested') AS return_requested,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='return_in_progress') AS return_in_progress,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='returned') AS returned,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='exchange_requested') AS exchange_requested,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='exchange_in_progress') AS exchange_in_progress,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='exchanged') AS exchanged,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status='failed') AS failed,
+        (SELECT COUNT(*) FROM orders WHERE workflow_status IN ('cancel_requested','return_requested','exchange_requested')) AS claim_requested,
+        (SELECT COUNT(*) FROM refunds WHERE status='requested') AS refund_requested,
+        (SELECT COUNT(*) FROM refunds WHERE status='completed') AS refund_completed,
+        (SELECT COUNT(*) FROM products WHERE status='active' AND stock_quantity-reserved_quantity<=low_stock_threshold) AS low_stock,
+        ((SELECT COUNT(*) FROM orders WHERE workflow_status IN ('payment_review','paid','preparing','ready_to_ship','cancel_requested','return_requested','exchange_requested'))
+          +(SELECT COUNT(*) FROM refunds WHERE status='requested')) AS actionable`).first<Record<string, number>>().then((row): Record<string, number> => ({
+            ...(row ?? {}),
+            all: Number(row?.all_orders || 0),
+          })).catch(() => ({} as Record<string, number>))
+    : Promise.resolve({} as Record<string, number>);
   await next();
   if (path.startsWith('/admin') && c.res.headers.get('content-type')?.includes('text/html')) {
     const htmlBody = await c.res.text();
@@ -190,10 +219,15 @@ app.use('*', async (c, next) => {
       : '';
     const hiddenSelectors = [disabledSelectors, restrictedSelectors].filter(Boolean).join(',');
     const enabledAttribute = ` data-enabled-modules='${JSON.stringify([...enabledModules])}'`;
-    const rewrittenBody = htmlBody
+    const shopNavCounts = await shopNavCountsPromise;
+    let rewrittenBody = htmlBody
       .replace('<!-- admin-board-post-links -->', boardPostLinks)
       .replace('</head>', `${hiddenSelectors ? `<style data-admin-module-visibility>${hiddenSelectors}{display:none!important}</style>` : ''}${String(adminFavicon())}</head>`)
       .replace('<body class="admin-body"', `<body class="admin-body"${enabledAttribute}`);
+    rewrittenBody = rewrittenBody.replace(/<!-- shop-nav-count:([a-z_]+) -->/g, (_token, key: string) => {
+      const count = Number(shopNavCounts[key] || 0);
+      return count > 99 ? '99+' : count > 0 ? String(count) : '';
+    });
     const headers = new Headers(c.res.headers);
     headers.delete('content-length');
     const speculationTarget = path === '/admin/boards'
@@ -239,8 +273,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20260923-15';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20260923-15';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261006-1';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261006-1';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
