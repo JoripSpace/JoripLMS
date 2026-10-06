@@ -91,7 +91,6 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-nav-chevron{width:15px;height:15px;transition:transform .16s ease}
 .admin-body .admin-nav-group.is-open>.admin-nav-parent .admin-nav-chevron{transform:rotate(180deg)}
 .admin-body .admin-subnav{display:grid;gap:2px;margin:2px 0 8px 29px;padding-left:9px;border-left:1px solid var(--admin-line)}
-.admin-body .admin-subnav-flat{margin:0;padding:0;border-left:0}
 .admin-body .admin-nav-group:not(.is-open) .admin-subnav{display:none}
 .admin-body .admin-subnav-link{display:flex;align-items:center;min-height:34px;padding:0 10px;border-radius:7px;color:#6f7b88;font-size:13px;font-weight:600;line-height:20px;white-space:nowrap}
 .admin-body .admin-subnav-link:hover,.admin-body .admin-subnav-link:focus-visible{background:#f1f3f5;color:var(--admin-ink);outline:none}
@@ -823,7 +822,6 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-nav-icon,.admin-body .admin-nav-chevron-wrap{color:#778495}
 .admin-body .admin-nav-parent.is-active .admin-nav-icon,.admin-body .admin-nav-parent.is-active .admin-nav-chevron-wrap{color:#fff}
 .admin-body .admin-subnav{gap:0;margin:2px 0 6px 20px;padding-left:10px;border-left-color:rgba(255,255,255,.1)}
-.admin-body .admin-subnav-flat{margin:0;padding:0;border-left:0}
 .admin-body .admin-subnav-link{min-height:34px;padding:0 10px;border-radius:6px;color:#8996a6;font-size:13px}
 .admin-body .admin-subnav-link:hover,.admin-body .admin-subnav-link:focus-visible{background:rgba(255,255,255,.06);color:#fff}
 .admin-body .admin-subnav-link.is-active{background:transparent;color:#fff;font-weight:750}

@@ -125,6 +125,9 @@ const adminNavIconPaths: Record<string, string> = {
   users: '<circle cx="10" cy="7" r="2.8"/><path d="M4 16.5c.7-2.4 2.7-3.8 6-3.8s5.3 1.4 6 3.8"/>',
   inquiries: '<path d="M4 5.5h12v7.5H8l-4 3v-3H4z"/><path d="M7 8.5h6M7 11h4"/>',
   shop: '<path d="M4 7h12l-1 9H5L4 7Z"/><path d="M7 7a3 3 0 0 1 6 0"/>',
+  'shop-products': '<path d="M4 5h12v11H4z"/><path d="M7 8h6M7 11h4"/>',
+  'shop-orders': '<path d="M4 4.5h12v11H4z"/><path d="M7 8h6M7 11h6M7 14h3"/>',
+  'shop-operations': '<circle cx="10" cy="10" r="6.5"/><path d="M10 6.5v3.8l2.5 1.5"/>',
   lms: '<path d="m3.5 6 6.5-2.7L16.5 6 10 8.7 3.5 6Z"/><path d="M5.5 8v4.5c2.5 1.8 6.5 1.8 9 0V8"/>',
   audit: '<rect x="5" y="3.5" width="10" height="13" rx="1.5"/><path d="M7.5 7.5h5M7.5 10.5h5M7.5 13.5h3"/>',
   operations: '<path d="M4 6h12M4 10h12M4 14h8"/>',
@@ -177,6 +180,28 @@ function adminSubnav(itemId: string, children: AdminNavigationChild[], activePat
     const active = adminChildIsActive(itemId, child, activePath, activeSearch);
     return String(html`<a data-admin-nav-link data-module-id=${child.moduleId} data-admin-nav-status=${child.status || undefined} class=${`admin-subnav-link ${child.nested ? 'is-nested' : ''} ${active ? 'is-active' : ''}`} href=${child.href} aria-current=${active ? 'page' : undefined}><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</a>`);
   }).join(''));
+}
+
+function adminShopNavigation(children: AdminNavigationChild[], activePath: string, activeSearch: URLSearchParams) {
+  const sectionIndex = (label: string) => children.findIndex((child) => child.kind === 'section' && child.label === label);
+  const productSectionIndex = sectionIndex('상품');
+  const orderSectionIndex = sectionIndex('주문');
+  const operationSectionIndex = sectionIndex('쇼핑몰 운영');
+  const home = children.find((child) => child.kind !== 'section' && child.kind !== 'subsection' && child.href === '/admin/shop/dashboard');
+  const products = productSectionIndex >= 0 && orderSectionIndex > productSectionIndex ? children.slice(productSectionIndex + 1, orderSectionIndex) : [];
+  const orders = orderSectionIndex >= 0 && operationSectionIndex > orderSectionIndex ? children.slice(orderSectionIndex + 1, operationSectionIndex) : [];
+  const operations = operationSectionIndex >= 0 ? children.slice(operationSectionIndex + 1) : [];
+  const isGroupActive = (groupChildren: AdminNavigationChild[]) => groupChildren.some((child) => adminChildIsActive('shop', child, activePath, activeSearch));
+  const renderGroup = (id: string, label: string, icon: string, groupChildren: AdminNavigationChild[], countKey?: string, countTone?: string) => {
+    const active = isGroupActive(groupChildren);
+    const submenuId = `admin-subnav-shop-${id}`;
+    return String(html`<div class=${`admin-nav-group ${active ? 'is-open' : ''}`} data-admin-nav-group data-module-id=shop><button class=${`admin-nav-parent admin-nav-toggle ${active ? 'is-active' : ''}`} type="button" data-admin-nav-toggle data-module-id=shop aria-expanded=${active ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(icon)}<span>${label}</span>${adminNavCount(countKey, countTone)}<span class="admin-nav-chevron-wrap">${adminChevron()}</span></button><div class="admin-subnav" id=${submenuId} data-admin-subnav>${adminSubnav('shop', groupChildren, activePath, activeSearch)}</div></div>`);
+  };
+  const homeMarkup = home
+    ? String(html`<div class="admin-nav-group divider-before" data-admin-nav-group data-module-id=shop><a class=${`admin-nav-parent ${adminChildIsActive('shop', home, activePath, activeSearch) ? 'is-active' : ''}`} data-admin-nav-link data-module-id=shop href=${home.href} aria-current=${adminChildIsActive('shop', home, activePath, activeSearch) ? 'page' : undefined}>${adminNavIcon('shop')}<span>${home.label}</span></a></div>`)
+    : '';
+  const orderSection = orderSectionIndex >= 0 ? children[orderSectionIndex] : undefined;
+  return raw([homeMarkup, renderGroup('products', '상품', 'shop-products', products), renderGroup('orders', '주문', 'shop-orders', orders, orderSection?.countKey, orderSection?.countTone), renderGroup('operations', '쇼핑몰 운영', 'shop-operations', operations)].join(''));
 }
 
 export function layout(title: string, body: ReturnType<typeof html>, options: PageOptions = {}) {
@@ -518,15 +543,14 @@ function legacyAdminLayout(title: string, body: ReturnType<typeof html>, active:
 export function adminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
   const activeUrl = new URL(active, 'https://admin.local');
   const shopChildren = adminNavigation.find((item) => item.id === 'shop')?.children ?? [];
-  const shopSubnav = String(adminSubnav('shop', shopChildren, activeUrl.pathname, activeUrl.searchParams));
-  const shopFlatSubnav = `<div class="admin-subnav admin-subnav-flat" id=admin-subnav-shop data-admin-subnav>${shopSubnav}</div>`;
+  const shopNavigation = String(adminShopNavigation(shopChildren, activeUrl.pathname, activeUrl.searchParams));
   return String(legacyAdminLayout(title, body, active, enabledIds))
     .replaceAll('</a>,<a data-admin-nav-link', '</a><a data-admin-nav-link')
-    .replace(/<div class="admin-nav-group divider-before[^"]*" data-admin-nav-group data-module-id=(?:shop|"shop")[\s\S]*?<\/div><\/div>/, () => `<div class="admin-nav-group admin-nav-group-shop-flat divider-before is-open" data-admin-nav-group data-module-id=shop>${shopFlatSubnav}</div>`)
+    .replace(/<div class="admin-nav-group divider-before[^"]*" data-admin-nav-group data-module-id=(?:shop|"shop")[\s\S]*?<\/div><\/div>/, () => shopNavigation)
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
-    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261006-4')
-    .replaceAll('/assets/site.js?v=20260922-14', '/assets/admin.js?v=20261006-4');
+    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261006-5')
+    .replaceAll('/assets/site.js?v=20260922-14', '/assets/admin.js?v=20261006-5');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -546,11 +570,11 @@ export function adminDrawer(id: string, title: string, body: ReturnType<typeof h
 }
 
 export function adminLoginPage(configured: boolean) {
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>관리자 로그인 | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261006-4"/><script src="/assets/admin.js?v=20261006-4" defer></script></head><body class="admin-body"><main class="admin-login"><form class="form-card admin-login-form" data-admin-login><h1>관리자 로그인</h1>${configured ? '' : html`<div class="notice">첫 관리자 계정을 설정해 주세요.</div><p><a class="button secondary full-button" href="/admin/setup">첫 관리자 설정</a></p>`}<div class="field"><label for="admin-username">아이디</label><input id="admin-username" name="username" autocomplete="username" required ${configured ? undefined : 'disabled'} /></div><div class="field"><label for="admin-password">비밀번호</label><input id="admin-password" name="password" type="password" autocomplete="current-password" required ${configured ? undefined : 'disabled'} /></div><button class="button full-button" type="submit" ${configured ? undefined : 'disabled'}>로그인</button><div class="form-message" data-form-message role="status"></div><p class="admin-login-home"><a href="/">홈페이지</a></p></form></main></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>관리자 로그인 | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261006-5"/><script src="/assets/admin.js?v=20261006-5" defer></script></head><body class="admin-body"><main class="admin-login"><form class="form-card admin-login-form" data-admin-login><h1>관리자 로그인</h1>${configured ? '' : html`<div class="notice">첫 관리자 계정을 설정해 주세요.</div><p><a class="button secondary full-button" href="/admin/setup">첫 관리자 설정</a></p>`}<div class="field"><label for="admin-username">아이디</label><input id="admin-username" name="username" autocomplete="username" required ${configured ? undefined : 'disabled'} /></div><div class="field"><label for="admin-password">비밀번호</label><input id="admin-password" name="password" type="password" autocomplete="current-password" required ${configured ? undefined : 'disabled'} /></div><button class="button full-button" type="submit" ${configured ? undefined : 'disabled'}>로그인</button><div class="form-message" data-form-message role="status"></div><p class="admin-login-home"><a href="/">홈페이지</a></p></form></main></body></html>`;
 }
 
 export function adminSetupPage() {
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>첫 관리자 설정 | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261006-4"/><script src="/assets/admin.js?v=20261006-4" defer></script></head><body class="admin-body"><main class="admin-login"><form class="form-card" data-admin-setup><div class="admin-brand">${adminBrand()}</div><p class="admin-kicker">첫 설정</p><h1>첫 관리자 설정</h1><p class="muted">첫 계정은 최고 관리자로 등록되며, 이후 운영자 계정과 기능을 관리할 수 있습니다.</p><div class="field"><label for="setup-username">아이디</label><input id="setup-username" name="username" autocomplete="username" pattern="[a-zA-Z0-9._-]{3,40}" required /></div><div class="field"><label for="setup-display-name">표시 이름</label><input id="setup-display-name" name="displayName" maxlength="80" placeholder="관리자" required /></div><div class="field"><label for="setup-password">비밀번호</label><input id="setup-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required /><small>12자 이상 입력하세요.</small></div><div class="field"><label for="setup-password-confirm">비밀번호 확인</label><input id="setup-password-confirm" name="passwordConfirm" type="password" minlength="12" maxlength="72" autocomplete="new-password" required /></div><button class="button full-button" type="submit">최고 관리자 만들기</button><div class="form-message" data-form-message role="status"></div><p><a class="text-link" href="/admin/login">로그인으로 돌아가기</a></p></form></main></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>첫 관리자 설정 | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261006-5"/><script src="/assets/admin.js?v=20261006-5" defer></script></head><body class="admin-body"><main class="admin-login"><form class="form-card" data-admin-setup><div class="admin-brand">${adminBrand()}</div><p class="admin-kicker">첫 설정</p><h1>첫 관리자 설정</h1><p class="muted">첫 계정은 최고 관리자로 등록되며, 이후 운영자 계정과 기능을 관리할 수 있습니다.</p><div class="field"><label for="setup-username">아이디</label><input id="setup-username" name="username" autocomplete="username" pattern="[a-zA-Z0-9._-]{3,40}" required /></div><div class="field"><label for="setup-display-name">표시 이름</label><input id="setup-display-name" name="displayName" maxlength="80" placeholder="관리자" required /></div><div class="field"><label for="setup-password">비밀번호</label><input id="setup-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required /><small>12자 이상 입력하세요.</small></div><div class="field"><label for="setup-password-confirm">비밀번호 확인</label><input id="setup-password-confirm" name="passwordConfirm" type="password" minlength="12" maxlength="72" autocomplete="new-password" required /></div><button class="button full-button" type="submit">최고 관리자 만들기</button><div class="form-message" data-form-message role="status"></div><p><a class="text-link" href="/admin/login">로그인으로 돌아가기</a></p></form></main></body></html>`;
 }
 
 export function adminOnboardingPage(enabledIds: ReadonlySet<string>, displayName: string) {
