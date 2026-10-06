@@ -1,5 +1,5 @@
 import { html, raw } from 'hono/html';
-import { adminModules, adminNavigation, type AdminNavigationChild } from './admin/modules.ts';
+import { adminModules, adminNavigation, type AdminNavigationChild, type AdminNavigationItem } from './admin/modules.ts';
 import { siteConfig } from './site-config.ts';
 import { sanitizeRichText } from './modules/posts/rich-text.ts';
 import type { ActivityRow, AuditLogRow, InquiryListRow, InquiryRow, InquiryStatus, MediaAssetRow } from './types.ts';
@@ -182,26 +182,76 @@ function adminSubnav(itemId: string, children: AdminNavigationChild[], activePat
   }).join(''));
 }
 
-function adminShopNavigation(children: AdminNavigationChild[], activePath: string, activeSearch: URLSearchParams) {
+function adminNavigationForRender() {
+  const shop = adminNavigation.find((item) => item.id === 'shop');
+  if (!shop) return adminNavigation;
+
+  const children = shop.children ?? [];
   const sectionIndex = (label: string) => children.findIndex((child) => child.kind === 'section' && child.label === label);
-  const productSectionIndex = sectionIndex('상품');
-  const orderSectionIndex = sectionIndex('주문');
-  const operationSectionIndex = sectionIndex('쇼핑몰 운영');
+  const productsStart = sectionIndex('상품');
+  const ordersStart = sectionIndex('주문');
+  const operationsStart = sectionIndex('쇼핑몰 운영');
   const home = children.find((child) => child.kind !== 'section' && child.kind !== 'subsection' && child.href === '/admin/shop/dashboard');
-  const products = productSectionIndex >= 0 && orderSectionIndex > productSectionIndex ? children.slice(productSectionIndex + 1, orderSectionIndex) : [];
-  const orders = orderSectionIndex >= 0 && operationSectionIndex > orderSectionIndex ? children.slice(orderSectionIndex + 1, operationSectionIndex) : [];
-  const operations = operationSectionIndex >= 0 ? children.slice(operationSectionIndex + 1) : [];
-  const isGroupActive = (groupChildren: AdminNavigationChild[]) => groupChildren.some((child) => adminChildIsActive('shop', child, activePath, activeSearch));
-  const renderGroup = (id: string, label: string, icon: string, groupChildren: AdminNavigationChild[], countKey?: string, countTone?: string) => {
-    const active = isGroupActive(groupChildren);
-    const submenuId = `admin-subnav-shop-${id}`;
-    return String(html`<div class="${`admin-nav-group ${active ? 'is-open' : ''}`}" data-admin-nav-group data-module-id=shop><button class="${`admin-nav-parent admin-nav-toggle ${active ? 'is-active' : ''}`}" type="button" data-admin-nav-toggle data-module-id=shop aria-expanded=${active ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(icon)}<span>${label}</span>${adminNavCount(countKey, countTone)}<span class="admin-nav-chevron-wrap">${adminChevron()}</span></button><div class="admin-subnav" id=${submenuId} data-admin-subnav>${adminSubnav('shop', groupChildren, activePath, activeSearch)}</div></div>`);
-  };
-  const homeMarkup = home
-    ? String(html`<div class="admin-nav-group divider-before" data-admin-nav-group data-module-id=shop><a class="${`admin-nav-parent ${adminChildIsActive('shop', home, activePath, activeSearch) ? 'is-active' : ''}`}" data-admin-nav-link data-module-id=shop href=${home.href} aria-current=${adminChildIsActive('shop', home, activePath, activeSearch) ? 'page' : undefined}>${adminNavIcon('shop')}<span>${home.label}</span></a></div>`)
-    : '';
-  const orderSection = orderSectionIndex >= 0 ? children[orderSectionIndex] : undefined;
-  return raw([homeMarkup, renderGroup('products', '상품', 'shop-products', products), renderGroup('orders', '주문', 'shop-orders', orders, orderSection?.countKey, orderSection?.countTone), renderGroup('operations', '쇼핑몰 운영', 'shop-operations', operations)].join(''));
+  const products = productsStart >= 0 && ordersStart > productsStart ? children.slice(productsStart + 1, ordersStart) : [];
+  const orders = ordersStart >= 0 && operationsStart > ordersStart ? children.slice(ordersStart + 1, operationsStart) : [];
+  const operations = operationsStart >= 0 ? children.slice(operationsStart + 1) : [];
+
+  const shopItems: AdminNavigationItem[] = [
+    ...(home ? [{
+      id: 'shop-home',
+      label: home.label,
+      href: home.href,
+      match: home.match,
+      moduleId: home.moduleId,
+      dividerBefore: shop.dividerBefore,
+    }] : []),
+    {
+      id: 'shop-products',
+      label: '상품',
+      href: '/admin/shop',
+      match: '/admin/shop',
+      moduleId: 'shop',
+      children: products,
+    },
+    {
+      id: 'shop-orders',
+      label: '주문',
+      href: '/admin/shop/orders',
+      match: '/admin/shop/orders',
+      moduleId: 'shop',
+      children: orders,
+    },
+    {
+      id: 'shop-operations',
+      label: '쇼핑몰 운영',
+      href: '/admin/shop/settings',
+      match: '/admin/shop/settings',
+      moduleId: 'shop',
+      children: operations,
+    },
+  ];
+
+  return adminNavigation.flatMap((item) => item.id === 'shop' ? shopItems : [item]);
+}
+
+function adminNavigationMarkup(
+  items: AdminNavigationItem[],
+  activePath: string,
+  activeSearch: URLSearchParams,
+  enabledIds: ReadonlySet<string>,
+  isActive: (id: string, match: string) => boolean,
+) {
+  return raw(items.filter((item) => enabledIds.has(item.moduleId)).map((item) => {
+    const isShopItem = item.id.startsWith('shop-');
+    const childItemId = isShopItem ? 'shop' : item.id;
+    const childActive = (child: AdminNavigationChild) => adminChildIsActive(childItemId, child, activePath, activeSearch);
+    const activeItem = item.children?.length
+      ? (isShopItem ? item.children.some(childActive) : isActive(item.id, item.match) || item.children.some(childActive))
+      : isActive(item.id, item.match);
+    const open = Boolean(item.children?.length && activeItem);
+    const submenuId = `admin-subnav-${item.id}`;
+    return String(html`<div class="admin-nav-group ${item.dividerBefore ? 'divider-before' : ''} ${open ? 'is-open' : ''}" data-admin-nav-group data-module-id=${item.moduleId}>${item.children?.length ? html`<button class="admin-nav-parent admin-nav-toggle ${activeItem ? 'is-active' : ''}" type="button" data-admin-nav-toggle data-module-id=${item.moduleId} aria-expanded=${open ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(item.id)}<span>${item.label}</span>${item.id === 'shop-orders' ? adminNavCount('actionable', 'danger') : ''}<span class="admin-nav-chevron-wrap">${adminChevron()}</span></button>` : html`<a class="admin-nav-parent ${activeItem ? 'is-active' : ''}" data-admin-nav-link data-module-id=${item.moduleId} href=${item.href} aria-current=${activeItem ? 'page' : undefined}>${adminNavIcon(item.id === 'shop-home' ? 'shop' : item.id)}<span>${item.label}</span></a>`}${item.children?.length ? html`<div class="admin-subnav" id=${submenuId} data-admin-subnav>${adminSubnav(childItemId, item.children, activePath, activeSearch)}${item.id === 'boards' ? html`<!-- admin-board-post-links -->` : ''}</div>` : ''}</div>`);
+  }).join(''));
 }
 
 export function layout(title: string, body: ReturnType<typeof html>, options: PageOptions = {}) {
@@ -540,17 +590,25 @@ function legacyAdminLayout(title: string, body: ReturnType<typeof html>, active:
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260921-6"/><script src="/assets/site.js?v=20260921-6" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${`${siteConfig.adminTitle} 홈`}">${adminBrand()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigation.filter(visible).map(item => { const activeItem = isActive(item.id, item.match); const open = Boolean(item.children?.length && activeItem); const submenuId = `admin-subnav-${item.id}`; const childActive = (child: { match: string }) => (child.match === '/admin/boards' ? activePath === child.match : activePath === child.match || activePath.startsWith(`${child.match}/`)) || (item.id === 'boards' && (activePath === '/admin/cases' || activePath.startsWith('/admin/content'))); return html`<div class="admin-nav-group ${item.dividerBefore ? 'divider-before' : ''} ${open ? 'is-open' : ''}" data-admin-nav-group data-module-id=${item.moduleId}>${item.children?.length ? html`<button class="admin-nav-parent admin-nav-toggle ${activeItem ? 'is-active' : ''}" type="button" data-admin-nav-toggle data-module-id=${item.moduleId} aria-expanded=${open ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(item.id)}<span>${item.label}</span><span class="admin-nav-chevron-wrap">${adminChevron()}</span></button>` : html`<a class="admin-nav-parent ${activeItem ? 'is-active' : ''}" data-admin-nav-link data-module-id=${item.moduleId} href=${item.href} aria-current=${activeItem ? 'page' : undefined}>${adminNavIcon(item.id)}<span>${item.label}</span></a>`}${item.children?.length ? html`<div class="admin-subnav" id=${submenuId} data-admin-subnav>${item.children.map(child => html`<a data-admin-nav-link data-module-id=${child.moduleId} class="admin-subnav-link ${childActive(child) ? 'is-active' : ''}" href=${child.href} aria-current=${childActive(child) ? 'page' : undefined}>${child.label}</a>`)}</div>` : ''}</div>`; })}</nav><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a></aside><main class="admin-main" id="admin-main"><div class="admin-top"><div class="admin-top-title"><button class="admin-menu-button" type="button" data-admin-nav-open aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><span class="admin-top-context">${siteConfig.adminTitle}</span></div><div class="admin-top-actions"><a class="button ghost small" href="/" target="_blank" rel="noopener">사이트 보기</a><button class="button ghost small" type="button" data-admin-logout>로그아웃</button></div></div>${body}</main></div></body></html>`;
 }
 
-export function adminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
+function unifiedAdminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string>) {
+  enabledIds = currentAdminModuleIds ?? enabledIds;
+  const needsRichEditor = String(body).includes('data-rich-editor');
   const activeUrl = new URL(active, 'https://admin.local');
-  const shopChildren = adminNavigation.find((item) => item.id === 'shop')?.children ?? [];
-  const shopNavigation = String(adminShopNavigation(shopChildren, activeUrl.pathname, activeUrl.searchParams));
-  return String(legacyAdminLayout(title, body, active, enabledIds))
-    .replaceAll('</a>,<a data-admin-nav-link', '</a><a data-admin-nav-link')
-    .replace(/<div class="admin-nav-group divider-before[^"]*" data-admin-nav-group data-module-id=(?:shop|"shop")[\s\S]*?<\/div><\/div>/, () => shopNavigation)
+  const activePath = activeUrl.pathname;
+  const isActive = (id: string, match: string) => {
+    if (id === 'dashboard') return activePath === '/admin';
+    if (id === 'boards' && (activePath === '/admin/cases' || activePath.startsWith('/admin/content') || activePath.startsWith('/admin/posts') || activePath.startsWith('/admin/comments'))) return true;
+    return activePath === match || activePath.startsWith(`${match}/`);
+  };
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260922-20"/>${needsRichEditor ? html`<script src="/assets/quill.js?v=2.0.3" defer></script>` : ''}<script src="/assets/site.js?v=20260924-3" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${`${siteConfig.adminTitle} 홈`}">${adminBrand()}</a><div class="admin-side-head-actions"><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigationMarkup(adminNavigationForRender(), activePath, activeUrl.searchParams, enabledIds, isActive)}</nav><div class="admin-side-footer"><button class="admin-side-logout" type="button" data-admin-logout>로그아웃</button></div></aside><main class="admin-main" id="admin-main"><button class="admin-menu-button admin-mobile-menu-button" type="button" data-admin-nav-open aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><div class="admin-content-frame">${body}</div></main></div></body></html>`;
+}
+
+export function adminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
+  return String(unifiedAdminLayout(title, body, active, enabledIds))
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
     .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261006-8')
-    .replaceAll('/assets/site.js?v=20260922-14', '/assets/admin.js?v=20261006-8');
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261006-8');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
