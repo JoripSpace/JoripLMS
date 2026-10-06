@@ -178,7 +178,13 @@ function adminSubnav(itemId: string, children: AdminNavigationChild[], activePat
     if (child.kind === 'section') return String(html`<div class="admin-subnav-section"><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</div>`);
     if (child.kind === 'subsection') return String(html`<div class="admin-subnav-subsection">${child.label}</div>`);
     const active = adminChildIsActive(itemId, child, activePath, activeSearch);
-    const classes = ['admin-subnav-link', child.nested ? 'is-nested' : '', active ? 'is-active' : ''].filter(Boolean).join(' ');
+    const classes = [
+      'admin-subnav-link',
+      child.nested ? 'is-nested' : '',
+      child.navSpacing === 'group' ? 'is-group-start' : '',
+      child.navSpacing === 'subgroup' ? 'is-subgroup-start' : '',
+      active ? 'is-active' : '',
+    ].filter(Boolean).join(' ');
     return String(html`<a data-admin-nav-link data-module-id=${child.moduleId} data-admin-nav-status=${child.status || undefined} class=${classes} href=${child.href} aria-current=${active ? 'page' : undefined}><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</a>`);
   }).join(''));
 }
@@ -187,9 +193,27 @@ function adminNavigationForRender() {
   const shop = adminNavigation.find((item) => item.id === 'shop');
   if (!shop) return adminNavigation;
 
-  const normalizeShopChildren = (items: AdminNavigationChild[]) => items
-    .filter((child) => child.kind !== 'section' && child.kind !== 'subsection' && child.label !== '요청 처리')
-    .map((child) => ({ ...child, nested: false }));
+  const normalizeShopChildren = (items: AdminNavigationChild[]) => {
+    let pendingSpacing: AdminNavigationChild['navSpacing'];
+    return items.flatMap((child) => {
+      if (child.kind === 'section') {
+        pendingSpacing = 'group';
+        return [];
+      }
+      if (child.kind === 'subsection') {
+        pendingSpacing = 'subgroup';
+        return [];
+      }
+      if (child.label === '요청 처리') return [];
+      const normalized = {
+        ...child,
+        nested: false,
+        navSpacing: pendingSpacing,
+      };
+      pendingSpacing = undefined;
+      return [normalized];
+    });
+  };
   return adminNavigation.map((item) => item.id === 'shop'
     ? { ...item, children: normalizeShopChildren(item.children ?? []) }
     : item);

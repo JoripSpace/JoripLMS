@@ -825,6 +825,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-subnav-link{min-height:34px;padding:0 10px;border-radius:6px;color:#8996a6;font-size:13px}
 .admin-body .admin-subnav-link:hover,.admin-body .admin-subnav-link:focus-visible{background:rgba(255,255,255,.06);color:#fff}
 .admin-body .admin-subnav-link.is-active{background:transparent;color:#fff;font-weight:750}
+.admin-body .admin-subnav-link.is-group-start{margin-top:10px}
+.admin-body .admin-subnav-link.is-subgroup-start{margin-top:5px}
 .admin-body .admin-subnav-section{display:flex;align-items:center;gap:8px;min-height:30px;margin-top:8px;padding:0 10px;color:#d7dee8;font-size:11px;font-weight:800;line-height:16px;letter-spacing:.055em;text-transform:uppercase}
 .admin-body .admin-subnav-section:first-child{margin-top:0}
 .admin-body .admin-subnav-subsection{min-height:24px;margin-top:4px;padding:6px 10px 0 18px;color:#667487;font-size:10px;font-weight:750;line-height:16px;letter-spacing:.035em}
