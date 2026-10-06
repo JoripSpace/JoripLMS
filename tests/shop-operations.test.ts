@@ -6,6 +6,7 @@ import {
   paymentsPage,
   returnsPage,
   shopDashboardPage,
+  shopSettingsPage,
   taxesPage,
 } from "../src/modules/shop/operations.ts";
 import { shopSettingsFromRows } from "../src/modules/shop/settings.ts";
@@ -55,8 +56,18 @@ test("쇼핑 대시보드는 샘플 수치 대신 전달된 실제 집계만 표
     ),
   );
   assert.match(page, /운영 준비/);
+  assert.match(page, /shop-dashboard-metrics/);
+  assert.match(page, /shop-dashboard-grid/);
+  assert.doesNotMatch(page, /dashboard-grid stats-grid/);
   assert.match(page, /결제 Secret·Provider 활성화/);
   assert.doesNotMatch(page, /1,234|샘플/);
+});
+
+test("쇼핑몰 설정 입력값은 다음 속성을 값으로 삼키지 않는다", () => {
+  const page = String(shopSettingsPage(shopSettingsFromRows({})));
+  assert.match(page, /name="storeName" value="" maxlength="100"/);
+  assert.match(page, /name="shippingFee"[^>]*value="0"[^>]*required/);
+  assert.doesNotMatch(page, /value="[^\"]*maxlength=/);
 });
 
 test("개인 주문정보와 고위험 쇼핑 작업 권한을 일반 조회 역할과 분리한다", () => {

@@ -223,11 +223,11 @@ function shopPage(
     <select name="status" aria-label="주문 상태">
       <option value="">전체 상태</option>
       <option value="preparing,ready_to_ship"${filters.status === "preparing,ready_to_ship" ? html` selected` : ""}>배송 전</option>
-      ${Object.entries(orderStatusLabels).map(([value, label]) => html`<option value=${value}${filters.status === value ? html` selected` : ''}>${label}</option>`)}
+      ${Object.entries(orderStatusLabels).map(([value, label]) => html`<option value="${value}"${filters.status === value ? html` selected` : ''}>${label}</option>`)}
     </select>
-    <label class="date-filter">시작일<input name="from" type="date" value=${filters.from ?? ''}/></label>
-    <label class="date-filter">종료일<input name="to" type="date" value=${filters.to ?? ''}/></label>
-    <a class="button ghost small" href=${`/admin/shop/orders/export.csv?${exportQuery}`} download>CSV</a>`, hasOrderFilters ? '/admin/shop/orders' : '');
+    <label class="date-filter">시작일<input name="from" type="date" value="${filters.from ?? ''}"/></label>
+    <label class="date-filter">종료일<input name="to" type="date" value="${filters.to ?? ''}"/></label>
+    <a class="button ghost small" href="${`/admin/shop/orders/export.csv?${exportQuery}`}" download>CSV</a>`, hasOrderFilters ? '/admin/shop/orders' : '');
   const productTable = products.length
     ? html`<div class="admin-table-wrap">
         <table class="admin-table">
@@ -248,7 +248,7 @@ function shopPage(
                   <td data-label="상품">
                     <a
                       class="table-title"
-                      href=${`/admin/shop/products/${item.id}`}
+                      href="${`/admin/shop/products/${item.id}`}"
                       ><strong>${item.name}</strong
                       ><small>/${item.slug}</small></a
                     >
@@ -261,14 +261,14 @@ function shopPage(
                   </td>
                   <td data-label="상태">
                     <span
-                      class=${`publish-state ${item.status === "active" ? "on" : "off"}`}
+                      class="${`publish-state ${item.status === "active" ? "on" : "off"}`}"
                       >${productStatusLabels[item.status]}</span
                     >
                   </td>
                   <td data-label="동작">
                     <a
                       class="table-action"
-                      href=${`/admin/shop/products/${item.id}`}
+                       href="${`/admin/shop/products/${item.id}`}"
                       >편집</a
                     >
                   </td>
@@ -330,7 +330,7 @@ function shopPage(
                     <input
                       class="admin-row-check"
                       type="checkbox"
-                      value=${item.id}
+                      value="${item.id}"
                       data-admin-row-select
                       aria-label="주문 선택"
                     />
@@ -338,7 +338,7 @@ function shopPage(
                   <td data-label="주문번호">
                     <a
                       class="table-title"
-                      href=${`/admin/shop/orders/${item.id}`}
+                      href="${`/admin/shop/orders/${item.id}`}"
                       ><strong>${item.order_number}</strong></a
                     >
                   </td>
@@ -375,17 +375,6 @@ function shopPage(
             </button>`
           : "",
       )}
-      <nav class="content-tabs admin-content-tabs">
-        <a
-          class="content-tab ${selected === "products" ? "active" : ""}"
-          href="/admin/shop"
-          >상품</a
-        ><a
-          class="content-tab ${selected === "orders" ? "active" : ""}"
-          href="/admin/shop/orders"
-          >주문</a
-        >
-      </nav>
       <section
         class="panel admin-list-panel"
         ${selected === "orders" ? html` data-admin-list` : ""}
@@ -513,7 +502,7 @@ ${item?.description ?? ""}</textarea
                       type="number"
                       min="0"
                       max="1000000000"
-                      value=${item?.compare_at_price ?? ""}
+                      value="${item?.compare_at_price ?? ""}"
                       placeholder="판매가보다 큰 경우 표시"
                     />
                   </div>
@@ -538,7 +527,7 @@ ${item?.description ?? ""}</textarea
                     <label>배송 클래스</label
                     ><input
                       name="shipping_class"
-                      value=${item?.shipping_class ?? ""}
+                      value="${item?.shipping_class ?? ""}"
                       maxlength="80"
                     />
                   </div>
@@ -548,7 +537,7 @@ ${item?.description ?? ""}</textarea
                       name="weight_grams"
                       type="number"
                       min="0"
-                      value=${item?.weight_grams ?? ""}
+                      value="${item?.weight_grams ?? ""}"
                     />
                   </div>
                   <div class="field">
@@ -558,19 +547,19 @@ ${item?.description ?? ""}</textarea
                         name="length_mm"
                         type="number"
                         min="0"
-                        value=${item?.length_mm ?? ""}
+                        value="${item?.length_mm ?? ""}"
                         placeholder="길이"
                       /><input
                         name="width_mm"
                         type="number"
                         min="0"
-                        value=${item?.width_mm ?? ""}
+                        value="${item?.width_mm ?? ""}"
                         placeholder="너비"
                       /><input
                         name="height_mm"
                         type="number"
                         min="0"
-                        value=${item?.height_mm ?? ""}
+                        value="${item?.height_mm ?? ""}"
                         placeholder="높이"
                       />
                     </div>
@@ -580,11 +569,11 @@ ${item?.description ?? ""}</textarea
                   <label>태그</label
                   ><input
                     name="tags"
-                    value=${item
+                    value="${item
                       ? (JSON.parse(item.tags_json || "[]") as string[]).join(
                           ", ",
                         )
-                      : ""}
+                      : ""}"
                     maxlength="820"
                     placeholder="쉼표로 구분"
                   />
@@ -599,7 +588,7 @@ ${item?.description ?? ""}</textarea
                     ${categories.map(
                       (category) =>
                         html`<option
-                          value=${category.id}
+                          value="${category.id}"
                           ${selectedCategoryIds.includes(category.id)
                             ? html` selected`
                             : ""}
@@ -621,7 +610,7 @@ ${item?.description ?? ""}</textarea
                   <label>SEO 제목</label
                   ><input
                     name="seo_title"
-                    value=${item?.seo_title ?? ""}
+                    value="${item?.seo_title ?? ""}"
                     maxlength="150"
                   />
                 </div>
@@ -816,7 +805,7 @@ function orderDetailPage(
           <p class="muted">${formatDate(item.created_at)}</p>
         </div>
         <span
-          class=${`publish-state ${["paid", "preparing", "shipped", "completed"].includes(item.workflow_status) ? "on" : "off"}`}
+          class="${`publish-state ${["paid", "preparing", "shipped", "completed"].includes(item.workflow_status) ? "on" : "off"}`}"
           >${orderStatusLabels[item.workflow_status]}</span
         >
       </div>
@@ -912,7 +901,7 @@ function orderDetailPage(
           </section>
           <section class="panel">
             <div class="panel-heading"><h3>주문 메모</h3></div>
-            <form data-order-note data-id=${item.id}>
+            <form data-order-note data-id="${item.id}">
               <div class="field">
                 <label>공개 범위</label>
                 <select name="visibility">
@@ -975,7 +964,7 @@ function orderDetailPage(
                 <p class="muted">실제 입금 내역을 확인한 뒤 처리하세요.</p>
                 <form
                   method="post"
-                  action=${`/admin/shop/orders/${item.id}/payment-confirm`}
+                  action="${`/admin/shop/orders/${item.id}/payment-confirm`}"
                 >
                   <button class="button full-button" type="submit">
                     입금 확인
@@ -986,7 +975,7 @@ function orderDetailPage(
           <section class="panel">
             <div class="panel-heading"><h3>배송 처리</h3></div>
             ${canPrepare
-              ? html`<form data-order-transition data-id=${item.id}>
+              ? html`<form data-order-transition data-id="${item.id}">
                   <input type="hidden" name="status" value="preparing" /><button
                     class="button full-button"
                     type="submit"
@@ -996,7 +985,7 @@ function orderDetailPage(
                   <div class="form-message" data-form-message></div>
                 </form>`
               : ""}${canShip
-              ? html`<form data-order-transition data-id=${item.id}>
+              ? html`<form data-order-transition data-id="${item.id}">
                   <input type="hidden" name="status" value="shipped" />
                   <div class="field">
                     <label>택배사</label
@@ -1012,7 +1001,7 @@ function orderDetailPage(
                   <div class="form-message" data-form-message></div>
                 </form>`
               : ""}${canComplete
-              ? html`<form data-order-transition data-id=${item.id}>
+              ? html`<form data-order-transition data-id="${item.id}">
                   <input type="hidden" name="status" value="completed" /><button
                     class="button full-button"
                     type="submit"
@@ -1022,7 +1011,7 @@ function orderDetailPage(
                   <div class="form-message" data-form-message></div>
                 </form>`
               : ""}${canCancel
-              ? html`<form data-order-transition data-id=${item.id}>
+              ? html`<form data-order-transition data-id="${item.id}">
                   <input type="hidden" name="status" value="cancelled" /><button
                     class="button ghost full-button"
                     type="submit"
@@ -1040,7 +1029,7 @@ function orderDetailPage(
           <section class="panel">
             <div class="panel-heading"><h3>환불 요청</h3></div>
             ${refundable
-              ? html`<form data-refund-request data-id=${item.id}>
+              ? html`<form data-refund-request data-id="${item.id}">
                   <div class="field">
                     <label>환불 금액</label
                     ><input
@@ -1131,7 +1120,7 @@ function inventoryPage(
                         <td data-label="상품">
                           <a
                             class="table-title"
-                            href=${`/admin/shop/products/${item.id}`}
+                            href="${`/admin/shop/products/${item.id}`}"
                             ><strong>${item.name}</strong></a
                           >
                         </td>
@@ -1142,7 +1131,7 @@ function inventoryPage(
                         <td data-label="예약">${item.reserved_quantity}</td>
                         <td data-label="총 재고">${item.stock_quantity}</td>
                         <td data-label="동작">
-                          <form data-inventory-adjust data-id=${item.id}>
+                          <form data-inventory-adjust data-id="${item.id}">
                             <div class="field-grid">
                               <input
                                 name="quantityDelta"
@@ -1319,10 +1308,9 @@ function refundsPage(
       )}
       <section class="panel admin-list-panel">
         <nav class="filter-chips">
-          <a class=${`filter-chip ${!filter ? "active" : ""}`} href="/admin/shop/refunds">전체</a
-          ><a class=${`filter-chip ${filter === "requested" ? "active" : ""}`} href="/admin/shop/refunds?status=requested">환불 대기</a
-          ><a class=${`filter-chip ${filter === "completed" ? "active" : ""}`} href="/admin/shop/refunds?status=completed">환불 완료</a
-          ><a class="filter-chip" href="/admin/shop/orders">주문 목록</a>
+          <a class="${`filter-chip ${!filter ? "active" : ""}`}" href="/admin/shop/refunds">전체</a
+          ><a class="${`filter-chip ${filter === "requested" ? "active" : ""}`}" href="/admin/shop/refunds?status=requested">환불 대기</a
+          ><a class="${`filter-chip ${filter === "completed" ? "active" : ""}`}" href="/admin/shop/refunds?status=completed">환불 완료</a
         </nav>
         ${items.length
           ? html`<div class="admin-table-wrap">
@@ -1344,7 +1332,7 @@ function refundsPage(
                         <td data-label="주문번호">
                           <a
                             class="table-title"
-                            href=${`/admin/shop/orders/${item.order_id}`}
+                            href="${`/admin/shop/orders/${item.order_id}`}"
                             ><strong>${item.order_number}</strong></a
                           >
                         </td>
@@ -1357,7 +1345,7 @@ function refundsPage(
                         <td data-label="처리">
                           ${item.provider === "manual" &&
                           item.status === "requested"
-                            ? html`<form data-manual-refund data-id=${item.id}>
+                            ? html`<form data-manual-refund data-id="${item.id}">
                                 <select name="action">
                                   <option value="completed">환불 완료</option>
                                   <option value="failed">
@@ -1422,7 +1410,7 @@ function shopSettingsPage(
                   type="number"
                   min="0"
                   max="10000000"
-                  value=${String(settings.shippingFee)}
+                  value="${String(settings.shippingFee)}"
                   required
                 />
               </div>
@@ -1434,7 +1422,7 @@ function shopSettingsPage(
                   type="number"
                   min="0"
                   max="1000000000"
-                  value=${String(settings.freeShippingThreshold)}
+                  value="${String(settings.freeShippingThreshold)}"
                   required
                 /><small>0이면 무료배송 기준을 사용하지 않습니다.</small>
               </div>
@@ -1459,7 +1447,7 @@ function shopSettingsPage(
                 type="number"
                 min="1"
                 max="90"
-                value=${String(settings.autoCompleteDays)}
+                value="${String(settings.autoCompleteDays)}"
                 required
               /><small>일 단위로 입력합니다.</small>
             </div>
