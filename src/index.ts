@@ -33,7 +33,6 @@ import {
   categoryLabels,
   faqPage,
   formatDate,
-  homePage,
   inheritancePage,
   inquiryCheckPage,
   inquiryPage,
@@ -479,7 +478,9 @@ async function publicActivities(db: D1Database) {
   return results;
 }
 
-app.get('/', async (c) => c.html(homePage(await publicActivities(c.env.DB))));
+// jorip-admin is an admin-only deployment. Keep the public site routes in the
+// codebase for shared content APIs, but never expose the public homepage here.
+app.get('/', (c) => c.redirect('/admin', 302));
 app.get('/cases', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT id,slug,category,title,excerpt summary,image_key
