@@ -893,6 +893,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-table:has(.admin-row-check) th:nth-child(2),.admin-body .admin-table:has(.admin-row-check) td:nth-child(2){padding-left:8px}
 .admin-body .admin-table tbody tr{transition:background-color .14s ease}
 .admin-body .admin-table tbody tr:hover{background:#f8fbff}
+.admin-body .admin-table tbody tr:has(.admin-row-check:checked){background:var(--admin-accent-soft)}
+.admin-body .admin-table tbody tr:has(.admin-row-check:checked):hover{background:#e4efff}
+.admin-body .admin-table .admin-row-check:focus-visible{outline:3px solid rgba(23,107,255,.22);outline-offset:2px}
 .admin-body .admin-table .table-title{gap:3px}
 .admin-body .admin-table .table-title strong{color:#101828;font-size:var(--admin-type-body);font-weight:750}
 .admin-body .admin-table .table-action{color:#52606d;font-weight:650}
@@ -923,6 +926,13 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-page-heading h2 .admin-count{margin-left:10px;color:var(--admin-faint);font-size:20px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .admin-body .admin-list-panel{margin:0 0 16px;overflow:hidden;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:#fff}
 .admin-body .admin-list-panel>.admin-table-wrap{border:0;border-radius:0}
+.admin-body .admin-bulk-bar{display:flex;align-items:center;gap:10px;min-width:0;margin:0;padding:10px 16px;border-bottom:1px solid var(--admin-line);background:var(--admin-accent-soft)}
+.admin-body .admin-bulk-bar[hidden]{display:none}
+.admin-body .admin-bulk-summary{display:inline-flex;align-items:center;gap:4px;min-width:0;margin-right:auto;color:var(--admin-muted);font-size:13px;line-height:20px;white-space:nowrap}
+.admin-body .admin-bulk-summary strong{color:var(--admin-accent);font-variant-numeric:tabular-nums}
+.admin-body .admin-bulk-bar select{box-sizing:border-box;height:36px;min-height:36px;min-width:140px;padding:0 32px 0 12px;border:1px solid #cfd6df;border-radius:var(--admin-control-radius);background:#fff;color:#344054;font-size:14px;line-height:20px}
+.admin-body .admin-bulk-bar select:focus{border-color:var(--admin-accent);box-shadow:0 0 0 3px rgba(23,107,255,.12);outline:0}
+.admin-body .admin-bulk-bar .button{height:36px;min-height:36px}
 .admin-body .admin-list-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;margin:0;padding:12px 16px;border-bottom:1px solid var(--admin-line)}
 .admin-body .admin-content-frame>.admin-list-filters{margin:0 0 16px;padding:0;border:0}
 .admin-body .admin-search-field{position:relative;display:flex;align-items:center;flex:1 1 280px;max-width:400px;min-width:0}
@@ -1254,6 +1264,10 @@ export const ADMIN_THEME = String.raw`
   .admin-body .editor-body-field .rich-editor-surface .ql-editor,.admin-body .editor-body-field .rich-editor-surface:not(:has(>.ql-editor)),.admin-body .editor-body-field .rich-editor-source{padding:16px 0}
   .admin-body .admin-heading-actions{justify-content:flex-start}
   .admin-body .admin-list-filters{padding:12px}
+  .admin-body .admin-bulk-bar{align-items:stretch;flex-wrap:wrap;gap:8px;padding:10px 12px}
+  .admin-body .admin-bulk-summary{flex:1 1 100%;margin-right:0}
+  .admin-body .admin-bulk-bar select{flex:1 1 140px;min-width:0}
+  .admin-body .admin-bulk-bar .button{flex:0 0 auto}
   .admin-body .admin-search-field{flex-basis:100%;max-width:none}
   .admin-body .admin-list-filters select{flex:1 1 140px}
   .admin-body .admin-list-panel:has(>.filter-chips){display:block}
