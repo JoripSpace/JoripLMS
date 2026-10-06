@@ -28,7 +28,6 @@ export type AdminNavigationChild = {
   status?: string;
   countKey?: string;
   countTone?: "neutral" | "progress" | "warning" | "danger";
-  navSpacing?: "group" | "subgroup";
 };
 
 export type AdminNavigationItem = {

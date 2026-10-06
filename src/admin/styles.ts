@@ -811,9 +811,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-brand-copy small{color:#8f9bab;font-size:11px;font-weight:700;line-height:16px;letter-spacing:.04em}
 .admin-body .admin-side-head .admin-site-link,.admin-body .admin-side-close{color:#8f9bab}
 .admin-body .admin-side-head .admin-site-link:hover,.admin-body .admin-side-close:hover{background:rgba(255,255,255,.08);color:#fff}
-.admin-body .admin-nav{gap:2px;padding:12px 0 16px;scrollbar-color:#3b4654 transparent;scrollbar-width:thin}
-.admin-body .admin-nav::-webkit-scrollbar{display:block;width:4px}
-.admin-body .admin-nav::-webkit-scrollbar-thumb{border-radius:999px;background:#3b4654}
+.admin-body .admin-nav{gap:2px;padding:12px 0 16px}
 .admin-body .admin-nav-group{gap:2px}
 .admin-body .admin-nav-group.divider-before{margin-top:8px;padding-top:8px;border-top-color:rgba(255,255,255,.08)}
 .admin-body .admin-nav-parent,.admin-body .admin-nav-parent.admin-nav-toggle{height:40px;min-height:40px;padding:0 10px;border-radius:8px;color:#aeb8c5;font-size:14px;font-weight:650}
@@ -821,12 +819,10 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-nav-parent.is-active{background:rgba(255,255,255,.1);color:#fff;box-shadow:none}
 .admin-body .admin-nav-icon,.admin-body .admin-nav-chevron-wrap{color:#778495}
 .admin-body .admin-nav-parent.is-active .admin-nav-icon,.admin-body .admin-nav-parent.is-active .admin-nav-chevron-wrap{color:#fff}
-.admin-body .admin-subnav{gap:2px;margin:4px 0 10px 20px;padding-left:10px;border-left-color:rgba(255,255,255,.1)}
-.admin-body .admin-subnav-link{min-height:38px;padding:0 10px;border-radius:6px;color:#7f9fca;font-size:13px}
+.admin-body .admin-subnav{gap:0;margin:2px 0 6px 20px;padding-left:10px;border-left-color:rgba(255,255,255,.1)}
+.admin-body .admin-subnav-link{min-height:34px;padding:0 10px;border-radius:6px;color:#8996a6;font-size:13px}
 .admin-body .admin-subnav-link:hover,.admin-body .admin-subnav-link:focus-visible{background:rgba(255,255,255,.06);color:#fff}
-.admin-body .admin-subnav-link.is-active{background:transparent;color:#8ab7ff;font-weight:700}
-.admin-body .admin-subnav-link.is-group-start{margin-top:10px}
-.admin-body .admin-subnav-link.is-subgroup-start{margin-top:5px}
+.admin-body .admin-subnav-link.is-active{background:transparent;color:#fff;font-weight:750}
 .admin-body .admin-subnav-section{display:flex;align-items:center;gap:8px;min-height:30px;margin-top:8px;padding:0 10px;color:#d7dee8;font-size:11px;font-weight:800;line-height:16px;letter-spacing:.055em;text-transform:uppercase}
 .admin-body .admin-subnav-section:first-child{margin-top:0}
 .admin-body .admin-subnav-subsection{min-height:24px;margin-top:4px;padding:6px 10px 0 18px;color:#667487;font-size:10px;font-weight:750;line-height:16px;letter-spacing:.035em}

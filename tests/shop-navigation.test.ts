@@ -50,9 +50,7 @@ test('쇼핑몰 메뉴는 게시판과 같은 단일 기본 하위 메뉴 형태
   assert.doesNotMatch(output, /<span>요청 처리<\/span>/);
   assert.match(output, /data-admin-nav-status=cancel_requested/);
   assert.match(output, /href=(?:"\/admin\/shop\/orders\?status=cancel_requested"|\/admin\/shop\/orders\?status=cancel_requested) aria-current=(?:"page"|page)/);
-  assert.match(output, /class=(?:"admin-subnav-link(?: [^"]+)* is-active"|admin-subnav-link(?: [^ ]+)* is-active)/);
-  assert.match(output, /class=(?:"admin-subnav-link is-group-start"|admin-subnav-link is-group-start)[^]*<span>상품 목록<\/span>/);
-  assert.match(output, /class=(?:"admin-subnav-link is-subgroup-start"|admin-subnav-link is-subgroup-start)[^]*<span>신규 주문<\/span>/);
+  assert.match(output, /class=(?:"admin-subnav-link is-active"|admin-subnav-link is-active)/);
   assert.doesNotMatch(output, /admin-subnav-link is-nested/);
   assert.doesNotMatch(output, /href=""/);
   assert.match(output, /<!-- shop-nav-count:all -->/);
