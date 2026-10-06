@@ -48,6 +48,7 @@ test('쇼핑몰 주문 메뉴는 섹션을 나누고 현재 상태만 활성화�
   assert.match(output, /class="admin-subnav-subsection">처리 필요<\/div>/);
   assert.match(output, /data-admin-nav-status=cancel_requested/);
   assert.match(output, /href=(?:"\/admin\/shop\/orders\?status=cancel_requested"|\/admin\/shop\/orders\?status=cancel_requested) aria-current=(?:"page"|page)/);
+  assert.match(output, /class="admin-subnav-link is-nested is-active"/);
   assert.doesNotMatch(output, /href=""/);
   assert.match(output, /<!-- shop-nav-count:actionable -->/);
 });
