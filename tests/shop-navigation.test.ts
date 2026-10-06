@@ -37,7 +37,7 @@ test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한
   }
 });
 
-test('쇼핑몰 주문 메뉴는 섹션을 나누고 현재 상태만 활성화한다', () => {
+test('쇼핑몰 메뉴는 기본 하위 링크 형태로 현재 상태만 활성화한다', () => {
   const output = String(adminLayout('주문 관리', '본문' as never, '/admin/shop/orders?status=cancel_requested'));
   assert.doesNotMatch(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>쇼핑몰<\/span>/);
   assert.match(output, /id=admin-subnav-shop-products/);
@@ -45,10 +45,12 @@ test('쇼핑몰 주문 메뉴는 섹션을 나누고 현재 상태만 활성화�
   assert.match(output, /id=admin-subnav-shop-operations/);
   assert.match(output, /aria-controls=admin-subnav-shop-orders/);
   assert.match(output, /<span>주문<\/span>/);
-  assert.match(output, /class="admin-subnav-subsection">처리 필요<\/div>/);
+  assert.doesNotMatch(output, /admin-subnav-section|admin-subnav-subsection/);
+  assert.doesNotMatch(output, /<span>요청 처리<\/span>/);
   assert.match(output, /data-admin-nav-status=cancel_requested/);
   assert.match(output, /href=(?:"\/admin\/shop\/orders\?status=cancel_requested"|\/admin\/shop\/orders\?status=cancel_requested) aria-current=(?:"page"|page)/);
-  assert.match(output, /class="admin-subnav-link is-nested is-active"/);
+  assert.match(output, /class=(?:"admin-subnav-link is-active"|admin-subnav-link is-active)/);
+  assert.doesNotMatch(output, /admin-subnav-link is-nested/);
   assert.doesNotMatch(output, /href=""/);
   assert.match(output, /<!-- shop-nav-count:actionable -->/);
 });

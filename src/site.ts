@@ -178,7 +178,8 @@ function adminSubnav(itemId: string, children: AdminNavigationChild[], activePat
     if (child.kind === 'section') return String(html`<div class="admin-subnav-section"><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</div>`);
     if (child.kind === 'subsection') return String(html`<div class="admin-subnav-subsection">${child.label}</div>`);
     const active = adminChildIsActive(itemId, child, activePath, activeSearch);
-    return String(html`<a data-admin-nav-link data-module-id=${child.moduleId} data-admin-nav-status=${child.status || undefined} class="${`admin-subnav-link ${child.nested ? 'is-nested' : ''} ${active ? 'is-active' : ''}`}" href=${child.href} aria-current=${active ? 'page' : undefined}><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</a>`);
+    const classes = ['admin-subnav-link', child.nested ? 'is-nested' : '', active ? 'is-active' : ''].filter(Boolean).join(' ');
+    return String(html`<a data-admin-nav-link data-module-id=${child.moduleId} data-admin-nav-status=${child.status || undefined} class=${classes} href=${child.href} aria-current=${active ? 'page' : undefined}><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</a>`);
   }).join(''));
 }
 
@@ -192,9 +193,12 @@ function adminNavigationForRender() {
   const ordersStart = sectionIndex('주문');
   const operationsStart = sectionIndex('쇼핑몰 운영');
   const home = children.find((child) => child.kind !== 'section' && child.kind !== 'subsection' && child.href === '/admin/shop/dashboard');
-  const products = productsStart >= 0 && ordersStart > productsStart ? children.slice(productsStart + 1, ordersStart) : [];
-  const orders = ordersStart >= 0 && operationsStart > ordersStart ? children.slice(ordersStart + 1, operationsStart) : [];
-  const operations = operationsStart >= 0 ? children.slice(operationsStart + 1) : [];
+  const normalizeShopChildren = (items: AdminNavigationChild[]) => items
+    .filter((child) => child.kind !== 'section' && child.kind !== 'subsection' && child.label !== '요청 처리')
+    .map((child) => ({ ...child, nested: false }));
+  const products = productsStart >= 0 && ordersStart > productsStart ? normalizeShopChildren(children.slice(productsStart + 1, ordersStart)) : [];
+  const orders = ordersStart >= 0 && operationsStart > ordersStart ? normalizeShopChildren(children.slice(ordersStart + 1, operationsStart)) : [];
+  const operations = operationsStart >= 0 ? normalizeShopChildren(children.slice(operationsStart + 1)) : [];
 
   const shopItems: AdminNavigationItem[] = [
     ...(home ? [{
