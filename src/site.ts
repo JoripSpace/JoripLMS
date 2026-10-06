@@ -171,12 +171,12 @@ function adminChildIsActive(itemId: string, child: AdminNavigationChild, activeP
 }
 
 function adminSubnav(itemId: string, children: AdminNavigationChild[], activePath: string, activeSearch: URLSearchParams) {
-  return children.map((child) => {
-    if (child.kind === 'section') return html`<div class="admin-subnav-section"><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</div>`;
-    if (child.kind === 'subsection') return html`<div class="admin-subnav-subsection">${child.label}</div>`;
+  return raw(children.map((child) => {
+    if (child.kind === 'section') return String(html`<div class="admin-subnav-section"><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</div>`);
+    if (child.kind === 'subsection') return String(html`<div class="admin-subnav-subsection">${child.label}</div>`);
     const active = adminChildIsActive(itemId, child, activePath, activeSearch);
-    return html`<a data-admin-nav-link data-module-id=${child.moduleId} class=${`admin-subnav-link ${child.nested ? 'is-nested' : ''} ${active ? 'is-active' : ''}`} href=${child.href} aria-current=${active ? 'page' : undefined}><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</a>`;
-  });
+    return String(html`<a data-admin-nav-link data-module-id=${child.moduleId} class=${`admin-subnav-link ${child.nested ? 'is-nested' : ''} ${active ? 'is-active' : ''}`} href=${child.href} aria-current=${active ? 'page' : undefined}><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</a>`);
+  }).join(''));
 }
 
 export function layout(title: string, body: ReturnType<typeof html>, options: PageOptions = {}) {
@@ -520,6 +520,7 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
   const shopChildren = adminNavigation.find((item) => item.id === 'shop')?.children ?? [];
   const shopSubnav = String(adminSubnav('shop', shopChildren, activeUrl.pathname, activeUrl.searchParams));
   return String(legacyAdminLayout(title, body, active, enabledIds))
+    .replaceAll('</a>,<a data-admin-nav-link', '</a><a data-admin-nav-link')
     .replace(/(<div class="admin-subnav" id=admin-subnav-shop data-admin-subnav>).*?(<\/div>)/, `$1${shopSubnav}$2`)
     .replace('<span>쇼핑몰</span><span class="admin-nav-chevron-wrap">', `<span>쇼핑몰</span>${String(adminNavCount('actionable', 'danger'))}<span class="admin-nav-chevron-wrap">`)
     .replaceAll('<span>사이트 보기</span>', '')
