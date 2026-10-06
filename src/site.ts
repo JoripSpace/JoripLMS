@@ -191,8 +191,8 @@ function adminNavigationForRender() {
   if (!shop) return adminNavigation;
 
   const normalizeShopChildren = (items: AdminNavigationChild[]) => items
-    .filter((child) => child.kind !== 'section' && child.kind !== 'subsection' && child.label !== '요청 처리')
-    .map((child) => ({ ...child, nested: false }));
+    .filter((child) => child.kind !== 'subsection' && child.label !== '요청 처리')
+    .map((child) => child.kind === 'section' ? child : ({ ...child, nested: false }));
   return adminNavigation.map((item) => item.id === 'shop'
     ? { ...item, children: normalizeShopChildren(item.children ?? []) }
     : item);

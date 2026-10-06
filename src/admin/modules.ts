@@ -155,7 +155,7 @@ export const adminNavigation: AdminNavigationItem[] = [
       },
       {
         kind: "section",
-        label: "상품",
+        label: "상품 관리",
         href: "",
         match: "",
         moduleId: "shop",
@@ -193,7 +193,7 @@ export const adminNavigation: AdminNavigationItem[] = [
       },
       {
         kind: "section",
-        label: "주문",
+        label: "주문 관리",
         href: "",
         match: "",
         moduleId: "shop",
@@ -415,7 +415,7 @@ export const adminNavigation: AdminNavigationItem[] = [
       },
       {
         kind: "section",
-        label: "쇼핑몰 운영",
+        label: "쇼핑몰 설정",
         href: "",
         match: "",
         moduleId: "shop",
