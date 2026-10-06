@@ -39,6 +39,9 @@ test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한
 
 test('쇼핑몰 주문 메뉴는 섹션을 나누고 현재 상태만 활성화한다', () => {
   const output = String(adminLayout('주문 관리', '본문' as never, '/admin/shop/orders?status=cancel_requested'));
+  assert.doesNotMatch(output, /data-admin-nav-toggle data-module-id=shop/);
+  assert.match(output, /class="admin-nav-group admin-nav-group-shop-flat divider-before is-open"/);
+  assert.match(output, /class="admin-subnav admin-subnav-flat"/);
   assert.match(output, /class="admin-subnav-section"/);
   assert.match(output, /class="admin-subnav-subsection">처리 필요<\/div>/);
   assert.match(output, /href=(?:"\/admin\/shop\/orders\?status=cancel_requested"|\/admin\/shop\/orders\?status=cancel_requested) aria-current=(?:"page"|page)/);
