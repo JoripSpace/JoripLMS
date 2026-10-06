@@ -553,7 +553,7 @@ function unifiedAdminLayout(title: string, body: ReturnType<typeof html>, active
   enabledIds = currentAdminModuleIds ?? enabledIds;
   const needsRichEditor = String(body).includes('data-rich-editor');
   const activeUrl = new URL(active, 'https://admin.local');
-  const activePath = activeUrl.pathname;
+  const activePath = activeUrl.pathname.length > 1 ? activeUrl.pathname.replace(/\/+$/, '') : activeUrl.pathname;
   const isActive = (id: string, match: string) => {
     if (id === 'dashboard') return activePath === '/admin';
     if (id === 'boards' && (activePath === '/admin/cases' || activePath.startsWith('/admin/content') || activePath.startsWith('/admin/posts') || activePath.startsWith('/admin/comments'))) return true;
@@ -566,7 +566,7 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
   return String(unifiedAdminLayout(title, body, active, enabledIds))
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
-    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261006-9')
+    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261006-10')
     .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261006-8');
 }
 
