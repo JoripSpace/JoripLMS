@@ -158,17 +158,18 @@ function adminCloseIcon() {
 
 function adminNavCount(key: string | undefined, tone = 'neutral') {
   return key
-    ? html`<span class="${`admin-nav-count is-${tone}`}" data-admin-nav-count=${key} aria-label=${`${key} 건수`}><!-- shop-nav-count:${key} --></span>`
+    ? html`<span class="${`admin-nav-count is-${tone}`}" data-admin-nav-count=${key}><!-- shop-nav-count:${key} --></span>`
     : '';
 }
 
 function adminChildIsActive(itemId: string, child: AdminNavigationChild, activePath: string, activeSearch: URLSearchParams) {
   if (child.kind === 'section' || child.kind === 'subsection') return false;
+  if (child.group !== undefined) return activePath === child.match && (activeSearch.get('group') ?? '') === child.group;
   if (child.status !== undefined) return activePath === child.match && (activeSearch.get('status') ?? '') === child.status;
   if ((itemId === 'shop' || itemId === 'shop-products') && child.match === '/admin/shop') {
     return activePath === '/admin/shop' || activePath.startsWith('/admin/shop/products/');
   }
-  if (child.exact) return activePath === child.match && !activeSearch.get('status');
+  if (child.exact) return activePath === child.match && !activeSearch.get('status') && !activeSearch.get('group');
   if (itemId !== 'boards') return activePath === child.match || activePath.startsWith(`${child.match}/`);
   if (child.match === '/admin/boards') return activePath === '/admin/boards' || /^\/admin\/boards\/[^/]+(?:\/\d+)?$/.test(activePath);
   if (child.match === '/admin/boards/new') return activePath === child.match;
@@ -185,7 +186,10 @@ function adminSubnav(itemId: string, children: AdminNavigationChild[], activePat
     const statusAttribute = child.status
       ? html` data-admin-nav-status=${child.status}`
       : '';
-    return String(html`<a data-admin-nav-link data-module-id=${child.moduleId}${statusAttribute} class=${classes} href=${child.href} aria-current=${active ? 'page' : undefined}><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</a>`);
+    const groupAttribute = child.group
+      ? html` data-admin-nav-group-key=${child.group}`
+      : '';
+    return String(html`<a data-admin-nav-link data-module-id=${child.moduleId}${statusAttribute}${groupAttribute} class=${classes} href=${child.href} aria-current=${active ? 'page' : undefined}><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</a>`);
   }).join(''));
 }
 
@@ -617,7 +621,7 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
     .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261006-12')
-    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261006-9');
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261006-10');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -637,11 +641,11 @@ export function adminDrawer(id: string, title: string, body: ReturnType<typeof h
 }
 
 export function adminLoginPage(configured: boolean) {
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>관리자 로그인 | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261006-12"/><script src="/assets/admin.js?v=20261006-9" defer></script></head><body class="admin-body"><main class="admin-login"><form class="form-card admin-login-form" data-admin-login><h1>관리자 로그인</h1>${configured ? '' : html`<div class="notice">첫 관리자 계정을 설정해 주세요.</div><p><a class="button secondary full-button" href="/admin/setup">첫 관리자 설정</a></p>`}<div class="field"><label for="admin-username">아이디</label><input id="admin-username" name="username" autocomplete="username" required ${configured ? undefined : 'disabled'} /></div><div class="field"><label for="admin-password">비밀번호</label><input id="admin-password" name="password" type="password" autocomplete="current-password" required ${configured ? undefined : 'disabled'} /></div><button class="button full-button" type="submit" ${configured ? undefined : 'disabled'}>로그인</button><div class="form-message" data-form-message role="status"></div><p class="admin-login-home"><a href="/">홈페이지</a></p></form></main></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>관리자 로그인 | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261006-12"/><script src="/assets/admin.js?v=20261006-10" defer></script></head><body class="admin-body"><main class="admin-login"><form class="form-card admin-login-form" data-admin-login><h1>관리자 로그인</h1>${configured ? '' : html`<div class="notice">첫 관리자 계정을 설정해 주세요.</div><p><a class="button secondary full-button" href="/admin/setup">첫 관리자 설정</a></p>`}<div class="field"><label for="admin-username">아이디</label><input id="admin-username" name="username" autocomplete="username" required ${configured ? undefined : 'disabled'} /></div><div class="field"><label for="admin-password">비밀번호</label><input id="admin-password" name="password" type="password" autocomplete="current-password" required ${configured ? undefined : 'disabled'} /></div><button class="button full-button" type="submit" ${configured ? undefined : 'disabled'}>로그인</button><div class="form-message" data-form-message role="status"></div><p class="admin-login-home"><a href="/">홈페이지</a></p></form></main></body></html>`;
 }
 
 export function adminSetupPage() {
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>첫 관리자 설정 | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261006-12"/><script src="/assets/admin.js?v=20261006-9" defer></script></head><body class="admin-body"><main class="admin-login"><form class="form-card" data-admin-setup><div class="admin-brand">${adminBrand()}</div><p class="admin-kicker">첫 설정</p><h1>첫 관리자 설정</h1><p class="muted">첫 계정은 최고 관리자로 등록되며, 이후 운영자 계정과 기능을 관리할 수 있습니다.</p><div class="field"><label for="setup-username">아이디</label><input id="setup-username" name="username" autocomplete="username" pattern="[a-zA-Z0-9._-]{3,40}" required /></div><div class="field"><label for="setup-display-name">표시 이름</label><input id="setup-display-name" name="displayName" maxlength="80" placeholder="관리자" required /></div><div class="field"><label for="setup-password">비밀번호</label><input id="setup-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required /><small>12자 이상 입력하세요.</small></div><div class="field"><label for="setup-password-confirm">비밀번호 확인</label><input id="setup-password-confirm" name="passwordConfirm" type="password" minlength="12" maxlength="72" autocomplete="new-password" required /></div><button class="button full-button" type="submit">최고 관리자 만들기</button><div class="form-message" data-form-message role="status"></div><p><a class="text-link" href="/admin/login">로그인으로 돌아가기</a></p></form></main></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>첫 관리자 설정 | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261006-12"/><script src="/assets/admin.js?v=20261006-10" defer></script></head><body class="admin-body"><main class="admin-login"><form class="form-card" data-admin-setup><div class="admin-brand">${adminBrand()}</div><p class="admin-kicker">첫 설정</p><h1>첫 관리자 설정</h1><p class="muted">첫 계정은 최고 관리자로 등록되며, 이후 운영자 계정과 기능을 관리할 수 있습니다.</p><div class="field"><label for="setup-username">아이디</label><input id="setup-username" name="username" autocomplete="username" pattern="[a-zA-Z0-9._-]{3,40}" required /></div><div class="field"><label for="setup-display-name">표시 이름</label><input id="setup-display-name" name="displayName" maxlength="80" placeholder="관리자" required /></div><div class="field"><label for="setup-password">비밀번호</label><input id="setup-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required /><small>12자 이상 입력하세요.</small></div><div class="field"><label for="setup-password-confirm">비밀번호 확인</label><input id="setup-password-confirm" name="passwordConfirm" type="password" minlength="12" maxlength="72" autocomplete="new-password" required /></div><button class="button full-button" type="submit">최고 관리자 만들기</button><div class="form-message" data-form-message role="status"></div><p><a class="text-link" href="/admin/login">로그인으로 돌아가기</a></p></form></main></body></html>`;
 }
 
 export function adminOnboardingPage(enabledIds: ReadonlySet<string>, displayName: string) {

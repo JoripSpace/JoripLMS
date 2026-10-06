@@ -26,6 +26,7 @@ export type AdminNavigationChild = {
   nested?: boolean;
   exact?: boolean;
   status?: string;
+  group?: string;
   countKey?: string;
   countTone?: "neutral" | "progress" | "warning" | "danger";
 };
@@ -39,6 +40,39 @@ export type AdminNavigationItem = {
   dividerBefore?: boolean;
   children?: AdminNavigationChild[];
 };
+
+export function formatAdminNavCount(value: unknown) {
+  const numeric = Number(value);
+  const count = Number.isFinite(numeric) ? Math.max(0, Math.trunc(numeric)) : 0;
+  return count > 99 ? "99+" : String(count);
+}
+
+export function buildShopNavCounts(row: Record<string, unknown> | null | undefined): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const [key, value] of Object.entries(row ?? {})) {
+    const numeric = Number(value);
+    counts[key] = Number.isFinite(numeric) ? Math.max(0, Math.trunc(numeric)) : 0;
+  }
+  const count = (key: string) => counts[key] ?? 0;
+  return {
+    ...counts,
+    all: count("all_orders"),
+    delivery_completed: count("delivered") + count("completed"),
+    cancel_group: count("cancel_requested") + count("cancelled"),
+    return_group: count("return_requested") + count("return_in_progress") + count("returned"),
+    exchange_group: count("exchange_requested") + count("exchange_in_progress") + count("exchanged"),
+    refund_group: count("refund_requested") + count("refund_completed"),
+    actionable:
+      count("payment_review") +
+      count("paid") +
+      count("pre_shipping") +
+      count("cancel_requested") +
+      count("return_requested") +
+      count("exchange_requested") +
+      count("refund_requested") +
+      count("failed"),
+  };
+}
 
 export const adminModuleGroups: Array<{ id: AdminModuleGroup; label: string }> =
   [
@@ -210,13 +244,6 @@ export const adminNavigation: AdminNavigationItem[] = [
         countKey: "all",
       },
       {
-        kind: "subsection",
-        label: "처리 필요",
-        href: "",
-        match: "",
-        moduleId: "shop",
-      },
-      {
         label: "신규 주문",
         href: "/admin/shop/orders?status=paid",
         match: "/admin/shop/orders",
@@ -224,7 +251,7 @@ export const adminNavigation: AdminNavigationItem[] = [
         nested: true,
         status: "paid",
         countKey: "paid",
-        countTone: "warning",
+        countTone: "progress",
       },
       {
         label: "결제 확인",
@@ -234,17 +261,7 @@ export const adminNavigation: AdminNavigationItem[] = [
         nested: true,
         status: "payment_review",
         countKey: "payment_review",
-        countTone: "warning",
-      },
-      {
-        label: "배송 전",
-        href: "/admin/shop/orders?status=preparing,ready_to_ship",
-        match: "/admin/shop/orders",
-        moduleId: "shop",
-        nested: true,
-        status: "preparing,ready_to_ship",
-        countKey: "pre_shipping",
-        countTone: "warning",
+        countTone: "danger",
       },
       {
         label: "결제 대기",
@@ -254,14 +271,16 @@ export const adminNavigation: AdminNavigationItem[] = [
         nested: true,
         status: "pending_payment",
         countKey: "pending_payment",
-        countTone: "progress",
       },
       {
-        kind: "subsection",
-        label: "배송 진행",
-        href: "",
-        match: "",
+        label: "배송 전",
+        href: "/admin/shop/orders?group=pre_shipping",
+        match: "/admin/shop/orders",
         moduleId: "shop",
+        nested: true,
+        group: "pre_shipping",
+        countKey: "pre_shipping",
+        countTone: "progress",
       },
       {
         label: "배송 중",
@@ -271,137 +290,54 @@ export const adminNavigation: AdminNavigationItem[] = [
         nested: true,
         status: "shipped",
         countKey: "shipped",
-        countTone: "progress",
       },
       {
         label: "배송 완료",
-        href: "/admin/shop/orders?status=delivered",
+        href: "/admin/shop/orders?group=delivery_completed",
         match: "/admin/shop/orders",
         moduleId: "shop",
         nested: true,
-        status: "delivered",
-        countKey: "delivered",
+        group: "delivery_completed",
+        countKey: "delivery_completed",
       },
       {
-        label: "구매 확정",
-        href: "/admin/shop/orders?status=completed",
+        label: "취소",
+        href: "/admin/shop/orders?group=cancel",
         match: "/admin/shop/orders",
         moduleId: "shop",
         nested: true,
-        status: "completed",
-        countKey: "completed",
-      },
-      {
-        kind: "subsection",
-        label: "취소·반품·교환",
-        href: "",
-        match: "",
-        moduleId: "shop",
-      },
-      {
-        label: "요청 처리",
-        href: "/admin/shop/returns",
-        match: "/admin/shop/returns",
-        moduleId: "shop",
-        nested: true,
-        countKey: "claim_requested",
+        group: "cancel",
+        countKey: "cancel_group",
         countTone: "danger",
       },
       {
-        label: "취소 요청",
-        href: "/admin/shop/orders?status=cancel_requested",
+        label: "반품",
+        href: "/admin/shop/orders?group=return",
         match: "/admin/shop/orders",
         moduleId: "shop",
         nested: true,
-        status: "cancel_requested",
-        countKey: "cancel_requested",
+        group: "return",
+        countKey: "return_group",
         countTone: "danger",
       },
       {
-        label: "취소 완료",
-        href: "/admin/shop/orders?status=cancelled",
+        label: "교환",
+        href: "/admin/shop/orders?group=exchange",
         match: "/admin/shop/orders",
         moduleId: "shop",
         nested: true,
-        status: "cancelled",
-        countKey: "cancelled",
-      },
-      {
-        label: "반품 요청",
-        href: "/admin/shop/orders?status=return_requested",
-        match: "/admin/shop/orders",
-        moduleId: "shop",
-        nested: true,
-        status: "return_requested",
-        countKey: "return_requested",
+        group: "exchange",
+        countKey: "exchange_group",
         countTone: "danger",
       },
       {
-        label: "반품 진행",
-        href: "/admin/shop/orders?status=return_in_progress",
-        match: "/admin/shop/orders",
-        moduleId: "shop",
-        nested: true,
-        status: "return_in_progress",
-        countKey: "return_in_progress",
-        countTone: "progress",
-      },
-      {
-        label: "반품 완료",
-        href: "/admin/shop/orders?status=returned",
-        match: "/admin/shop/orders",
-        moduleId: "shop",
-        nested: true,
-        status: "returned",
-        countKey: "returned",
-      },
-      {
-        label: "교환 요청",
-        href: "/admin/shop/orders?status=exchange_requested",
-        match: "/admin/shop/orders",
-        moduleId: "shop",
-        nested: true,
-        status: "exchange_requested",
-        countKey: "exchange_requested",
-        countTone: "danger",
-      },
-      {
-        label: "교환 진행",
-        href: "/admin/shop/orders?status=exchange_in_progress",
-        match: "/admin/shop/orders",
-        moduleId: "shop",
-        nested: true,
-        status: "exchange_in_progress",
-        countKey: "exchange_in_progress",
-        countTone: "progress",
-      },
-      {
-        label: "교환 완료",
-        href: "/admin/shop/orders?status=exchanged",
-        match: "/admin/shop/orders",
-        moduleId: "shop",
-        nested: true,
-        status: "exchanged",
-        countKey: "exchanged",
-      },
-      {
-        label: "환불 대기",
-        href: "/admin/shop/refunds?status=requested",
+        label: "환불",
+        href: "/admin/shop/refunds",
         match: "/admin/shop/refunds",
         moduleId: "shop",
         nested: true,
-        status: "requested",
-        countKey: "refund_requested",
+        countKey: "refund_group",
         countTone: "danger",
-      },
-      {
-        label: "환불 완료",
-        href: "/admin/shop/refunds?status=completed",
-        match: "/admin/shop/refunds",
-        moduleId: "shop",
-        nested: true,
-        status: "completed",
-        countKey: "refund_completed",
       },
       {
         label: "결제 실패",

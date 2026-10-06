@@ -78,6 +78,59 @@ export function parseOrderStatusFilter(value: string): OrderStatus[] {
     : [];
 }
 
+export const orderStatusGroups = {
+  pre_shipping: ['preparing', 'ready_to_ship'],
+  delivery_completed: ['delivered', 'completed'],
+  cancel: ['cancel_requested', 'cancelled'],
+  return: ['return_requested', 'return_in_progress', 'returned'],
+  exchange: ['exchange_requested', 'exchange_in_progress', 'exchanged'],
+} as const satisfies Record<string, readonly OrderStatus[]>;
+
+export type OrderStatusGroup = keyof typeof orderStatusGroups;
+
+export const orderStatusGroupTabs: Partial<Record<OrderStatusGroup, ReadonlyArray<{ label: string; status: OrderStatus | '' }>>> = {
+  delivery_completed: [
+    { label: '전체', status: '' },
+    { label: '배송 완료', status: 'delivered' },
+    { label: '구매 확정', status: 'completed' },
+  ],
+  cancel: [
+    { label: '전체', status: '' },
+    { label: '취소 요청', status: 'cancel_requested' },
+    { label: '취소 완료', status: 'cancelled' },
+  ],
+  return: [
+    { label: '전체', status: '' },
+    { label: '요청', status: 'return_requested' },
+    { label: '진행', status: 'return_in_progress' },
+    { label: '완료', status: 'returned' },
+  ],
+  exchange: [
+    { label: '전체', status: '' },
+    { label: '요청', status: 'exchange_requested' },
+    { label: '진행', status: 'exchange_in_progress' },
+    { label: '완료', status: 'exchanged' },
+  ],
+};
+
+export function isOrderStatusGroup(value: unknown): value is OrderStatusGroup {
+  return typeof value === 'string' && Object.hasOwn(orderStatusGroups, value);
+}
+
+export function resolveOrderStatusFilter(statusValue: string, groupValue: string) {
+  if (isOrderStatusGroup(groupValue)) {
+    const groupStatuses: OrderStatus[] = [...orderStatusGroups[groupValue]];
+    if (!statusValue) return { group: groupValue, status: '', statuses: groupStatuses };
+    const selected = parseOrderStatusFilter(statusValue);
+    if (selected.length && selected.every((status) => groupStatuses.includes(status))) {
+      return { group: groupValue, status: selected.join(','), statuses: selected };
+    }
+    return { group: groupValue, status: '', statuses: groupStatuses };
+  }
+  const statuses = parseOrderStatusFilter(statusValue);
+  return { group: '' as const, status: statuses.length ? statuses.join(',') : '', statuses };
+}
+
 export function canTransitionOrder(previous: OrderStatus, next: OrderStatus) {
   return transitions[previous].has(next);
 }

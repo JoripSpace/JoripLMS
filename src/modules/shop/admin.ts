@@ -26,7 +26,14 @@ import {
   pagination,
 } from "../../site.ts";
 import type { AppEnv } from "../../types.ts";
-import { orderStatusLabels, parseOrderStatusFilter, type OrderStatus } from "./domain.ts";
+import {
+  orderStatusGroupTabs,
+  orderStatusGroups,
+  orderStatusLabels,
+  resolveOrderStatusFilter,
+  type OrderStatus,
+  type OrderStatusGroup,
+} from "./domain.ts";
 import {
   processPaymentWebhook,
   requestRefund,
@@ -197,9 +204,33 @@ function productCreateDrawer(open: boolean) {
 type ShopFilters = {
   search?: string;
   status?: string;
+  group?: OrderStatusGroup | "";
   from?: string;
   to?: string;
 };
+
+function orderListUrl(filters: Pick<ShopFilters, "status" | "group">) {
+  const query = new URLSearchParams();
+  if (filters.group) query.set("group", filters.group);
+  if (filters.status) query.set("status", filters.status);
+  return `/admin/shop/orders${query.size ? `?${query.toString()}` : ""}`;
+}
+
+export function orderGroupFilterTabs(filters: ShopFilters) {
+  if (!filters.group) return "";
+  const tabs = orderStatusGroupTabs[filters.group];
+  if (!tabs?.length) return "";
+  return html`<nav class="filter-chips" aria-label="묶음 상세 상태">
+    ${tabs.map((tab) => {
+      const query = new URLSearchParams({ group: filters.group ?? "" });
+      if (tab.status) query.set("status", tab.status);
+      if (filters.search) query.set("q", filters.search);
+      if (filters.from) query.set("from", filters.from);
+      if (filters.to) query.set("to", filters.to);
+      return html`<a class="${`filter-chip ${(filters.status ?? "") === tab.status ? "active" : ""}`}" href="${`/admin/shop/orders?${query.toString()}`}">${tab.label}</a>`;
+    })}
+  </nav>`;
+}
 
 function shopPage(
   products: ProductRow[],
@@ -215,15 +246,22 @@ function shopPage(
   const exportQuery = new URLSearchParams({
     q: filters.search ?? "",
     status: filters.status ?? "",
+    group: filters.group ?? "",
     from: filters.from ?? "",
     to: filters.to ?? "",
   }).toString();
-  const hasOrderFilters = Boolean(filters.search || filters.status || filters.from || filters.to);
+  const hasOrderFilters = Boolean(filters.search || filters.status || filters.group || filters.from || filters.to);
+  const statusOptions = filters.group
+    ? orderStatusGroups[filters.group]
+    : [];
   const orderFilters = adminListFilters('/admin/shop/orders', html`${adminSearchField('shop-order-search', filters.search ?? '', '주문번호 또는 구매자 이메일', '주문 검색')}
+    ${filters.group ? html`<input type="hidden" name="group" value="${filters.group}"/>` : ""}
     <select name="status" aria-label="주문 상태">
-      <option value="">전체 상태</option>
-      <option value="preparing,ready_to_ship"${filters.status === "preparing,ready_to_ship" ? html` selected` : ""}>배송 전</option>
-      ${Object.entries(orderStatusLabels).map(([value, label]) => html`<option value="${value}"${filters.status === value ? html` selected` : ''}>${label}</option>`)}
+      <option value="">${filters.group ? "묶음 전체" : "전체 상태"}</option>
+      ${filters.group
+        ? statusOptions.map((value) => html`<option value="${value}"${filters.status === value ? html` selected` : ""}>${orderStatusLabels[value]}</option>`)
+        : html`<option value="preparing,ready_to_ship"${filters.status === "preparing,ready_to_ship" ? html` selected` : ""}>배송 전</option>
+          ${Object.entries(orderStatusLabels).map(([value, label]) => html`<option value="${value}"${filters.status === value ? html` selected` : ''}>${label}</option>`)}`}
     </select>
     <label class="date-filter">시작일<input name="from" type="date" value="${filters.from ?? ''}"/></label>
     <label class="date-filter">종료일<input name="to" type="date" value="${filters.to ?? ''}"/></label>
@@ -380,7 +418,7 @@ function shopPage(
         ${selected === "orders" ? html` data-admin-list` : ""}
       >
         ${selected === "orders"
-          ? html`${orderFilters}${orderBulk}`
+          ? html`${orderGroupFilterTabs(filters)}${orderFilters}${orderBulk}`
           : ""}${selected === "products"
           ? productTable
           : orderTable}${pagination(selected === "orders" ? "/admin/shop/orders" : "/admin/shop", {
@@ -389,14 +427,13 @@ function shopPage(
           pageSize,
           q: filters.search ?? "",
           status: filters.status ?? "",
+          group: filters.group ?? "",
           from: filters.from ?? "",
           to: filters.to ?? "",
         })}
       </section>
       ${selected === "products" ? productCreateDrawer(drawerOpen) : ""}`,
-    selected === "orders"
-      ? `/admin/shop/orders${filters.status ? `?status=${encodeURIComponent(filters.status)}` : ""}`
-      : "/admin/shop",
+    selected === "orders" ? orderListUrl(filters) : "/admin/shop",
   );
 }
 export function productEditorPage(
@@ -1504,10 +1541,13 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     if (view === "orders") {
       const search = (c.req.query("q") || "").trim().slice(0, 100),
         requestedStatus = c.req.query("status") || "",
+        requestedGroup = c.req.query("group") || "",
         from = c.req.query("from") || "",
         to = c.req.query("to") || "";
-      const selectedStatuses = parseOrderStatusFilter(requestedStatus);
-      const status = selectedStatuses.length ? requestedStatus : '';
+      const selection = resolveOrderStatusFilter(requestedStatus, requestedGroup);
+      const selectedStatuses = selection.statuses;
+      const status = selection.status;
+      const group = selection.group;
       const clauses: string[] = [],
         values: Array<string | number> = [];
       if (search) {
@@ -1516,7 +1556,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         );
         values.push(search, search);
       }
-      if (selectedStatuses.length && status) {
+      if (selectedStatuses.length) {
         clauses.push(`o.workflow_status IN (${selectedStatuses.map(() => '?').join(',')})`);
         values.push(...selectedStatuses);
       }
@@ -1550,7 +1590,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
           Number(count?.count || 0),
           pageSize,
           false,
-          { search, status, from, to },
+          { search, status, group, from, to },
         ),
       );
     }
@@ -1590,12 +1630,13 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       (await requirePagePermission(c, "customer_data.read"));
     if (denied) return denied;
     const search = (c.req.query("q") || "").trim().slice(0, 100),
-      status = c.req.query("status") || "",
+      requestedStatus = c.req.query("status") || "",
+      requestedGroup = c.req.query("group") || "",
       from = c.req.query("from") || "",
       to = c.req.query("to") || "",
       clauses: string[] = [],
       values: Array<string | number> = [];
-    const selectedStatuses = parseOrderStatusFilter(status);
+    const selectedStatuses = resolveOrderStatusFilter(requestedStatus, requestedGroup).statuses;
     if (search) {
       clauses.push(
         "(instr(o.order_number,?)>0 OR instr(COALESCE(u.email,''),?)>0)",

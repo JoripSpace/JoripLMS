@@ -8,6 +8,8 @@ import {
   orderTotals,
   validRefundAmount,
   parseOrderStatusFilter,
+  resolveOrderStatusFilter,
+  orderStatusGroupTabs,
 } from '../src/modules/shop/domain.ts';
 import { readShippingAmount, readTaxQuote, shopSettingsFromRows } from '../src/modules/shop/settings.ts';
 import { verifyWebhookSignature, verifyWebhookTimestamp } from '../src/modules/shop/service.ts';
@@ -92,6 +94,31 @@ test('주문 상태 필터는 단일 상태와 배송 전 복수 상태만 안�
   assert.deepEqual(parseOrderStatusFilter('preparing,unknown'), []);
   assert.deepEqual(parseOrderStatusFilter('paid,paid'), []);
   assert.deepEqual(parseOrderStatusFilter(''), []);
+});
+
+test('주문 상태 묶음은 서버 허용 목록으로만 해석한다', () => {
+  assert.deepEqual(resolveOrderStatusFilter('', 'return'), {
+    group: 'return',
+    status: '',
+    statuses: ['return_requested', 'return_in_progress', 'returned'],
+  });
+  assert.deepEqual(resolveOrderStatusFilter('return_in_progress', 'return'), {
+    group: 'return',
+    status: 'return_in_progress',
+    statuses: ['return_in_progress'],
+  });
+  assert.deepEqual(resolveOrderStatusFilter('shipped', 'return'), {
+    group: 'return',
+    status: '',
+    statuses: ['return_requested', 'return_in_progress', 'returned'],
+  });
+  assert.deepEqual(resolveOrderStatusFilter('paid', 'not-a-group'), {
+    group: '',
+    status: 'paid',
+    statuses: ['paid'],
+  });
+  assert.deepEqual(orderStatusGroupTabs.return?.map((tab) => tab.label), ['전체', '요청', '진행', '완료']);
+  assert.deepEqual(orderStatusGroupTabs.delivery_completed?.map((tab) => tab.status), ['', 'delivered', 'completed']);
 });
 
 test('쇼핑몰 설정은 허용 범위 밖 값을 안전한 기본값으로 복구한다', () => {

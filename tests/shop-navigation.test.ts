@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adminNavigation, adminModules, adminModuleGroups } from '../src/admin/modules.ts';
+import { adminNavigation, adminModules, adminModuleGroups, buildShopNavCounts, formatAdminNavCount } from '../src/admin/modules.ts';
+import { orderGroupFilterTabs } from '../src/modules/shop/admin.ts';
 import { adminLayout } from '../src/site.ts';
 
 test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한다', () => {
@@ -14,22 +15,14 @@ test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한
     ['전체 주문', 'all'],
     ['신규 주문', 'paid'],
     ['결제 확인', 'payment_review'],
-    ['배송 전', 'pre_shipping'],
     ['결제 대기', 'pending_payment'],
+    ['배송 전', 'pre_shipping'],
     ['배송 중', 'shipped'],
-    ['배송 완료', 'delivered'],
-    ['구매 확정', 'completed'],
-    ['요청 처리', 'claim_requested'],
-    ['취소 요청', 'cancel_requested'],
-    ['취소 완료', 'cancelled'],
-    ['반품 요청', 'return_requested'],
-    ['반품 진행', 'return_in_progress'],
-    ['반품 완료', 'returned'],
-    ['교환 요청', 'exchange_requested'],
-    ['교환 진행', 'exchange_in_progress'],
-    ['교환 완료', 'exchanged'],
-    ['환불 대기', 'refund_requested'],
-    ['환불 완료', 'refund_completed'],
+    ['배송 완료', 'delivery_completed'],
+    ['취소', 'cancel_group'],
+    ['반품', 'return_group'],
+    ['교환', 'exchange_group'],
+    ['환불', 'refund_group'],
     ['결제 실패', 'failed'],
   ]);
   for (const [label, countKey] of expected) {
@@ -37,8 +30,8 @@ test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한
   }
 });
 
-test('쇼핑몰은 상품·주문·설정 3개 대메뉴로 나뉜다', () => {
-  const output = String(adminLayout('주문 관리', '본문' as never, '/admin/shop/orders?status=cancel_requested'));
+test('쇼핑몰은 상품·주문·설정 3개 대메뉴로 나뉘고 묶음 상태가 활성화된다', () => {
+  const output = String(adminLayout('주문 관리', '본문' as never, '/admin/shop/orders?group=return&status=return_requested'));
   assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>상품 관리<\/span>/);
   assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>주문 관리<\/span>/);
   assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>쇼핑몰 설정<\/span>/);
@@ -48,15 +41,60 @@ test('쇼핑몰은 상품·주문·설정 3개 대메뉴로 나뉜다', () => {
   assert.doesNotMatch(output, /<span>쇼핑몰<\/span><span class="admin-nav-chevron-wrap"/);
   assert.doesNotMatch(output, /<span>쇼핑몰 홈<\/span>/);
   assert.doesNotMatch(output, /admin-subnav-section|admin-subnav-subsection|처리 필요|배송 진행|취소·반품·교환/);
-  assert.doesNotMatch(output, /<span>요청 처리<\/span>/);
+  assert.doesNotMatch(output, /<span>(요청 처리|취소 요청|취소 완료|반품 요청|반품 진행|반품 완료|교환 요청|교환 진행|교환 완료|환불 대기|환불 완료|구매 확정)<\/span>/);
   assert.match(output, /data-admin-nav-count=actionable/);
-  assert.match(output, /data-admin-nav-status=cancel_requested/);
-  assert.match(output, /href=(?:"\/admin\/shop\/orders\?status=cancel_requested"|\/admin\/shop\/orders\?status=cancel_requested) aria-current=(?:"page"|page)/);
+  assert.match(output, /data-admin-nav-group-key=return/);
+  assert.match(output, /href=(?:"\/admin\/shop\/orders\?group=return"|\/admin\/shop\/orders\?group=return) aria-current=(?:"page"|page)/);
   assert.match(output, /class=(?:"admin-subnav-link is-active"|admin-subnav-link is-active)/);
   assert.doesNotMatch(output, /admin-subnav-link is-nested/);
   assert.doesNotMatch(output, /href=""/);
   assert.match(output, /<!-- shop-nav-count:all -->/);
-  assert.match(output, /<!-- shop-nav-count:cancel_requested -->/);
+  assert.match(output, /<!-- shop-nav-count:return_group -->/);
+});
+
+test('관리자 메뉴 건수는 0을 포함해 표시하고 99를 초과하면 축약한다', () => {
+  assert.equal(formatAdminNavCount(undefined), '0');
+  assert.equal(formatAdminNavCount(0), '0');
+  assert.equal(formatAdminNavCount(27), '27');
+  assert.equal(formatAdminNavCount(100), '99+');
+});
+
+test('주문 메뉴 묶음 건수와 처리 필요 합계를 DB 상태별 집계에서 계산한다', () => {
+  const counts = buildShopNavCounts({
+    all_orders: 30,
+    paid: 2,
+    payment_review: 1,
+    pre_shipping: 3,
+    delivered: 4,
+    completed: 5,
+    cancel_requested: 1,
+    cancelled: 2,
+    return_requested: 1,
+    return_in_progress: 2,
+    returned: 3,
+    exchange_requested: 2,
+    exchange_in_progress: 1,
+    exchanged: 4,
+    refund_requested: 2,
+    refund_completed: 5,
+    failed: 1,
+  });
+  assert.equal(counts.all, 30);
+  assert.equal(counts.delivery_completed, 9);
+  assert.equal(counts.cancel_group, 3);
+  assert.equal(counts.return_group, 6);
+  assert.equal(counts.exchange_group, 7);
+  assert.equal(counts.refund_group, 7);
+  assert.equal(counts.actionable, 13);
+});
+
+test('묶음 주문 목록은 세부 상태 탭과 묶음 키를 함께 유지한다', () => {
+  const tabs = String(orderGroupFilterTabs({ group: 'return', status: 'return_in_progress', search: 'ORD-1' }));
+  assert.match(tabs, /aria-label="묶음 상세 상태"/);
+  assert.match(tabs, /group=return(?:&amp;|&)status=return_requested/);
+  assert.match(tabs, /group=return(?:&amp;|&)status=return_in_progress/);
+  assert.match(tabs, /filter-chip active[^>]*>진행<\/a>/);
+  assert.match(tabs, /q=ORD-1/);
 });
 
 test('게시판 하위 메뉴는 상태가 없어도 CSS 클래스를 유지한다', () => {
