@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { adminNavigation, adminModules, adminModuleGroups, buildShopNavCounts, formatAdminNavCount } from '../src/admin/modules.ts';
-import { orderGroupFilterTabs } from '../src/modules/shop/admin.ts';
+import { orderGroupFilterTabs, shopPage } from '../src/modules/shop/admin.ts';
 import { adminLayout } from '../src/site.ts';
 
 test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한다', () => {
@@ -95,6 +95,9 @@ test('묶음 주문 목록은 세부 상태 탭과 묶음 키를 함께 유지�
   assert.match(tabs, /group=return(?:&amp;|&)status=return_in_progress/);
   assert.match(tabs, /filter-chip active[^>]*>진행<\/a>/);
   assert.match(tabs, /q=ORD-1/);
+  const page = String(shopPage([], [], 'orders', 1, 0, 30, false, { group: 'return', status: 'return_in_progress' }));
+  assert.match(page, /<input type="hidden" name="group" value=(?:"return"|return)\s+\/?>/);
+  assert.match(page, /<option value="return_in_progress" selected>반품 진행<\/option>/);
 });
 
 test('게시판 하위 메뉴는 상태가 없어도 CSS 클래스를 유지한다', () => {

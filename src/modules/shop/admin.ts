@@ -232,7 +232,7 @@ export function orderGroupFilterTabs(filters: ShopFilters) {
   </nav>`;
 }
 
-function shopPage(
+export function shopPage(
   products: ProductRow[],
   orders: OrderRow[],
   view: string,
@@ -255,7 +255,7 @@ function shopPage(
     ? orderStatusGroups[filters.group]
     : [];
   const orderFilters = adminListFilters('/admin/shop/orders', html`${adminSearchField('shop-order-search', filters.search ?? '', '주문번호 또는 구매자 이메일', '주문 검색')}
-    ${filters.group ? html`<input type="hidden" name="group" value="${filters.group}"/>` : ""}
+    ${filters.group ? html`<input type="hidden" name="group" value=${filters.group} />` : ""}
     <select name="status" aria-label="주문 상태">
       <option value="">${filters.group ? "묶음 전체" : "전체 상태"}</option>
       ${filters.group
