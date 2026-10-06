@@ -833,7 +833,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-nav-count.is-progress{background:#123c77;color:#8fc0ff}
 .admin-body .admin-nav-count.is-warning{background:#4b3513;color:#ffd27a}
 .admin-body .admin-nav-count.is-danger{background:#55231f;color:#ffaaa3}
-.admin-body .admin-nav-count+.admin-nav-chevron-wrap{margin-left:0}
+.admin-body .admin-nav-count:not(:empty)+.admin-nav-chevron-wrap{margin-left:0}
 .admin-body .admin-subnav-link.is-active .admin-nav-count{box-shadow:0 0 0 1px rgba(255,255,255,.15)}
 .admin-body .admin-side-footer{margin:0 -12px;padding:12px;border-top-color:rgba(255,255,255,.08);background:#111820}
 .admin-body .admin-side-logout{height:36px;min-height:36px;color:#8f9bab}
