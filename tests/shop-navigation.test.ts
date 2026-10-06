@@ -37,20 +37,19 @@ test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한
   }
 });
 
-test('쇼핑몰 메뉴는 상품·주문·설정 섹션으로 나뉜다', () => {
+test('쇼핑몰은 상품·주문·설정 3개 대메뉴로 나뉜다', () => {
   const output = String(adminLayout('주문 관리', '본문' as never, '/admin/shop/orders?status=cancel_requested'));
-  assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>쇼핑몰<\/span>/);
-  assert.match(output, /id=admin-subnav-shop/);
-  assert.doesNotMatch(output, /id=admin-subnav-shop-(?:products|orders|operations)/);
-  assert.match(output, /aria-controls=admin-subnav-shop/);
-  assert.match(output, /admin-subnav-section[^>]*><span>상품 관리<\/span>/);
-  assert.match(output, /admin-subnav-section[^>]*><span>주문 관리<\/span>/);
-  assert.match(output, /admin-subnav-section[^>]*><span>쇼핑몰 설정<\/span>/);
-  assert.doesNotMatch(output, /<span>상품<\/span><span class="admin-nav-chevron-wrap"/);
-  assert.doesNotMatch(output, /<span>주문<\/span><span class="admin-nav-chevron-wrap"/);
-  assert.doesNotMatch(output, /<span>쇼핑몰 운영<\/span><span class="admin-nav-chevron-wrap"/);
-  assert.doesNotMatch(output, /admin-subnav-subsection|처리 필요|배송 진행|취소·반품·교환/);
+  assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>상품 관리<\/span>/);
+  assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>주문 관리<\/span>/);
+  assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>쇼핑몰 설정<\/span>/);
+  assert.match(output, /id=admin-subnav-shop-products/);
+  assert.match(output, /id=admin-subnav-shop-orders/);
+  assert.match(output, /id=admin-subnav-shop-settings/);
+  assert.doesNotMatch(output, /<span>쇼핑몰<\/span><span class="admin-nav-chevron-wrap"/);
+  assert.doesNotMatch(output, /<span>쇼핑몰 홈<\/span>/);
+  assert.doesNotMatch(output, /admin-subnav-section|admin-subnav-subsection|처리 필요|배송 진행|취소·반품·교환/);
   assert.doesNotMatch(output, /<span>요청 처리<\/span>/);
+  assert.match(output, /data-admin-nav-count=actionable/);
   assert.match(output, /data-admin-nav-status=cancel_requested/);
   assert.match(output, /href=(?:"\/admin\/shop\/orders\?status=cancel_requested"|\/admin\/shop\/orders\?status=cancel_requested) aria-current=(?:"page"|page)/);
   assert.match(output, /class=(?:"admin-subnav-link is-active"|admin-subnav-link is-active)/);
