@@ -25,20 +25,24 @@ export function shopDashboardPage(metrics: ShopDashboardMetrics, settings: ShopS
     { label: '운영 상태', done: settings.operatingStatus === 'open' },
   ];
   const complete = checklist.filter((item) => item.done).length;
-  const card = (label: string, value: string | number, href: string) => html`<a class="panel shop-dashboard-metric" href="${href}"><span class="shop-dashboard-metric-label">${label}</span><strong>${value}</strong></a>`;
   return adminLayout('쇼핑 대시보드', html`
-    <div class="admin-page-heading shop-dashboard-heading"><div><h2>쇼핑 대시보드</h2><p class="muted">주문 처리와 운영 준비 상태를 한곳에서 확인합니다.</p></div><div class="admin-heading-actions"><span class="publish-state shop-dashboard-status ${settings.operatingStatus === 'open' ? 'on' : 'off'}">${settings.operatingStatus === 'open' ? '운영 중' : settings.operatingStatus === 'paused' ? '주문 일시 중지' : '준비 중'}</span><a class="button ghost small" href="/admin/shop/settings">쇼핑몰 설정</a></div></div>
-    <section class="shop-dashboard-metrics" aria-label="쇼핑몰 요약">
-      ${card('오늘 주문', metrics.todayOrders, '/admin/shop/orders')}
-      ${card('오늘 결제', won(metrics.todaySales), '/admin/shop/payments')}
-      ${card('결제 대기', metrics.pendingPayments, '/admin/shop/orders')}
-      ${card('상품 준비', metrics.preparing, '/admin/shop/orders')}
-      ${card('환불 요청', metrics.refundRequests, '/admin/shop/refunds')}
-      ${card('재고 부족', metrics.lowStock, '/admin/shop/inventory')}
+    <section class="admin-welcome"><div><p class="eyebrow">쇼핑몰</p><h2>쇼핑 대시보드</h2><p>주문 처리와 운영 준비 상태를 한곳에서 확인합니다.</p></div><div class="admin-welcome-actions"><span class="publish-state ${settings.operatingStatus === 'open' ? 'on' : 'off'}">${settings.operatingStatus === 'open' ? '운영 중' : settings.operatingStatus === 'paused' ? '주문 일시 중지' : '준비 중'}</span><a class="button secondary" href="/admin/shop/settings">쇼핑몰 설정</a></div></section>
+    <section class="dashboard-priority" aria-labelledby="shop-dashboard-title"><div class="dashboard-section-heading"><div><p class="eyebrow">쇼핑몰</p><h2 id="shop-dashboard-title">판매 운영 현황</h2></div><a class="text-link" href="/admin/shop/orders">주문 전체 보기</a></div>
+      <div class="stats dashboard-status-stats">
+        <a class="stat stat-link" href="/admin/shop/orders"><span class="stat-label">오늘 주문</span><strong>${metrics.todayOrders}</strong><small>오늘 생성된 주문</small></a>
+        <a class="stat stat-link" href="/admin/shop/orders"><span class="stat-label">오늘 결제</span><strong>${won(metrics.todaySales)}</strong><small>결제 완료 금액</small></a>
+        <a class="stat stat-link" href="/admin/shop/orders?status=paid"><span class="stat-label">상품 준비 필요</span><strong>${metrics.preparing}</strong><small>결제 완료 주문</small></a>
+        <a class="stat stat-link" href="/admin/shop/refunds"><span class="stat-label">환불 요청</span><strong>${metrics.refundRequests}</strong><small>처리 대기 환불</small></a>
+      </div>
+      <div class="stats dashboard-status-stats shop-secondary-stats">
+        <a class="stat stat-link" href="/admin/shop/orders?status=pending_payment"><span class="stat-label">결제 대기</span><strong>${metrics.pendingPayments}</strong><small>결제 전 주문</small></a>
+        <a class="stat stat-link" href="/admin/shop/orders?status=preparing"><span class="stat-label">배송 처리 필요</span><strong>${metrics.preparing}</strong><small>상품 준비 중</small></a>
+        <a class="stat stat-link" href="/admin/shop/inventory"><span class="stat-label">재고 부족</span><strong>${metrics.lowStock}</strong><small>판매 가능 5개 이하</small></a>
+      </div>
     </section>
-    <div class="shop-dashboard-grid">
-      <section class="panel shop-dashboard-panel"><div class="panel-heading"><h3>처리할 작업</h3></div><dl class="contact-list"><div><dt>결제 실패</dt><dd><a href="/admin/shop/payments">${metrics.failedPayments}건</a></dd></div><div><dt>거절된 Webhook</dt><dd><a href="/admin/shop/payments">${metrics.rejectedWebhooks}건</a></dd></div><div><dt>환불 요청</dt><dd><a href="/admin/shop/refunds">${metrics.refundRequests}건</a></dd></div></dl></section>
-      <section class="panel shop-dashboard-panel"><div class="panel-heading"><h3>운영 준비</h3><span class="panel-count">${complete}/${checklist.length}</span></div><div class="history-list">${checklist.map((item) => html`<div><strong>${item.done ? '완료' : '확인 필요'} · ${item.label}</strong>${item.done ? '' : html`<a href="/admin/shop/settings">설정하기</a>`}</div>`)}</div></section>
+    <div class="admin-dashboard-grid">
+      <section class="panel dashboard-content-panel"><div class="panel-heading"><div><p class="eyebrow">쇼핑몰 운영</p><h2>처리할 작업</h2></div><a class="text-link" href="/admin/shop/payments">운영 전체 보기</a></div><div class="content-metrics"><a class="content-metric" href="/admin/shop/payments"><span class="content-metric-name">결제 실패</span><span class="content-metric-total"><small>건수</small><strong>${metrics.failedPayments}</strong></span></a><a class="content-metric" href="/admin/shop/payments"><span class="content-metric-name">거절된 Webhook</span><span class="content-metric-total"><small>건수</small><strong>${metrics.rejectedWebhooks}</strong></span></a><a class="content-metric" href="/admin/shop/refunds"><span class="content-metric-name">환불 요청</span><span class="content-metric-total"><small>건수</small><strong>${metrics.refundRequests}</strong></span></a></div></section>
+      <section class="panel dashboard-content-panel"><div class="panel-heading"><div><p class="eyebrow">설정 상태</p><h2>운영 준비</h2></div><span class="panel-count">${complete}/${checklist.length}</span></div><div class="content-metrics">${checklist.map((item) => html`<a class="content-metric" href="/admin/shop/settings"><span class="content-metric-name">${item.done ? '완료' : '확인 필요'} · ${item.label}</span>${item.done ? html`<span class="content-metric-total"><small>상태</small><b>완료</b></span>` : html`<span class="content-metric-published"><small>다음 단계</small><b>설정하기</b></span>`}</a>`)}</div></section>
     </div>
   `, '/admin/shop/dashboard');
 }

@@ -56,9 +56,10 @@ test("쇼핑 대시보드는 샘플 수치 대신 전달된 실제 집계만 표
     ),
   );
   assert.match(page, /운영 준비/);
-  assert.match(page, /shop-dashboard-metrics/);
-  assert.match(page, /shop-dashboard-grid/);
-  assert.doesNotMatch(page, /dashboard-grid stats-grid/);
+  assert.match(page, /dashboard-priority/);
+  assert.match(page, /dashboard-status-stats/);
+  assert.match(page, /admin-dashboard-grid/);
+  assert.doesNotMatch(page, /shop-dashboard-metrics|shop-dashboard-grid/);
   assert.match(page, /결제 Secret·Provider 활성화/);
   assert.doesNotMatch(page, /1,234|샘플/);
 });

@@ -1124,23 +1124,6 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-table td>strong:has(+small),.admin-body .admin-table td>strong+small{display:block}
 .admin-body .admin-table td>strong+small{margin-top:2px}
 .admin-body .admin-table td[data-label="관리자"],.admin-body .admin-table td[data-label="처리 시각"]{white-space:nowrap}
-.admin-body .shop-dashboard-heading{margin-bottom:24px}
-.admin-body .shop-dashboard-heading .admin-heading-actions{align-items:center}
-.admin-body .shop-dashboard-status{flex:0 0 auto}
-.admin-body .shop-dashboard-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 16px}
-.admin-body .shop-dashboard-metric{display:grid;align-content:center;gap:4px;min-height:112px;margin:0;padding:18px 20px;text-decoration:none;transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease}
-.admin-body .shop-dashboard-metric:hover{border-color:#b8c9e5;background:#fbfdff;box-shadow:0 5px 16px rgba(16,24,40,.06)}
-.admin-body .shop-dashboard-metric-label{color:var(--admin-muted);font-size:13px;font-weight:700;line-height:20px}
-.admin-body .shop-dashboard-metric strong{color:var(--admin-ink);font-size:26px;font-weight:800;line-height:34px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.admin-body .shop-dashboard-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(360px,.8fr);align-items:start;gap:16px}
-.admin-body .shop-dashboard-grid>.panel{min-width:0;margin:0}
-.admin-body .shop-dashboard-grid .contact-list>div{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;padding:13px 0}
-.admin-body .shop-dashboard-grid .contact-list dt{color:var(--admin-ink);font-size:14px}
-.admin-body .shop-dashboard-grid .contact-list dd{text-align:right}
-.admin-body .shop-dashboard-grid .contact-list dd a,.admin-body .shop-dashboard-grid .history-list a{color:var(--admin-accent);font-weight:750}
-.admin-body .shop-dashboard-grid .history-list>div{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0}
-.admin-body .shop-dashboard-grid .history-list strong{font-size:14px;line-height:20px}
-.admin-body .shop-dashboard-grid .history-list a{flex:0 0 auto;font-size:13px}
 .admin-body .editor-status-panel .editor-status-actions{justify-content:flex-start;margin:0}
 .admin-body .editor-status-panel .admin-dirty-state{margin-top:4px}
 .admin-body .editor-danger-actions{justify-content:flex-start;margin:4px 0 0 -8px;padding:0;border-top:0}
@@ -1229,8 +1212,6 @@ export const ADMIN_THEME = String.raw`
 @media (max-width:1120px){
   .admin-body .admin-main{padding:32px 32px 72px}
   .admin-body .admin-menu-button{margin:0 0 16px}
-  .admin-body .shop-dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .admin-body .shop-dashboard-grid{grid-template-columns:minmax(0,1fr)}
   .admin-body .admin-editor-form .admin-editor-main{--editor-pad:24px}
   .admin-body .admin-dashboard-grid{grid-template-columns:minmax(0,1fr)}
   .admin-body .admin-editor-form .admin-editor-layout{grid-template-columns:minmax(0,1fr);gap:0}
@@ -1260,8 +1241,6 @@ export const ADMIN_THEME = String.raw`
   .admin-body .admin-page-heading,.admin-body .admin-editor-heading,.admin-body .admin-detail-heading{align-items:stretch;gap:12px;margin-bottom:20px}
   .admin-body .admin-editor-heading-actions{justify-content:flex-start}
   .admin-body .admin-page-heading h2,.admin-body .admin-editor-heading h2,.admin-body .admin-detail-heading h2,.admin-body .admin-welcome h2{font-size:24px;line-height:32px}
-  .admin-body .shop-dashboard-heading .admin-heading-actions{justify-content:flex-start}
-  .admin-body .shop-dashboard-metric{min-height:100px;padding:16px}
   .admin-body .panel{padding:var(--admin-panel-pad);border-radius:var(--admin-radius)}
   .admin-body .admin-board-table{min-width:0;table-layout:auto}
   .admin-body .admin-board-table th:nth-child(n),.admin-body .admin-board-table td:nth-child(n){width:auto}
