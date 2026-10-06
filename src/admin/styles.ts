@@ -983,6 +983,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .dashboard-section-heading{margin-bottom:12px}
 .admin-body .dashboard-section-heading h2{font-size:var(--admin-type-section);font-weight:780;line-height:26px}
 .admin-body .dashboard-status-stats{gap:0;overflow:hidden;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:#fff}
+.admin-body .dashboard-status-stats.shop-secondary-stats{margin-top:12px}
 .admin-body .dashboard-status-stats .stat{position:relative;gap:4px;padding:20px 24px;border:0;border-radius:0;background:transparent}
 .admin-body .dashboard-status-stats .stat:not(:last-child)::after{content:"";position:absolute;top:20px;right:0;bottom:20px;width:1px;background:var(--admin-line-soft)}
 .admin-body .dashboard-status-stats .stat:hover{background:#f5f8ff}
