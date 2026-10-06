@@ -19,7 +19,9 @@ import { decryptJson, randomHex } from "../../security.ts";
 import {
   adminDrawer,
   adminLayout,
+  adminListFilters,
   adminListHeading,
+  adminSearchField,
   formatDate,
   pagination,
 } from "../../site.ts";
@@ -188,7 +190,7 @@ function productCreateDrawer(open: boolean) {
       </div>
     </form>`,
     open,
-    "판매",
+    "쇼핑몰",
   );
 }
 
@@ -216,47 +218,16 @@ function shopPage(
     from: filters.from ?? "",
     to: filters.to ?? "",
   }).toString();
-  const orderFilters = html`<form
-    class="admin-toolbar shop-order-filters"
-    method="get"
-    action="/admin/shop/orders"
-  >
-    <div class="admin-search">
-      <label class="skip" for="shop-order-search">주문 검색</label
-      ><input
-        id="shop-order-search"
-        name="q"
-        value="${filters.search ?? ""}"
-        maxlength="100"
-        placeholder="주문번호 또는 구매자 이메일"
-      /><button class="button small" type="submit">검색</button>
-    </div>
+  const hasOrderFilters = Boolean(filters.search || filters.status || filters.from || filters.to);
+  const orderFilters = adminListFilters('/admin/shop/orders', html`${adminSearchField('shop-order-search', filters.search ?? '', '주문번호 또는 구매자 이메일', '주문 검색')}
     <select name="status" aria-label="주문 상태">
       <option value="">전체 상태</option>
       <option value="preparing,ready_to_ship"${filters.status === "preparing,ready_to_ship" ? html` selected` : ""}>배송 전</option>
-      ${Object.entries(orderStatusLabels).map(
-        ([value, label]) =>
-          html`<option
-            value="${value}${filters.status === value ? html` selected` : ""}"
-          >
-            ${label}
-          </option>`,
-      )}</select
-    ><label class="date-filter"
-      >시작일<input
-        name="from"
-        type="date"
-        value="${filters.from ?? ""}" /></label
-    ><label class="date-filter"
-      >종료일<input name="to" type="date" value="${filters.to ?? ""}" /></label
-    ><a class="button ghost small" href="/admin/shop/orders">초기화</a
-    ><a
-      class="button ghost small"
-      href=${`/admin/shop/orders/export.csv?${exportQuery}`}
-      download
-      >CSV</a
-    >
-  </form>`;
+      ${Object.entries(orderStatusLabels).map(([value, label]) => html`<option value=${value}${filters.status === value ? html` selected` : ''}>${label}</option>`)}
+    </select>
+    <label class="date-filter">시작일<input name="from" type="date" value=${filters.from ?? ''}/></label>
+    <label class="date-filter">종료일<input name="to" type="date" value=${filters.to ?? ''}/></label>
+    <a class="button ghost small" href=${`/admin/shop/orders/export.csv?${exportQuery}`} download>CSV</a>`, hasOrderFilters ? '/admin/shop/orders' : '');
   const productTable = products.length
     ? html`<div class="admin-table-wrap">
         <table class="admin-table">
@@ -449,7 +420,7 @@ export function productEditorPage(
   return adminLayout(
     editing ? "상품 편집" : "상품 등록",
     html`<div class="admin-breadcrumb">
-        <a href="/admin/shop">상품·주문</a><span>/</span
+        <a href="/admin/shop">상품</a><span>/</span
         ><span>${editing ? item?.name : "새 상품"}</span>
       </div>
       <div class="admin-editor-heading">

@@ -956,6 +956,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-list-filters select{min-width:0;padding:0 30px 0 12px;color:#344054}
 .admin-body .admin-search-field input:hover,.admin-body .admin-list-filters select:hover{border-color:#aeb7c3}
 .admin-body .admin-search-field input:focus,.admin-body .admin-list-filters select:focus{border-color:var(--admin-accent);box-shadow:0 0 0 3px rgba(23,107,255,.12);outline:0}
+.admin-body .admin-list-filters .date-filter{display:flex;align-items:center;gap:6px;color:var(--admin-muted);font-size:12px;font-weight:650;white-space:nowrap}
+.admin-body .admin-list-filters .date-filter input{box-sizing:border-box;height:36px;min-height:36px;padding:0 8px;border:1px solid #d0d5dd;border-radius:var(--admin-control-radius);background:#fff;color:var(--admin-ink);font-size:13px;line-height:20px}
+.admin-body .admin-list-filters .button.small{height:36px;min-height:36px}
 .admin-body .admin-filter-reset{margin-left:4px;color:var(--admin-muted);font-size:13px;font-weight:650;white-space:nowrap}
 .admin-body .admin-filter-reset:hover{color:var(--admin-ink);text-decoration:underline;text-underline-offset:3px}
 .admin-body .admin-list-panel>.filter-chips{margin:0;padding:0 8px;border-bottom:1px solid var(--admin-line)}
