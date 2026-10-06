@@ -179,7 +179,10 @@ function adminSubnav(itemId: string, children: AdminNavigationChild[], activePat
     if (child.kind === 'subsection') return String(html`<div class="admin-subnav-subsection">${child.label}</div>`);
     const active = adminChildIsActive(itemId, child, activePath, activeSearch);
     const classes = ['admin-subnav-link', child.nested ? 'is-nested' : '', active ? 'is-active' : ''].filter(Boolean).join(' ');
-    return String(html`<a data-admin-nav-link data-module-id=${child.moduleId} data-admin-nav-status=${child.status || undefined} class=${classes} href=${child.href} aria-current=${active ? 'page' : undefined}><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</a>`);
+    const statusAttribute = child.status
+      ? html` data-admin-nav-status=${child.status}`
+      : '';
+    return String(html`<a data-admin-nav-link data-module-id=${child.moduleId}${statusAttribute} class=${classes} href=${child.href} aria-current=${active ? 'page' : undefined}><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</a>`);
   }).join(''));
 }
 

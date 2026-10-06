@@ -56,3 +56,9 @@ test('쇼핑몰 메뉴는 게시판과 같은 단일 기본 하위 메뉴 형태
   assert.match(output, /<!-- shop-nav-count:all -->/);
   assert.match(output, /<!-- shop-nav-count:cancel_requested -->/);
 });
+
+test('게시판 하위 메뉴는 상태가 없어도 CSS 클래스를 유지한다', () => {
+  const output = String(adminLayout('게시판 목록', '본문' as never, '/admin/boards'));
+  assert.match(output, /data-module-id=posts\s+class=(?:"admin-subnav-link is-active"|admin-subnav-link is-active)/);
+  assert.doesNotMatch(output, /data-admin-nav-status=["']class=admin-subnav-link/);
+});
