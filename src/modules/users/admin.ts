@@ -3,7 +3,7 @@ import { html } from 'hono/html';
 import { auditFor } from '../../admin/audit.ts';
 import { requireApiPermission, requireEnabledModule, requireModulePage } from '../../admin/access.ts';
 import { adminRoles, hasPermission, isSuperAdmin, type AdminRole } from '../../admin/permissions.ts';
-import { adminDrawer, adminLayout, adminListFilters, adminListHeading, adminSearchField, adminToggle, formatAdminDate as formatDate, pagination, renderAdminPage, richDocumentEditor } from '../../site.ts';
+import { adminDrawer, adminLayout, adminListFilters, adminListHeading, adminSearchField, adminToggle, formatAdminDate as formatDate, pagination, renderAdminPage, richDocumentEditor } from '../../admin/ui.ts';
 import { readJson } from '../../lib/validation.ts';
 import { hashPassword, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';

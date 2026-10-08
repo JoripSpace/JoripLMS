@@ -3,7 +3,7 @@ import { html } from 'hono/html';
 import { requireApiPermission, requireModulePage } from '../../admin/access.ts';
 import { auditFor } from '../../admin/audit.ts';
 import { retryOutboxEvent, runMaintenance } from '../../platform/maintenance.ts';
-import { adminLayout, formatDate, renderAdminPage } from '../../site.ts';
+import { adminLayout, formatDate, renderAdminPage } from '../../admin/ui.ts';
 import type { AppEnv } from '../../types.ts';
 
 type EventRow={id:string;event_type:string;aggregate_type:string;aggregate_id:string;status:string;attempts:number;last_error:string|null;available_at:number;created_at:number};

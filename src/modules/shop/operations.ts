@@ -1,5 +1,5 @@
 import { html } from 'hono/html';
-import { adminLayout, formatDate } from '../../site.ts';
+import { adminLayout, formatDate } from '../../admin/ui.ts';
 import type { ShopSettings } from './settings.ts';
 
 const won = (value: number) => `${new Intl.NumberFormat('ko-KR').format(value)}원`;

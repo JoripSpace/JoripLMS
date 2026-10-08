@@ -1,14 +1,41 @@
-# Admin Platform Starter
+# JoripCMS Template
 
-Hono + Cloudflare Workers + D1 + R2용 관리자 백엔드 스타터다. 특정 사이트의 공개 페이지를 포함하지 않고 다음 공용 영역만 내보낸다.
+Hono + Cloudflare Workers + D1 + R2용 공통 CMS 템플릿이다. 프로젝트별 공개 프론트와 분리하여 설치·업데이트하며 다음 공용 영역을 제공한다.
 
 - 관리자 인증, 역할·권한, 감사 로그
 - 회원, 게시물, 미디어
 - 상품·주문·결제 웹훅·환불·배송
 - 강좌·차시·수강권·진도
 - 아웃박스, 실패 이벤트 재시도, 정기 정리
+- 버전형 `/api/cms/v1` Delivery API와 프론트용 타입 계약
 
-## 다른 프로젝트에서 사용
+이 저장소는 공개 프론트를 소유하지 않는다. 프로젝트별 프론트는 별도 JoripSpace 프로젝트나 별도 저장소에서 만들고, CMS의 공개 API만 사용한다.
+
+## JoripSpace 템플릿으로 사용
+
+나중에 템플릿 업데이트를 받으려면 반드시 Git 이력 포함 방식으로 설치한다. 파일 복사 전용 설치는 `joripspace template pull` 연결을 만들지 않는다.
+
+권장 프로젝트 배치는 다음과 같다.
+
+```text
+project-cms/   이 템플릿으로 설치, JoripSpace template pull 대상
+project-site/  프로젝트별 프론트, CMS 템플릿 비관리
+```
+
+프로젝트별 값은 `cms/cms.config.ts`, 프로젝트 전용 CMS 확장은 `cms/extensions/`에서 관리한다. 템플릿 관리 파일을 직접 수정해야 한다면 먼저 eject 상태로 전환하고 이후 자동 업데이트 보장이 중단됨을 기록한다.
+
+공개 프론트는 다음 API를 기준으로 구현한다.
+
+- `GET /api/cms/v1/site`
+- `GET /api/cms/v1/boards`
+- `GET /api/cms/v1/boards/:slug/posts`
+- `GET /api/cms/v1/boards/:slug/posts/:postSlug`
+- `GET /api/cms/v1/products`
+- `GET /api/cms/v1/products/:slug`
+
+`npm run cms:doctor`는 템플릿 소유권 중첩, 필수 파일, Delivery API 연결과 migration 변경 여부를 검사한다.
+
+## 기존 소스 내보내기 방식
 
 현재 저장소 루트에서 대상 디렉터리를 지정한다.
 
@@ -20,8 +47,8 @@ npm run admin:export -- C:\work\new-site\admin-platform
 
 1. `site-config.example.ts`를 `src/site-config.ts`로 복사하고 필요한 모듈만 선택한다.
    `adminTitle`과 `adminDescription`은 관리자 전용 텍스트다. 공개 사이트 로고 컴포넌트를 관리자 셸에 재사용하지 않는다.
-2. `site-adapter.example.ts` 계약에 맞춰 새 사이트의 `src/site.ts`를 구현한다.
-3. `register.example.ts`를 참고해 페이지와 API를 Hono 앱에 등록한다.
+2. 공통 관리자 UI는 `src/admin/ui.ts`를 사용한다. 공개 프론트 UI를 `src/site.ts`에 합치지 않는다.
+3. `register.example.ts`를 참고해 관리자 페이지·API와 Delivery API를 등록한다.
 4. D1 `DB`, R2 `STORAGE`와 필수 Secret을 연결한다.
 5. migration, 타입 검사, 테스트와 빌드를 통과시킨 뒤 배포한다.
 
@@ -31,9 +58,11 @@ npm run admin:export -- C:\work\new-site\admin-platform
 
 백엔드 구현·검수 규칙은 [BACKEND_GUIDE.md](./BACKEND_GUIDE.md)를 따른다.
 
-## 버전 관리
+## 소유권과 버전 관리
 
-이 스타터는 런타임 공유 패키지가 아니라 복제 시점의 소스 스냅샷이다. 각 사이트는 독립 Worker·D1·R2와 migration 이력을 가진다. 공용 기능 개선은 먼저 기준 프로젝트에서 검증하고, 필요한 변경만 사이트별로 반영한다.
+`template.manifest.json`의 `ownership`이 템플릿 관리, 프로젝트 관리, 생성 경로를 구분한다. `site/**`, `frontend/**`, `cms/cms.config.ts`, `cms/extensions/**`는 템플릿이 덮어쓰지 않는다. migration은 append-only이며 충돌 시 자동 덮어쓰기 대신 중단하고 보고한다.
+
+현재 공통 런타임은 파일 allowlist 기반으로 동기화한다. `src/index.ts`, 프로젝트 공개 UI·CSS·JavaScript와 프로젝트 설정은 공통 소스 동기화 대상이 아니다.
 
 ## 현재 기준 프로젝트와 갱신
 

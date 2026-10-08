@@ -2,7 +2,9 @@ import { postSlugValue } from './lib/validation.ts';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
-import { ADMIN_CLIENT_JS, CLIENT_JS } from './client.ts';
+import { CLIENT_JS } from './client.ts';
+import { ADMIN_CLIENT_JS } from './admin/client.ts';
+import { registerCmsDeliveryApi } from './cms/delivery.ts';
 import { QUILL_JS } from './vendor/quill.ts';
 import {
   adminCasesPage,
@@ -25,14 +27,18 @@ import {
   adminModulesPage,
   adminSetupPage,
   adminSettingsPage,
+  categoryLabels,
+  formatDate,
+  renderAdminPage,
+  statusLabels,
+} from './admin/ui.ts';
+import {
   activitiesPage,
   bookkeepingPage,
   capitalGainsPage,
   caseDetailPage,
   casesPage,
-  categoryLabels,
   faqPage,
-  formatDate,
   inheritancePage,
   inquiryCheckPage,
   inquiryPage,
@@ -44,10 +50,8 @@ import {
   publicBoardPostPage,
   publicBoardWritePage,
   privacyPage,
-  termsPage,
-  renderAdminPage,
   servicesIndexPage,
-  statusLabels,
+  termsPage,
 } from './site.ts';
 import {
   clearAdminSession,
@@ -124,7 +128,8 @@ import {
   validatePostFieldValues,
   type BoardField,
 } from './modules/posts/fields.ts';
-import { ADMIN_STYLES, STYLES } from './styles.ts';
+import { STYLES } from './styles.ts';
+import { ADMIN_STYLES } from './admin/assets.ts';
 import type { ActivityRow, AppEnv, AuditLogRow, InquiryListRow, InquiryRow, InquiryStatus, MediaAssetRow } from './types.ts';
 
 const app = new Hono<AppEnv>();
@@ -143,12 +148,13 @@ function isUniqueConstraint(error: unknown) {
 app.use('*', async (c, next) => {
   const path = new URL(c.req.url).pathname;
   const isAdminRequest = path === '/admin' || path.startsWith('/admin/') || path === '/api/admin' || path.startsWith('/api/admin/');
+  const isCmsDeliveryRequest = path === '/api/cms/v1' || path.startsWith('/api/cms/v1/');
   const isAdminAsset = path.startsWith('/assets/') || path.startsWith('/media/') || path === '/favicon.svg' || path === '/favicon.ico' || path === '/health';
-  const blockedPublicGet = !isAdminRequest && !isAdminAsset && path !== '/' && c.req.method === 'GET' && !path.startsWith('/api/');
-  if (!isAdminRequest && !isAdminAsset && path !== '/' && !blockedPublicGet) {
+  const blockedPublicGet = !isAdminRequest && !isCmsDeliveryRequest && !isAdminAsset && path !== '/' && c.req.method === 'GET' && !path.startsWith('/api/');
+  if (!isAdminRequest && !isCmsDeliveryRequest && !isAdminAsset && path !== '/' && !blockedPublicGet) {
     return c.json({ error: 'not_found' }, 404);
   }
-  const needsModuleContext = isAdminRequest
+  const needsModuleContext = isAdminRequest || isCmsDeliveryRequest
     || path.startsWith('/account') || path.startsWith('/shop') || path.startsWith('/cart')
     || path.startsWith('/courses') || path.startsWith('/api/payments');
   const [enabledModules, shellActor] = await Promise.all([
@@ -322,6 +328,8 @@ app.get('/assets/quill.js', (c) => {
   c.header('Cache-Control', 'public, max-age=31536000, immutable');
   return c.body(QUILL_JS);
 });
+
+registerCmsDeliveryApi(app);
 app.use('/boards/*', bodyLimit({ maxSize: 512 * 1024 }));
 
 type CaptchaRow = { id: string; answer_hash: string; expires_at: number; used_at: number | null };

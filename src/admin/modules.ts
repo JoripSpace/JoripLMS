@@ -74,6 +74,24 @@ export function buildShopNavCounts(row: Record<string, unknown> | null | undefin
   };
 }
 
+export function buildInquiryNavCounts(row: Record<string, unknown> | null | undefined): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const [key, value] of Object.entries(row ?? {})) {
+    const numeric = Number(value);
+    counts[key] = Number.isFinite(numeric) ? Math.max(0, Math.trunc(numeric)) : 0;
+  }
+  const count = (key: string) => counts[key] ?? 0;
+  return {
+    ...counts,
+    inquiry_all: count("all_inquiries"),
+    inquiry_received: count("received"),
+    inquiry_reviewing: count("reviewing"),
+    inquiry_replied: count("replied"),
+    inquiry_closed: count("closed"),
+    inquiry_actionable: count("received") + count("reviewing"),
+  };
+}
+
 export const adminModuleGroups: Array<{ id: AdminModuleGroup; label: string }> =
   [
     { id: "overview", label: "운영" },
@@ -160,10 +178,46 @@ export const adminNavigation: AdminNavigationItem[] = [
     moduleId: "inquiries",
     children: [
       {
-        label: "문의 목록",
+        label: "전체 문의",
         href: "/admin/inquiries",
         match: "/admin/inquiries",
         moduleId: "inquiries",
+        exact: true,
+        countKey: "inquiry_all",
+      },
+      {
+        label: "신규 접수",
+        href: "/admin/inquiries?status=received",
+        match: "/admin/inquiries",
+        moduleId: "inquiries",
+        status: "received",
+        countKey: "inquiry_received",
+        countTone: "danger",
+      },
+      {
+        label: "검토 중",
+        href: "/admin/inquiries?status=reviewing",
+        match: "/admin/inquiries",
+        moduleId: "inquiries",
+        status: "reviewing",
+        countKey: "inquiry_reviewing",
+        countTone: "progress",
+      },
+      {
+        label: "답변 완료",
+        href: "/admin/inquiries?status=replied",
+        match: "/admin/inquiries",
+        moduleId: "inquiries",
+        status: "replied",
+        countKey: "inquiry_replied",
+      },
+      {
+        label: "종결",
+        href: "/admin/inquiries?status=closed",
+        match: "/admin/inquiries",
+        moduleId: "inquiries",
+        status: "closed",
+        countKey: "inquiry_closed",
       },
       {
         label: "문의 설정",

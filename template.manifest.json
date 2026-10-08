@@ -1,12 +1,92 @@
 {
-  "version": 1,
+  "version": 2,
+  "template": "jorip-cms",
   "runtime": "hono-cloudflare-workers",
-  "bindings": ["DB", "STORAGE", "SESSION_HASH_SALT", "DATA_ENCRYPTION_KEY"],
-  "optionalBindings": ["EMAIL_DELIVERY_MODE", "EMAIL_WEBHOOK_URL", "EMAIL_WEBHOOK_TOKEN", "PAYMENT_WEBHOOK_SECRET"],
-  "modules": ["users", "posts", "media", "shop", "lms", "shop-lms", "operations"],
+  "api": {
+    "version": "v1",
+    "basePath": "/api/cms/v1"
+  },
+  "bindings": [
+    "DB",
+    "STORAGE",
+    "SESSION_HASH_SALT",
+    "DATA_ENCRYPTION_KEY"
+  ],
+  "optionalBindings": [
+    "EMAIL_DELIVERY_MODE",
+    "EMAIL_WEBHOOK_URL",
+    "EMAIL_WEBHOOK_TOKEN",
+    "PAYMENT_WEBHOOK_SECRET"
+  ],
+  "modules": [
+    "users",
+    "posts",
+    "media",
+    "shop",
+    "lms",
+    "shop-lms",
+    "operations"
+  ],
   "dependencies": {
     "shop": ["media"],
     "lms": ["users"],
     "shop-lms": ["shop", "lms", "users"]
+  },
+  "ownership": {
+    "managedPaths": [
+      "src/admin/**",
+      "src/cms/**",
+      "src/lib/**",
+      "src/platform/**",
+      "src/shared/**",
+      "src/modules/lms/admin.ts",
+      "src/modules/lms/service.ts",
+      "src/modules/operations/admin.ts",
+      "src/modules/posts/**",
+      "src/modules/shop/admin.ts",
+      "src/modules/shop/domain.ts",
+      "src/modules/shop/extensions.ts",
+      "src/modules/shop/operations-admin.ts",
+      "src/modules/shop/operations.ts",
+      "src/modules/shop/payment.ts",
+      "src/modules/shop/schema.ts",
+      "src/modules/shop/service.ts",
+      "src/modules/shop/settings.ts",
+      "src/modules/users/admin.ts",
+      "src/modules/users/meta.ts",
+      "src/security.ts",
+      "src/types.ts",
+      "src/vendor/quill.ts",
+      "cms/AGENTS.md",
+      ".joripspace/cms-template.json",
+      "scripts/cms-doctor.mjs",
+      "scripts/cms-template-contract.mjs",
+      "migrations/**"
+    ],
+    "projectOwnedPaths": [
+      "site/**",
+      "frontend/**",
+      "cms/cms.config.ts",
+      "cms/extensions/**",
+      "src/index.ts",
+      "src/site.ts",
+      "src/styles.ts",
+      "src/client.ts",
+      "src/site-config.ts",
+      "src/public/**",
+      "src/modules/lms/public.ts",
+      "src/modules/shop/public.ts",
+      "src/modules/users/public.ts"
+    ],
+    "generatedPaths": [
+      "cms/generated/**"
+    ]
+  },
+  "updatePolicy": {
+    "requiresGitHistory": true,
+    "overwriteProjectOwnedPaths": false,
+    "migrations": "append-only",
+    "conflictStrategy": "stop-and-report",
+    "ejectSupported": true
   }
 }

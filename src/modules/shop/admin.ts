@@ -24,7 +24,7 @@ import {
   adminSearchField,
   formatDate,
   pagination,
-} from "../../site.ts";
+} from "../../admin/ui.ts";
 import type { AppEnv } from "../../types.ts";
 import {
   orderStatusGroupTabs,

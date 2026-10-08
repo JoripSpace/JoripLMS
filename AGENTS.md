@@ -57,3 +57,18 @@ The JoripSpace project is stored in `.joripspace/project`.
 Use the installed JoripSpace CLI for JoripSpace infrastructure, domains, and deployment. Do not configure or wait for MCP.
 
 <!-- joripspace:end -->
+
+<!-- joripcms:start -->
+
+# JoripCMS 템플릿 경계
+
+- 이 저장소는 공통 CMS 템플릿이며 공개 프론트를 소유하지 않는다.
+- 프로젝트별 프론트는 별도 저장소 또는 템플릿 비관리 경로에서 만든다.
+- 프론트는 `/api/cms/v1` 또는 공개 CMS SDK만 사용하고 DB와 관리자 내부 모듈에 직접 접근하지 않는다.
+- 프로젝트 설정은 `cms/cms.config.ts`, 프로젝트 확장은 `cms/extensions/`에서 관리한다.
+- `cms/generated/`는 직접 수정하지 않는다.
+- 기존 migration은 수정하지 않고 새 forward-only migration을 추가한다.
+- Git 이력 포함 템플릿 설치만 이후 `joripspace template pull` 업데이트 연결을 보장한다.
+- 완료 전에 `npm run cms:doctor`, `npm run typecheck`, `npm test`, `npm run build`를 실행한다.
+
+<!-- joripcms:end -->

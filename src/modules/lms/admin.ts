@@ -5,7 +5,7 @@ import { requireEnabledModule, requireModulePage } from '../../admin/access.ts';
 import { syncMediaUsage } from '../../admin/media.ts';
 import { integerValue, optionalTextValue, readJson, requiredText, slugValue } from '../../lib/validation.ts';
 import { randomHex } from '../../security.ts';
-import { adminDrawer, adminLayout, adminListHeading, adminToggle, formatDate, pagination } from '../../site.ts';
+import { adminDrawer, adminLayout, adminListHeading, adminToggle, formatDate, pagination } from '../../admin/ui.ts';
 import type { AppEnv } from '../../types.ts';
 import { grantEnrollment, setEnrollmentStatus } from './service.ts';
 

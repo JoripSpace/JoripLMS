@@ -1,0 +1,50 @@
+import type {
+  CmsBoard,
+  CmsPaginatedResponse,
+  CmsPost,
+  CmsPostSummary,
+  CmsProduct,
+  CmsProductDetail,
+  CmsResponse,
+  CmsSite,
+} from './contracts.ts';
+
+export type CmsClientOptions = {
+  baseUrl: string;
+  fetch?: typeof globalThis.fetch;
+};
+
+function baseUrl(value: string) {
+  return value.replace(/\/+$/, '');
+}
+
+export function createCmsClient(options: CmsClientOptions) {
+  const request = options.fetch ?? globalThis.fetch;
+  const root = `${baseUrl(options.baseUrl)}/api/cms/v1`;
+
+  async function get<T>(path: string): Promise<T> {
+    const response = await request(`${root}${path}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) throw new Error(`cms_request_failed:${response.status}`);
+    return response.json() as Promise<T>;
+  }
+
+  return {
+    site: () => get<CmsResponse<CmsSite>>('/site'),
+    boards: () => get<CmsResponse<CmsBoard[]>>('/boards'),
+    posts: (board: string, options: { page?: number; pageSize?: number; q?: string } = {}) => {
+      const query = new URLSearchParams();
+      if (options.page) query.set('page', String(options.page));
+      if (options.pageSize) query.set('pageSize', String(options.pageSize));
+      if (options.q) query.set('q', options.q);
+      const suffix = query.size ? `?${query}` : '';
+      return get<CmsPaginatedResponse<CmsPostSummary>>(`/boards/${encodeURIComponent(board)}/posts${suffix}`);
+    },
+    post: (board: string, slug: string) => get<CmsResponse<CmsPost>>(
+      `/boards/${encodeURIComponent(board)}/posts/${encodeURIComponent(slug)}`,
+    ),
+    products: () => get<CmsResponse<CmsProduct[]>>('/products'),
+    product: (slug: string) => get<CmsResponse<CmsProductDetail>>(`/products/${encodeURIComponent(slug)}`),
+  };
+}
