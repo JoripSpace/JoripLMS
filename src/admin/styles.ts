@@ -392,7 +392,6 @@ export const ADMIN_THEME = String.raw`
 .admin-body .editor-status-actions .form-message{flex:1 0 100%;margin:0;text-align:right}
 .admin-body .admin-editor-form .admin-inspector .panel:has(.editor-status-actions)>.panel-heading{gap:8px}
 .admin-body .admin-editor-form .admin-inspector .panel:has(.editor-status-actions)>.panel-heading h3{flex:0 0 auto;white-space:nowrap}
-.admin-body .editor-danger-actions{display:flex;justify-content:flex-end;margin-top:20px;padding-top:16px;border-top:1px solid var(--admin-line-soft)}
 .admin-body .editor-form-actions{justify-content:flex-start;min-height:40px}
 .admin-body .editor-form-actions .form-message{margin:0}
 .admin-body .post-schedule-field[hidden]{display:none!important}
@@ -605,6 +604,12 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-save-modal-panel h2{margin:0;color:var(--admin-ink);font-size:20px;line-height:28px;font-weight:780;letter-spacing:-.02em}
 .admin-body .admin-save-modal-message{margin:8px 0 22px;color:var(--admin-muted);font-size:14px;line-height:22px;text-align:center}
 .admin-body .admin-save-modal-panel .button{width:100%;text-align:center}
+.admin-body .admin-delete-confirm{width:min(420px,calc(100vw - 32px));max-width:calc(100vw - 32px);margin:auto;padding:26px;border:1px solid var(--admin-line);border-radius:14px;color:var(--admin-ink);background:#fff;box-shadow:0 24px 60px rgba(10,16,24,.18)}
+.admin-body .admin-delete-confirm::backdrop{background:rgba(10,16,24,.5);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.admin-body .admin-delete-confirm h2{margin:0;color:var(--admin-ink);font-size:18px;line-height:26px;font-weight:780;letter-spacing:-.02em}
+.admin-body .admin-delete-confirm-message{margin:10px 0 24px;color:var(--admin-muted);font-size:14px;line-height:22px}
+.admin-body .admin-delete-confirm-actions{display:flex;justify-content:flex-end;gap:10px}
+.admin-body .admin-delete-confirm-actions .button{min-width:88px;height:var(--admin-control-height);min-height:var(--admin-control-height);padding:0 16px;border-radius:var(--admin-control-radius);font-size:14px}
 
 /* 일반 모듈 화면도 같은 폼·표 규칙을 사용한다. */
 .admin-body .module-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
@@ -619,6 +624,11 @@ export const ADMIN_THEME = String.raw`
 .admin-body .history-list span,.admin-body .history-list small{color:var(--admin-muted);font-size:13px;line-height:19px;overflow-wrap:anywhere}
 .admin-body .inline-admin-form{display:flex;align-items:center;gap:8px}
 .admin-body .inline-admin-form select{height:36px;padding:0 30px 0 10px;border:1px solid var(--admin-line);border-radius:7px;background:#fff}
+.admin-body .admin-post-status-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.admin-body .admin-post-status-form{margin:0;gap:6px}
+.admin-body .admin-post-status-form select{height:32px;min-height:32px;min-width:104px;padding-right:26px}
+.admin-body .admin-post-status-form .button{height:32px;min-height:32px}
+.admin-body .admin-board-posts-table td[data-label="관리"]{white-space:nowrap}
 
 /* 메뉴와 폼을 좁은 화면에서 세로 작업 순서로 바꾼다. */
 @media (max-width:1080px){
@@ -1125,7 +1135,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-table td[data-label="관리자"],.admin-body .admin-table td[data-label="처리 시각"]{white-space:nowrap}
 .admin-body .editor-status-panel .editor-status-actions{justify-content:flex-start;margin:0}
 .admin-body .editor-status-panel .admin-dirty-state{margin-top:4px}
-.admin-body .editor-danger-actions{justify-content:flex-start;margin:4px 0 0 -8px;padding:0;border-top:0}
+.admin-body .editor-status-control-row{display:flex;align-items:center;gap:8px;min-width:0;order:3}
+.admin-body .editor-status-control-row select{flex:1 1 auto;width:auto;min-width:0}
+.admin-body .editor-delete-button{flex:0 0 auto}
 .admin-body .editor-status-panel>.field:has(+ .editor-status-actions){margin-bottom:8px}
 .admin-body .image-upload-control .file-picker{order:0}
 .admin-body .admin-inspector .image-upload-control{flex-wrap:nowrap}
@@ -1305,4 +1317,67 @@ export const ADMIN_THEME = String.raw`
   .admin-body .dashboard-status-stats .stat strong{grid-column:2;grid-row:1 / span 2}
   .admin-body .dashboard-status-stats .stat small{grid-column:1}
 }
+
+/* Quill is bundled without its Snow stylesheet, so render its format classes here. */
+.admin-body .rich-editor-surface .ql-editor .ql-font-serif{font-family:Georgia,"Times New Roman",serif}
+.admin-body .rich-editor-surface .ql-editor .ql-font-monospace{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.admin-body .rich-editor-surface .ql-editor .ql-align-center{text-align:center}
+.admin-body .rich-editor-surface .ql-editor .ql-align-right{text-align:right}
+.admin-body .rich-editor-surface .ql-editor .ql-align-justify{text-align:justify}
+.admin-body .rich-editor-surface .ql-editor .ql-direction-rtl{direction:rtl;text-align:inherit}
+.admin-body .rich-editor-surface .ql-editor a{color:var(--admin-accent);text-decoration:underline;text-underline-offset:2px}
+.admin-body .rich-editor-surface .ql-editor blockquote{margin:0 0 12px;padding:4px 0 4px 14px;border-left:3px solid #cbd5e1;color:#526171}
+.admin-body .rich-editor-surface .ql-editor .ql-code-block-container{margin:0 0 12px;padding:12px 14px;overflow-x:auto;border:1px solid #e2e8f0;border-radius:8px;background:#f7f9fc;color:#243447;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;line-height:1.65}
+.admin-body .rich-editor-surface .ql-editor .ql-code-block{white-space:pre}
+.admin-body .rich-editor-surface .ql-editor{counter-reset:rich-list-0 rich-list-1 rich-list-2 rich-list-3 rich-list-4 rich-list-5 rich-list-6 rich-list-7 rich-list-8 rich-list-9}
+.admin-body .rich-editor-surface .ql-editor ol{margin:0;padding-left:1.5em;list-style:none;counter-reset:rich-list-0 rich-list-1 rich-list-2 rich-list-3 rich-list-4 rich-list-5 rich-list-6 rich-list-7 rich-list-8 rich-list-9}
+.admin-body .rich-editor-surface .ql-editor li{position:relative;padding-left:1.5em;list-style:none}
+.admin-body .rich-editor-surface .ql-editor li>.ql-ui{position:absolute}
+.admin-body .rich-editor-surface .ql-editor li>.ql-ui:before{display:inline-block;width:1.2em;margin-left:-1.5em;margin-right:.3em;text-align:right;white-space:nowrap}
+.admin-body .rich-editor-surface .ql-editor li[data-list]{counter-reset:rich-list-1 rich-list-2 rich-list-3 rich-list-4 rich-list-5 rich-list-6 rich-list-7 rich-list-8 rich-list-9}
+.admin-body .rich-editor-surface .ql-editor li[data-list="bullet"]>.ql-ui:before{content:"\2022"}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"]{counter-increment:rich-list-0}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"]>.ql-ui:before{content:counter(rich-list-0,decimal) ". "}
+.admin-body .rich-editor-surface .ql-editor li[data-list].ql-indent-1{counter-reset:rich-list-2 rich-list-3 rich-list-4 rich-list-5 rich-list-6 rich-list-7 rich-list-8 rich-list-9}
+.admin-body .rich-editor-surface .ql-editor li[data-list].ql-indent-2{counter-reset:rich-list-3 rich-list-4 rich-list-5 rich-list-6 rich-list-7 rich-list-8 rich-list-9}
+.admin-body .rich-editor-surface .ql-editor li[data-list].ql-indent-3{counter-reset:rich-list-4 rich-list-5 rich-list-6 rich-list-7 rich-list-8 rich-list-9}
+.admin-body .rich-editor-surface .ql-editor li[data-list].ql-indent-4{counter-reset:rich-list-5 rich-list-6 rich-list-7 rich-list-8 rich-list-9}
+.admin-body .rich-editor-surface .ql-editor li[data-list].ql-indent-5{counter-reset:rich-list-6 rich-list-7 rich-list-8 rich-list-9}
+.admin-body .rich-editor-surface .ql-editor li[data-list].ql-indent-6{counter-reset:rich-list-7 rich-list-8 rich-list-9}
+.admin-body .rich-editor-surface .ql-editor li[data-list].ql-indent-7{counter-reset:rich-list-8 rich-list-9}
+.admin-body .rich-editor-surface .ql-editor li[data-list].ql-indent-8{counter-reset:rich-list-9}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-1{counter-increment:rich-list-1}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-1>.ql-ui:before{content:counter(rich-list-1,lower-alpha) ". "}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-2{counter-increment:rich-list-2}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-2>.ql-ui:before{content:counter(rich-list-2,lower-roman) ". "}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-3{counter-increment:rich-list-3}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-3>.ql-ui:before{content:counter(rich-list-3,decimal) ". "}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-4{counter-increment:rich-list-4}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-4>.ql-ui:before{content:counter(rich-list-4,lower-alpha) ". "}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-5{counter-increment:rich-list-5}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-5>.ql-ui:before{content:counter(rich-list-5,lower-roman) ". "}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-6{counter-increment:rich-list-6}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-6>.ql-ui:before{content:counter(rich-list-6,decimal) ". "}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-7{counter-increment:rich-list-7}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-7>.ql-ui:before{content:counter(rich-list-7,lower-alpha) ". "}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-8{counter-increment:rich-list-8}
+.admin-body .rich-editor-surface .ql-editor li[data-list="ordered"].ql-indent-8>.ql-ui:before{content:counter(rich-list-8,lower-roman) ". "}
+.admin-body .rich-editor-surface .ql-editor .ql-indent-1:not(.ql-direction-rtl){padding-left:3em}
+.admin-body .rich-editor-surface .ql-editor .ql-indent-2:not(.ql-direction-rtl){padding-left:6em}
+.admin-body .rich-editor-surface .ql-editor .ql-indent-3:not(.ql-direction-rtl){padding-left:9em}
+.admin-body .rich-editor-surface .ql-editor .ql-indent-4:not(.ql-direction-rtl){padding-left:12em}
+.admin-body .rich-editor-surface .ql-editor .ql-indent-5:not(.ql-direction-rtl){padding-left:15em}
+.admin-body .rich-editor-surface .ql-editor .ql-indent-6:not(.ql-direction-rtl){padding-left:18em}
+.admin-body .rich-editor-surface .ql-editor .ql-indent-7:not(.ql-direction-rtl){padding-left:21em}
+.admin-body .rich-editor-surface .ql-editor .ql-indent-8:not(.ql-direction-rtl){padding-left:24em}
+.admin-body .rich-editor-surface .ql-editor li.ql-indent-1:not(.ql-direction-rtl){padding-left:4.5em}
+.admin-body .rich-editor-surface .ql-editor li.ql-indent-2:not(.ql-direction-rtl){padding-left:7.5em}
+.admin-body .rich-editor-surface .ql-editor li.ql-indent-3:not(.ql-direction-rtl){padding-left:10.5em}
+.admin-body .rich-editor-surface .ql-editor li.ql-indent-4:not(.ql-direction-rtl){padding-left:13.5em}
+.admin-body .rich-editor-surface .ql-editor li.ql-indent-5:not(.ql-direction-rtl){padding-left:16.5em}
+.admin-body .rich-editor-surface .ql-editor li.ql-indent-6:not(.ql-direction-rtl){padding-left:19.5em}
+.admin-body .rich-editor-surface .ql-editor li.ql-indent-7:not(.ql-direction-rtl){padding-left:22.5em}
+.admin-body .rich-editor-surface .ql-editor li.ql-indent-8:not(.ql-direction-rtl){padding-left:25.5em}
+.admin-body .rich-editor-surface .ql-editor li.ql-direction-rtl{padding-right:1.5em}
+.admin-body .rich-editor-surface .ql-editor li.ql-direction-rtl>.ql-ui:before{margin-left:.3em;margin-right:-1.5em;text-align:left}
 `;

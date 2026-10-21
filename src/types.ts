@@ -57,11 +57,13 @@ export type InquiryListRow = Pick<InquiryRow, 'id' | 'public_code' | 'category' 
 
 export type ActivityRow = {
   id: number;
+  slug: string;
   category: 'lecture' | 'publication' | 'column' | 'award';
   title: string;
   event_date: string | null;
   summary: string;
   image_key: string | null;
+  body?: string | null;
   external_url: string | null;
   published: number;
   sort_order: number;

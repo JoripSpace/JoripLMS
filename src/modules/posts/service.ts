@@ -188,7 +188,7 @@ export function canTransitionPostStatus(from: PostStatus, to: PostStatus) {
 
 export function postSlugFromTitle(value: unknown) {
   return String(value ?? '').toLowerCase().normalize('NFC')
-    .replace(/[^a-z0-9가-힣ㄱ-ㅎㅏ-ㅣ_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || 'post';
+    .replace(/[^a-z0-9가-힣ㄱ-ㅎㅏ-ㅣ_-]+/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100) || 'post';
 }
 
 export async function uniquePostSlug(db: D1Database, base: string, excludeId = 0) {

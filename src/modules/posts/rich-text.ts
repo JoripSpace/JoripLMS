@@ -60,7 +60,9 @@ function safeTextAlign(attrs: string) {
 function safeIndent(attrs: string) {
   const className = attrs.match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
   const level = (className?.[1] ?? className?.[2] ?? className?.[3] ?? '').match(/\bql-indent-([1-8])\b/i)?.[1];
-  return level ? `${Number(level) * 3}em` : null;
+  if (level) return `${Number(level) * 3}em`;
+  const inlineIndent = styleValue(attrs, 'padding-left').trim().toLowerCase();
+  return /^(?:3|6|9|12|15|18|21|24)em$/.test(inlineIndent) ? inlineIndent : null;
 }
 
 function hasClass(attrs: string, name: string) {
@@ -101,6 +103,9 @@ function safeCssFont(value: string) {
   if (normalized === 'serif') return 'Georgia,serif';
   if (normalized === 'monospace') return 'ui-monospace,monospace';
   if (normalized === 'sans-serif') return 'ui-sans-serif,sans-serif';
+  if (normalized === 'georgia,serif') return 'Georgia,serif';
+  if (normalized === 'ui-monospace,monospace') return 'ui-monospace,monospace';
+  if (normalized === 'ui-sans-serif,sans-serif') return 'ui-sans-serif,sans-serif';
   return null;
 }
 
