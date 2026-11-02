@@ -98,3 +98,35 @@ npm run build
 쿠폰, 포인트, 주문 금액 조정과 알림 발송은 `019_shop_growth_extensions.sql`의 빈 스키마를 사용한다. 실제 정책/발송 사업자를 붙일 때는 `src/modules/shop/extensions.ts`의 `PromotionEngine`, `LoyaltyProvider`, `ShopNotificationProvider`, `ShipmentTrackingProvider` 계약을 구현한다. 연결 전에는 어떤 쿠폰·포인트·알림 레코드도 기본 생성되거나 자동 실행되지 않는다.
 
 운영 시작 전에는 쇼핑몰 설정의 사업자 정보·정책 URL·배송 정책·증빙 정보를 채우고, 결제·PG 화면에서 테스트 결제를 승인·취소한 뒤 운영 키로 전환한다. PG 심사와 카드사 계약은 코드 배포와 별개이며 실제 사업자 계정으로 완료해야 한다.
+
+## 공통 CMS 기능 (2026-11)
+
+관리자 UI와 기능에 사이트 이름·도메인·게시판 ID로 분기하지 않는다. 사이트 이름은 `cms/cms.config.ts`에서, 게시판 이름과 필드는 DB 설정에서 읽는다. 브랜드는 JoripCMS를 유지한다. 대시보드 바로가기는 활성 게시판 목록으로 생성된다.
+
+- 첫 관리자 등록·로그인은 하나의 중앙 정렬 카드로 제공한다. 최초 계정은 원자적으로 한 번만 생성한다.
+- 온보딩은 실제 기능 ID를 전송한다. 전체 기능 구성 변경은 최고 관리자만 가능하고 다른 관리자는 표시 이름만 설정한다.
+- 비공개 첨부파일은 글 작성자 또는 콘텐츠 조회 권한이 있는 관리자만 접근한다. 임시 저장·예약 전 자료는 공개하지 않는다. 기능을 끄면 화면·API·첨부파일 접근을 함께 차단한다.
+- 게시판 입력 필드에 **웹 주소**(`url`)와 **영상 주소**(`video`) 유형을 제공한다. 영상은 YouTube·Vimeo의 개별 HTTPS 주소를 검증하며 필드 키나 게시판 ID에 의존하지 않는다. 기존 `text` 필드의 유형은 migration으로 명시적으로 변경할 수 있다.
+- 공개 API는 모든 게시판의 공개 필드 값과 첨부파일을 반환한다. 비공개 필드, 임시 저장·비공개·승인 전·삭제 글은 제외한다.
+
+```ts
+import { createCmsClient, videoEmbed } from './src/cms/client.ts';
+const cms = createCmsClient({ baseUrl: 'https://your-site.example' });
+const posts = await cms.posts('research-notes', {
+  fields: { release_year: '2030' },
+  facets: ['release_year'],
+  sortField: 'release_year',
+  sortDirection: 'desc',
+});
+const post = await cms.post('research-notes', posts.data[0].slug);
+// post.data.fields: 공개 커스텀 필드; post.data.attachments: 첨부파일 목록
+// videoEmbed(post.data.fields.recording): 안전한 플레이어 URL, 미지원 주소이면 빈 문자열
+```
+
+HTTP 쿼리는 `field.<필드키>=값`, `facets=키1,키2`, `sortField=키`, `sortDirection=asc|desc`이다. 필터·정렬·선택값은 공개로 설정된 필드만 사용한다. 선택값 집계는 요청당 최대 8개 필드, 필드당 최대 200개 값(200자 이하)으로 제한한다. 숫자 필드는 숫자로 정렬한다.
+
+### 기존 설치 업데이트
+
+CMS migrations `025_runtime_compatibility.sql`, `026_invariant_triggers.sql`을 기존 DB에 순서대로 적용한 뒤 런타임을 업데이트한다. 누락됐던 공통 메타데이터·게시글 이력 테이블과 재고/환불 불변 조건을 추가하며, 계정·게시글을 초기화하지 않는다. 기존 migration 파일을 수정하거나 재실행하지 않는다. 기존 프로젝트가 자체 migration 번호를 사용한다면 SQL 중복 여부를 확인하고 다음 번호로 가져간다.
+
+`src/index.ts`는 호스트 통합 파일이어서 템플릿 자동 동기화에서 제외된다. 기존 설치에는 이번의 모듈 접근 검사, 최초 등록, 온보딩 권한 검사, 첨부파일 검사, 실제 게시판 이름 전달과 CSS nonce 처리를 함께 이식해야 한다. 새 설치는 이 저장소의 통합 코드를 사용한다. UI/필드/공개 API만 복사하고 권한 이식이 끝났다고 보고하지 않는다.

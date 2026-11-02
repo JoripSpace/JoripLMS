@@ -33,11 +33,15 @@ export function createCmsClient(options: CmsClientOptions) {
   return {
     site: () => get<CmsResponse<CmsSite>>('/site'),
     boards: () => get<CmsResponse<CmsBoard[]>>('/boards'),
-    posts: (board: string, options: { page?: number; pageSize?: number; q?: string } = {}) => {
+    posts: (board: string, options: { page?: number; pageSize?: number; q?: string; fields?: Record<string,string>; facets?: string[]; sortField?: string; sortDirection?: 'asc'|'desc' } = {}) => {
       const query = new URLSearchParams();
       if (options.page) query.set('page', String(options.page));
       if (options.pageSize) query.set('pageSize', String(options.pageSize));
       if (options.q) query.set('q', options.q);
+      for (const [key,value] of Object.entries(options.fields||{})) query.set('field.'+key,value);
+      if (options.facets?.length) query.set('facets',options.facets.join(','));
+      if (options.sortField) query.set('sortField',options.sortField);
+      if (options.sortDirection) query.set('sortDirection',options.sortDirection);
       const suffix = query.size ? `?${query}` : '';
       return get<CmsPaginatedResponse<CmsPostSummary>>(`/boards/${encodeURIComponent(board)}/posts${suffix}`);
     },
@@ -48,3 +52,5 @@ export function createCmsClient(options: CmsClientOptions) {
     product: (slug: string) => get<CmsResponse<CmsProductDetail>>(`/products/${encodeURIComponent(slug)}`),
   };
 }
+
+export { videoEmbed } from './video.ts';

@@ -1,5 +1,6 @@
+import { getPostFieldValuesBatch, listBoardFields } from '../modules/posts/fields.ts';
 import type { Hono } from 'hono';
-import { getBoard, listBoards, publicPostClause } from '../modules/posts/boards.ts';
+import { boardPostOrder, getBoard, listBoards, publicPostClause } from '../modules/posts/boards.ts';
 import { sanitizeRichText } from '../modules/posts/rich-text.ts';
 import { siteConfig } from '../site-config.ts';
 import type { AppEnv } from '../types.ts';
@@ -62,8 +63,9 @@ function positiveInteger(value: string | undefined, fallback: number, maximum: n
   return Number.isSafeInteger(parsed) && parsed > 0 ? Math.min(parsed, maximum) : fallback;
 }
 
-function postSummary(row: PublicPostRow): CmsPostSummary {
+function postSummary(row: PublicPostRow, fields: Record<string,string> = {}): CmsPostSummary {
   return {
+    fields,
     id: row.id,
     slug: row.slug,
     board: row.board,
@@ -156,6 +158,7 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
   });
 
   app.get('/api/cms/v1/boards', async (c) => {
+    if (!c.get('enabledModuleIds').has('posts')) return c.notFound();
     const boards = (await listBoards(c.env.DB, false))
       .filter((board) => board.member_only !== 1)
       .map(boardContract);
@@ -164,56 +167,76 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
   });
 
   app.get('/api/cms/v1/boards/:slug/posts', async (c) => {
-    const board = await getBoard(c.env.DB, c.req.param('slug'));
-    if (!board || board.member_only === 1) return c.json({ error: 'not_found' }, 404);
-    const page = positiveInteger(c.req.query('page'), 1, 10_000);
-    const pageSize = positiveInteger(c.req.query('pageSize'), board.posts_per_page, 100);
-    const search = board.search_enabled === 1 ? (c.req.query('q') || '').trim().slice(0, 100) : '';
+    if (!c.get('enabledModuleIds').has('posts')) return c.notFound();
+    const board = await getBoard(c.env.DB,c.req.param('slug'));
+    if (!board || board.member_only) return c.json({ error:'not_found' },404);
+    const fields = (await listBoardFields(c.env.DB,board.slug,false)).filter(field=>field.show_public);
+    const fieldMap = new Map(fields.map(field=>[field.field_key,field]));
+    const page = positiveInteger(c.req.query('page'),1,10_000);
+    const pageSize = positiveInteger(c.req.query('pageSize'),board.posts_per_page,100);
     const clause = publicPostClause(board.slug);
-    const where = [clause.sql];
-    const values: Array<string | number> = [...clause.values];
-    if (search) {
-      where.push('(instr(lower(title),lower(?))>0 OR instr(lower(COALESCE(excerpt,\'\')),lower(?))>0)');
-      values.push(search, search);
+    const where = [clause.sql,"visibility='public'"];
+    const values: Array<string|number> = [...clause.values];
+    const q = board.search_enabled ? (c.req.query('q')||'').trim().slice(0,100) : '';
+    if (q) {
+      where.push(`(instr(lower(title||' '||COALESCE(excerpt,'')||' '||body),lower(?))>0
+        OR EXISTS (SELECT 1 FROM post_field_values v JOIN board_fields f ON f.id=v.field_id
+        WHERE v.post_id=posts.id AND f.enabled=1 AND f.show_public=1 AND instr(lower(v.value_text),lower(?))>0))`);
+      values.push(q,q);
     }
+    for (const [key,value] of Object.entries(c.req.query()).filter(([key])=>key.startsWith('field.'))) {
+      const field = fieldMap.get(key.slice(6));
+      if (!field || value.length>500) return c.json({error:'invalid_field_filter'},400);
+      if (!value) continue;
+      where.push('EXISTS (SELECT 1 FROM post_field_values v WHERE v.post_id=posts.id AND v.field_id=? AND v.value_text=?)');
+      values.push(field.id,value);
+    }
+    const facetKeys = [...new Set((c.req.query('facets')||'').split(',').filter(Boolean))];
+    if (facetKeys.length>8 || facetKeys.some(key=>!fieldMap.has(key))) return c.json({error:'invalid_facets'},400);
+    const sortKey = c.req.query('sortField');
+    const sortField = sortKey ? fieldMap.get(sortKey) : undefined;
+    if (sortKey && !sortField) return c.json({error:'invalid_sort_field'},400);
+    const direction = c.req.query('sortDirection') === 'asc' ? 'ASC' : 'DESC';
+    const order = sortField
+      ? `(SELECT ${sortField.field_type==='number'?'CAST(v.value_text AS REAL)':'v.value_text'} FROM post_field_values v WHERE v.post_id=posts.id AND v.field_id=?) ${direction},display_order ASC,id ASC`
+      : boardPostOrder(board);
     const predicate = where.join(' AND ');
-    const [rows, count] = await Promise.all([
-      c.env.DB.prepare(
-        `SELECT id,slug,board,type,category,title,excerpt,body,image_key,image_alt,seo_title,seo_description,
-          published_at,scheduled_at,created_at,updated_at
-         FROM posts WHERE ${predicate}
-         ORDER BY updated_at DESC,id DESC LIMIT ? OFFSET ?`,
-      ).bind(...values, pageSize, (page - 1) * pageSize).all<PublicPostRow>(),
-      c.env.DB.prepare(`SELECT COUNT(*) count FROM posts WHERE ${predicate}`)
-        .bind(...values).first<{ count: number }>(),
+    const [rows,count,facetRows] = await Promise.all([
+      c.env.DB.prepare(`SELECT * FROM posts WHERE ${predicate} ORDER BY ${order} LIMIT ? OFFSET ?`)
+        .bind(...values,...(sortField?[sortField.id]:[]),pageSize,(page-1)*pageSize).all<PublicPostRow>(),
+      c.env.DB.prepare(`SELECT COUNT(*) count FROM posts WHERE ${predicate}`).bind(...values).first<{count:number}>(),
+      Promise.all(facetKeys.map(async key=>{
+        const rows=await c.env.DB.prepare(`SELECT DISTINCT v.value_text FROM post_field_values v JOIN posts ON posts.id=v.post_id
+          WHERE ${clause.sql} AND visibility='public' AND v.field_id=? AND v.value_text<>'' AND length(v.value_text)<=200
+          ORDER BY v.value_text LIMIT 200`).bind(...clause.values,fieldMap.get(key)!.id).all<{value_text:string}>();
+        return [key,rows.results.map(row=>row.value_text)] as const;
+      })),
     ]);
-    const total = Number(count?.count || 0);
+    const postFields = await getPostFieldValuesBatch(c.env.DB,rows.results.map(row=>row.id),board.slug,false);
+    const total=Number(count?.count||0);
     const payload: CmsPaginatedResponse<CmsPostSummary> = {
-      data: rows.results.map(postSummary),
-      meta: {
-        apiVersion: CMS_API_VERSION,
-        page,
-        pageSize,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / pageSize)),
-      },
+      data:rows.results.map(row=>postSummary(row,Object.fromEntries((postFields.get(row.id)||[]).map(field=>[field.field_key,field.value])))),
+      meta:{apiVersion:CMS_API_VERSION,page,pageSize,total,totalPages:Math.max(1,Math.ceil(total/pageSize)),facets:Object.fromEntries(facetRows)},
     };
-    withDeliveryCache(c);
+    c.header('Cache-Control','public, max-age=0, must-revalidate');
     return c.json(payload);
   });
 
   app.get('/api/cms/v1/boards/:slug/posts/:postSlug', async (c) => {
-    const board = await getBoard(c.env.DB, c.req.param('slug'));
-    if (!board || board.member_only === 1) return c.json({ error: 'not_found' }, 404);
-    const clause = publicPostClause(board.slug);
-    const row = await c.env.DB.prepare(
-      `SELECT id,slug,board,type,category,title,excerpt,body,image_key,image_alt,seo_title,seo_description,
-        published_at,scheduled_at,created_at,updated_at
-       FROM posts WHERE ${clause.sql} AND slug=? LIMIT 1`,
-    ).bind(...clause.values, c.req.param('postSlug')).first<PublicPostRow>();
-    if (!row) return c.json({ error: 'not_found' }, 404);
-    withDeliveryCache(c);
-    return c.json(response(postDetail(row)));
+    if (!c.get('enabledModuleIds').has('posts')) return c.notFound();
+    const board=await getBoard(c.env.DB,c.req.param('slug'));
+    if (!board || board.member_only) return c.json({error:'not_found'},404);
+    const clause=publicPostClause(board.slug);
+    const row=await c.env.DB.prepare(`SELECT * FROM posts WHERE ${clause.sql} AND visibility='public' AND slug=? LIMIT 1`)
+      .bind(...clause.values,c.req.param('postSlug')).first<PublicPostRow>();
+    if (!row) return c.json({error:'not_found'},404);
+    const [fields,attachments]=await Promise.all([
+      getPostFieldValuesBatch(c.env.DB,[row.id],board.slug,false),
+      c.env.DB.prepare('SELECT id,original_name,mime_type,file_size FROM post_attachments WHERE post_id=? AND deleted_at IS NULL ORDER BY created_at,id')
+        .bind(row.id).all<{id:string;original_name:string;mime_type:string;file_size:number}>(),
+    ]);
+    c.header('Cache-Control','public, max-age=0, must-revalidate');
+    return c.json(response({...postDetail(row),fields:Object.fromEntries((fields.get(row.id)||[]).map(field=>[field.field_key,field.value])),attachments:attachments.results.map(file=>({name:file.original_name,url:'/media/attachments/'+encodeURIComponent(file.id),mimeType:file.mime_type,size:file.file_size}))}));
   });
 
   app.get('/api/cms/v1/products', async (c) => {

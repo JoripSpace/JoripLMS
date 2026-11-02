@@ -15,6 +15,7 @@ export type CmsPaginatedResponse<T> = CmsResponse<T[]> & {
     pageSize: number;
     total: number;
     totalPages: number;
+    facets: Record<string,string[]>;
   };
 };
 
@@ -35,9 +36,11 @@ export type CmsBoard = {
   postsPerPage: number;
   seoTitle: string;
   seoDescription: string;
+  attachments?: Array<{name:string;url:string;mimeType:string;size:number}>;
 };
 
 export type CmsPostSummary = {
+  fields: Record<string,string>;
   id: number;
   slug: string;
   board: string;

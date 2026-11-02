@@ -1,7 +1,8 @@
+import { videoEmbed } from '../../cms/video.ts';
 import { randomHex } from '../../security.ts';
 import { optionalTextValue, requiredText } from '../../lib/validation.ts';
 
-export const customFieldTypes = ['text', 'textarea', 'number', 'date', 'select'] as const;
+export const customFieldTypes = ['text', 'textarea', 'number', 'date', 'select', 'url', 'video'] as const;
 export type CustomFieldType = (typeof customFieldTypes)[number];
 
 /**
@@ -243,6 +244,12 @@ export async function validatePostFieldValues(
       if (field.field_type === 'select' && !fieldOptions(field).includes(value)) {
         return { ok: false as const, message: `${field.field_label}의 선택값을 확인해 주세요.` };
       }
+    }
+    if (value && field.field_type === 'url' && !validHttpUrl(value)) {
+      return { ok: false as const, message: `${field.field_label}은(는) 올바른 http 또는 https 주소를 입력해 주세요.` };
+    }
+    if (value && field.field_type === 'video' && !videoEmbed(value)) {
+      return { ok: false as const, message: `${field.field_label}은(는) 재생 가능한 YouTube 또는 Vimeo 영상의 https 주소를 입력해 주세요.` };
     }
     normalized[field.field_key] = value;
   }

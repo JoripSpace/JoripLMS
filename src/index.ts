@@ -72,7 +72,7 @@ import {
 } from './security.ts';
 import { auditFor, auditStatement } from './admin/audit.ts';
 import { requireApiPermission } from './admin/access.ts';
-import { hasPermission, isSuperAdmin, type AdminPermission, type AdminRole } from './admin/permissions.ts';
+import { hasPermission, isSuperAdmin, permissionForModule, type AdminPermission, type AdminRole } from './admin/permissions.ts';
 import { adminNavigation, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration } from './admin/modules.ts';
 import { mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
 import { ApiError } from './lib/errors.ts';
@@ -145,7 +145,18 @@ function isUniqueConstraint(error: unknown) {
   return error instanceof Error && /unique constraint|sqlite_constraint_unique|constraint failed/i.test(error.message);
 }
 
+function moduleForPath(path: string): string | undefined {
+  if (/^\/(?:api\/)?admin\/(?:boards|comments|posts)(?:\/|$)/.test(path)
+    || /^\/api\/cms\/v1\/boards(?:\/|$)/.test(path)
+    || path.startsWith('/media/attachments/')) return 'posts';
+  const content = path.match(/^\/(?:api\/)?admin\/content\/(post|faq|case)(?:\/|$)/)?.[1];
+  if (content) return { post:'posts',faq:'faqs',case:'cases' }[content];
+  const section = path.match(/^\/(?:api\/)?admin\/(media|inquiries|cases|faqs|settings|modules)(?:\/|$)/)?.[1];
+  return section || (path === '/admin/activity' ? 'audit' : undefined);
+}
+
 app.use('*', async (c, next) => {
+  const adminStyleNonce = randomHex(16);
   const path = new URL(c.req.url).pathname;
   const isAdminRequest = path === '/admin' || path.startsWith('/admin/') || path === '/api/admin' || path.startsWith('/api/admin/');
   const isCmsDeliveryRequest = path === '/api/cms/v1' || path.startsWith('/api/cms/v1/');
@@ -156,12 +167,14 @@ app.use('*', async (c, next) => {
   }
   const needsModuleContext = isAdminRequest || isCmsDeliveryRequest
     || path.startsWith('/account') || path.startsWith('/shop') || path.startsWith('/cart')
-    || path.startsWith('/courses') || path.startsWith('/api/payments');
+    || path.startsWith('/courses') || path.startsWith('/api/payments') || path.startsWith('/media/attachments/');
   const [enabledModules, shellActor] = await Promise.all([
     needsModuleContext ? readEnabledModuleIds(c.env?.DB) : readEnabledModuleIds(),
     isAdminRequest ? readAdminSession(c) : Promise.resolve(null),
   ]);
   if (shellActor && !isSuperAdmin(shellActor.role)) enabledModules.delete('modules');
+  const requiredModule = moduleForPath(path);
+  if (requiredModule && !enabledModules.has(requiredModule)) return c.notFound();
   c.set('enabledModuleIds', enabledModules);
   if (shellActor) {
     c.set('adminActor', shellActor);
@@ -221,7 +234,10 @@ app.use('*', async (c, next) => {
       for (const child of item.children ?? []) navigationModuleIds.add(child.moduleId);
     }
     const disabledSelectors = [...navigationModuleIds]
-      .filter((moduleId) => !enabledModules.has(moduleId))
+      .filter((moduleId) => {
+        const permission = permissionForModule(moduleId,'read');
+        return !enabledModules.has(moduleId) || Boolean(actor && permission && !hasPermission(actor.role,permission));
+      })
       .map((moduleId) => `[data-admin-nav-group][data-module-id="${moduleId}"],[data-module-id="${moduleId}"]`)
       .join(',');
     const restrictedSelectors = actor && !isSuperAdmin(actor.role)
@@ -232,7 +248,7 @@ app.use('*', async (c, next) => {
     const shopNavCounts = await shopNavCountsPromise;
     let rewrittenBody = htmlBody
       .replace('<!-- admin-board-post-links -->', boardPostLinks)
-      .replace('</head>', `${hiddenSelectors ? `<style data-admin-module-visibility>${hiddenSelectors}{display:none!important}</style>` : ''}${String(adminFavicon())}</head>`)
+      .replace('</head>', `${hiddenSelectors ? `<style nonce="${adminStyleNonce}" data-admin-module-visibility>${hiddenSelectors}{display:none!important}</style>` : ''}${String(adminFavicon())}</head>`)
       .replace('<body class="admin-body"', `<body class="admin-body"${enabledAttribute}`);
     rewrittenBody = rewrittenBody.replace(/<!-- shop-nav-count:([a-z_]+) -->/g, (_token, key: string) => {
       return formatAdminNavCount(shopNavCounts[key]);
@@ -255,7 +271,7 @@ app.use('*', async (c, next) => {
   const tossCheckout = path.startsWith('/shop/payments/toss/');
   c.header(
     'Content-Security-Policy',
-    `default-src 'self'; img-src 'self' data:; font-src ${fontSources}; style-src 'self'; script-src 'self'${tossCheckout ? ' https://js.tosspayments.com' : ''}; connect-src 'self'${tossCheckout ? ' https://api.tosspayments.com https://*.tosspayments.com' : ''}; frame-src ${tossCheckout ? 'https://*.tosspayments.com' : "'none'"}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
+    `default-src 'self'; img-src 'self' data:; font-src ${fontSources}; style-src 'self' 'nonce-${adminStyleNonce}'; script-src 'self'${tossCheckout ? ' https://js.tosspayments.com' : ''}; connect-src 'self'${tossCheckout ? ' https://api.tosspayments.com https://*.tosspayments.com' : ''}; frame-src ${tossCheckout ? 'https://*.tosspayments.com' : "'none'"}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
   );
   if (path.startsWith('/admin') || path.startsWith('/api/admin') || path.startsWith('/api/inquiries')) {
     c.header('Cache-Control', 'private, no-store');
@@ -282,8 +298,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261006-12';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261006-10';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261102-1';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261102-1';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -389,18 +405,25 @@ app.get('/media/attachments/:id', async (c) => {
   if (!/^[a-f0-9]{16,64}$/i.test(attachmentId)) return c.notFound();
   const attachment = await c.env.DB.prepare(
     `SELECT a.storage_key,a.original_name,a.mime_type,a.file_size,
-       p.visibility,p.status,p.approval_status,p.deleted_at,b.enabled,b.member_only
+       p.visibility,p.author_user_id,p.status,p.published_at,p.scheduled_at,p.approval_status,p.deleted_at,b.enabled,b.member_only
      FROM post_attachments a JOIN posts p ON p.id=a.post_id
      JOIN boards b ON b.slug=p.board
      WHERE a.id=? AND a.deleted_at IS NULL`,
   ).bind(attachmentId).first<{
     storage_key: string; original_name: string; mime_type: string; file_size: number;
-    visibility: string; status: string; approval_status: string; deleted_at: number | null;
+    visibility: string; author_user_id: string | null; status: string; published_at: number | null; scheduled_at: number | null; approval_status: string; deleted_at: number | null;
     enabled: number; member_only: number;
   }>();
-  if (!attachment || !attachment.enabled || attachment.deleted_at || attachment.approval_status !== 'approved' || attachment.status !== 'published') return c.notFound();
-  const actor = await publicBoardMember(c);
-  if ((attachment.member_only || attachment.visibility !== 'public') && !actor) return c.notFound();
+  const publishable = attachment && ((attachment.status === 'published' && (!attachment.published_at || attachment.published_at <= Date.now()))
+    || (attachment.status === 'scheduled' && attachment.scheduled_at !== null && attachment.scheduled_at <= Date.now()));
+  if (!attachment || !attachment.enabled || attachment.deleted_at) return c.notFound();
+  const admin = await readAdminSession(c);
+  if (!admin || !hasPermission(admin.role,'content.read')) {
+    if (attachment.approval_status !== 'approved' || !publishable) return c.notFound();
+    const actor = await publicBoardMember(c);
+    if (attachment.visibility === 'private' && (!actor || attachment.author_user_id !== actor.id)) return c.notFound();
+    if ((attachment.member_only || attachment.visibility === 'members') && !actor) return c.notFound();
+  }
   const object = await c.env.STORAGE.get(attachment.storage_key);
   if (!object) return c.notFound();
   const headers = new Headers({
@@ -408,7 +431,7 @@ app.get('/media/attachments/:id', async (c) => {
     'Content-Length': String(attachment.file_size),
     'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(attachment.original_name)}`,
     'X-Content-Type-Options': 'nosniff',
-    'Cache-Control': 'private, max-age=300',
+    'Cache-Control': 'private, no-store',
   });
   return new Response(object.body, { headers });
 });
@@ -908,7 +931,7 @@ app.get('/admin/onboarding', async (c) => {
   const account = await c.env.DB.prepare('SELECT display_name FROM admin_accounts WHERE username=?')
     .bind(actor.username).first<{ display_name: string }>();
   if (!account || actor.setupCompleted) return c.redirect('/admin');
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminOnboardingPage(c.get('enabledModuleIds'), account.display_name)));
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminOnboardingPage(c.get('enabledModuleIds'), account.display_name, isSuperAdmin(actor.role))));
 });
 app.get('/admin', async (c) => {
   const denied = await requireAdminPage(c, 'dashboard.read');
@@ -961,7 +984,8 @@ app.get('/admin', async (c) => {
     counts.shopRefunds = Number(shop?.shop_refunds || 0);
     counts.shopLowStock = Number(shop?.shop_low_stock || 0);
   }
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminDashboardPage(counts, recentResult.results, contentCounts, moduleIds)));
+  const dashboardBoards = moduleIds.has('posts') && hasPermission(c.get('adminActor').role,'content.read') ? await listBoards(c.env.DB) : [];
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminDashboardPage(counts, recentResult.results, contentCounts, moduleIds, dashboardBoards)));
 });
 app.get('/admin/inquiries', async (c) => {
   const denied = await requireAdminPage(c, 'inquiries.read');
@@ -1071,7 +1095,7 @@ app.get('/admin/boards/:slug/new', async (c) => {
   const board = await getBoard(c.env.DB, c.req.param('slug'), true);
   if (!board) return c.html(notFoundPage(), 404);
   const fields = await listBoardFields(c.env.DB, board.slug, false);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminContentEditorPage('post', undefined, [], board.slug, fields)));
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminContentEditorPage('post', undefined, [], board.slug, fields, {}, board.name)));
 });
 app.get('/admin/boards/:slug/:id', async (c) => {
   const denied = await requireAdminPage(c, 'content.manage');
@@ -1088,7 +1112,7 @@ app.get('/admin/boards/:slug/:id', async (c) => {
   if (!item) return c.html(notFoundPage(), 404);
   const terms = await postTerms(c.env.DB, id);
   const fieldValues = await getPostFieldValues(c.env.DB, id, board.slug, true);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminContentEditorPage('post', { ...item, categories: terms.categories.join(', '), tags: terms.tags.join(', ') }, [], board.slug, fieldValues, fieldValueMap(fieldValues))));
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminContentEditorPage('post', { ...item, categories: terms.categories.join(', '), tags: terms.tags.join(', ') }, [], board.slug, fieldValues, fieldValueMap(fieldValues), board.name)));
 });
 app.get('/admin/boards/:slug', async (c) => {
   const settingsDrawerOpen = c.req.query('drawer') === 'settings';
@@ -1291,6 +1315,9 @@ app.post('/api/admin/setup', async (c) => {
   if (!isSameOrigin(c)) return c.json({ error: 'invalid_origin' }, 403);
   const existing = await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first();
   if (existing) return c.json({ error: 'already_configured' }, 409);
+  if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, 'admin-setup'), 5, 15 * 60_000))) {
+    return c.json({ error: 'rate_limited' }, 429);
+  }
   const data = await jsonBody(c);
   const username = text(data.username, 3, 40);
   const displayName = text(data.displayName, 1, 80);
@@ -1300,10 +1327,12 @@ app.post('/api/admin/setup', async (c) => {
   }
   const passwordHash = await hashPassword(password);
   const now = Date.now();
-  await c.env.DB.prepare(
+  const inserted = await c.env.DB.prepare(
     `INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,display_name,status,setup_completed,created_at)
-     VALUES(?,?,?,?, 'super_admin',?,'active',0,?)`,
+     SELECT ?,?,?,?, 'super_admin',?,'active',0,?
+     WHERE NOT EXISTS (SELECT 1 FROM admin_accounts)`,
   ).bind(username, passwordHash.salt, passwordHash.hash, now, displayName, now).run();
+  if (inserted.meta.changes !== 1) return c.json({ error: 'already_configured' }, 409);
   await issueAdminSession(c, username);
   return c.json({ ok: true, onboardingRequired: true });
 });
@@ -1453,13 +1482,16 @@ app.post('/api/admin/onboarding', async (c) => {
   const data = await jsonBody(c);
   const displayName = text(data.displayName, 1, 80);
   const modules = Array.isArray(data.modules) ? data.modules.filter((value): value is string => typeof value === 'string') : [];
-  const selected = [...new Set(['dashboard', 'modules', 'settings', ...modules])];
+  if (!isSuperAdmin(actor.role) && modules.length) return c.json({ error:'permission_denied' },403);
+  const selected = isSuperAdmin(actor.role)
+    ? [...new Set(['dashboard','modules','settings',...modules])]
+    : [...await readEnabledModuleIds(c.env.DB)];
   if (!displayName || validateModuleConfiguration(selected).length) {
     return c.json({ error: 'invalid_input', message: '관리자 이름과 기능 구성을 확인해 주세요.' }, 400);
   }
   await c.env.DB.batch([
     c.env.DB.prepare('UPDATE admin_accounts SET display_name=?,setup_completed=1,updated_at=? WHERE username=?').bind(displayName, Date.now(), actor.username),
-    c.env.DB.prepare("INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(JSON.stringify(selected), Date.now()),
+    ...(isSuperAdmin(actor.role) ? [c.env.DB.prepare("INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(JSON.stringify(selected), Date.now())] : []),
     auditFor(c, 'admin.onboarding.complete', 'admin', actor.username, { modules: selected }),
   ]);
   return c.json({ ok: true });
