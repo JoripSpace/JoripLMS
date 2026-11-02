@@ -8,6 +8,11 @@ export const cmsDirectoryMappings = [
 
 export const cmsModuleFiles = [
   'src/modules/lms/admin.ts',
+  'src/modules/lms/access.ts',
+  'src/modules/lms/delivery.ts',
+  'src/modules/forms/service.ts',
+  'src/modules/forms/routes.ts',
+  'src/modules/forms/client.ts',
   'src/modules/lms/service.ts',
   'src/modules/operations/admin.ts',
   'src/modules/posts/boards.ts',

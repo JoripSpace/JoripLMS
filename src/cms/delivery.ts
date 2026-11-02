@@ -1,3 +1,5 @@
+import { registerLearningDelivery } from '../modules/lms/delivery.ts';
+import { registerApplicationForms } from '../modules/forms/routes.ts';
 import { getPostFieldValuesBatch, listBoardFields } from '../modules/posts/fields.ts';
 import type { Hono } from 'hono';
 import { boardPostOrder, getBoard, listBoards, publicPostClause } from '../modules/posts/boards.ts';
@@ -138,11 +140,13 @@ function productContract(item: PublicProductRow): CmsProduct {
 }
 
 export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
+  registerLearningDelivery(app);
+  registerApplicationForms(app);
   app.get('/api/cms/v1', (c) => {
     withDeliveryCache(c);
     return c.json(response({
       version: CMS_API_VERSION,
-      resources: ['site', 'boards', 'posts', 'products'],
+      resources: ['site', 'boards', 'posts', 'products', 'courses', 'samples', 'me/courses', 'forms'],
     }));
   });
 

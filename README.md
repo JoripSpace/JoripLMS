@@ -6,6 +6,7 @@ Hono + Cloudflare Workers + D1 + R2용 공통 CMS 템플릿이다. 프로젝트�
 - 회원, 게시물, 미디어
 - 상품·주문·결제 웹훅·환불·배송
 - 강좌·차시·수강권·진도
+- 설정 가능한 상담·행사 신청 양식과 접수 처리
 - 아웃박스, 실패 이벤트 재시도, 정기 정리
 - 버전형 `/api/cms/v1` Delivery API와 프론트용 타입 계약
 
@@ -32,6 +33,15 @@ project-site/  프로젝트별 프론트, CMS 템플릿 비관리
 - `GET /api/cms/v1/boards/:slug/posts/:postSlug`
 - `GET /api/cms/v1/products`
 - `GET /api/cms/v1/products/:slug`
+- `GET /api/cms/v1/courses`, `/courses/:slug`, `/samples`
+- `GET /api/cms/v1/courses/:slug/lessons/:id`, `/me/courses`
+- `POST /api/cms/v1/me/enroll/:courseId`, `/me/progress/:courseId/:lessonId`
+- `GET /api/cms/v1/forms`, `/forms/:slug`
+- `POST /api/cms/v1/forms/:slug/submissions`
+
+강좌는 과목·수준·강사·수강기간과 미리보기 차시를 설정할 수 있다. 회원별 차시 조회와 진도 기록은 수강권 및 기간을 확인한다. 한 상품에 여러 강좌를 연결할 수 있다. 상담·행사 양식은 항목, 개인정보 동의 안내, 신청 기간과 정원을 관리자에서 설정한다. 접수 내용은 암호화하며 중복 요청은 멱등키로 구분한다. 양식 제출에는 `Idempotency-Key` 헤더와 조회한 양식 버전·동의 여부·입력값이 필요하다.
+
+기존 프로젝트에 적용할 때는 스키마와 마이그레이션 이력을 비교하고 `027_learning_delivery.sql`부터 `029_course_packages.sql`까지 필요한 파일을 순서대로 적용한다. LMS와 신청 양식은 각 모듈을 활성화해야 사용할 수 있다. 실제 운영에 필요한 개인정보 안내와 수집·보관 정책은 프로젝트에서 설정한다.
 
 `npm run cms:doctor`는 템플릿 소유권 중첩, 필수 파일, Delivery API 연결과 migration 변경 여부를 검사한다.
 
@@ -52,7 +62,7 @@ npm run admin:export -- C:\work\new-site\admin-platform
 4. D1 `DB`, R2 `STORAGE`와 필수 Secret을 연결한다.
 5. migration, 타입 검사, 테스트와 빌드를 통과시킨 뒤 배포한다.
 
-`reference/`는 현재 세무사 사이트의 결합 예시일 뿐 그대로 배포하는 파일이 아니다. 공개 페이지 문구를 새 사이트에 복사하지 않는다. 템플릿 migration에는 users, posts, media, shop, lms와 운영 테이블만 포함하며 사이트별 문의·콘텐츠 테이블은 별도 migration으로 추가한다.
+`reference/`는 현재 세무사 사이트의 결합 예시일 뿐 그대로 배포하는 파일이 아니다. 공개 페이지 문구를 새 사이트에 복사하지 않는다. 템플릿 migration에는 users, posts, media, shop, lms, forms와 운영 테이블을 포함하며 사이트별 콘텐츠는 별도 migration으로 추가한다.
 
 `009_shop_checkout.sql` 적용 뒤 재고·환불 트리거 9개를 반드시 확인한다. 마이그레이션 도구가 트리거 본문의 세미콜론을 분할하는 환경에서는 `src/modules/shop/schema.ts`가 첫 상점 상태 변경 전에 고정된 트리거만 멱등 설치한다.
 

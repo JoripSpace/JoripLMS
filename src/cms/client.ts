@@ -7,6 +7,7 @@ import type {
   CmsProductDetail,
   CmsResponse,
   CmsSite,
+  CmsCourse, CmsCourseDetail, CmsLearningLesson, CmsEnrollment, CmsFormSummary, CmsForm,
 } from './contracts.ts';
 
 export type CmsClientOptions = {
@@ -50,6 +51,16 @@ export function createCmsClient(options: CmsClientOptions) {
     ),
     products: () => get<CmsResponse<CmsProduct[]>>('/products'),
     product: (slug: string) => get<CmsResponse<CmsProductDetail>>(`/products/${encodeURIComponent(slug)}`),
+    courses: (options: {q?:string;subject?:string;level?:string;page?:number}={}) => {
+      const query=new URLSearchParams();
+      for(const [key,value] of Object.entries(options))if(value!==undefined&&value!=='')query.set(key,String(value));
+      return get<CmsPaginatedResponse<CmsCourse>>(`/courses?${query}`);
+    },
+    course: (slug:string)=>get<CmsResponse<CmsCourseDetail>>(`/courses/${encodeURIComponent(slug)}`),
+    lesson: (slug:string,id:string)=>get<CmsResponse<CmsLearningLesson>>(`/courses/${encodeURIComponent(slug)}/lessons/${encodeURIComponent(id)}`),
+    myCourses: ()=>get<CmsResponse<CmsEnrollment[]>>('/me/courses'),
+    forms: (kind?:'consultation'|'event')=>get<CmsResponse<CmsFormSummary[]>>('/forms'+(kind?'?kind='+kind:'')),
+    form: (slug:string)=>get<CmsResponse<CmsForm>>(`/forms/${encodeURIComponent(slug)}`),
   };
 }
 

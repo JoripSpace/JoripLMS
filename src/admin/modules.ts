@@ -104,6 +104,7 @@ export const adminModuleGroups: Array<{ id: AdminModuleGroup; label: string }> =
 
 // 실제 업무 기능을 1차 메뉴로 노출한다. moduleId는 기존 기능 구성과 권한의 기준을 그대로 사용한다.
 export const adminNavigation: AdminNavigationItem[] = [
+  {id:"forms",label:"신청 양식·접수",href:"/admin/forms",match:"/admin/forms",moduleId:"forms"},
   {
     id: "dashboard",
     label: "대시보드",
@@ -495,6 +496,7 @@ const moduleDependencies: Record<string, readonly string[]> = {
 };
 
 const moduleCatalog: Array<Omit<AdminModule, "enabled">> = [
+  {id:"forms",label:"신청 양식·접수",description:"상담·행사 양식, 신청자와 처리 이력",group:"customers",adminHref:"/admin/forms"},
   {
     id: "dashboard",
     label: "대시보드",

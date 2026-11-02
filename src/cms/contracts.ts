@@ -36,7 +36,6 @@ export type CmsBoard = {
   postsPerPage: number;
   seoTitle: string;
   seoDescription: string;
-  attachments?: Array<{name:string;url:string;mimeType:string;size:number}>;
 };
 
 export type CmsPostSummary = {
@@ -55,6 +54,7 @@ export type CmsPostSummary = {
 };
 
 export type CmsPost = CmsPostSummary & {
+  attachments?: Array<{name:string;url:string;mimeType:string;size:number}>;
   bodyHtml: string;
   seoTitle: string;
   seoDescription: string;
@@ -86,3 +86,18 @@ export type CmsProductVariant = {
 export type CmsProductDetail = CmsProduct & {
   variants: CmsProductVariant[];
 };
+
+export type CmsCourse = {
+  id:string;slug:string;title:string;description:string;image_key:string|null;
+  access_type:string;subject:string;level:string;instructor:string;duration_days:number|null;price_label:string;lesson_count?:number;
+};
+export type CmsLessonSummary = {id:string;title:string;sort_order:number;is_required:number;is_preview:number;duration_seconds:number};
+export type CmsCourseDetail = CmsCourse & {lessons:CmsLessonSummary[]};
+export type CmsLearningLesson = {
+  id:string;courseId:string;title:string;courseSlug:string;courseTitle:string;bodyHtml:string;videoUrl:string;
+  durationSeconds:number;isPreview:boolean;canSaveProgress:boolean;progress:{last_position:number|null;completed_at:number|null}|null;
+};
+export type CmsEnrollment = {id:string;slug:string;title:string;subject:string;level:string;image_key:string|null;status:string;state:string;starts_at:number|null;expires_at:number|null;required_count:number;completed_count:number};
+export type CmsFormSummary = {slug:string;title:string;description:string;kind:string;event_at:number|null;location:string;state:string};
+export type CmsFormField = {key:string;label:string;type:string;required:boolean;options:string[]};
+export type CmsForm = {slug:string;title:string;description:string;kind:string;fields:CmsFormField[];consentText:string;version:number;eventAt:number|null;location:string;state:string;remaining:number|null};

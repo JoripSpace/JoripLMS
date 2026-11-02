@@ -9,6 +9,7 @@ export const cmsConfig = {
     'dashboard',
     'users',
     'posts',
+    'forms',
     'media',
     'audit',
     'operations',

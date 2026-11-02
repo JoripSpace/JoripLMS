@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Hono } from 'hono';
+import { memoryD1 } from './support/sqlite.ts';
+import { canLearn, enrollmentState, periodInput } from '../src/modules/lms/access.ts';
+import { grantEnrollment, updateLessonProgress, setEnrollmentPeriod } from '../src/modules/lms/service.ts';
+import { submitForm, changeSubmissionStatus, readFields, type FormRow } from '../src/modules/forms/service.ts';
+import { issueUserSession, issueAdminSession, decryptJson } from '../src/security.ts';
+import worker from '../src/index.ts';
+import type { AppEnv } from '../src/types.ts';
+
+const userId='a'.repeat(32),otherUser='b'.repeat(32);
+const environment=(db:D1Database)=>({DB:db,STORAGE:{} as R2Bucket,SESSION_HASH_SALT:'fixture-salt',DATA_ENCRYPTION_KEY:'fixture-encryption-key'});
+const ctx={waitUntil() {},passThroughOnException(){}} as ExecutionContext;
+function fixtures(sqlite:ReturnType<typeof memoryD1>['sqlite']){
+  sqlite.exec(`INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules','["dashboard","users","posts","forms","lms","media","settings","operations","modules","audit"]',1) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value;
+    INSERT INTO users(id,email,name,status,created_at,updated_at,email_verified_at) VALUES('${userId}','member@example.test','회원','active',1,1,1),('${otherUser}','other@example.test','다른 회원','active',1,1,1);
+    INSERT INTO courses(id,slug,title,description,status,access_type,duration_days,created_at,updated_at) VALUES('course-a','neutral-course','중립 강좌','설명','published','paid',30,1,1),('course-b','other-course','다른 강좌','설명','published','paid',NULL,1,1);
+    INSERT INTO lessons(id,course_id,title,content,sort_order,status,is_required,is_preview,video_url,duration_seconds,created_at,updated_at) VALUES('lesson-a','course-a','첫 차시','<p>수업</p><script>bad()</script>',1,'published',1,0,'https://vimeo.com/123456/abcdef',100,1,1),('preview-a','course-a','맛보기','샘플',2,'published',0,1,'https://vimeo.com/123456/abcdef',100,1,1),('lesson-b','course-b','다른 강좌 차시','비공개',1,'published',1,0,'',0,1,1);
+    INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,status,setup_completed) VALUES('admin','fixture','fixture',1,'super_admin','active',1),('editor','fixture','fixture',1,'editor','active',1);`);
+}
+async function cookie(db:D1Database,kind:'member'|'admin'|'editor'){
+  const app=new Hono<AppEnv>();app.get('/',async c=>{if(kind==='member')await issueUserSession(c,userId);else await issueAdminSession(c,kind);return c.text('ok')});
+  const response=await app.fetch(new Request('https://example.test'),environment(db),ctx);
+  return response.headers.get('Set-Cookie')!.split(';')[0];
+}
+function formFixture(sqlite:ReturnType<typeof memoryD1>['sqlite'],capacity=1):FormRow{
+  const fields=JSON.stringify([{key:'name',label:'이름',type:'text',required:true,options:[]},{key:'email',label:'이메일',type:'email',required:true,options:[]}]);
+  sqlite.prepare(`INSERT INTO forms(id,slug,title,description,kind,fields_json,consent_text,enabled,capacity,created_at,updated_at) VALUES('form-a','neutral-event','행사 신청','설명','event',?,'테스트 동의 안내',1,?,1,1)`).run(fields,capacity);
+  return sqlite.prepare('SELECT * FROM forms').get() as FormRow;
+}
+test('enrollment periods expire at the boundary and validate dates',()=>{
+  assert.equal(canLearn({status:'completed',starts_at:100,expires_at:200},199),true);
+  assert.equal(enrollmentState({status:'active',starts_at:100,expires_at:200},200),'expired');
+  assert.equal(enrollmentState({status:'active',starts_at:100,expires_at:null},99),'scheduled');
+  assert.equal(canLearn({status:'cancelled',starts_at:null,expires_at:null}),false);
+  assert.equal(periodInput('bad',null),null);assert.equal(periodInput(100,100),null);
+});
+test('actual migrations support grant, expiration, sticky completion and cross-course denial',async()=>{
+  const {db,sqlite,close}=memoryD1();try{
+    fixtures(sqlite);const granted=await grantEnrollment(db,userId,'course-a','admin',null,'admin',null);
+    assert.equal(granted.created,true);assert.equal((await grantEnrollment(db,userId,'course-a','admin',null,'admin',null)).created,false);
+    const period=sqlite.prepare('SELECT starts_at,expires_at FROM enrollments WHERE id=?').get(granted.id) as {starts_at:number;expires_at:number};
+    assert.equal(period.expires_at-period.starts_at,30*86400000);
+    assert.equal((await updateLessonProgress(db,userId,'course-a','lesson-b',true,0)).status,403);
+    assert.equal((await updateLessonProgress(db,otherUser,'course-a','lesson-a',true,0)).status,403);
+    assert.equal((await updateLessonProgress(db,userId,'course-a','lesson-a',true,101)).status,400);
+    assert.equal((await updateLessonProgress(db,userId,'course-a','lesson-a',true,90)).status,200);
+    assert.equal((await updateLessonProgress(db,userId,'course-a','lesson-a',false,20)).status,200);
+    assert.ok(sqlite.prepare('SELECT completed_at FROM lesson_progress WHERE lesson_id=?').get('lesson-a')!.completed_at);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM enrollment_history WHERE source_type='progress'").get()!.n,1);
+    await setEnrollmentPeriod(db,granted.id,null,Date.now()-1,'admin','기간 만료 테스트');
+    assert.equal((await updateLessonProgress(db,userId,'course-a','lesson-a',false,30)).status,403);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM enrollment_period_history').get()!.n,1);
+  }finally{close()}
+});
+test('forms encrypt contact data, deduplicate retries and enforce capacity in the insertion',async()=>{
+  const {db,sqlite,close}=memoryD1();try{
+    const form=formFixture(sqlite),input={version:1,consent:true,values:{name:'Test Person',email:'person@example.test'}};
+    const first=await submitForm(db,form,input,'request-key-000001','key','salt');assert.equal(first.status,201);
+    const retry=await submitForm(db,form,input,'request-key-000001','key','salt');assert.equal(retry.status,200);assert.equal(retry.body.id,first.body.id);
+    assert.equal((await submitForm(db,form,{...input,values:{name:'Other',email:'other@example.test'}},'request-key-000001','key','salt')).status,409);
+    assert.equal((await submitForm(db,form,input,'request-key-000002','key','salt')).status,409);
+    const row=sqlite.prepare('SELECT * FROM form_submissions').get()!;
+    assert.equal(String(row.payload_cipher).includes('person@example.test'),false);
+    assert.equal((await decryptJson<Record<string,string>>(String(row.payload_cipher),'key')).email,'person@example.test');
+    assert.equal((await changeSubmissionStatus(db,String(first.body.id),'cancelled','cancel','admin')).status,200);
+    assert.equal((await submitForm(db,form,input,'request-key-000002','key','salt')).status,201);
+    assert.equal((await changeSubmissionStatus(db,String(first.body.id),'received','','admin')).status,409);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM form_submission_history').get()!.n,1);
+  }finally{close()}
+});
+test('form schemas reject unknown fields, stale definitions, invalid email and missing consent',async()=>{
+  const {db,sqlite,close}=memoryD1();try{
+    const form=formFixture(sqlite);assert.equal(readFields([{key:'key',label:'one',type:'text',required:true},{key:'key',label:'two',type:'text',required:false}]),null);
+    const input={version:1,consent:true,values:{name:'Person',email:'person@example.test'}};
+    for(const bad of [{...input,consent:false},{...input,values:{...input.values,admin:'true'}},{...input,values:{...input.values,email:'bad'}}])assert.equal((await submitForm(db,form,bad,'request-key-000001','key','salt')).status,400);
+    assert.equal((await submitForm(db,form,{...input,version:0},'request-key-000001','key','salt')).status,409);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM form_submissions').get()!.n,0);
+  }finally{close()}
+});
+test('versioned learning API separates public samples, membership and private progress',async()=>{
+  const {db,sqlite,close}=memoryD1();try{
+    fixtures(sqlite);const env=environment(db),auth=await cookie(db,'member');
+    const request=(path:string,headers:Record<string,string>={})=>worker.fetch(new Request('https://example.test'+path,{headers}),env,ctx);
+    const denied=await request('/api/cms/v1/courses/neutral-course/lessons/lesson-a');assert.equal(denied.status,401);assert.ok(!((await denied.text()).includes('abcdef')));
+    const sample=await request('/api/cms/v1/courses/neutral-course/lessons/preview-a');assert.equal(sample.status,200);assert.equal(sample.headers.get('Cache-Control'),'private, no-store');
+    assert.ok((await sample.text()).includes('h=abcdef'));
+    assert.equal((await request('/api/cms/v1/courses/neutral-course/lessons/lesson-a',{Cookie:auth})).status,403);
+    const grant=await grantEnrollment(db,userId,'course-a','admin',null,'admin',null);
+    const lesson=await request('/api/cms/v1/courses/neutral-course/lessons/lesson-a',{Cookie:auth});assert.equal(lesson.status,200);assert.ok(!(await lesson.text()).includes('<script>'));
+    const spoof=await worker.fetch(new Request('https://example.test/api/cms/v1/me/progress/course-a/lesson-a',{method:'POST',headers:{Cookie:auth,Origin:'https://untrusted.test','Content-Type':'application/json'},body:JSON.stringify({completed:true,lastPosition:20})}),env,ctx);assert.equal(spoof.status,403);
+    await setEnrollmentPeriod(db,grant.id,null,Date.now()-1,'admin','기간 만료');
+    assert.equal((await request('/api/cms/v1/courses/neutral-course/lessons/lesson-a',{Cookie:auth})).status,403);
+    sqlite.prepare("UPDATE site_settings SET setting_value='[\"dashboard\"]' WHERE setting_key='enabled_modules'").run();
+    assert.equal((await request('/api/cms/v1/courses')).status,404);
+    assert.equal((await request('/api/cms/v1/samples')).status,404);
+  }finally{close()}
+});
+test('forms admin enforces authentication, role and same-origin checks',async()=>{
+  const {db,sqlite,close}=memoryD1();try{
+    fixtures(sqlite);formFixture(sqlite);const env=environment(db),editor=await cookie(db,'editor'),admin=await cookie(db,'admin');
+    assert.equal((await worker.fetch(new Request('https://example.test/admin/forms'),env,ctx)).status,302);
+    assert.equal((await worker.fetch(new Request('https://example.test/admin/forms',{headers:{Cookie:editor}}),env,ctx)).status,403);
+    const page=await worker.fetch(new Request('https://example.test/admin/forms',{headers:{Cookie:admin}}),env,ctx);assert.equal(page.status,200);assert.ok((await page.text()).includes('행사 신청'));
+    const mutation=await worker.fetch(new Request('https://example.test/api/admin/forms/form-a',{method:'PATCH',headers:{Cookie:admin,Origin:'https://untrusted.test','Content-Type':'application/json'},body:'{}'}),env,ctx);assert.equal(mutation.status,403);
+  }finally{close()}
+});
+test('one product can grant a package without duplicate course mappings',()=>{
+  const {sqlite,close}=memoryD1();try{
+    fixtures(sqlite);sqlite.exec("INSERT INTO products(id,slug,name,price,created_at,updated_at) VALUES('product','package','묶음',100,1,1);INSERT INTO course_products(course_id,product_id,created_at) VALUES('course-a','product',1),('course-b','product',1);");
+    assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM course_products WHERE product_id='product'").get()!.n,2);
+    assert.throws(()=>sqlite.exec("INSERT INTO course_products(course_id,product_id,created_at) VALUES('course-a','product',1)"));
+  }finally{close()}
+});

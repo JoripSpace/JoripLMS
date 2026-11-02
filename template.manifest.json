@@ -25,12 +25,21 @@
     "shop",
     "lms",
     "shop-lms",
-    "operations"
+    "operations",
+    "forms"
   ],
   "dependencies": {
-    "shop": ["media"],
-    "lms": ["users"],
-    "shop-lms": ["shop", "lms", "users"]
+    "shop": [
+      "media"
+    ],
+    "lms": [
+      "users"
+    ],
+    "shop-lms": [
+      "shop",
+      "lms",
+      "users"
+    ]
   },
   "ownership": {
     "managedPaths": [
@@ -61,7 +70,10 @@
       ".joripspace/cms-template.json",
       "scripts/cms-doctor.mjs",
       "scripts/cms-template-contract.mjs",
-      "migrations/**"
+      "migrations/**",
+      "src/modules/forms/**",
+      "src/modules/lms/access.ts",
+      "src/modules/lms/delivery.ts"
     ],
     "projectOwnedPaths": [
       "site/**",

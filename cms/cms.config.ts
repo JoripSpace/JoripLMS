@@ -12,6 +12,7 @@ export const cmsConfig = {
     'cases',
     'faqs',
     'posts',
+    'forms',
     'shop',
     'lms',
     'shop-lms',
