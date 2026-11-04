@@ -6,7 +6,9 @@ import { formatDate, layout } from "../../site.ts";
 import type { AppEnv } from "../../types.ts";
 import { processCommerceAccessOutbox } from "./entitlements.ts";
 import { orderStatusLabels, orderTotals, type OrderStatus } from "./domain.ts";
+import { createNicePayCheckoutSignature, createNicePayEdiDate } from "./payment.ts";
 import {
+  confirmNicePayPayment,
   confirmTossPayment,
   createCheckout,
   expireReservations,
@@ -651,6 +653,47 @@ function tossCheckoutPage(payment: {
   );
 }
 
+function nicePayCheckoutPage(payment: {
+  orderNumber: string;
+  amount: number;
+  orderName: string;
+  merchantId: string;
+  ediDate: string;
+  signature: string;
+  returnUrl: string;
+  error?: string;
+}) {
+  return shopShell(
+    "나이스페이 결제",
+    html`<p class="account-links"><a href="/cart">장바구니</a></p>
+      <section class="panel account-form">
+        <h1>나이스페이 결제</h1>
+        <p class="muted">${payment.orderNumber} · ${won(payment.amount)}</p>
+        ${payment.error ? html`<p class="form-alert error">${payment.error}</p>` : ''}
+        <form id="nicepay-form" name="nicepayForm" method="post" action=${payment.returnUrl} accept-charset="EUC-KR">
+          <input type="hidden" name="GoodsName" value=${payment.orderName.slice(0, 20)}/>
+          <input type="hidden" name="Amt" value=${String(payment.amount)}/>
+          <input type="hidden" name="MID" value=${payment.merchantId}/>
+          <input type="hidden" name="Moid" value=${payment.orderNumber}/>
+          <input type="hidden" name="EdiDate" value=${payment.ediDate}/>
+          <input type="hidden" name="SignData" value=${payment.signature}/>
+          <input type="hidden" name="PayMethod" value="CARD"/>
+          <input type="hidden" name="ReturnURL" value=${payment.returnUrl}/>
+          <input type="hidden" name="CharSet" value="utf-8"/>
+          <p class="form-alert error" id="nicepay-error" hidden></p>
+          <button class="button" id="nicepay-submit" type="button">${won(payment.amount)} 결제하기</button>
+        </form>
+      </section>
+      <script src="https://pg-web.nicepay.co.kr/v3/common/js/nicepay-pgweb.js"></script>
+      <script>
+        (()=>{const form=document.querySelector('#nicepay-form'),button=document.querySelector('#nicepay-submit'),error=document.querySelector('#nicepay-error');
+          window.nicepaySubmit=()=>form.submit();window.nicepayClose=()=>{button.disabled=false};
+          button.addEventListener('click',()=>{if(typeof window.goPay!=='function'){error.textContent='나이스페이 결제창을 불러오지 못했습니다.';error.hidden=false;return}button.disabled=true;try{window.goPay(form)}catch{button.disabled=false;error.textContent='결제를 시작하지 못했습니다.';error.hidden=false}});
+        })();
+      </script>`,
+  );
+}
+
 const TOSS_CHECKOUT_JS = `(()=>{const root=document.querySelector('#toss-checkout');if(!root)return;const button=root.querySelector('[data-payment-submit]'),error=root.querySelector('[data-payment-error]');const fail=(message)=>{error.textContent=message;error.hidden=false;button.disabled=true;};try{const amount=Number(root.dataset.amount),payments=TossPayments(root.dataset.clientKey),widgets=payments.widgets({customerKey:TossPayments.ANONYMOUS});widgets.setAmount({currency:'KRW',value:amount}).then(()=>Promise.all([widgets.renderPaymentMethods({selector:'#payment-method',variantKey:'DEFAULT'}),widgets.renderAgreement({selector:'#agreement',variantKey:'AGREEMENT'})])).then(()=>{button.disabled=false;button.addEventListener('click',async()=>{button.disabled=true;try{await widgets.requestPayment({orderId:root.dataset.orderId,orderName:root.dataset.orderName,successUrl:location.origin+'/shop/payments/toss/success',failUrl:location.origin+'/shop/payments/toss/fail'});}catch(reason){error.textContent=reason&&reason.message?reason.message:'결제창을 열지 못했습니다.';error.hidden=false;button.disabled=false;}});}).catch(reason=>fail(reason&&reason.message?reason.message:'결제 수단을 불러오지 못했습니다.'));}catch(reason){fail(reason&&reason.message?reason.message:'결제를 초기화하지 못했습니다.');}})();`;
 
 async function cartItems(db: D1Database, owner: CartOwner) {
@@ -807,6 +850,56 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
         clientKey: row.public_client_key,
       }),
     );
+  });
+  app.get("/shop/payments/nicepay/:orderId", async (c) => {
+    const owner = await cartOwner(c, false);
+    if (!owner) return c.redirect("/account/login");
+    const row = await c.env.DB.prepare(
+      `SELECT o.id,o.order_number,o.total_amount,o.workflow_status,p.status payment_status,p.environment,pc.public_client_key merchant_id,pc.enabled,(SELECT MIN(product_name) FROM order_items WHERE order_id=o.id) order_name FROM orders o JOIN payments p ON p.order_id=o.id JOIN shop_payment_provider_configs pc ON pc.provider=p.provider LEFT JOIN guest_order_access g ON g.order_id=o.id AND g.expires_at>? WHERE o.id=? AND p.provider='nicepay' AND (o.user_id=? OR g.token_hash=?)`,
+    ).bind(Date.now(), c.req.param("orderId"), owner.userId, owner.guestHash).first<{
+      id: string; order_number: string; total_amount: number; workflow_status: string; payment_status: string;
+      environment: 'test' | 'live'; merchant_id: string | null; enabled: number; order_name: string;
+    }>();
+    if (!row) return c.notFound();
+    if (row.payment_status === "paid") return c.redirect(`/account/orders/${row.id}`, 303);
+    const merchantKey = row.environment === 'live' ? c.env.NICEPAY_LIVE_MERCHANT_KEY : c.env.NICEPAY_TEST_MERCHANT_KEY;
+    if (row.workflow_status !== "pending_payment" || !row.enabled || !row.merchant_id || !merchantKey) {
+      return c.html(shopShell("결제 불가", html`<section class="panel empty"><strong>현재 이 주문을 결제할 수 없습니다.</strong><p>나이스페이 MID와 선택 환경 Merchant Key 설정을 확인해 주세요.</p><p><a href=${`/account/orders/${row.id}`}>주문 확인</a></p></section>`), 409);
+    }
+    const ediDate = createNicePayEdiDate();
+    const amount = String(row.total_amount);
+    const signature = await createNicePayCheckoutSignature(c.env, row.environment, ediDate, row.merchant_id, amount);
+    return c.html(nicePayCheckoutPage({
+      orderNumber: row.order_number,
+      amount: row.total_amount,
+      orderName: row.order_name || 'English PT 상품',
+      merchantId: row.merchant_id,
+      ediDate,
+      signature,
+      returnUrl: new URL('/api/payments/nicepay/return', c.req.url).toString(),
+      ...(c.req.query('payment') === 'failed' ? { error: '결제를 완료하지 못했습니다. 결제 정보를 확인하고 다시 시도해 주세요.' } : {}),
+    }));
+  });
+  app.post("/api/payments/nicepay/return", async (c) => {
+    const body = await c.req.parseBody();
+    const orderNumber = String(body.Moid || '');
+    if (!orderNumber || orderNumber.length > 64) return c.notFound();
+    const order = await c.env.DB.prepare(
+      `SELECT o.id FROM orders o JOIN payments p ON p.order_id=o.id WHERE o.order_number=? AND p.provider='nicepay' ORDER BY p.created_at DESC LIMIT 1`,
+    ).bind(orderNumber).first<{ id: string }>();
+    if (!order) return c.notFound();
+    if (String(body.AuthResultCode || '') !== '0000') return c.redirect(`/shop/payments/nicepay/${order.id}?payment=failed`, 303);
+    const result = await confirmNicePayPayment(c.env, {
+      authResultCode: String(body.AuthResultCode || ''), authToken: String(body.AuthToken || ''),
+      merchantId: String(body.MID || ''), orderNumber, amount: String(body.Amt || ''),
+      transactionId: String(body.TxTid || ''), signature: String(body.Signature || ''),
+      nextAppUrl: String(body.NextAppURL || ''), netCancelUrl: String(body.NetCancelURL || ''),
+    });
+    if (result.status === 200) {
+      await processCommerceAccessOutbox(c.env);
+      return c.redirect(`/account/orders/${order.id}?payment=success`, 303);
+    }
+    return c.redirect(`/shop/payments/nicepay/${order.id}?payment=failed`, 303);
   });
   app.get("/shop/:slug", async (c) => {
     const item = await c.env.DB.prepare(
