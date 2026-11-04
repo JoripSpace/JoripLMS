@@ -31,6 +31,7 @@ project-site/  프로젝트별 프론트, CMS 템플릿 비관리
 - `GET /api/cms/v1/boards`
 - `GET /api/cms/v1/boards/:slug/posts`
 - `GET /api/cms/v1/boards/:slug/posts/:postSlug`
+- `GET /api/cms/v1/board-access`, `/api/cms/v1/boards/me`
 - `GET /api/cms/v1/products`
 - `GET /api/cms/v1/products/:slug`
 - `GET /api/cms/v1/courses`, `/courses/:slug`, `/samples`
@@ -41,7 +42,7 @@ project-site/  프로젝트별 프론트, CMS 템플릿 비관리
 
 강좌는 과목·수준·강사·수강기간과 미리보기 차시를 설정할 수 있다. 회원별 차시 조회와 진도 기록은 수강권 및 기간을 확인한다. 한 상품에 여러 강좌를 연결할 수 있다. 상담·행사 양식은 항목, 개인정보 동의 안내, 신청 기간과 정원을 관리자에서 설정한다. 접수 내용은 암호화하며 중복 요청은 멱등키로 구분한다. 양식 제출에는 `Idempotency-Key` 헤더와 조회한 양식 버전·동의 여부·입력값이 필요하다.
 
-기존 프로젝트에 적용할 때는 스키마와 마이그레이션 이력을 비교하고 `027_learning_delivery.sql`부터 `029_course_packages.sql`까지 필요한 파일을 순서대로 적용한다. LMS와 신청 양식은 각 모듈을 활성화해야 사용할 수 있다. 실제 운영에 필요한 개인정보 안내와 수집·보관 정책은 프로젝트에서 설정한다.
+기존 프로젝트에 적용할 때는 스키마와 마이그레이션 이력을 비교하고 `027_learning_delivery.sql`부터 `030_paid_board_access.sql`까지 필요한 파일을 순서대로 적용한다. 유료 게시판 접근을 사용하려면 `030_paid_board_access.sql`이 필요하다. LMS와 신청 양식은 각 모듈을 활성화해야 사용할 수 있다. 실제 운영에 필요한 개인정보 안내와 수집·보관 정책은 프로젝트에서 설정한다.
 
 `npm run cms:doctor`는 템플릿 소유권 중첩, 필수 파일, Delivery API 연결과 migration 변경 여부를 검사한다.
 
@@ -105,6 +106,8 @@ npm run build
 
 토스페이먼츠 V2와 무통장입금 Provider가 구현되어 있다. 토스 Client Key는 관리자 결제·PG 화면에 저장하고 Secret Key는 JoripSpace Secret `TOSS_PAYMENTS_TEST_SECRET_KEY` 또는 `TOSS_PAYMENTS_LIVE_SECRET_KEY`로만 등록한다. 주문 금액과 재고는 항상 서버에서 다시 계산하며, 결제 완료는 서버 승인 또는 검증된 이벤트로만 확정한다.
 
+게시판 설정의 **상품·유료 접근** 탭에서 상품을 연결하면, 해당 상품의 검증된 결제가 끝난 회원에게 게시판 이용권을 발급한다. 기간을 비우면 무제한이고, 1~3,650일을 지정하면 결제 시각부터 만료 시각을 계산한다. 이용권 상품은 로그인한 계정이 옵션 없이 한 개씩 구매해야 한다. 전액 환불 시 회수하고 부분 환불은 유지한다. 주문 항목에 구매 당시 연결·기간을 저장하므로 이후 상품 연결을 바꿔도 이미 결제된 주문 처리가 달라지지 않는다.
+
 쿠폰, 포인트, 주문 금액 조정과 알림 발송은 `019_shop_growth_extensions.sql`의 빈 스키마를 사용한다. 실제 정책/발송 사업자를 붙일 때는 `src/modules/shop/extensions.ts`의 `PromotionEngine`, `LoyaltyProvider`, `ShopNotificationProvider`, `ShipmentTrackingProvider` 계약을 구현한다. 연결 전에는 어떤 쿠폰·포인트·알림 레코드도 기본 생성되거나 자동 실행되지 않는다.
 
 운영 시작 전에는 쇼핑몰 설정의 사업자 정보·정책 URL·배송 정책·증빙 정보를 채우고, 결제·PG 화면에서 테스트 결제를 승인·취소한 뒤 운영 키로 전환한다. PG 심사와 카드사 계약은 코드 배포와 별개이며 실제 사업자 계정으로 완료해야 한다.
@@ -116,6 +119,7 @@ npm run build
 - 첫 관리자 등록·로그인은 하나의 중앙 정렬 카드로 제공한다. 최초 계정은 원자적으로 한 번만 생성한다.
 - 온보딩은 실제 기능 ID를 전송한다. 전체 기능 구성 변경은 최고 관리자만 가능하고 다른 관리자는 표시 이름만 설정한다.
 - 비공개 첨부파일은 글 작성자 또는 콘텐츠 조회 권한이 있는 관리자만 접근한다. 임시 저장·예약 전 자료는 공개하지 않는다. 기능을 끄면 화면·API·첨부파일 접근을 함께 차단한다.
+- 유료 게시판은 공개 게시판 목록에서 제외하고, 게시글·첨부파일·게시글에 연결된 미디어를 서버에서 이용권과 기간까지 확인한다. 보호 응답은 `private, no-store`로 반환한다. 공개 상품 연결은 `/api/cms/v1/board-access`, 로그인한 회원의 이용 가능 게시판은 `/api/cms/v1/boards/me`에서 읽는다. 구매·환불 후 목록과 글 API를 다시 요청하면 최신 권한이 적용된다.
 - 게시판 입력 필드에 **웹 주소**(`url`)와 **영상 주소**(`video`) 유형을 제공한다. 영상은 YouTube·Vimeo의 개별 HTTPS 주소를 검증하며 필드 키나 게시판 ID에 의존하지 않는다. 기존 `text` 필드의 유형은 migration으로 명시적으로 변경할 수 있다.
 - 공개 API는 모든 게시판의 공개 필드 값과 첨부파일을 반환한다. 비공개 필드, 임시 저장·비공개·승인 전·삭제 글은 제외한다.
 
@@ -137,6 +141,6 @@ HTTP 쿼리는 `field.<필드키>=값`, `facets=키1,키2`, `sortField=키`, `so
 
 ### 기존 설치 업데이트
 
-CMS migrations `025_runtime_compatibility.sql`, `026_invariant_triggers.sql`을 기존 DB에 순서대로 적용한 뒤 런타임을 업데이트한다. 누락됐던 공통 메타데이터·게시글 이력 테이블과 재고/환불 불변 조건을 추가하며, 계정·게시글을 초기화하지 않는다. 기존 migration 파일을 수정하거나 재실행하지 않는다. 기존 프로젝트가 자체 migration 번호를 사용한다면 SQL 중복 여부를 확인하고 다음 번호로 가져간다.
+CMS migrations `025_runtime_compatibility.sql`, `026_invariant_triggers.sql`을 기존 DB에 순서대로 적용한 뒤 런타임을 업데이트한다. 누락됐던 공통 메타데이터·게시글 이력 테이블과 재고/환불 불변 조건을 추가하며, 계정·게시글을 초기화하지 않는다. 유료 게시판 접근을 사용한다면 기존 스키마 상태를 확인해 `030_paid_board_access.sql`도 적용한다. 기존 migration 파일을 수정하거나 재실행하지 않는다. 기존 프로젝트가 자체 migration 번호를 사용한다면 SQL 중복 여부를 확인하고 다음 번호로 가져간다.
 
 `src/index.ts`는 호스트 통합 파일이어서 템플릿 자동 동기화에서 제외된다. 기존 설치에는 이번의 모듈 접근 검사, 최초 등록, 온보딩 권한 검사, 첨부파일 검사, 실제 게시판 이름 전달과 CSS nonce 처리를 함께 이식해야 한다. 새 설치는 이 저장소의 통합 코드를 사용한다. UI/필드/공개 API만 복사하고 권한 이식이 끝났다고 보고하지 않는다.

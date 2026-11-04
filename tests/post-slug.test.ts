@@ -64,14 +64,28 @@ test('인코딩된 한글 공개 URL을 디코딩해 DB에서 조회한다', asy
   for (const base of ['/notices/', '/cases/']) {
     let queried = false;
     const db = {prepare(sql: string) {
+      let boundValues: unknown[] = [];
       return {bind(...values: unknown[]) {
+        boundValues = values;
         if (sql.includes('WHERE slug=?')) {
-          assert.equal(values[0], '한글_특강'); queried = true;
+          if (sql.includes('FROM posts')) {
+            assert.equal(values[0], '한글_특강'); queried = true;
+          }
         }
         return this;
-      }, async first() {return null;}, async all() {return {results: []};}, async run() {return {};}};
+      }, async first() {
+        if (sql.includes('FROM boards')) return {
+          slug: String(boundValues[0]), name: '공개 게시판', board_type: boundValues[0] === 'case' ? 'case' : 'post', description: '', enabled: 1,
+          admin_menu_posts_enabled: 0, categories_enabled: 1, comments_enabled: 0,
+          attachments_enabled: 1, private_enabled: 0, member_only: 0, paid_access_enabled: 0,
+          search_enabled: 1, write_access: 'admin', comment_access: 'disabled', approval_policy: 'none',
+          posts_per_page: 20, default_sort: 'updated_desc', date_format: 'YYYY.MM.DD', editor_type: 'plain',
+          max_attachment_bytes: 10485760, captcha_enabled: 0, seo_title: '', seo_description: '', created_at: 0, updated_at: 0,
+        };
+        return null;
+      }, async all() {return {results: []};}, async run() {return {};}};
     }};
-    const response = await worker.fetch(new Request('https://example.test' + base + encodeURIComponent('한글_특강')), {DB: db} as any, {} as any);
+    const response = await worker.fetch(new Request('http://127.0.0.1' + base + encodeURIComponent('한글_특강')), {DB: db} as any, {} as any);
     assert.equal(response.status, 404);
     assert.ok(queried);
   }

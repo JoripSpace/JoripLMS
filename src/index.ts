@@ -71,7 +71,7 @@ import {
   verifyPassword,
 } from './security.ts';
 import { auditFor, auditStatement } from './admin/audit.ts';
-import { requireApiPermission } from './admin/access.ts';
+import { requireApiPermission, requireModulePage, requirePagePermission } from './admin/access.ts';
 import { hasPermission, isSuperAdmin, permissionForModule, type AdminPermission, type AdminRole } from './admin/permissions.ts';
 import { adminNavigation, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration } from './admin/modules.ts';
 import { mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
@@ -128,6 +128,7 @@ import {
   validatePostFieldValues,
   type BoardField,
 } from './modules/posts/fields.ts';
+import { boardReadAccess } from './modules/posts/access.ts';
 import { STYLES } from './styles.ts';
 import { ADMIN_STYLES } from './admin/assets.ts';
 import type { ActivityRow, AppEnv, AuditLogRow, InquiryListRow, InquiryRow, InquiryStatus, MediaAssetRow } from './types.ts';
@@ -400,19 +401,31 @@ function publicBoardLogin(c: Parameters<typeof readUserSession>[0]) {
   return c.redirect(`/account/login?returnTo=${encodeURIComponent(new URL(c.req.url).pathname + new URL(c.req.url).search)}`);
 }
 
+async function accessiblePublicBoard(c: Parameters<typeof readUserSession>[0], slug: string) {
+  const board = await getBoard(c.env.DB, slug);
+  if (!board) return null;
+  const actor = await publicBoardMember(c);
+  if (board.member_only || board.paid_access_enabled) {
+    c.header('Cache-Control', 'private, no-store');
+    c.header('Vary', 'Cookie');
+  }
+  if (await boardReadAccess(c.env.DB, board, actor?.id ?? null)) return null;
+  return { board, actor };
+}
+
 app.get('/media/attachments/:id', async (c) => {
   const attachmentId = c.req.param('id');
   if (!/^[a-f0-9]{16,64}$/i.test(attachmentId)) return c.notFound();
   const attachment = await c.env.DB.prepare(
     `SELECT a.storage_key,a.original_name,a.mime_type,a.file_size,
-       p.visibility,p.author_user_id,p.status,p.published_at,p.scheduled_at,p.approval_status,p.deleted_at,b.enabled,b.member_only
+       p.visibility,p.author_user_id,p.status,p.published_at,p.scheduled_at,p.approval_status,p.deleted_at,b.enabled,b.slug board_slug,b.member_only,b.paid_access_enabled
      FROM post_attachments a JOIN posts p ON p.id=a.post_id
      JOIN boards b ON b.slug=p.board
      WHERE a.id=? AND a.deleted_at IS NULL`,
   ).bind(attachmentId).first<{
     storage_key: string; original_name: string; mime_type: string; file_size: number;
     visibility: string; author_user_id: string | null; status: string; published_at: number | null; scheduled_at: number | null; approval_status: string; deleted_at: number | null;
-    enabled: number; member_only: number;
+    enabled: number; board_slug: string; member_only: number; paid_access_enabled: number;
   }>();
   const publishable = attachment && ((attachment.status === 'published' && (!attachment.published_at || attachment.published_at <= Date.now()))
     || (attachment.status === 'scheduled' && attachment.scheduled_at !== null && attachment.scheduled_at <= Date.now()));
@@ -422,7 +435,8 @@ app.get('/media/attachments/:id', async (c) => {
     if (attachment.approval_status !== 'approved' || !publishable) return c.notFound();
     const actor = await publicBoardMember(c);
     if (attachment.visibility === 'private' && (!actor || attachment.author_user_id !== actor.id)) return c.notFound();
-    if ((attachment.member_only || attachment.visibility === 'members') && !actor) return c.notFound();
+    if ((attachment.visibility === 'members' && !actor)
+      || await boardReadAccess(c.env.DB, { slug: attachment.board_slug, member_only: attachment.member_only, paid_access_enabled: attachment.paid_access_enabled }, actor?.id ?? null)) return c.notFound();
   }
   const object = await c.env.STORAGE.get(attachment.storage_key);
   if (!object) return c.notFound();
@@ -439,6 +453,51 @@ app.get('/media/attachments/:id', async (c) => {
 app.get('/media/*', async (c) => {
   const key = decodeURIComponent(c.req.path.slice('/media/'.length));
   if (!/^site\/[a-z0-9/_-]+\.(?:jpe?g|png|webp|gif|pdf)$/i.test(key)) return c.notFound();
+  let privateAsset = false;
+  const asset = await c.env.DB.prepare('SELECT id,status FROM media_assets WHERE storage_key=? LIMIT 1').bind(key).first<{ id: string; status: string }>();
+  if (asset && asset.status !== 'active') return c.notFound();
+  if (asset) {
+    const usages = await c.env.DB.prepare(
+      `SELECT DISTINCT p.board,p.visibility,p.author_user_id,p.status,p.published_at,p.scheduled_at,p.approval_status,p.deleted_at,
+         b.enabled,b.member_only,b.paid_access_enabled
+       FROM media_usages u JOIN posts p ON u.owner_type='post' AND u.owner_id=CAST(p.id AS TEXT)
+       JOIN boards b ON b.slug=p.board
+       WHERE u.media_id=?`,
+    ).bind(asset.id).all<{
+      board: string; visibility: string; author_user_id: string | null; status: string; published_at: number | null;
+      scheduled_at: number | null; approval_status: string; deleted_at: number | null;
+      enabled: number; member_only: number; paid_access_enabled: number;
+    }>();
+    const now = Date.now();
+    const usablePostUsages = usages.results.filter((usage) => usage.enabled === 1 && !usage.deleted_at && usage.approval_status === 'approved'
+      && ((usage.status === 'published' && (!usage.published_at || usage.published_at <= now))
+        || (usage.status === 'scheduled' && usage.scheduled_at !== null && usage.scheduled_at <= now)));
+    const publicPostUse = usablePostUsages.some((usage) => usage.visibility === 'public' && !usage.member_only && !usage.paid_access_enabled);
+    const [publicProductUse, publicCourseUse] = await Promise.all([
+      c.get('enabledModuleIds').has('shop')
+        ? c.env.DB.prepare(`SELECT 1 FROM media_usages u JOIN products p ON u.owner_type='product' AND u.owner_id=p.id
+            WHERE u.media_id=? AND p.status='active' LIMIT 1`).bind(asset.id).first()
+        : null,
+      c.get('enabledModuleIds').has('lms')
+        ? c.env.DB.prepare(`SELECT 1 FROM media_usages u JOIN courses course ON u.owner_type='course' AND u.owner_id=course.id
+            WHERE u.media_id=? AND course.status='published' LIMIT 1`).bind(asset.id).first()
+        : null,
+    ]);
+    if (usages.results.length && !publicPostUse && !publicProductUse && !publicCourseUse) {
+      const actor = await readUserSession(c);
+      let allowed = false;
+      for (const usage of usablePostUsages) {
+        if (usage.visibility === 'private' && (!actor || usage.author_user_id !== actor.id)) continue;
+        if (usage.visibility === 'members' && !actor) continue;
+        if (!await boardReadAccess(c.env.DB, { slug: usage.board, member_only: usage.member_only, paid_access_enabled: usage.paid_access_enabled }, actor?.id ?? null)) {
+          allowed = true;
+          break;
+        }
+      }
+      if (!allowed) return c.notFound();
+      privateAsset = true;
+    }
+  }
   let object = await c.env.STORAGE.get(key);
   if (!object) return c.notFound();
   const assetId = c.req.query('asset') || '';
@@ -447,9 +506,10 @@ app.get('/media/*', async (c) => {
     if (thumbnail) object = thumbnail;
   }
   const headers = new Headers({
-    'Cache-Control': 'public, max-age=86400',
+    'Cache-Control': privateAsset ? 'private, no-store' : 'public, max-age=86400',
     'X-Content-Type-Options': 'nosniff',
   });
+  if (privateAsset) headers.set('Vary', 'Cookie');
   object.writeHttpMetadata(headers);
   return new Response(object.body, { headers });
 });
@@ -488,7 +548,7 @@ const activityMetaQueryCte = `WITH activity_meta AS (
   GROUP BY v.post_id
 )`;
 
-async function publicActivities(db: D1Database) {
+async function publicActivities(db: D1Database, visibilityClause = "p.visibility='public'") {
   const { results } = await db
     .prepare(
       `${activityMetaQueryCte}
@@ -503,7 +563,7 @@ async function publicActivities(db: D1Database) {
          CAST(COALESCE(activity_meta.display_order, '0') AS INTEGER) sort_order
        FROM posts p
        LEFT JOIN activity_meta ON activity_meta.post_id=p.id
-       WHERE p.board='activity' AND p.deleted_at IS NULL AND p.approval_status='approved' AND (
+       WHERE p.board='activity' AND ${visibilityClause} AND p.deleted_at IS NULL AND p.approval_status='approved' AND (
          (p.status='published' AND (p.published_at IS NULL OR p.published_at<=?))
          OR (p.status='scheduled' AND p.scheduled_at<=?)
        ) ORDER BY sort_order,p.id`,
@@ -517,21 +577,27 @@ async function publicActivities(db: D1Database) {
 // codebase for shared content APIs, but never expose the public homepage here.
 app.get('/', (c) => c.redirect('/admin', 302));
 app.get('/cases', async (c) => {
+  const access = await accessiblePublicBoard(c, 'case');
+  if (!access) return c.html(notFoundPage(), 404);
+  const visibilityClause = access.board.member_only || access.board.paid_access_enabled ? "visibility IN ('public','members')" : "visibility='public'";
   const { results } = await c.env.DB.prepare(
     `SELECT id,slug,category,title,excerpt summary,image_key
      FROM posts WHERE board='case' AND deleted_at IS NULL AND approval_status='approved'
-       AND status='published' AND (published_at IS NULL OR published_at<=?)
+       AND ${visibilityClause} AND status='published' AND (published_at IS NULL OR published_at<=?)
      ORDER BY display_order,id DESC LIMIT 60`,
   ).bind(Date.now()).all<Record<string, unknown>>();
   return c.html(casesPage(results));
 });
 app.get('/cases/:slug', async (c) => {
+  const access = await accessiblePublicBoard(c, 'case');
+  if (!access) return c.html(notFoundPage(), 404);
+  const visibilityClause = access.board.member_only || access.board.paid_access_enabled ? "visibility IN ('public','members')" : "visibility='public'";
   const slug = postSlugValue(c.req.param('slug'));
   if (!slug) return c.html(notFoundPage(), 404);
   const item = await c.env.DB.prepare(
     `SELECT id,slug,category,title,excerpt summary,body FROM posts
      WHERE slug=? AND board='case' AND deleted_at IS NULL AND approval_status='approved'
-       AND status='published' AND (published_at IS NULL OR published_at<=?)`,
+       AND ${visibilityClause} AND status='published' AND (published_at IS NULL OR published_at<=?)`,
   )
     .bind(slug, Date.now())
     .first<Record<string, unknown>>();
@@ -544,25 +610,34 @@ app.get('/services/bookkeeping', (c) => c.html(bookkeepingPage()));
 app.get('/inquiry', (c) => c.html(inquiryPage()));
 app.get('/inquiry/check', (c) => c.html(inquiryCheckPage()));
 app.get('/faq', async (c) => {
+  const access = await accessiblePublicBoard(c, 'faq');
+  if (!access) return c.html(notFoundPage(), 404);
+  const visibilityClause = access.board.member_only || access.board.paid_access_enabled ? "visibility IN ('public','members')" : "visibility='public'";
   const { results } = await c.env.DB.prepare(
     `SELECT id,title question,body answer FROM posts
      WHERE board='faq' AND deleted_at IS NULL AND approval_status='approved'
-       AND status='published' AND (published_at IS NULL OR published_at<=?)
+       AND ${visibilityClause} AND status='published' AND (published_at IS NULL OR published_at<=?)
      ORDER BY display_order,id`,
   ).bind(Date.now()).all<Record<string, unknown>>();
   return c.html(faqPage(results));
 });
 app.get('/activities', async (c) => {
+  const access = await accessiblePublicBoard(c, 'activity');
+  if (!access) return c.html(notFoundPage(), 404);
+  const visibilityClause = access.board.member_only || access.board.paid_access_enabled ? "p.visibility IN ('public','members')" : "p.visibility='public'";
   const type = c.req.query('type') || 'lecture';
   const allowed = new Set(['lecture', 'publication', 'column', 'award']);
-  return c.html(activitiesPage(await publicActivities(c.env.DB), allowed.has(type) ? type : 'lecture'));
+  return c.html(activitiesPage(await publicActivities(c.env.DB, visibilityClause), allowed.has(type) ? type : 'lecture'));
 });
 app.get('/office', async (c) => c.html(officePage(safeHttpUrl((await settings(c.env.DB, ['map_url'])).map_url) || '')));
 app.get('/notices', async (c) => {
+  const access = await accessiblePublicBoard(c, 'notice');
+  if (!access) return c.html(notFoundPage(), 404);
+  const visibilityClause = access.board.member_only || access.board.paid_access_enabled ? "visibility IN ('public','members')" : "visibility='public'";
   const now = Date.now();
   const { results } = await c.env.DB.prepare(
     `SELECT id,slug,title,excerpt,COALESCE(published_at,scheduled_at,created_at) published_at
-     FROM posts WHERE board='notice' AND deleted_at IS NULL AND approval_status='approved' AND type IN ('notice','post') AND (
+     FROM posts WHERE board='notice' AND ${visibilityClause} AND deleted_at IS NULL AND approval_status='approved' AND type IN ('notice','post') AND (
        (status='published' AND (published_at IS NULL OR published_at<=?))
        OR (status='scheduled' AND scheduled_at<=?)
      ) ORDER BY COALESCE(published_at,scheduled_at,created_at) DESC,id DESC LIMIT 50`,
@@ -570,12 +645,15 @@ app.get('/notices', async (c) => {
   return c.html(noticesPage(results));
 });
 app.get('/notices/:slug', async (c) => {
+  const access = await accessiblePublicBoard(c, 'notice');
+  if (!access) return c.html(notFoundPage(), 404);
+  const visibilityClause = access.board.member_only || access.board.paid_access_enabled ? "visibility IN ('public','members')" : "visibility='public'";
   const slug = postSlugValue(c.req.param('slug'));
   if (!slug) return c.html(notFoundPage(), 404);
   const post = await c.env.DB.prepare(
     `SELECT id,slug,title,excerpt,body,seo_title,seo_description,image_key,image_alt,
        COALESCE(published_at,scheduled_at,created_at) published_at
-      FROM posts WHERE slug=? AND board='notice' AND deleted_at IS NULL AND approval_status='approved' AND type IN ('notice','post') AND (
+      FROM posts WHERE slug=? AND board='notice' AND ${visibilityClause} AND deleted_at IS NULL AND approval_status='approved' AND type IN ('notice','post') AND (
        (status='published' AND (published_at IS NULL OR published_at<=?))
        OR (status='scheduled' AND scheduled_at<=?)
      )`,
@@ -588,6 +666,10 @@ app.get('/api/boards/:slug/captcha', async (c) => {
   const purpose = c.req.query('purpose') === 'comment' ? 'comment' : 'post';
   const board = await getBoard(c.env.DB, c.req.param('slug'));
   if (!board || !board.captcha_enabled) return c.json({ error: 'not_found' }, 404);
+  const actor = await publicBoardMember(c);
+  if (board.member_only || board.paid_access_enabled) { c.header('Cache-Control', 'private, no-store'); c.header('Vary', 'Cookie'); }
+  const accessError = await boardReadAccess(c.env.DB, board, actor?.id ?? null);
+  if (accessError) return c.json({ error: accessError }, accessError === 'login_required' ? 401 : 403);
   if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, `captcha-${purpose}`), 20, 10 * 60_000))) {
     return c.json({ error: 'too_many_requests', message: '잠시 후 다시 시도해 주세요.' }, 429);
   }
@@ -597,11 +679,13 @@ app.get('/api/boards/:slug/posts', async (c) => {
   const board = await getBoard(c.env.DB, c.req.param('slug'));
   if (!board) return c.json({ error: 'not_found' }, 404);
   const actor = await publicBoardMember(c);
-  if (board.member_only && !actor) return c.json({ error: 'login_required' }, 401);
+  if (board.member_only || board.paid_access_enabled) { c.header('Cache-Control', 'private, no-store'); c.header('Vary', 'Cookie'); }
+  const accessError = await boardReadAccess(c.env.DB, board, actor?.id ?? null);
+  if (accessError) return c.json({ error: accessError }, accessError === 'login_required' ? 401 : 403);
   const page = Math.max(1, Math.min(1000, Number.parseInt(c.req.query('page') || '1', 10) || 1));
   const clauses = ["board=?", "deleted_at IS NULL", "approval_status='approved'", "((status='published' AND (published_at IS NULL OR published_at<=?)) OR (status='scheduled' AND scheduled_at<=?))"];
   const values: Array<string | number> = [board.slug, Date.now(), Date.now()];
-  if (!actor) clauses.push("visibility='public'");
+  clauses.push(actor ? "visibility IN ('public','members')" : "visibility='public'");
   const where = ` WHERE ${clauses.join(' AND ')}`;
   const postListSql = board.slug === 'activity'
     ? `${activityMetaQueryCte}
@@ -625,13 +709,16 @@ app.get('/api/boards/:slug/posts/:postSlug', async (c) => {
   const board = await getBoard(c.env.DB, c.req.param('slug'));
   if (!board) return c.json({ error: 'not_found' }, 404);
   const actor = await publicBoardMember(c);
-  if (board.member_only && !actor) return c.json({ error: 'login_required' }, 401);
+  if (board.member_only || board.paid_access_enabled) { c.header('Cache-Control', 'private, no-store'); c.header('Vary', 'Cookie'); }
+  const accessError = await boardReadAccess(c.env.DB, board, actor?.id ?? null);
+  if (accessError) return c.json({ error: accessError }, accessError === 'login_required' ? 401 : 403);
   const post = await c.env.DB.prepare(
-    `SELECT id,slug,title,excerpt,body,image_key,image_alt,category,visibility,status,approval_status,published_at,created_at
+    `SELECT id,slug,title,excerpt,body,image_key,image_alt,category,visibility,author_user_id,status,approval_status,published_at,created_at
      FROM posts WHERE board=? AND slug=? AND deleted_at IS NULL AND approval_status='approved'
        AND ((status='published' AND (published_at IS NULL OR published_at<=?)) OR (status='scheduled' AND scheduled_at<=?))`,
   ).bind(board.slug, c.req.param('postSlug'), Date.now(), Date.now()).first<Record<string, unknown>>();
-  if (!post || (String(post.visibility) !== 'public' && !actor)) return c.json({ error: 'not_found' }, 404);
+  if (!post || (String(post.visibility) === 'members' && !actor)
+    || (String(post.visibility) === 'private' && (!actor || post.author_user_id !== actor.id))) return c.json({ error: 'not_found' }, 404);
   const customFields = (await getPostFieldValues(c.env.DB, Number(post.id), board.slug, false)).map((field) => ({ key: field.field_key, label: field.field_label, type: field.field_type, value: field.value }));
   return c.json({ ...post, custom_fields: customFields });
 });
@@ -639,7 +726,10 @@ app.get('/boards/:slug', async (c) => {
   const board = await getBoard(c.env.DB, c.req.param('slug'));
   if (!board) return c.html(notFoundPage(), 404);
   const actor = await publicBoardMember(c);
-  if (board.member_only && !actor) return publicBoardLogin(c);
+  if (board.member_only || board.paid_access_enabled) { c.header('Cache-Control', 'private, no-store'); c.header('Vary', 'Cookie'); }
+  const accessError = await boardReadAccess(c.env.DB, board, actor?.id ?? null);
+  if (accessError === 'login_required') return publicBoardLogin(c);
+  if (accessError) return c.html(notFoundPage(), 404);
   const search = board.search_enabled ? (c.req.query('q') || '').trim().slice(0, 100) : '';
   const page = Math.max(1, Math.min(1000, Number.parseInt(c.req.query('page') || '1', 10) || 1));
   const clauses = [
@@ -647,7 +737,7 @@ app.get('/boards/:slug', async (c) => {
     "((status='published' AND (published_at IS NULL OR published_at<=?)) OR (status='scheduled' AND scheduled_at<=?))",
   ];
   const values: Array<string | number> = [board.slug, Date.now(), Date.now()];
-  if (!actor) clauses.push("visibility='public'");
+  clauses.push(actor ? "visibility IN ('public','members')" : "visibility='public'");
   if (search) { clauses.push('(instr(title,?)>0 OR instr(body,?)>0 OR instr(excerpt,?)>0)'); values.push(search, search, search); }
   const where = ` WHERE ${clauses.join(' AND ')}`;
   const totalRow = await c.env.DB.prepare(`SELECT COUNT(*) count FROM posts${where}`).bind(...values).first<{ count: number }>();
@@ -661,7 +751,10 @@ app.get('/boards/:slug/write', async (c) => {
   const board = await getBoard(c.env.DB, c.req.param('slug'));
   if (!board) return c.html(notFoundPage(), 404);
   const actor = await publicBoardMember(c);
-  if (board.member_only && !actor) return publicBoardLogin(c);
+  if (board.member_only || board.paid_access_enabled) { c.header('Cache-Control', 'private, no-store'); c.header('Vary', 'Cookie'); }
+  const accessError = await boardReadAccess(c.env.DB, board, actor?.id ?? null);
+  if (accessError === 'login_required') return publicBoardLogin(c);
+  if (accessError) return c.html(notFoundPage(), 404);
   if (board.write_access === 'disabled' || board.write_access === 'admin' || (board.write_access === 'members' && !actor)) {
     return c.html(notFoundPage(), 404);
   }
@@ -674,7 +767,8 @@ app.post('/boards/:slug/write', async (c) => {
   const board = await getBoard(c.env.DB, c.req.param('slug'));
   if (!board) return c.json({ error: 'not_found' }, 404);
   const actor = await publicBoardMember(c);
-  if (board.member_only && !actor) return c.json({ error: 'login_required' }, 401);
+  const accessError = await boardReadAccess(c.env.DB, board, actor?.id ?? null);
+  if (accessError) return c.json({ error: accessError }, accessError === 'login_required' ? 401 : 403);
   if (board.write_access === 'disabled' || board.write_access === 'admin' || (board.write_access === 'members' && !actor)) return c.json({ error: 'write_forbidden' }, 403);
   if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, `board-post-${board.slug}`), 5, 10 * 60_000))) {
     return c.json({ error: 'too_many_requests', message: '잠시 후 다시 시도해 주세요.' }, 429);
@@ -724,13 +818,18 @@ app.get('/boards/:slug/:postSlug', async (c) => {
   const board = await getBoard(c.env.DB, c.req.param('slug'));
   if (!board) return c.html(notFoundPage(), 404);
   const actor = await publicBoardMember(c);
-  if (board.member_only && !actor) return publicBoardLogin(c);
+  if (board.member_only || board.paid_access_enabled) { c.header('Cache-Control', 'private, no-store'); c.header('Vary', 'Cookie'); }
+  const accessError = await boardReadAccess(c.env.DB, board, actor?.id ?? null);
+  if (accessError === 'login_required') return publicBoardLogin(c);
+  if (accessError) return c.html(notFoundPage(), 404);
   const post = await c.env.DB.prepare(
-    `SELECT id,slug,title,excerpt,body,image_key,image_alt,category,visibility,status,approval_status,published_at,created_at
+    `SELECT id,slug,title,excerpt,body,image_key,image_alt,category,visibility,author_user_id,status,approval_status,published_at,created_at
      FROM posts WHERE board=? AND slug=? AND deleted_at IS NULL AND approval_status='approved'
        AND ((status='published' AND (published_at IS NULL OR published_at<=?)) OR (status='scheduled' AND scheduled_at<=?))`,
   ).bind(board.slug, c.req.param('postSlug'), Date.now(), Date.now()).first<Record<string, unknown>>();
-  if (!post || (String(post.visibility) !== 'public' && !actor)) return c.html(notFoundPage(), 404);
+  if (!post || (String(post.visibility) === 'members' && !actor)
+    || (String(post.visibility) === 'private' && (!actor || post.author_user_id !== actor.id))) return c.html(notFoundPage(), 404);
+  if (String(post.visibility) !== 'public') { c.header('Cache-Control', 'private, no-store'); c.header('Vary', 'Cookie'); }
   const { results: comments } = await c.env.DB.prepare(
     `SELECT c.id,c.body,c.guest_name,c.created_at,u.name user_name
      FROM post_comments c LEFT JOIN users u ON u.id=c.user_id
@@ -744,13 +843,16 @@ app.post('/boards/:slug/:postSlug/comments', async (c) => {
   const board = await getBoard(c.env.DB, c.req.param('slug'));
   if (!board) return c.json({ error: 'not_found' }, 404);
   const actor = await publicBoardMember(c);
+  const accessError = await boardReadAccess(c.env.DB, board, actor?.id ?? null);
+  if (accessError) return c.json({ error: accessError }, accessError === 'login_required' ? 401 : 403);
   if (!board.comments_enabled || board.comment_access === 'disabled' || (board.comment_access === 'members' && !actor)) return c.json({ error: 'comment_forbidden' }, 403);
-  if (board.member_only && !actor) return c.json({ error: 'login_required' }, 401);
   const post = await c.env.DB.prepare(
-    `SELECT id,visibility FROM posts WHERE board=? AND slug=? AND deleted_at IS NULL AND approval_status='approved'
+    `SELECT id,visibility,author_user_id FROM posts WHERE board=? AND slug=? AND deleted_at IS NULL AND approval_status='approved'
      AND status='published' AND (published_at IS NULL OR published_at<=?)`,
-  ).bind(board.slug, c.req.param('postSlug'), Date.now()).first<{ id: number; visibility: string }>();
-  if (!post || (post.visibility !== 'public' && !actor)) return c.json({ error: 'not_found' }, 404);
+  ).bind(board.slug, c.req.param('postSlug'), Date.now()).first<{ id: number; visibility: string; author_user_id: string | null }>();
+  if (!post || (post.visibility === 'members' && !actor)
+    || (post.visibility === 'private' && (!actor || post.author_user_id !== actor.id))) return c.json({ error: 'not_found' }, 404);
+  if ((board.member_only || board.paid_access_enabled) || post.visibility !== 'public') { c.header('Cache-Control', 'private, no-store'); c.header('Vary', 'Cookie'); }
   const data = await jsonBody(c);
   const body = text(data.body, 1, 5000);
   const guestName = actor ? '' : text(data.guest_name, 1, 50);
@@ -1086,8 +1188,60 @@ app.get('/admin/boards/:slug/settings', async (c) => {
   const board = await getBoard(c.env.DB, c.req.param('slug'), true);
   if (!board) return c.html(notFoundPage(), 404);
   const tab = c.req.query('tab') || 'basic';
-  const fields = await listBoardFields(c.env.DB, board.slug, true);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardEditorPage(board, true, tab, fields)));
+  if (tab === 'access') {
+    const shopDenied = await requireModulePage(c, 'shop') || await requirePagePermission(c, 'shop.manage');
+    if (shopDenied) return shopDenied;
+  }
+  const [fields, products, mappings] = await Promise.all([
+    listBoardFields(c.env.DB, board.slug, true),
+    tab === 'access' ? c.env.DB.prepare("SELECT id,name,status,price FROM products WHERE status<>'archived' ORDER BY name,id").all<{ id: string; name: string; status: string; price: number }>() : Promise.resolve({ results: [] }),
+    tab === 'access' ? c.env.DB.prepare(`SELECT bpa.product_id,p.name product_name,p.status product_status,bpa.duration_days,bpa.enabled
+      FROM board_product_access bpa JOIN products p ON p.id=bpa.product_id WHERE bpa.board_slug=? ORDER BY p.name,p.id`).bind(board.slug).all<{ product_id: string; product_name: string; product_status: string; duration_days: number | null; enabled: number }>() : Promise.resolve({ results: [] }),
+  ]);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardEditorPage(board, true, tab, fields, products.results, mappings.results)));
+});
+app.post('/admin/boards/:slug/access-products', async (c) => {
+  const denied = await requireAdminPage(c, 'content.manage');
+  if (denied) return denied;
+  const shopDenied = await requireModulePage(c, 'shop') || await requirePagePermission(c, 'shop.manage');
+  if (shopDenied) return shopDenied;
+  if (!isSameOrigin(c)) return c.text('요청 출처를 확인해 주세요.', 403);
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.notFound();
+  const form = await c.req.parseBody();
+  const productId = typeof form.product_id === 'string' ? form.product_id.trim() : '';
+  const durationRaw = typeof form.duration_days === 'string' ? form.duration_days.trim() : '';
+  const durationDays = durationRaw ? Number(durationRaw) : null;
+  if (!productId || productId.length > 128 || (durationDays !== null && (!Number.isSafeInteger(durationDays) || durationDays < 1 || durationDays > 3650))) {
+    return c.text('상품과 이용 기간을 확인해 주세요. 이용 기간은 1~3,650일 또는 무제한으로 설정할 수 있습니다.', 400);
+  }
+  const product = await c.env.DB.prepare("SELECT id FROM products WHERE id=? AND status<>'archived'").bind(productId).first<{ id: string }>();
+  if (!product) return c.text('상품을 찾을 수 없거나 보관된 상품입니다.', 404);
+  const now = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare(`INSERT INTO board_product_access(board_slug,product_id,duration_days,enabled,created_at,updated_at)
+      VALUES(?,?,?,1,?,?) ON CONFLICT(board_slug,product_id) DO UPDATE SET duration_days=excluded.duration_days,enabled=1,updated_at=excluded.updated_at`)
+      .bind(board.slug, productId, durationDays, now, now),
+    c.env.DB.prepare('UPDATE boards SET paid_access_enabled=1,updated_at=? WHERE slug=?').bind(now, board.slug),
+    auditFor(c, 'board.access_product.enable', 'board', board.slug, { productId, durationDays }),
+  ]);
+  return c.redirect(`/admin/boards/${encodeURIComponent(board.slug)}/settings?tab=access`, 303);
+});
+app.post('/admin/boards/:slug/access-products/:productId/disable', async (c) => {
+  const denied = await requireAdminPage(c, 'content.manage');
+  if (denied) return denied;
+  const shopDenied = await requireModulePage(c, 'shop') || await requirePagePermission(c, 'shop.manage');
+  if (shopDenied) return shopDenied;
+  if (!isSameOrigin(c)) return c.text('요청 출처를 확인해 주세요.', 403);
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board) return c.notFound();
+  const productId = c.req.param('productId');
+  const now = Date.now();
+  const result = await c.env.DB.prepare('UPDATE board_product_access SET enabled=0,updated_at=? WHERE board_slug=? AND product_id=? AND enabled=1')
+    .bind(now, board.slug, productId).run();
+  if (!result.meta.changes) return c.notFound();
+  await auditFor(c, 'board.access_product.disable', 'board', board.slug, { productId }).run();
+  return c.redirect(`/admin/boards/${encodeURIComponent(board.slug)}/settings?tab=access`, 303);
 });
 app.get('/admin/boards/:slug/new', async (c) => {
   const denied = await requireAdminPage(c, 'content.manage');
@@ -1502,19 +1656,20 @@ app.post('/api/admin/boards', async (c) => {
   const data = await jsonBody(c);
   const input = boardSettingsInput(data);
   if (!input) return c.json({ error: 'invalid_input', message: '게시판 설정을 확인해 주세요.' }, 400);
+  if (input.paid_access_enabled) return c.json({ error: 'access_product_required', message: '게시판을 만든 뒤 상품을 연결해 유료 접근을 설정해 주세요.' }, 400);
   const existing = await getBoard(c.env.DB, input.slug, true);
   if (existing) return c.json({ error: 'duplicate_slug', message: '이미 사용 중인 게시판 ID입니다.' }, 409);
   const now = Date.now();
   await c.env.DB.prepare(
     `INSERT INTO boards(
       slug,name,board_type,description,enabled,admin_menu_posts_enabled,categories_enabled,comments_enabled,attachments_enabled,
-      private_enabled,member_only,search_enabled,write_access,comment_access,approval_policy,
+      private_enabled,member_only,paid_access_enabled,search_enabled,write_access,comment_access,approval_policy,
       posts_per_page,default_sort,date_format,editor_type,max_attachment_bytes,captcha_enabled,
       seo_title,seo_description,created_at,updated_at
-    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).bind(
     input.slug,input.name,input.board_type,input.description,input.enabled,input.admin_menu_posts_enabled,input.categories_enabled,
-    input.comments_enabled,input.attachments_enabled,input.private_enabled,input.member_only,
+    input.comments_enabled,input.attachments_enabled,input.private_enabled,input.member_only,input.paid_access_enabled,
     input.search_enabled,input.write_access,input.comment_access,input.approval_policy,
     input.posts_per_page,input.default_sort,input.date_format,input.editor_type,input.max_attachment_bytes,
     input.captcha_enabled,input.seo_title,input.seo_description,now,now,
@@ -1529,21 +1684,33 @@ app.patch('/api/admin/boards/:slug', async (c) => {
   if (!current) return c.json({ error: 'not_found' }, 404);
   const input = boardSettingsInput(await jsonBody(c), current);
   if (!input || input.slug !== current.slug) return c.json({ error: 'invalid_input', message: '게시판 설정을 확인해 주세요.' }, 400);
+  if (input.paid_access_enabled !== current.paid_access_enabled) {
+    const commerceDenied = requireApiPermission(c, 'shop.manage');
+    if (commerceDenied) return commerceDenied;
+  }
+  if (input.paid_access_enabled && !current.paid_access_enabled) {
+    const mapping = await c.env.DB.prepare('SELECT 1 FROM board_product_access WHERE board_slug=? AND enabled=1 LIMIT 1').bind(current.slug).first();
+    if (!mapping) return c.json({ error: 'access_product_required', message: '유료 접근을 켜려면 먼저 상품·유료 접근 탭에서 상품을 연결해 주세요.' }, 400);
+  }
   const now = Date.now();
-  await c.env.DB.prepare(
+  const statements = [c.env.DB.prepare(
     `UPDATE boards SET name=?,board_type=?,description=?,enabled=?,categories_enabled=?,comments_enabled=?,
       admin_menu_posts_enabled=?,
-      attachments_enabled=?,private_enabled=?,member_only=?,search_enabled=?,write_access=?,comment_access=?,
+      attachments_enabled=?,private_enabled=?,member_only=?,paid_access_enabled=?,search_enabled=?,write_access=?,comment_access=?,
       approval_policy=?,posts_per_page=?,default_sort=?,date_format=?,editor_type=?,max_attachment_bytes=?,
       captcha_enabled=?,seo_title=?,seo_description=?,updated_at=? WHERE slug=?`,
   ).bind(
     input.name,input.board_type,input.description,input.enabled,input.categories_enabled,input.comments_enabled,
-    input.admin_menu_posts_enabled,input.attachments_enabled,input.private_enabled,input.member_only,input.search_enabled,input.write_access,
+    input.admin_menu_posts_enabled,input.attachments_enabled,input.private_enabled,input.member_only,input.paid_access_enabled,input.search_enabled,input.write_access,
     input.comment_access,input.approval_policy,input.posts_per_page,input.default_sort,input.date_format,
     input.editor_type,input.max_attachment_bytes,input.captcha_enabled,input.seo_title,input.seo_description,
     now,current.slug,
-  ).run();
-  await auditFor(c, 'board.update', 'board', current.slug, { fields: Object.keys(input) }).run();
+  )];
+  if (!input.paid_access_enabled && current.paid_access_enabled) {
+    statements.push(c.env.DB.prepare('UPDATE board_product_access SET enabled=0,updated_at=? WHERE board_slug=? AND enabled=1').bind(now, current.slug));
+  }
+  statements.push(auditFor(c, 'board.update', 'board', current.slug, { fields: Object.keys(input) }));
+  await c.env.DB.batch(statements);
   return c.json({ ok: true });
 });
 app.get('/api/admin/boards/:slug/fields', async (c) => {

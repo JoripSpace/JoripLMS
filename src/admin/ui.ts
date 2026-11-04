@@ -504,7 +504,7 @@ export function adminModuleToggle(name: string, checked: boolean, label: string,
 }
 
 function boardCheck(name: string, checked: boolean) {
-  const label = name === 'show_public' ? '공개 API에 표시' : name === 'categories_enabled' ? '카테고리 사용' : name === 'comments_enabled' ? '댓글 사용' : name === 'attachments_enabled' ? '첨부파일 사용' : name === 'private_enabled' ? '비밀글 사용' : name === 'member_only' ? '회원 전용' : name === 'search_enabled' ? '검색 사용' : name === 'captcha_enabled' ? '비회원 CAPTCHA 사용' : name === 'admin_menu_posts_enabled' ? '관리자 메뉴에 게시글 표시' : name === 'enabled' ? '게시판 사용' : name === 'required' ? '필수 입력' : '사용';
+  const label = name === 'show_public' ? '공개 API에 표시' : name === 'categories_enabled' ? '카테고리 사용' : name === 'comments_enabled' ? '댓글 사용' : name === 'attachments_enabled' ? '첨부파일 사용' : name === 'private_enabled' ? '비밀글 사용' : name === 'member_only' ? '회원 전용' : name === 'paid_access_enabled' ? '상품 구매 회원만 접근' : name === 'search_enabled' ? '검색 사용' : name === 'captcha_enabled' ? '비회원 CAPTCHA 사용' : name === 'admin_menu_posts_enabled' ? '관리자 메뉴에 게시글 표시' : name === 'enabled' ? '게시판 사용' : name === 'required' ? '필수 입력' : '사용';
   return adminToggle(name, checked, label);
 }
 
@@ -587,6 +587,7 @@ function legacyAdminBoardEditorPage(board?: BoardRow, settings = false) {
 const boardSettingsTabs = [
   ['basic', '기본 설정'],
   ['permissions', '권한 설정'],
+  ['access', '상품·유료 접근'],
   ['features', '기능 설정'],
   ['display', '표시·정렬'],
   ['fields', '입력 필드'],
@@ -612,11 +613,42 @@ function boardSettingsTabNav(slug: string, tab: string, drawer = false) {
   })}</nav>`;
 }
 
-function boardSettingsForm(board: BoardRow, tab: string) {
+function boardProductAccessPanel(
+  board: BoardRow,
+  products?: Array<{ id: string; name: string; status: string; price: number }>,
+  mappings: Array<{ product_id: string; product_name: string; product_status: string; duration_days: number | null; enabled: number }> = [],
+) {
+  if (!products) return html`<div class="notice compact-notice">상품 연결은 게시판 설정 전체 화면에서 관리할 수 있습니다. <a href=${`/admin/boards/${encodeURIComponent(board.slug)}/settings?tab=access`}>전체 화면 열기</a></div>`;
+  const available = products.filter((product) => !mappings.some((mapping) => mapping.product_id === product.id && mapping.enabled));
+  return html`<div class="board-access-panel">
+    <div class="board-settings-section-head"><div><h3>상품 구매로 게시판 이용권 발급</h3><p class="muted">상품을 결제한 회원 계정에 이 게시판의 이용권을 발급합니다. 결제 검증 후 적용되며, 전액 환불 시 회수합니다.</p></div></div>
+    <p class="notice compact-notice">${board.paid_access_enabled ? '유료 접근이 켜져 있습니다. 활성 상품 연결을 해제해도 이미 발급된 이용권은 만료 또는 전액 환불 전까지 유지됩니다.' : '상품을 연결하면 유료 접근이 자동으로 켜집니다.'} 이용권 상품은 로그인한 회원이 옵션 없이 한 개씩 구매해야 합니다.</p>
+    ${mappings.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>상품</th><th>상태</th><th>이용 기간</th><th>관리</th></tr></thead><tbody>${mappings.map((mapping) => html`<tr>
+      <td data-label="상품"><div class="table-title"><strong>${mapping.product_name}</strong><small>${mapping.product_status === 'active' ? '판매 중' : mapping.product_status === 'draft' ? '준비 중' : '판매 중지'}</small></div></td>
+      <td data-label="상태"><span class=${`publish-state ${mapping.enabled ? 'on' : 'off'}`}>${mapping.enabled ? '연결 중' : '연결 해제'}</span></td>
+      <td data-label="이용 기간"><form class="table-row-actions" method="post" action=${`/admin/boards/${encodeURIComponent(board.slug)}/access-products`}><input type="hidden" name="product_id" value=${mapping.product_id}/><input aria-label="${mapping.product_name} 이용 기간(일)" name="duration_days" type="number" min="1" max="3650" value=${mapping.duration_days ?? ''} placeholder="무제한"/><button class="button ghost small" type="submit">${mapping.enabled ? '기간 저장' : '다시 연결'}</button></form></td>
+      <td data-label="관리"><div class="table-row-actions">${mapping.enabled ? html`<form method="post" action=${`/admin/boards/${encodeURIComponent(board.slug)}/access-products/${encodeURIComponent(mapping.product_id)}/disable`}><button class="button ghost small" type="submit">연결 해제</button></form>` : ''}</div></td>
+    </tr>`)}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>연결한 상품이 없습니다.</strong><p>상품을 연결하면 결제 완료 후 이용권을 자동으로 발급합니다.</p></div>`}
+    <form class="panel editor-panel" method="post" action=${`/admin/boards/${encodeURIComponent(board.slug)}/access-products`}>
+      <h4>상품 연결 추가</h4>
+      <div class="field-grid board-settings-grid"><div class="field"><label for=${`board-access-product-${board.slug}`}>상품</label><select id=${`board-access-product-${board.slug}`} name="product_id" required><option value="">상품 선택</option>${available.map((product) => html`<option value=${product.id}>${product.name} · ${product.price.toLocaleString('ko-KR')}원</option>`)}</select></div>
+        <div class="field"><label for=${`board-access-duration-${board.slug}`}>이용 기간(일)</label><input id=${`board-access-duration-${board.slug}`} name="duration_days" type="number" min="1" max="3650" placeholder="비워두면 무제한"/><small>구매 시점부터 1~3,650일. 비우면 기간 제한이 없습니다.</small></div></div>
+      <div class="form-actions"><button class="button" type="submit" ${available.length ? '' : 'disabled'}>상품 연결</button>${available.length ? '' : html`<span class="muted">연결할 수 있는 상품이 없습니다. 상품을 먼저 등록하거나 기존 연결을 해제해 주세요.</span>`}</div>
+    </form>
+  </div>`;
+}
+
+function boardSettingsForm(
+  board: BoardRow,
+  tab: string,
+  products?: Array<{ id: string; name: string; status: string; price: number }>,
+  mappings: Array<{ product_id: string; product_name: string; product_status: string; duration_days: number | null; enabled: number }> = [],
+) {
   const actions = html`<div class="form-actions board-settings-actions"><button class="button" type="submit">변경사항 저장</button><div class="form-message" data-form-message></div></div>`;
   const formStart = html`<form data-admin-board-form data-id=${board.slug} data-tab=${tab}>`;
   const controlId = (name: string) => `board-${board.slug}-${tab}-${name}`;
-  if (tab === 'permissions') return html`${formStart}<div class="field-grid board-settings-grid"><div class="field"><label for=${controlId('write-access')}>글 작성 권한</label><select id=${controlId('write-access')} name="write_access">${Object.entries(boardAccessLabels).map(([value, label]) => html`<option value="${value}"${board.write_access === value ? html` selected` : ''}>${label}</option>`)}</select></div><div class="field"><label for=${controlId('comment-access')}>댓글 작성 권한</label><select id=${controlId('comment-access')} name="comment_access"><option value="disabled"${board.comment_access === 'disabled' ? html` selected` : ''}>사용 안 함</option><option value="members"${board.comment_access === 'members' ? html` selected` : ''}>회원</option><option value="public"${board.comment_access === 'public' ? html` selected` : ''}>회원·비회원</option></select></div><div class="field"><label for=${controlId('approval-policy')}>승인 정책</label><select id=${controlId('approval-policy')} name="approval_policy"><option value="none"${board.approval_policy === 'none' ? html` selected` : ''}>자동 승인</option><option value="guest"${board.approval_policy === 'guest' ? html` selected` : ''}>비회원만 승인 대기</option><option value="all"${board.approval_policy === 'all' ? html` selected` : ''}>모두 승인 대기</option></select></div><div class="field field-checkbox-stack"><label>게시판 접근</label>${boardCheck('member_only', Boolean(board.member_only))}${boardCheck('private_enabled', Boolean(board.private_enabled))}</div><div class="field field-checkbox-stack"><label>작성 보안</label>${boardCheck('captcha_enabled', Boolean(board.captcha_enabled ?? 1))}<small>비회원 글 작성 시 산술 CAPTCHA를 요구합니다.</small></div></div>${actions}</form>`;
+  if (tab === 'access') return boardProductAccessPanel(board, products, mappings);
+  if (tab === 'permissions') return html`${formStart}<div class="field-grid board-settings-grid"><div class="field"><label for=${controlId('write-access')}>글 작성 권한</label><select id=${controlId('write-access')} name="write_access">${Object.entries(boardAccessLabels).map(([value, label]) => html`<option value="${value}"${board.write_access === value ? html` selected` : ''}>${label}</option>`)}</select></div><div class="field"><label for=${controlId('comment-access')}>댓글 작성 권한</label><select id=${controlId('comment-access')} name="comment_access"><option value="disabled"${board.comment_access === 'disabled' ? html` selected` : ''}>사용 안 함</option><option value="members"${board.comment_access === 'members' ? html` selected` : ''}>회원</option><option value="public"${board.comment_access === 'public' ? html` selected` : ''}>회원·비회원</option></select></div><div class="field"><label for=${controlId('approval-policy')}>승인 정책</label><select id=${controlId('approval-policy')} name="approval_policy"><option value="none"${board.approval_policy === 'none' ? html` selected` : ''}>자동 승인</option><option value="guest"${board.approval_policy === 'guest' ? html` selected` : ''}>비회원만 승인 대기</option><option value="all"${board.approval_policy === 'all' ? html` selected` : ''}>모두 승인 대기</option></select></div><div class="field field-checkbox-stack"><label>게시판 접근</label>${boardCheck('member_only', Boolean(board.member_only))}${boardCheck('paid_access_enabled', Boolean(board.paid_access_enabled))}${boardCheck('private_enabled', Boolean(board.private_enabled))}<small>유료 접근을 끄면 게시판 글이 공개됩니다. 상품 연결은 ‘상품·유료 접근’ 탭에서 관리합니다.</small></div><div class="field field-checkbox-stack"><label>작성 보안</label>${boardCheck('captcha_enabled', Boolean(board.captcha_enabled ?? 1))}<small>비회원 글 작성 시 산술 CAPTCHA를 요구합니다.</small></div></div>${actions}</form>`;
   if (tab === 'features') return html`${formStart}<div class="field-grid board-settings-grid">${boardCheck('categories_enabled', Boolean(board.categories_enabled ?? 1))}${boardCheck('comments_enabled', Boolean(board.comments_enabled))}${boardCheck('attachments_enabled', Boolean(board.attachments_enabled ?? 1))}${boardCheck('search_enabled', Boolean(board.search_enabled ?? 1))}<div class="field">${boardCheck('admin_menu_posts_enabled', Boolean(board.admin_menu_posts_enabled))}</div><div class="field"><label for=${controlId('editor')}>에디터 유형</label><select id=${controlId('editor')} name="editor_type"><option value="plain"${board.editor_type !== 'rich' ? html` selected` : ''}>기본 입력</option><option value="rich"${board.editor_type === 'rich' ? html` selected` : ''}>서식 입력</option></select></div><div class="field"><label for=${controlId('max-file')}>첨부파일 최대 용량</label><input id=${controlId('max-file')} name="max_attachment_bytes" type="number" min="0" max="52428800" value="${String(board.max_attachment_bytes ?? 10485760)}" required/><small>바이트 단위. 0이면 첨부파일을 사용하지 않습니다.</small></div></div>${actions}</form>`;
   if (tab === 'display') return html`${formStart}<div class="field-grid board-settings-grid"><div class="field"><label for=${controlId('page-size')}>페이지당 게시글 수</label><input id=${controlId('page-size')} name="posts_per_page" type="number" min="1" max="100" value="${String(board.posts_per_page ?? 20)}" required/></div><div class="field"><label for=${controlId('sort')}>기본 정렬</label><select id=${controlId('sort')} name="default_sort"><option value="updated_desc"${board.default_sort === 'updated_desc' ? html` selected` : ''}>최근 수정순</option><option value="created_desc"${board.default_sort === 'created_desc' ? html` selected` : ''}>최신 작성순</option><option value="display_asc"${board.default_sort === 'display_asc' ? html` selected` : ''}>정렬 순서순</option><option value="event_desc"${board.default_sort === 'event_desc' ? html` selected` : ''}>행사일 최신순</option></select></div><div class="field"><label for=${controlId('date-format')}>날짜 표시 형식</label><input id=${controlId('date-format')} name="date_format" value="${String(board.date_format ?? 'YYYY.MM.DD')}" maxlength="30"/><small>예: YYYY.MM.DD</small></div></div>${actions}</form>`;
   if (tab === 'seo') return html`${formStart}<div class="field-grid board-settings-grid"><div class="field"><label for=${controlId('seo-title')}>SEO 제목</label><input id=${controlId('seo-title')} name="seo_title" value="${String(board.seo_title ?? '')}" maxlength="100"/></div><div class="field full"><label for=${controlId('seo-description')}>SEO 설명</label><textarea id=${controlId('seo-description')} name="seo_description" maxlength="200">${String(board.seo_description ?? '')}</textarea></div></div>${actions}</form>`;
@@ -633,11 +665,18 @@ function boardFieldsPanel(board: BoardRow, fields: BoardField[]) {
   return html`<section class="board-fields-panel"><div class="board-settings-section-head"><div><h3>사용자 정의 필드</h3><p class="muted">게시판마다 필요한 입력 항목을 추가합니다. 이미 값이 저장된 필드는 키와 유형을 바꿀 수 없고, 삭제 대신 사용 중지됩니다.</p></div></div><section class="board-field-locked"><h4>공통 필드</h4><div class="board-field-locked-list"><span>제목</span><span>본문</span><span>게시 상태</span><span>대표 이미지</span></div></section><div class="board-field-list" data-board-field-list>${fields.length ? fields.map((field, index) => html`<article class="${`board-field-row ${field.enabled ? '' : 'is-disabled'}`}" draggable=${field.enabled ? 'true' : 'false'} data-field-id=${field.id}><div class="board-field-row-head"><div class="board-field-row-title"><strong>${field.field_label}</strong><code>${field.field_key}</code><span class="${`status-badge ${field.enabled ? 'is-on' : 'is-off'}`}">${field.enabled ? '사용' : '사용 안 함'}</span></div><div class="board-field-row-actions"><button class="button ghost small" type="button" data-board-field-move="up" data-field-id=${field.id} ${index === 0 ? 'disabled' : ''}>위</button><button class="button ghost small" type="button" data-board-field-move="down" data-field-id=${field.id} ${index === fields.length - 1 ? 'disabled' : ''}>아래</button></div></div><div class="board-field-row-meta"><span>${customFieldTypeLabels[field.field_type] ?? field.field_type}</span><span>${field.required ? '필수' : '선택'}</span>${field.value_count ? html`<span>사용 중인 값 ${field.value_count}개</span>` : ''}</div><details class="board-field-details"><summary>필드 편집</summary>${boardFieldForm(board.slug, field)}</details></article>`) : html`<div class="empty board-field-empty"><strong>추가한 사용자 정의 필드가 없습니다.</strong><p>아래에서 첫 번째 필드를 추가할 수 있습니다.</p></div>`}</div><section class="board-field-new"><h4>필드 추가</h4>${boardFieldForm(board.slug)}</section></section>`;
 }
 
-function boardSettingsPanels(board: BoardRow, selectedTab: string, fields: BoardField[], renderAll = false) {
+function boardSettingsPanels(
+  board: BoardRow,
+  selectedTab: string,
+  fields: BoardField[],
+  renderAll = false,
+  products?: Array<{ id: string; name: string; status: string; price: number }>,
+  mappings: Array<{ product_id: string; product_name: string; product_status: string; duration_days: number | null; enabled: number }> = [],
+) {
   const tabs = renderAll ? boardSettingsTabs.map(([value]) => value) : [selectedTab];
   return html`${tabs.map((value) => {
     const active = value === selectedTab;
-    return html`<div class="${`board-settings-panel ${active ? '' : 'is-hidden'}`}" data-board-settings-panel data-tab=${value} role="tabpanel" aria-hidden=${active ? 'false' : 'true'}>${value === 'fields' ? html`<section class="panel editor-panel">${boardFieldsPanel(board, fields)}</section>` : html`<section class="panel editor-panel">${boardSettingsForm(board, value)}</section>`}</div>`;
+    return html`<div class="${`board-settings-panel ${active ? '' : 'is-hidden'}`}" data-board-settings-panel data-tab=${value} role="tabpanel" aria-hidden=${active ? 'false' : 'true'}>${value === 'fields' ? html`<section class="panel editor-panel">${boardFieldsPanel(board, fields)}</section>` : value === 'access' ? html`<section class="panel editor-panel">${boardProductAccessPanel(board, products, mappings)}</section>` : html`<section class="panel editor-panel">${boardSettingsForm(board, value, products, mappings)}</section>`}</div>`;
   })}`;
 }
 
@@ -646,12 +685,19 @@ function boardSettingsDrawer(board: BoardRow, fields: BoardField[], tab = 'basic
   return adminDrawer(`board-settings-${board.slug}`, `${board.name} 설정`, html`${boardSettingsTabNav(board.slug, selectedTab, true)}<div class="board-settings-drawer-panels">${boardSettingsPanels(board, selectedTab, fields, true)}</div>`, open, '게시판', 'settings', board.slug);
 }
 
-export function adminBoardEditorPage(board?: BoardRow, _settings = false, tab = 'basic', fields: BoardField[] = []) {
+export function adminBoardEditorPage(
+  board?: BoardRow,
+  _settings = false,
+  tab = 'basic',
+  fields: BoardField[] = [],
+  products?: Array<{ id: string; name: string; status: string; price: number }>,
+  mappings: Array<{ product_id: string; product_name: string; product_status: string; duration_days: number | null; enabled: number }> = [],
+) {
   const editing = Boolean(board);
   const selectedTab = boardSettingsTabs.some(([value]) => value === tab) ? tab : 'basic';
   const body = !editing
     ? html`<section class="panel editor-panel"><form data-admin-board-form data-id=""><div class="field-grid board-settings-grid"><div class="field"><label for="board-name">게시판 이름</label><input id="board-name" name="name" maxlength="100" required/></div><div class="field"><label for="board-slug">게시판 ID / slug</label><input id="board-slug" name="slug" pattern="[a-z0-9-]+" maxlength="64" required/><small>영문 소문자, 숫자, 하이픈만 사용합니다.</small></div><div class="field full"><label for="board-description">게시판 설명</label><textarea id="board-description" name="description" maxlength="500"></textarea></div></div><input type="hidden" name="enabled" value="true"/><div class="form-actions"><button class="button" type="submit">게시판 만들기</button><div class="form-message" data-form-message></div></div></form></section>`
-    : boardSettingsPanels(board as BoardRow, selectedTab, fields);
+    : boardSettingsPanels(board as BoardRow, selectedTab, fields, false, products, mappings);
   const adminActive = editing ? `/admin/boards/${board?.slug}/settings` : '/admin/boards/new';
   return adminLayout(editing ? `${board?.name} 설정` : '게시판 추가', html`<div class="admin-breadcrumb"><a href="/admin/boards">게시판</a><span>/</span><span>${editing ? board?.name : '새 게시판'}</span></div><div class="admin-page-heading"><div><p class="eyebrow">${editing ? '게시판 설정' : '게시판 관리'}</p><h2>${editing ? `${board?.name} 설정` : '새 게시판 추가'}</h2><p class="muted">${editing ? '게시판의 기능을 영역별로 나누어 관리합니다.' : '게시판을 만든 뒤 권한·기능·입력 필드를 설정할 수 있습니다.'}</p></div><a class="button ghost small" href=${editing ? `/admin/boards/${board?.slug}` : '/admin/boards'}>목록으로</a></div>${editing ? boardSettingsTabNav(board?.slug || '', selectedTab) : ''}${body}`, adminActive);
 }

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { html } from 'hono/html';
 import { bodyLimit } from 'hono/body-limit';
-import { adminLayout, adminListHeading, pagination, formatDate } from '../../admin/ui.ts';
+import { adminLayout, adminListHeading, adminListFilters, adminSearchField, pagination, formatDate } from '../../admin/ui.ts';
 import { requireEnabledModule, requireModulePage, requireApiPermission } from '../../admin/access.ts';
 import { auditFor } from '../../admin/audit.ts';
 import { requireAdmin, consumeRateLimit, rateLimitKey, isSameOrigin, decryptJson, randomHex } from '../../security.ts';
@@ -71,7 +71,22 @@ export function registerApplicationForms(app:Hono<AppEnv>){
       c.env.DB.prepare(`SELECT f.*, (SELECT COUNT(*) FROM form_submissions s WHERE s.form_id=f.id) submission_count FROM forms f WHERE title LIKE ? ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).bind(`%${q}%`,size,(page-1)*size).all<FormRow & {submission_count:number}>(),
       c.env.DB.prepare('SELECT COUNT(*) count FROM forms WHERE title LIKE ?').bind(`%${q}%`).first<{count:number}>(),
     ]);
-    return c.html(adminLayout('신청 양식·접수',html`${adminListHeading('신청 양식·접수','상담과 행사 신청 항목·정원·접수기간을 관리합니다.',count?.count||0,html`<a class="button" href="/admin/forms/new">양식 추가</a>`)}<form class="panel" method="get"><label>양식 검색<input name="q" value="${q}" maxlength="100"/></label><button class="button ghost">검색</button></form><section class="panel admin-table-wrap"><table class="admin-table"><thead><tr><th>양식</th><th>종류</th><th>상태</th><th>신청</th><th>관리</th></tr></thead><tbody>${rows.results.map(row=>html`<tr><td>${row.title}<small>/${row.slug}</small></td><td>${row.kind==='event'?'행사':'상담'}</td><td>${row.enabled?'활성':'준비 중'}</td><td><a href="/admin/forms/${row.id}/submissions">${row.submission_count}건 보기</a></td><td><a href="/admin/forms/${row.id}/edit">편집</a></td></tr>`)}</tbody></table>${!rows.results.length?html`<p class="empty">등록된 양식이 없습니다.</p>`:''}${pagination('/admin/forms',{page,total:count?.count||0,pageSize:size})}</section>`,'/admin/forms'));
+    return c.html(adminLayout('신청 양식·접수', html`
+      ${adminListHeading('신청 양식·접수', '상담과 행사 신청 항목·정원·접수기간을 관리합니다.', count?.count || 0, html`<a class="button" href="/admin/forms/new">양식 추가</a>`)}
+      <section class="panel admin-list-panel">
+        ${adminListFilters('/admin/forms', adminSearchField('form-search', q, '양식명 검색', '양식 검색'), q ? '/admin/forms' : '')}
+        ${rows.results.length ? html`<div class="admin-table-wrap"><table class="admin-table">
+          <thead><tr><th>양식</th><th>종류</th><th>상태</th><th>신청</th><th>관리</th></tr></thead>
+          <tbody>${rows.results.map(row => html`<tr>
+            <td data-label="양식"><div class="table-title"><strong>${row.title}</strong><small>/${row.slug}</small></div></td>
+            <td data-label="종류">${row.kind === 'event' ? '행사' : '상담'}</td>
+            <td data-label="상태"><span class="publish-state ${row.enabled ? 'on' : 'off'}">${row.enabled ? '활성' : '준비 중'}</span></td>
+            <td data-label="신청"><a class="table-action" href="/admin/forms/${row.id}/submissions">${row.submission_count}건 보기</a></td>
+            <td data-label="관리"><a class="button ghost small" href="/admin/forms/${row.id}/edit">편집</a></td>
+          </tr>`)}</tbody>
+        </table></div>` : html`<div class="empty admin-empty"><strong>등록된 양식이 없습니다.</strong><p>새 양식을 추가해 상담·행사 접수를 시작할 수 있습니다.</p></div>`}
+        ${pagination('/admin/forms', { page, total: count?.count || 0, pageSize: size })}
+      </section>`, '/admin/forms'));
   });
   for(const route of ['/admin/forms/new','/admin/forms/:id/edit'])app.get(route,async c=>{
     const denied=await requireModulePage(c,'forms');if(denied)return denied;

@@ -6,6 +6,7 @@ import { decryptJson, isSameOrigin, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
 import { legacyOrderStatus, type OrderStatus } from './domain.ts';
 import { confirmManualPayment } from './service.ts';
+import { processCommerceAccessOutbox } from './entitlements.ts';
 import { paymentsPage, returnsPage, shippingPage, shopDashboardPage, shopSettingsPage, taxesPage, variantsPage, type EvidenceRequestRow, type PaymentEventRow, type PaymentProviderConfigRow, type ReturnOrderItemRow, type ReturnOrderRow, type ReturnRequestRow, type ShippingMethodRow, type TaxRateRow, type VariantAdminRow, type VariantProductRow } from './operations.ts';
 import { readShopSettings, shopSettingKeys, shopSettingsToRows, type ShopSettings } from './settings.ts';
 
@@ -181,6 +182,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     if(denied)return denied;
     const result=await confirmManualPayment(c.env,c.req.param('id'),c.get('adminActor').username);
     if(result.status!==200)return c.text(result.status===404?'결제 정보를 찾을 수 없습니다.':'현재 상태에서는 입금 확인을 처리할 수 없습니다.',result.status as 404|409);
+    await processCommerceAccessOutbox(c.env);
     await auditFor(c,'payment.manual.confirm','order',c.req.param('id'),{}).run();
     return c.redirect(`/admin/shop/orders/${c.req.param('id')}?payment=confirmed`,303);
   });

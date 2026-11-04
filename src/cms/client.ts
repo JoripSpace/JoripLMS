@@ -1,5 +1,6 @@
 import type {
   CmsBoard,
+  CmsBoardAccessOffer,
   CmsPaginatedResponse,
   CmsPost,
   CmsPostSummary,
@@ -13,6 +14,7 @@ import type {
 export type CmsClientOptions = {
   baseUrl: string;
   fetch?: typeof globalThis.fetch;
+  credentials?: RequestCredentials;
 };
 
 function baseUrl(value: string) {
@@ -21,11 +23,13 @@ function baseUrl(value: string) {
 
 export function createCmsClient(options: CmsClientOptions) {
   const request = options.fetch ?? globalThis.fetch;
+  const credentials = options.credentials ?? 'same-origin';
   const root = `${baseUrl(options.baseUrl)}/api/cms/v1`;
 
   async function get<T>(path: string): Promise<T> {
     const response = await request(`${root}${path}`, {
       headers: { Accept: 'application/json' },
+      credentials,
     });
     if (!response.ok) throw new Error(`cms_request_failed:${response.status}`);
     return response.json() as Promise<T>;
@@ -34,6 +38,8 @@ export function createCmsClient(options: CmsClientOptions) {
   return {
     site: () => get<CmsResponse<CmsSite>>('/site'),
     boards: () => get<CmsResponse<CmsBoard[]>>('/boards'),
+    boardAccessOffers: () => get<CmsResponse<CmsBoardAccessOffer[]>>('/board-access'),
+    myBoards: () => get<CmsResponse<CmsBoard[]>>('/boards/me'),
     posts: (board: string, options: { page?: number; pageSize?: number; q?: string; fields?: Record<string,string>; facets?: string[]; sortField?: string; sortDirection?: 'asc'|'desc' } = {}) => {
       const query = new URLSearchParams();
       if (options.page) query.set('page', String(options.page));

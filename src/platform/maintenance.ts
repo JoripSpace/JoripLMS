@@ -1,5 +1,5 @@
 import { auditStatement } from '../admin/audit.ts';
-import { processLmsOutbox } from '../modules/lms/service.ts';
+import { processCommerceAccessOutbox } from '../modules/shop/entitlements.ts';
 import { autoCompleteShippedOrders, expireReservations } from '../modules/shop/service.ts';
 import { processAccountEmailOutbox } from '../modules/users/public.ts';
 import { processInquiryEmailOutbox } from './email.ts';
@@ -73,7 +73,7 @@ export async function runMaintenance(env: Bindings, trigger: MaintenanceTrigger,
     ]);
     const orphanMedia = await deleteOrphanMedia(env, now);
     const mediaEvents = await processMediaOutbox(env);
-    const lmsEvents = await processLmsOutbox(env);
+    const commerceAccessEvents = await processCommerceAccessOutbox(env);
     const emailEvents = await processAccountEmailOutbox(env);
     const inquiryEmailEvents = await processInquiryEmailOutbox(env);
     const oldEvents = await env.DB.prepare(
@@ -89,7 +89,7 @@ export async function runMaintenance(env: Bindings, trigger: MaintenanceTrigger,
       deletedRateLimits: rateLimits.meta.changes,
       orphanMedia,
       mediaEvents: mediaEvents.completed,
-      lmsEvents: lmsEvents.completed,
+      commerceAccessEvents: commerceAccessEvents.completed,
       emailEvents: emailEvents?.completed ?? 0,
       inquiryEmailEvents: inquiryEmailEvents.completed,
       deletedOldEvents: oldEvents.meta.changes,

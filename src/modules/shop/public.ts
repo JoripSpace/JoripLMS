@@ -4,7 +4,7 @@ import { html } from "hono/html";
 import { hashOpaqueToken, randomHex, readUserSession } from "../../security.ts";
 import { formatDate, layout } from "../../site.ts";
 import type { AppEnv } from "../../types.ts";
-import { processLmsOutbox } from "../lms/service.ts";
+import { processCommerceAccessOutbox } from "./entitlements.ts";
 import { orderStatusLabels, orderTotals, type OrderStatus } from "./domain.ts";
 import {
   confirmTossPayment,
@@ -712,8 +712,10 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
       orderNumber,
       amount,
     });
-    if (result.status === 200)
+    if (result.status === 200) {
+      await processCommerceAccessOutbox(c.env);
       return c.redirect(`/account/orders/${owned.id}?payment=success`, 303);
+    }
     return c.html(
       shopShell(
         "결제 확인 실패",
@@ -1138,8 +1140,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
       return c.json({ error: "invalid_json" }, 400);
     }
     const result = await processPaymentWebhook(c.env, event, raw);
-    if (result.status === 200 && c.get("enabledModuleIds").has("shop-lms"))
-      await processLmsOutbox(c.env);
+    if (result.status === 200) await processCommerceAccessOutbox(c.env);
     return c.json(result.body, result.status as 200 | 400 | 422);
   });
   app.post("/api/payments/toss/webhook", async (c) => {
@@ -1147,8 +1148,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
       transmissionId =
         c.req.header("tosspayments-webhook-transmission-id") || "";
     const result = await processTossWebhook(c.env, transmissionId, raw);
-    if (result.status === 200 && c.get("enabledModuleIds").has("shop-lms"))
-      await processLmsOutbox(c.env);
+    if (result.status === 200) await processCommerceAccessOutbox(c.env);
     return c.json(result.body, result.status as 200 | 400 | 404 | 502 | 503);
   });
 }

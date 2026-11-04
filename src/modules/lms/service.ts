@@ -1,6 +1,4 @@
-import { processOutboxBatch } from '../../platform/outbox.ts';
 import { randomHex } from '../../security.ts';
-import type { AppEnv } from '../../types.ts';
 import { periodInput } from './access.ts';
 
 export async function grantEnrollment(
@@ -70,11 +68,7 @@ export async function setEnrollmentPeriod(db:D1Database,id:string,starts:unknown
   return {status:200,body:{ok:true}};
 }
 
-export async function processLmsOutbox(env:AppEnv['Bindings']) {
-  return processOutboxBatch(env.DB,{
-    'order.paid':async event=>{
-      const rows=await env.DB.prepare(`SELECT DISTINCT o.user_id,cp.course_id,i.id order_item_id FROM orders o JOIN order_items i ON i.order_id=o.id JOIN course_products cp ON cp.product_id=i.product_id WHERE o.id=? AND o.user_id IS NOT NULL`).bind(event.aggregateId).all<{user_id:string;course_id:string;order_item_id:string}>();
-      for(const row of rows.results)await grantEnrollment(env.DB,row.user_id,row.course_id,'order',row.order_item_id,null,`${event.id}:${row.course_id}`);
-    },
-  },20);
+export async function grantCourseEnrollmentsForOrder(db:D1Database,orderId:string,eventId:string) {
+  const rows=await db.prepare(`SELECT DISTINCT o.user_id,cp.course_id,i.id order_item_id FROM orders o JOIN order_items i ON i.order_id=o.id JOIN course_products cp ON cp.product_id=i.product_id WHERE o.id=? AND o.user_id IS NOT NULL`).bind(orderId).all<{user_id:string;course_id:string;order_item_id:string}>();
+  for(const row of rows.results)await grantEnrollment(db,row.user_id,row.course_id,'order',row.order_item_id,null,`${eventId}:${row.course_id}`);
 }

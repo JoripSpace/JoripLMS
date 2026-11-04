@@ -30,12 +30,19 @@ export type CmsBoard = {
   name: string;
   type: string;
   description: string;
+  accessMode: 'public' | 'members' | 'paid';
   categoriesEnabled: boolean;
   commentsEnabled: boolean;
   searchEnabled: boolean;
   postsPerPage: number;
   seoTitle: string;
   seoDescription: string;
+};
+
+export type CmsBoardAccessOffer = {
+  board: Pick<CmsBoard, 'slug' | 'name' | 'description' | 'accessMode'>;
+  product: Pick<CmsProduct, 'id' | 'slug' | 'name' | 'description' | 'price'>;
+  durationDays: number | null;
 };
 
 export type CmsPostSummary = {

@@ -25,6 +25,7 @@ export type BoardRow = {
   attachments_enabled: number;
   private_enabled: number;
   member_only: number;
+  paid_access_enabled: number;
   search_enabled: number;
   write_access: BoardAccess;
   comment_access: CommentAccess;
@@ -76,6 +77,7 @@ export function boardSettingsInput(data: Record<string, unknown>, current?: Part
     attachments_enabled: data.attachments_enabled === undefined ? Number(current?.attachments_enabled ?? 1) : data.attachments_enabled ? 1 : 0,
     private_enabled: data.private_enabled === undefined ? Number(current?.private_enabled ?? 0) : data.private_enabled ? 1 : 0,
     member_only: data.member_only === undefined ? Number(current?.member_only ?? 0) : data.member_only ? 1 : 0,
+    paid_access_enabled: data.paid_access_enabled === undefined ? Number(current?.paid_access_enabled ?? 0) : data.paid_access_enabled ? 1 : 0,
     search_enabled: data.search_enabled === undefined ? Number(current?.search_enabled ?? 1) : data.search_enabled ? 1 : 0,
     write_access: writeAccess,
     comment_access: commentAccessValue,
@@ -94,7 +96,7 @@ export function boardSettingsInput(data: Record<string, unknown>, current?: Part
 export async function getBoard(db: D1Database, slug: string, includeDisabled = false) {
   return db.prepare(
     `SELECT slug,name,board_type,description,enabled,admin_menu_posts_enabled,categories_enabled,comments_enabled,
-      attachments_enabled,private_enabled,member_only,search_enabled,write_access,
+      attachments_enabled,private_enabled,member_only,paid_access_enabled,search_enabled,write_access,
       comment_access,approval_policy,posts_per_page,default_sort,date_format,editor_type,
       max_attachment_bytes,captcha_enabled,seo_title,seo_description,created_at,updated_at
      FROM boards WHERE slug=?${includeDisabled ? '' : ' AND enabled=1'}`,
@@ -105,7 +107,7 @@ export async function listBoards(db: D1Database, includeDisabled = true) {
   const filter = includeDisabled ? '' : ' WHERE b.enabled=1';
   const result = await db.prepare(
     `SELECT b.slug,b.name,b.board_type,b.description,b.enabled,b.admin_menu_posts_enabled,
-       b.categories_enabled,b.comments_enabled,b.attachments_enabled,b.private_enabled,b.member_only,
+       b.categories_enabled,b.comments_enabled,b.attachments_enabled,b.private_enabled,b.member_only,b.paid_access_enabled,
        b.search_enabled,b.write_access,b.comment_access,b.approval_policy,b.posts_per_page,
        b.default_sort,b.date_format,b.editor_type,b.max_attachment_bytes,b.captcha_enabled,
        b.seo_title,b.seo_description,b.created_at,b.updated_at,COALESCE(pc.post_count,0) post_count

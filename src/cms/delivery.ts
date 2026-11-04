@@ -1,5 +1,7 @@
 import { registerLearningDelivery } from '../modules/lms/delivery.ts';
 import { registerApplicationForms } from '../modules/forms/routes.ts';
+import { boardReadAccess } from '../modules/posts/access.ts';
+import { readUserSession } from '../security.ts';
 import { getPostFieldValuesBatch, listBoardFields } from '../modules/posts/fields.ts';
 import type { Hono } from 'hono';
 import { boardPostOrder, getBoard, listBoards, publicPostClause } from '../modules/posts/boards.ts';
@@ -56,6 +58,11 @@ function withDeliveryCache(c: { header(name: string, value: string): void }) {
   c.header('Cache-Control', 'public, max-age=30, s-maxage=300, stale-while-revalidate=600');
 }
 
+function withPrivateDeliveryCache(c: { header(name: string, value: string): void }) {
+  c.header('Cache-Control', 'private, no-store');
+  c.header('Vary', 'Cookie');
+}
+
 function response<T>(data: T): CmsResponse<T> {
   return { data, meta: { apiVersion: CMS_API_VERSION } };
 }
@@ -97,6 +104,7 @@ function boardContract(board: Awaited<ReturnType<typeof getBoard>> & object): Cm
     name: board.name,
     type: board.board_type,
     description: board.description,
+    accessMode: board.paid_access_enabled ? 'paid' : board.member_only ? 'members' : 'public',
     categoriesEnabled: board.categories_enabled === 1,
     commentsEnabled: board.comments_enabled === 1,
     searchEnabled: board.search_enabled === 1,
@@ -146,7 +154,7 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
     withDeliveryCache(c);
     return c.json(response({
       version: CMS_API_VERSION,
-      resources: ['site', 'boards', 'posts', 'products', 'courses', 'samples', 'me/courses', 'forms'],
+      resources: ['site', 'boards', 'boards/me', 'board-access', 'posts', 'products', 'courses', 'samples', 'me/courses', 'forms'],
     }));
   });
 
@@ -164,22 +172,58 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
   app.get('/api/cms/v1/boards', async (c) => {
     if (!c.get('enabledModuleIds').has('posts')) return c.notFound();
     const boards = (await listBoards(c.env.DB, false))
-      .filter((board) => board.member_only !== 1)
+      .filter((board) => board.member_only !== 1 && board.paid_access_enabled !== 1)
       .map(boardContract);
     withDeliveryCache(c);
     return c.json(response(boards));
   });
 
+  app.get('/api/cms/v1/boards/me', async (c) => {
+    if (!c.get('enabledModuleIds').has('posts')) return c.notFound();
+    withPrivateDeliveryCache(c);
+    const actor = await readUserSession(c);
+    if (!actor) return c.json({ error: 'login_required' }, 401);
+    const boards = (await listBoards(c.env.DB, false)).filter((board) => board.member_only || board.paid_access_enabled);
+    const accessible = [];
+    for (const board of boards) {
+      if (!await boardReadAccess(c.env.DB, board, actor.id)) accessible.push(boardContract(board));
+    }
+    return c.json(response(accessible));
+  });
+
+  app.get('/api/cms/v1/board-access', async (c) => {
+    if (!c.get('enabledModuleIds').has('posts') || !c.get('enabledModuleIds').has('shop')) return c.notFound();
+    const { results } = await c.env.DB.prepare(
+      `SELECT b.slug board_slug,b.name board_name,b.description board_description,p.id product_id,p.slug product_slug,
+         p.name product_name,p.description product_description,p.price,duration_days
+       FROM board_product_access bpa JOIN boards b ON b.slug=bpa.board_slug JOIN products p ON p.id=bpa.product_id
+       WHERE b.enabled=1 AND b.paid_access_enabled=1 AND bpa.enabled=1 AND p.status='active'
+       ORDER BY b.name,p.name,p.id`,
+    ).all<{ board_slug:string; board_name:string; board_description:string; product_id:string; product_slug:string; product_name:string; product_description:string; price:number; duration_days:number|null }>();
+    c.header('Cache-Control', 'no-store');
+    return c.json(response(results.map((item) => ({
+      board: { slug: item.board_slug, name: item.board_name, description: item.board_description, accessMode: 'paid' as const },
+      product: { id: item.product_id, slug: item.product_slug, name: item.product_name, description: item.product_description, price: item.price },
+      durationDays: item.duration_days,
+    }))));
+  });
+
   app.get('/api/cms/v1/boards/:slug/posts', async (c) => {
     if (!c.get('enabledModuleIds').has('posts')) return c.notFound();
     const board = await getBoard(c.env.DB,c.req.param('slug'));
-    if (!board || board.member_only) return c.json({ error:'not_found' },404);
+    if (!board) return c.json({ error:'not_found' },404);
+    const protectedBoard = Boolean(board.member_only || board.paid_access_enabled);
+    const actor = protectedBoard ? await readUserSession(c) : null;
+    if (protectedBoard) withPrivateDeliveryCache(c);
+    const accessError = await boardReadAccess(c.env.DB, board, actor?.id ?? null);
+    if (accessError) return c.json({ error: accessError }, accessError === 'login_required' ? 401 : 403);
     const fields = (await listBoardFields(c.env.DB,board.slug,false)).filter(field=>field.show_public);
     const fieldMap = new Map(fields.map(field=>[field.field_key,field]));
     const page = positiveInteger(c.req.query('page'),1,10_000);
     const pageSize = positiveInteger(c.req.query('pageSize'),board.posts_per_page,100);
     const clause = publicPostClause(board.slug);
-    const where = [clause.sql,"visibility='public'"];
+    const visibilityClause = protectedBoard ? "visibility IN ('public','members')" : "visibility='public'";
+    const where = [clause.sql,visibilityClause];
     const values: Array<string|number> = [...clause.values];
     const q = board.search_enabled ? (c.req.query('q')||'').trim().slice(0,100) : '';
     if (q) {
@@ -211,7 +255,7 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
       c.env.DB.prepare(`SELECT COUNT(*) count FROM posts WHERE ${predicate}`).bind(...values).first<{count:number}>(),
       Promise.all(facetKeys.map(async key=>{
         const rows=await c.env.DB.prepare(`SELECT DISTINCT v.value_text FROM post_field_values v JOIN posts ON posts.id=v.post_id
-          WHERE ${clause.sql} AND visibility='public' AND v.field_id=? AND v.value_text<>'' AND length(v.value_text)<=200
+          WHERE ${clause.sql} AND ${visibilityClause} AND v.field_id=? AND v.value_text<>'' AND length(v.value_text)<=200
           ORDER BY v.value_text LIMIT 200`).bind(...clause.values,fieldMap.get(key)!.id).all<{value_text:string}>();
         return [key,rows.results.map(row=>row.value_text)] as const;
       })),
@@ -226,16 +270,22 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
       data:rows.results.map(row=>({...postSummary(row,Object.fromEntries((postFields.get(row.id)||[]).map(field=>[field.field_key,field.value]))),attachmentCount:attachmentsByPost.get(row.id)||0})),
       meta:{apiVersion:CMS_API_VERSION,page,pageSize,total,totalPages:Math.max(1,Math.ceil(total/pageSize)),facets:Object.fromEntries(facetRows)},
     };
-    c.header('Cache-Control','public, max-age=0, must-revalidate');
+    if (!protectedBoard) c.header('Cache-Control','public, max-age=0, must-revalidate');
     return c.json(payload);
   });
 
   app.get('/api/cms/v1/boards/:slug/posts/:postSlug', async (c) => {
     if (!c.get('enabledModuleIds').has('posts')) return c.notFound();
     const board=await getBoard(c.env.DB,c.req.param('slug'));
-    if (!board || board.member_only) return c.json({error:'not_found'},404);
+    if (!board) return c.json({error:'not_found'},404);
+    const protectedBoard = Boolean(board.member_only || board.paid_access_enabled);
+    const actor = protectedBoard ? await readUserSession(c) : null;
+    if (protectedBoard) withPrivateDeliveryCache(c);
+    const accessError = await boardReadAccess(c.env.DB, board, actor?.id ?? null);
+    if (accessError) return c.json({error:accessError},accessError==='login_required'?401:403);
     const clause=publicPostClause(board.slug);
-    const row=await c.env.DB.prepare(`SELECT * FROM posts WHERE ${clause.sql} AND visibility='public' AND slug=? LIMIT 1`)
+    const visibilityClause = protectedBoard ? "visibility IN ('public','members')" : "visibility='public'";
+    const row=await c.env.DB.prepare(`SELECT * FROM posts WHERE ${clause.sql} AND ${visibilityClause} AND slug=? LIMIT 1`)
       .bind(...clause.values,c.req.param('postSlug')).first<PublicPostRow>();
     if (!row) return c.json({error:'not_found'},404);
     const [fields,attachments]=await Promise.all([
@@ -243,7 +293,7 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
       c.env.DB.prepare('SELECT id,original_name,mime_type,file_size FROM post_attachments WHERE post_id=? AND deleted_at IS NULL ORDER BY created_at,id')
         .bind(row.id).all<{id:string;original_name:string;mime_type:string;file_size:number}>(),
     ]);
-    c.header('Cache-Control','public, max-age=0, must-revalidate');
+    if (!protectedBoard) c.header('Cache-Control','public, max-age=0, must-revalidate');
     return c.json(response({...postDetail(row),fields:Object.fromEntries((fields.get(row.id)||[]).map(field=>[field.field_key,field.value])),attachments:attachments.results.map(file=>({name:file.original_name,url:'/media/attachments/'+encodeURIComponent(file.id),mimeType:file.mime_type,size:file.file_size}))}));
   });
 

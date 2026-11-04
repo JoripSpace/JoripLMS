@@ -39,6 +39,7 @@ import {
   requestRefund,
   transitionOrder,
 } from "./service.ts";
+import { processCommerceAccessOutbox } from "./entitlements.ts";
 import {
   readShopSettings,
   shopSettingKeys,
@@ -2305,10 +2306,12 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       event,
       JSON.stringify(event),
     );
-    if (result.status === 200)
+    if (result.status === 200) {
+      await processCommerceAccessOutbox(c.env);
       await auditFor(c, `refund.manual.${action}`, "refund", row.id, {
         amount: row.amount,
       }).run();
+    }
     return c.json(result.body, result.status as 200 | 400 | 422);
   });
   app.post("/api/admin/shop/settings", async (c) => {

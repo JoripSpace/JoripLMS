@@ -116,10 +116,27 @@ export async function createCheckout(
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
       return { status: 409, body: result };
     }
+    const { results: accessMappings } = await env.DB.prepare(
+      `SELECT bpa.product_id,bpa.board_slug,bpa.duration_days FROM board_product_access bpa
+       JOIN boards b ON b.slug=bpa.board_slug
+       WHERE bpa.enabled=1 AND b.paid_access_enabled=1 AND bpa.product_id IN (${placeholders})`,
+    ).bind(...productIds).all<{ product_id: string; board_slug: string; duration_days: number | null }>();
+    if (accessMappings.length && !userId) {
+      const result = { error: 'login_required', message: '게시판 이용권 상품은 회원 로그인 후 구매할 수 있습니다.' };
+      await completeIdempotency(env.DB, scope, idempotencyKey, 401, result);
+      return { status: 401, body: result };
+    }
+    const accessProductIds = new Set(accessMappings.map((mapping) => mapping.product_id));
+    if (input.items.some((item) => accessProductIds.has(item.productId)
+      && (item.quantity !== 1 || Boolean(item.variantId)))) {
+      const result = { error: 'invalid_access_product_quantity', message: '게시판 이용권 상품은 옵션 없이 한 개씩 주문해 주세요.' };
+      await completeIdempotency(env.DB, scope, idempotencyKey, 400, result);
+      return { status: 400, body: result };
+    }
     const pricedItems = input.items.map((item) => {
       const product = productsById.get(item.productId)!;
       const variant = item.variantId ? variantsById.get(item.variantId) : undefined;
-      return { ...item, product, variant, unitPrice: product.price + (variant?.price_adjustment ?? 0) };
+      return { ...item, product, variant, orderItemId: randomHex(16), unitPrice: product.price + (variant?.price_adjustment ?? 0) };
     });
     if (pricedItems.some((item) => (productsWithVariants.has(item.productId) && !item.variant)
       || (item.variant && (item.variant.product_id !== item.productId || item.variant.status !== 'active')))) {
@@ -183,8 +200,11 @@ export async function createCheckout(
       ...pricedItems.map((item) => env.DB.prepare(
         `INSERT INTO order_items(id,order_id,product_id,variant_id,product_sku,product_name,variant_name,unit_price,quantity,product_type,requires_shipping)
          VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-      ).bind(randomHex(16), orderId, item.product.id, item.variant?.id ?? null, item.variant?.sku ?? item.product.sku, item.product.name,
+      ).bind(item.orderItemId, orderId, item.product.id, item.variant?.id ?? null, item.variant?.sku ?? item.product.sku, item.product.name,
         item.variant ? Object.values(JSON.parse(item.variant.option_values_json) as Record<string,string>).join(' / ') : null, item.unitPrice, item.quantity,item.product.product_type,item.product.requires_shipping)),
+      ...pricedItems.flatMap((item) => accessMappings.filter((mapping) => mapping.product_id === item.product.id).map((mapping) => env.DB.prepare(
+        `INSERT INTO order_item_board_access(order_item_id,board_slug,duration_days) VALUES(?,?,?)`,
+      ).bind(item.orderItemId, mapping.board_slug, mapping.duration_days))),
       env.DB.prepare(
         `INSERT INTO payments(id,order_id,provider,provider_payment_id,status,amount,currency,environment,created_at,updated_at)
          VALUES(?,?,?,?, 'requested',?,?,?,?,?)`,
