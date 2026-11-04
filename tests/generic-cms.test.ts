@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHmac } from 'node:crypto';
 import worker from '../src/index.ts';
-import { adminSetupPage, adminOnboardingPage, adminDashboardPage } from '../src/admin/ui.ts';
+import { adminSetupPage, adminOnboardingPage, adminDashboardPage, adminContentEditorPage } from '../src/admin/ui.ts';
 import { createCmsClient, videoEmbed } from '../src/cms/client.ts';
 import type { AppEnv } from '../src/types.ts';
 function database() {
@@ -41,6 +41,14 @@ test('shared CMS screens contain generic branding and real configurable board sh
   assert.match(dashboard,/연구 노트/);assert.match(dashboard,/\/admin\/boards\/research-notes/);assert.doesNotMatch(dashboard,/합격실적/);
   assert.ok(videoEmbed('https://vimeo.com/123456/abc123').includes('h=abc123'));
   assert.equal(videoEmbed('https://youtube.com.evil.test/watch?v=VOeeNCJauZY'),'');
+});
+
+test('new CMS posts default to general posts while notice edits retain notice type',()=>{
+  const newPost=String(adminContentEditorPage('post',undefined,[],'research-notes',[],{}));
+  assert.match(newPost,/<option[^>]*value=(?:"post"|post)[^>]*selected[^>]*>일반글/);
+  assert.doesNotMatch(newPost,/<option[^>]*value=(?:"notice"|notice)[^>]*selected[^>]*>공지/);
+  const existingNotice=String(adminContentEditorPage('post',{type:'notice',title:'안내'},[],'research-notes',[],{}));
+  assert.match(existingNotice,/<option[^>]*value=(?:"notice"|notice)[^>]*selected[^>]*>공지/);
 });
 
 test('arbitrary boards support typed fields, public filters, PDFs, roles and module revocation',async()=>{
