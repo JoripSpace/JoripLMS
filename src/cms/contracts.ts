@@ -39,6 +39,7 @@ export type CmsBoard = {
 };
 
 export type CmsPostSummary = {
+  attachmentCount?: number;
   fields: Record<string,string>;
   id: number;
   slug: string;

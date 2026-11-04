@@ -70,6 +70,7 @@ test('arbitrary boards support typed fields, public filters, PDFs, roles and mod
     const client=createCmsClient({baseUrl:origin,fetch:((url,init)=>worker.request(String(url),init,env)) as typeof fetch});
     const listing=await client.posts('research-notes',{fields:{release_year:'2030'},facets:['release_year'],sortField:'release_year',sortDirection:'desc'});
     assert.equal(listing.meta.total,1);assert.equal(listing.data[0].fields.recording,payload.custom_fields.recording);
+    assert.equal(listing.data[0].attachmentCount,0);
     assert.deepEqual(listing.meta.facets.release_year,['2030']);assert.equal(listing.data[0].fields.internal_notes,undefined);
     assert.equal((await client.posts('research-notes',{q:'2030'})).meta.total,1);
     assert.equal((await request('/api/cms/v1/boards/research-notes/posts?field.internal_notes=secret')).status,400);
@@ -77,6 +78,7 @@ test('arbitrary boards support typed fields, public filters, PDFs, roles and mod
     const form=new FormData();form.set('file',new File(['%PDF-1.4\n%%EOF'],'research.pdf',{type:'application/pdf'}));
     const uploaded=await worker.request(origin+'/api/admin/boards/research-notes/posts/'+post.id+'/attachments',{method:'POST',headers:{Origin:origin,Cookie:cookie},body:form},env);
     assert.equal(uploaded.status,201,await uploaded.clone().text());const file=await uploaded.json() as any;
+    assert.equal((await client.posts('research-notes',{fields:{release_year:'2030'}})).data[0].attachmentCount,1);
     assert.equal((await client.post('research-notes',post.slug)).data.attachments?.[0].name,'research.pdf');
     assert.equal((await request(file.url)).status,200);
     for (const [role,read,write] of [['super_admin',true,true],['owner',true,true],['manager',true,true],['editor',true,true],['viewer',true,false],['support',false,false],['commerce',false,false],['instructor',false,false]] as const) {
