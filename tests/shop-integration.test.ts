@@ -27,6 +27,17 @@ test('shop 모듈이 꺼지면 공개 쇼핑몰 경로를 404로 차단한다', 
   assert.equal(response.status,404);
 });
 
+test('활성화된 회원·쇼핑 모듈의 공개 POST 경로를 허용한다', async () => {
+  const db={prepare(sql:string){return statement(sql,{setting_value:'["dashboard","users","shop"]'});}} as unknown as D1Database;
+  const env={DB:db,STORAGE:{} as R2Bucket,SESSION_HASH_SALT:'test',DATA_ENCRYPTION_KEY:'test'};
+  const account=await worker.fetch(new Request('https://example.test/account/logout',{method:'POST',headers:{origin:'https://example.test'}}),env,{} as ExecutionContext);
+  assert.equal(account.status,303);
+  assert.equal(account.headers.get('location'),'/account/login');
+  const cart=await worker.fetch(new Request('https://example.test/cart/clear',{method:'POST'}),env,{} as ExecutionContext);
+  assert.equal(cart.status,302);
+  assert.equal(cart.headers.get('location'),'/account/login');
+});
+
 test('예약 만료는 한 주문의 모든 활성 예약을 함께 해제한다', async () => {
   const batches:RecordedStatement[][]=[];
   const db={

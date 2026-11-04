@@ -150,6 +150,10 @@ function moduleForPath(path: string): string | undefined {
   if (/^\/(?:api\/)?admin\/(?:boards|comments|posts)(?:\/|$)/.test(path)
     || /^\/api\/cms\/v1\/boards(?:\/|$)/.test(path)
     || path.startsWith('/media/attachments/')) return 'posts';
+  if (/^\/account\/orders(?:\/|$)/.test(path)) return 'shop';
+  if (/^\/account(?:\/|$)/.test(path)) return 'users';
+  if (/^\/(?:shop|cart|api\/payments)(?:\/|$)/.test(path)) return 'shop';
+  if (/^\/courses(?:\/|$)/.test(path)) return 'lms';
   const content = path.match(/^\/(?:api\/)?admin\/content\/(post|faq|case)(?:\/|$)/)?.[1];
   if (content) return { post:'posts',faq:'faqs',case:'cases' }[content];
   const section = path.match(/^\/(?:api\/)?admin\/(media|inquiries|cases|faqs|settings|modules)(?:\/|$)/)?.[1];
@@ -162,8 +166,10 @@ app.use('*', async (c, next) => {
   const isAdminRequest = path === '/admin' || path.startsWith('/admin/') || path === '/api/admin' || path.startsWith('/api/admin/');
   const isCmsDeliveryRequest = path === '/api/cms/v1' || path.startsWith('/api/cms/v1/');
   const isAdminAsset = path.startsWith('/assets/') || path.startsWith('/media/') || path === '/favicon.svg' || path === '/favicon.ico' || path === '/health';
-  const blockedPublicGet = !isAdminRequest && !isCmsDeliveryRequest && !isAdminAsset && path !== '/' && c.req.method === 'GET' && !path.startsWith('/api/');
-  if (!isAdminRequest && !isCmsDeliveryRequest && !isAdminAsset && path !== '/' && !blockedPublicGet) {
+  const isPublicModuleRequest = /^\/(?:account|shop|cart|courses)(?:\/|$)/.test(path) || /^\/api\/payments(?:\/|$)/.test(path);
+  const isAllowedRequest = isAdminRequest || isCmsDeliveryRequest || isAdminAsset || isPublicModuleRequest || path === '/';
+  const blockedPublicGet = !isAllowedRequest && c.req.method === 'GET' && !path.startsWith('/api/');
+  if (!isAllowedRequest && !blockedPublicGet) {
     return c.json({ error: 'not_found' }, 404);
   }
   const needsModuleContext = isAdminRequest || isCmsDeliveryRequest
