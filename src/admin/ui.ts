@@ -98,6 +98,7 @@ function adminBrand() {
 
 const adminNavIconPaths: Record<string, string> = {
   dashboard: '<path d="M3.5 9.5 10 4l6.5 5.5"/><path d="M5.5 8.5V16h9V8.5"/><path d="M8 16v-4h4v4"/>',
+  forms: '<rect x="4.5" y="4.5" width="11" height="13" rx="1.6"/><path d="M8 4.5v-.7a1.3 1.3 0 0 1 1.3-1.3h1.4A1.3 1.3 0 0 1 12 3.8v.7"/><path d="m6.5 9.5 1 1 1.7-2M10.5 10h3m-7 3.5 1 1 1.7-2M10.5 14h3"/>',
   boards: '<rect x="3.5" y="3.5" width="13" height="13" rx="2"/><path d="M6.5 7h7M6.5 10h7M6.5 13h4.5"/>',
   media: '<rect x="3.5" y="4.5" width="13" height="11" rx="2"/><circle cx="7.2" cy="8" r="1"/><path d="m5.5 14 3.2-3 2.4 2 1.8-1.7 2.1 2.7"/>',
   users: '<circle cx="10" cy="7" r="2.8"/><path d="M4 16.5c.7-2.4 2.7-3.8 6-3.8s5.3 1.4 6 3.8"/>',
