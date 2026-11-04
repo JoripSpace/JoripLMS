@@ -5,6 +5,7 @@ export const cmsConfig = {
   adminDescription: '사이트 운영 및 콘텐츠 관리',
   adminBaseUrl: '',
   emailDomain: 'new-site.example',
+  lmsVideoProviders: ['youtube', 'vimeo'],
   modules: [
     'dashboard',
     'users',

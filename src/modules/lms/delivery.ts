@@ -2,10 +2,13 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { readUserSession, requireUser, isSameOrigin } from '../../security.ts';
 import { sanitizeRichText } from '../posts/rich-text.ts';
-import { videoEmbed } from '../../cms/video.ts';
+import { videoEmbed, type VideoProvider } from '../../cms/video.ts';
 import { canLearn, enrollmentState, type EnrollmentPeriod } from './access.ts';
 import { updateLessonProgress, grantEnrollment } from './service.ts';
 import type { AppEnv } from '../../types.ts';
+import { siteConfig } from '../../site-config.ts';
+
+const lmsVideoProviders:readonly VideoProvider[]=(siteConfig as typeof siteConfig & {lmsVideoProviders?:readonly VideoProvider[]}).lmsVideoProviders??['youtube','vimeo'];
 
 export function registerLearningDelivery(app: Hono<AppEnv>) {
   const root='/api/cms/v1';
@@ -68,7 +71,7 @@ export function registerLearningDelivery(app: Hono<AppEnv>) {
     if(!lesson.is_preview && !actor)return c.json({error:'login_required'},401);
     if(!lesson.is_preview && !canLearn(enrollment))return c.json({error:'enrollment_required',state:enrollmentState(enrollment)},403);
     const progress=enrollment&&canLearn(enrollment)?await c.env.DB.prepare('SELECT last_position,completed_at FROM lesson_progress WHERE enrollment_id=? AND lesson_id=?').bind(enrollment.id,lesson.id).first():null;
-    return c.json({data:{id:lesson.id,courseId:lesson.course_id,title:lesson.title,courseSlug:lesson.course_slug,courseTitle:lesson.course_title,bodyHtml:sanitizeRichText(lesson.content),videoUrl:videoEmbed(lesson.video_url),durationSeconds:lesson.duration_seconds,isPreview:!!lesson.is_preview,canSaveProgress:canLearn(enrollment),progress},meta:{apiVersion:'v1'}});
+    return c.json({data:{id:lesson.id,courseId:lesson.course_id,title:lesson.title,courseSlug:lesson.course_slug,courseTitle:lesson.course_title,bodyHtml:sanitizeRichText(lesson.content),videoUrl:videoEmbed(lesson.video_url,lmsVideoProviders),durationSeconds:lesson.duration_seconds,isPreview:!!lesson.is_preview,canSaveProgress:canLearn(enrollment),progress},meta:{apiVersion:'v1'}});
   });
   app.use(`${root}/me/progress/*`,bodyLimit({maxSize:4096}));
   app.post(`${root}/me/progress/:courseId/:lessonId`,async c=>{

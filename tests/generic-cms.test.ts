@@ -40,6 +40,9 @@ test('shared CMS screens contain generic branding and real configurable board sh
   const dashboard=String(adminDashboardPage({},[],{},new Set(['posts']),[{slug:'research-notes',name:'연구 노트',description:'논문과 참고 자료'}]));
   assert.match(dashboard,/연구 노트/);assert.match(dashboard,/\/admin\/boards\/research-notes/);assert.doesNotMatch(dashboard,/합격실적/);
   assert.ok(videoEmbed('https://vimeo.com/123456/abc123').includes('h=abc123'));
+  assert.ok(videoEmbed('https://www.youtube.com/watch?v=VOeeNCJauZY'));
+  assert.ok(videoEmbed('https://vimeo.com/123456', ['vimeo']));
+  assert.equal(videoEmbed('https://www.youtube.com/watch?v=VOeeNCJauZY', ['vimeo']), '');
   assert.equal(videoEmbed('https://youtube.com.evil.test/watch?v=VOeeNCJauZY'),'');
 });
 
