@@ -30,6 +30,9 @@ import {
   orderStatusGroupTabs,
   orderStatusGroups,
   orderStatusLabels,
+  paymentProviderLabel,
+  paymentStatusLabel,
+  refundStatusLabels,
   resolveOrderStatusFilter,
   type OrderStatus,
   type OrderStatusGroup,
@@ -79,6 +82,9 @@ type OrderRow = {
   created_at: number;
   item_count: number;
   user_email?: string | null;
+  provider: string;
+  payment_status: string;
+  refund_pending_amount: number;
 };
 type OrderItemRow = {
   product_name: string;
@@ -383,7 +389,8 @@ export function shopPage(
                   </td>
                   <td data-label="구매자">${item.user_email ?? "탈퇴 회원"}</td>
                   <td data-label="상태">
-                    ${orderStatusLabels[item.workflow_status]}
+                    <span class="publish-state ${["paid", "preparing", "shipped", "completed"].includes(item.workflow_status) ? "on" : "off"}">${orderStatusLabels[item.workflow_status]}</span>
+                    <small>${paymentStatusLabel(item.provider, item.payment_status, item.refund_pending_amount)}</small>
                   </td>
                   <td data-label="상품 수">${item.item_count}</td>
                   <td data-label="결제 금액">${won(item.total_amount)}</td>
@@ -892,7 +899,7 @@ function orderDetailPage(
               <div>
                 <dt>결제</dt>
                 <dd>
-                  ${item.provider} · ${item.payment_status} ·
+                  ${paymentProviderLabel(item.provider)} · ${paymentStatusLabel(item.provider, item.payment_status, item.refund_pending_amount)} ·
                   ${item.provider_payment_id ?? "-"}
                 </dd>
               </div>
@@ -1341,7 +1348,7 @@ function refundsPage(
     "취소·환불",
     html`${adminListHeading(
         "취소·환불",
-        "환불 요청과 처리 결과를 확인합니다.",
+        "PG 환불 결과와 무통장 환불 처리를 확인합니다. 무통장 환불은 실제 계좌 반환 후 완료로 표시하세요.",
         items.length,
       )}
       <section class="panel admin-list-panel">
@@ -1357,7 +1364,7 @@ function refundsPage(
                   <tr>
                     <th>주문번호</th>
                     <th>금액</th>
-                    <th>상태</th>
+                    <th>결제수단·상태</th>
                     <th>사유</th>
                     <th>요청일</th>
                     <th>처리</th>
@@ -1375,7 +1382,7 @@ function refundsPage(
                           >
                         </td>
                         <td data-label="금액">${won(item.amount)}</td>
-                        <td data-label="상태">${item.status}</td>
+                        <td data-label="결제수단·상태">${paymentProviderLabel(item.provider)}<small>${refundStatusLabels[item.status] ?? item.status}</small></td>
                         <td data-label="사유">${item.reason}</td>
                         <td data-label="요청일">
                           ${formatDate(item.created_at)}
@@ -1572,7 +1579,11 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
       const [items, count] = await Promise.all([
         c.env.DB.prepare(
-          `SELECT o.id,o.order_number,o.workflow_status,o.total_amount,o.created_at,u.email user_email,COUNT(i.id) item_count FROM orders o LEFT JOIN users u ON u.id=o.user_id LEFT JOIN order_items i ON i.order_id=o.id${where} GROUP BY o.id ORDER BY o.created_at DESC LIMIT ? OFFSET ?`,
+          `SELECT o.id,o.order_number,o.workflow_status,o.total_amount,o.created_at,u.email user_email,COUNT(i.id) item_count,
+            (SELECT p.provider FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) provider,
+            (SELECT p.status FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) payment_status,
+            (SELECT p.refund_pending_amount FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) refund_pending_amount
+           FROM orders o LEFT JOIN users u ON u.id=o.user_id LEFT JOIN order_items i ON i.order_id=o.id${where} GROUP BY o.id ORDER BY o.created_at DESC LIMIT ? OFFSET ?`,
         )
           .bind(...values, pageSize, offset)
           .all<OrderRow>(),

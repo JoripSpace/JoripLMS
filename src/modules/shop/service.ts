@@ -591,6 +591,9 @@ export async function transitionOrder(
   if (!canTransitionOrder(current.workflow_status, next) || !['preparing', 'shipped', 'completed', 'cancelled'].includes(next)) {
     return { status: 409, body: { error: 'invalid_transition' } };
   }
+  if (next === 'cancelled' && current.workflow_status !== 'pending_payment') {
+    return { status: 409, body: { error: 'refund_required', message: '결제된 주문은 취소·환불 요청 절차로 처리해 주세요.' } };
+  }
   if (next === 'shipped' && (!shipment?.carrier.trim() || !shipment.trackingNumber.trim())) {
     return { status: 400, body: { error: 'shipment_required' } };
   }

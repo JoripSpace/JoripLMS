@@ -98,6 +98,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
         (SELECT COUNT(*) FROM orders WHERE workflow_status='pending_payment') pendingPayments,
         (SELECT COUNT(*) FROM orders WHERE workflow_status IN ('paid','preparing')) preparing,
         (SELECT COUNT(*) FROM refunds WHERE status='requested') refundRequests,
+        (SELECT COUNT(*) FROM return_requests WHERE status IN ('requested','approved','collecting','received')) serviceRequests,
         (SELECT COUNT(*) FROM products WHERE status='active' AND stock_quantity-reserved_quantity<=low_stock_threshold) lowStock,
         (SELECT COUNT(*) FROM payments WHERE status='failed') failedPayments,
         (SELECT COUNT(*) FROM payment_events WHERE status='rejected') rejectedWebhooks,
@@ -109,7 +110,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     return c.html(shopDashboardPage({
       todayOrders: Number(metrics?.todayOrders || 0), todaySales: Number(metrics?.todaySales || 0),
       pendingPayments: Number(metrics?.pendingPayments || 0), preparing: Number(metrics?.preparing || 0),
-      refundRequests: Number(metrics?.refundRequests || 0), lowStock: Number(metrics?.lowStock || 0),
+      refundRequests: Number(metrics?.refundRequests || 0), serviceRequests: Number(metrics?.serviceRequests || 0), lowStock: Number(metrics?.lowStock || 0),
       failedPayments: Number(metrics?.failedPayments || 0), rejectedWebhooks: Number(metrics?.rejectedWebhooks || 0),
     }, settings, Boolean(metrics?.providerEnabled) && (settings.paymentProvider === 'webhook'
       ? Boolean(c.env.PAYMENT_WEBHOOK_SECRET)
@@ -296,9 +297,15 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'returns.manage');
     if(denied)return denied;
     const [orders,orderItems,requests]=await Promise.all([
-      c.env.DB.prepare(`SELECT id,order_number,workflow_status FROM orders WHERE workflow_status IN ('pending_payment','shipped','delivered','completed') ORDER BY created_at DESC LIMIT 200`).all<ReturnOrderRow>(),
-      c.env.DB.prepare(`SELECT i.id,i.order_id,o.order_number,i.product_name,i.variant_name,i.quantity FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.workflow_status IN ('shipped','delivered','completed') ORDER BY o.created_at DESC,i.rowid LIMIT 1000`).all<ReturnOrderItemRow>(),
-      c.env.DB.prepare(`SELECT r.id,r.order_id,o.order_number,r.request_type,r.status,r.reason_code,r.reason_detail,r.return_shipping_fee,group_concat(i.product_name||CASE WHEN i.variant_name IS NULL THEN '' ELSE ' ('||i.variant_name||')' END||' × '||ri.quantity,' / ') item_summary,r.created_at FROM return_requests r JOIN orders o ON o.id=r.order_id LEFT JOIN return_request_items ri ON ri.return_request_id=r.id LEFT JOIN order_items i ON i.id=ri.order_item_id GROUP BY r.id ORDER BY r.created_at DESC LIMIT 500`).all<ReturnRequestRow>(),
+      c.env.DB.prepare(`SELECT id,order_number,workflow_status FROM orders WHERE workflow_status IN ('pending_payment','paid','preparing','ready_to_ship','shipped','delivered','completed') ORDER BY created_at DESC LIMIT 200`).all<ReturnOrderRow>(),
+      c.env.DB.prepare(`SELECT i.id,i.order_id,o.order_number,i.product_name,i.variant_name,i.quantity FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.workflow_status IN ('pending_payment','paid','preparing','ready_to_ship','shipped','delivered','completed') ORDER BY o.created_at DESC,i.rowid LIMIT 1000`).all<ReturnOrderItemRow>(),
+      c.env.DB.prepare(`SELECT r.id,r.order_id,o.order_number,r.request_type,r.status,r.reason_code,r.reason_detail,r.return_shipping_fee,
+        (SELECT p.provider FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) provider,
+        (SELECT p.status FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) payment_status,
+        (SELECT p.refund_pending_amount FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) refund_pending_amount,
+        group_concat(i.product_name||CASE WHEN i.variant_name IS NULL THEN '' ELSE ' ('||i.variant_name||')' END||' × '||ri.quantity,' / ') item_summary,r.created_at
+        FROM return_requests r JOIN orders o ON o.id=r.order_id LEFT JOIN return_request_items ri ON ri.return_request_id=r.id LEFT JOIN order_items i ON i.id=ri.order_item_id
+        GROUP BY r.id ORDER BY CASE WHEN r.status IN ('requested','approved','collecting','received') THEN 0 ELSE 1 END,r.created_at DESC LIMIT 500`).all<ReturnRequestRow>(),
     ]);
     const state=c.req.query('status');
     return c.html(returnsPage(orders.results,orderItems.results,requests.results,state==='created'?'요청을 등록했습니다.':state==='updated'?'처리 상태를 변경했습니다.':''));
@@ -311,7 +318,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     if(!/^[a-f0-9]{32}$/.test(orderId)||(orderItemId&&!/^[a-f0-9]{32}$/.test(orderItemId))||quantity===null||!['cancel','return','exchange'].includes(requestType)||!['customer_change','damaged','wrong_item','other'].includes(reasonCode)||!reasonDetail||returnShippingFee===null)return c.text('요청 정보를 확인해 주세요.',400);
     const order=await c.env.DB.prepare(`SELECT workflow_status FROM orders WHERE id=?`).bind(orderId).first<{workflow_status:OrderStatus}>();
     if(!order)return c.notFound();
-    const eligible=requestType==='cancel'?order.workflow_status==='pending_payment':['shipped','delivered','completed'].includes(order.workflow_status);
+    const eligible=requestType==='cancel'?['pending_payment','paid','preparing','ready_to_ship'].includes(order.workflow_status):['shipped','delivered','completed'].includes(order.workflow_status);
     if(!eligible)return c.text('현재 주문 상태에서는 해당 요청을 만들 수 없습니다.',409);
     const existing=await c.env.DB.prepare(`SELECT id FROM return_requests WHERE order_id=? AND status NOT IN ('completed','rejected','cancelled')`).bind(orderId).first();
     if(existing)return c.text('처리 중인 요청이 이미 있습니다.',409);
@@ -334,14 +341,22 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     if(denied)return denied;
     const body=await c.req.parseBody(),nextStatus=String(body.status||''),reason=optionalTextValue(body.reason,500),restock=String(body.restock||'')==='1';
     if(reason===null)return c.text('처리 메모를 확인해 주세요.',400);
-    const request=await c.env.DB.prepare(`SELECT r.id,r.order_id,r.request_type,r.status,o.workflow_status FROM return_requests r JOIN orders o ON o.id=r.order_id WHERE r.id=?`).bind(c.req.param('id')).first<{id:string;order_id:string;request_type:'cancel'|'return'|'exchange';status:string;workflow_status:OrderStatus}>();
+    const request=await c.env.DB.prepare(`SELECT r.id,r.order_id,r.request_type,r.status,o.workflow_status,
+      (SELECT p.status FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) payment_status,
+      (SELECT p.amount FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) payment_amount,
+      (SELECT p.refunded_amount FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) refunded_amount,
+      (SELECT h.previous_status FROM order_status_history h WHERE h.order_id=o.id AND h.next_status IN ('cancel_requested','return_requested','exchange_requested') ORDER BY h.created_at DESC LIMIT 1) original_status
+      FROM return_requests r JOIN orders o ON o.id=r.order_id WHERE r.id=?`).bind(c.req.param('id')).first<{id:string;order_id:string;request_type:'cancel'|'return'|'exchange';status:string;workflow_status:OrderStatus;payment_status:string;payment_amount:number;refunded_amount:number;original_status:OrderStatus|null}>();
     if(!request)return c.notFound();
     const allowed:Record<string,string[]>={requested:['approved','rejected','cancelled'],approved:['collecting','completed'],collecting:['received'],received:['completed']};
     if(!allowed[request.status]?.includes(nextStatus))return c.text('허용되지 않은 상태 변경입니다.',409);
     let orderStatus:OrderStatus=request.workflow_status;
-    if(['rejected','cancelled'].includes(nextStatus))orderStatus=request.request_type==='cancel'?'pending_payment':'completed';
+    if(['rejected','cancelled'].includes(nextStatus))orderStatus=request.original_status??(request.request_type==='cancel'?'pending_payment':'completed');
     if(nextStatus==='collecting'||nextStatus==='received')orderStatus=request.request_type==='return'?'return_in_progress':'exchange_in_progress';
-    if(nextStatus==='completed')orderStatus=request.request_type==='cancel'?'cancelled':request.request_type==='return'?'returned':'exchanged';
+    if(nextStatus==='completed') {
+      if(request.request_type==='cancel'&&request.payment_status==='paid'&&request.refunded_amount<request.payment_amount)return c.text('결제 환불을 완료한 뒤 취소 요청을 마감해 주세요.',409);
+      orderStatus=request.request_type==='cancel'?(request.payment_status==='refunded'?'refunded':'cancelled'):request.request_type==='return'?'returned':'exchanged';
+    }
     const now=Date.now(),statements=[
       c.env.DB.prepare(`UPDATE return_requests SET status=?,reviewed_by=?,rejection_reason=?,updated_at=?,completed_at=? WHERE id=?`).bind(nextStatus,c.get('adminActor').username,nextStatus==='rejected'?reason||'거절':null,now,nextStatus==='completed'?now:null,request.id),
       c.env.DB.prepare(`UPDATE orders SET status=?,workflow_status=?,cancelled_at=CASE WHEN ?='cancelled' THEN ? ELSE cancelled_at END,updated_at=? WHERE id=?`).bind(legacyOrderStatus(orderStatus),orderStatus,orderStatus,now,now,request.order_id),

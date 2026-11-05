@@ -44,6 +44,53 @@ export const orderStatusLabels: Record<OrderStatus, string> = {
   failed: '결제 실패',
 };
 
+export function paymentStatusLabel(provider: string, status: string, refundPendingAmount = 0) {
+  if (refundPendingAmount > 0) return '환불 처리 중';
+  if (provider === 'manual' && status === 'requested') return '입금 대기';
+  const labels: Record<string, string> = {
+    requested: '결제 대기',
+    paid: '결제 완료',
+    failed: '결제 실패',
+    cancelled: '결제 취소',
+    refunded: '환불 완료',
+  };
+  return labels[status] ?? '상태 확인 필요';
+}
+
+export function paymentProviderLabel(provider: string) {
+  const labels: Record<string, string> = {
+    manual: '무통장 입금',
+    toss_payments_v2: '토스페이먼츠',
+    nicepay: '나이스페이',
+    webhook: '개발 결제',
+  };
+  return labels[provider] ?? '기타 결제';
+}
+
+export const returnRequestStatusLabels: Record<string, string> = {
+  requested: '검토 대기',
+  approved: '승인',
+  rejected: '거절',
+  collecting: '수거 중',
+  received: '입고·검수',
+  completed: '처리 완료',
+  cancelled: '신청 철회',
+};
+
+export const returnRequestReasonLabels: Record<string, string> = {
+  customer_change: '고객 변심',
+  damaged: '파손·불량',
+  wrong_item: '오배송',
+  other: '기타',
+};
+
+export const refundStatusLabels: Record<string, string> = {
+  requested: '환불 처리 중',
+  completed: '환불 완료',
+  failed: '환불 실패',
+  cancelled: '환불 취소',
+};
+
 const transitions: Record<OrderStatus, ReadonlySet<OrderStatus>> = {
   pending_payment: new Set(['payment_review','paid','cancel_requested','cancelled','failed']),
   payment_review: new Set(['paid','cancelled','failed']),

@@ -1,11 +1,11 @@
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
-import { hashOpaqueToken, randomHex, readUserSession } from "../../security.ts";
+import { hashOpaqueToken, isSameOrigin, randomHex, readUserSession } from "../../security.ts";
 import { formatDate, layout } from "../../site.ts";
 import type { AppEnv } from "../../types.ts";
 import { processCommerceAccessOutbox } from "./entitlements.ts";
-import { orderStatusLabels, orderTotals, type OrderStatus } from "./domain.ts";
+import { legacyOrderStatus, orderStatusLabels, orderTotals, paymentStatusLabel, returnRequestStatusLabels, type OrderStatus } from "./domain.ts";
 import { createNicePayCheckoutSignature, createNicePayEdiDate } from "./payment.ts";
 import {
   confirmNicePayPayment,
@@ -57,6 +57,20 @@ type OrderRow = {
   created_at: number;
   item_count: number;
   first_product: string;
+};
+type OrderListRow = OrderRow & {
+  provider: string;
+  payment_status: string;
+  refund_pending_amount: number;
+  request_type: string | null;
+  request_status: string | null;
+};
+type CustomerOrderRequest = {
+  request_type: "cancel" | "return" | "exchange";
+  status: string;
+  reason_code: string;
+  reason_detail: string;
+  created_at: number;
 };
 type OrderItemRow = {
   product_name: string;
@@ -394,7 +408,7 @@ function cartPage(items: CartRow[], settings: ShopSettings, message = "") {
   );
 }
 
-function ordersPage(items: OrderRow[]) {
+function ordersPage(items: OrderListRow[]) {
   return shopShell(
     "주문 내역",
     html`<div class="section-heading">
@@ -430,7 +444,10 @@ function ordersPage(items: OrderRow[]) {
                         ? "on"
                         : "off"}"
                       >${orderStatusLabels[item.workflow_status]}</span
-                    ><strong>${won(item.total_amount)}</strong>
+                    ><small class="order-payment-state">${paymentStatusLabel(item.provider, item.payment_status, item.refund_pending_amount)}</small>
+                    ${item.request_status
+                      ? html`<small>${item.request_type === "cancel" ? "취소" : item.request_type === "return" ? "반품" : "교환"} · ${returnRequestStatusLabels[item.request_status] ?? "처리 상태 확인"}</small>`
+                      : ""}<strong>${won(item.total_amount)}</strong>
                   </div></a
                 >`,
             )}
@@ -448,6 +465,7 @@ function orderDetailPage(
     discount_amount: number;
     payment_status: string;
     provider: string;
+    refund_pending_amount: number;
     reservation_expires_at: number | null;
     refunded_amount: number;
     carrier: string | null;
@@ -458,12 +476,24 @@ function orderDetailPage(
   items: OrderItemRow[],
   settings: ShopSettings,
   notes: Array<{ body: string; created_at: number }>,
+  request: CustomerOrderRequest | null,
+  notice = "",
 ) {
   const bankPending =
     order.provider === "manual" && order.payment_status === "requested";
+  const canRequestCancel = ["pending_payment", "paid", "preparing", "ready_to_ship"].includes(order.workflow_status)
+    && (order.payment_status === "requested" || (order.payment_status === "paid" && order.refunded_amount + order.refund_pending_amount < order.total_amount));
+  const canRequestReturn = ["shipped", "delivered", "completed"].includes(order.workflow_status)
+    && order.payment_status === "paid"
+    && order.refunded_amount + order.refund_pending_amount < order.total_amount;
+  const requestActive = Boolean(request && !["completed", "rejected", "cancelled"].includes(request.status));
+  const requestTypeLabel = request?.request_type === "cancel" ? "취소·환불"
+    : request?.request_type === "return" ? "반품·환불"
+      : request?.request_type === "exchange" ? "교환" : "요청";
   return shopShell(
     "주문 상세",
     html`<p class="account-links"><a href="/account/orders">주문 내역</a></p>
+      ${notice ? html`<p class="notice">${notice}</p>` : ""}
       ${bankPending
         ? html`<section class="panel">
             <div class="panel-heading"><h2>입금 안내</h2></div>
@@ -548,7 +578,7 @@ function orderDetailPage(
           </div>
           <div>
             <dt>결제 상태</dt>
-            <dd>${order.payment_status}</dd>
+            <dd>${paymentStatusLabel(order.provider, order.payment_status, order.refund_pending_amount)}</dd>
           </div>
           ${order.evidence_type
             ? html`<div>
@@ -565,6 +595,11 @@ function orderDetailPage(
                 <dt>환불 완료</dt>
                 <dd>${won(order.refunded_amount)}</dd>
               </div>`
+            : ""}${order.refund_pending_amount
+            ? html`<div>
+                <dt>환불 처리 중</dt>
+                <dd>${won(order.refund_pending_amount)}</dd>
+              </div>`
             : ""}${order.tracking_number
             ? html`<div>
                 <dt>배송</dt>
@@ -573,6 +608,40 @@ function orderDetailPage(
             : ""}
         </dl>
       </section>
+      ${request
+        ? html`<section class="panel order-request-panel">
+            <div class="panel-heading"><h2>${requestTypeLabel} 신청</h2><span class="publish-state ${requestActive ? "off" : "on"}">${returnRequestStatusLabels[request.status] ?? "처리 상태 확인"}</span></div>
+            <p>${request.reason_detail}</p>
+            <small>${formatDate(request.created_at)}</small>
+            ${request.request_type !== "cancel" && request.status === "completed"
+              ? html`<p class="muted">반품 처리가 완료되었습니다. 환불은 관리자가 별도로 처리한 뒤 결제 상태에 표시됩니다.</p>`
+              : ""}
+          </section>`
+        : ""}
+      ${!requestActive && (canRequestCancel || canRequestReturn)
+        ? html`<section class="panel order-request-panel">
+            <div class="panel-heading"><h2>${canRequestCancel ? "주문 취소·환불 요청" : "반품·환불 요청"}</h2></div>
+            <p class="muted">${canRequestCancel
+              ? "요청을 접수하면 운영자가 확인합니다. 결제된 주문은 승인 후 실제 환불이 별도로 진행됩니다."
+              : "반품 요청을 접수하면 운영자가 확인합니다. 반품 승인·검수 후 환불을 처리합니다."}</p>
+            <form method="post" action=${`/account/orders/${order.id}/requests`}>
+              <div class="field">
+                <label for="order-request-reason">요청 사유</label>
+                <select id="order-request-reason" name="reasonCode" required>
+                  <option value="customer_change">고객 변심</option>
+                  <option value="damaged">파손·불량</option>
+                  <option value="wrong_item">오배송</option>
+                  <option value="other">기타</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="order-request-detail">상세 내용</label>
+                <textarea id="order-request-detail" name="reasonDetail" maxlength="1000" required></textarea>
+              </div>
+              <button class="button ghost" type="submit">${canRequestCancel ? "취소·환불 요청 접수" : "반품·환불 요청 접수"}</button>
+            </form>
+          </section>`
+        : ""}
       ${notes.length
         ? html`<section class="panel">
             <div class="panel-heading"><h2>판매자 안내</h2></div>
@@ -1162,18 +1231,94 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
     if (!owner) return c.redirect("/account/login");
     await expireReservations(c.env.DB);
     const { results } = await c.env.DB.prepare(
-      `SELECT o.id,o.order_number,o.workflow_status,o.total_amount,o.created_at,COUNT(i.id) item_count,MIN(i.product_name) first_product FROM orders o JOIN order_items i ON i.order_id=o.id LEFT JOIN guest_order_access g ON g.order_id=o.id AND g.expires_at>? WHERE o.user_id=? OR g.token_hash=? GROUP BY o.id ORDER BY o.created_at DESC`,
+      `SELECT o.id,o.order_number,o.workflow_status,o.total_amount,o.created_at,COUNT(i.id) item_count,MIN(i.product_name) first_product,
+        (SELECT p.provider FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) provider,
+        (SELECT p.status FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) payment_status,
+        (SELECT p.refund_pending_amount FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) refund_pending_amount,
+        (SELECT r.request_type FROM return_requests r WHERE r.order_id=o.id ORDER BY r.created_at DESC LIMIT 1) request_type,
+        (SELECT r.status FROM return_requests r WHERE r.order_id=o.id ORDER BY r.created_at DESC LIMIT 1) request_status
+       FROM orders o JOIN order_items i ON i.order_id=o.id LEFT JOIN guest_order_access g ON g.order_id=o.id AND g.expires_at=? WHERE o.user_id=? OR g.token_hash=? GROUP BY o.id ORDER BY o.created_at DESC`,
     )
       .bind(Date.now(), owner.userId, owner.guestHash)
-      .all<OrderRow>();
+      .all<OrderListRow>();
     return c.html(ordersPage(results));
+  });
+  app.post("/account/orders/:id/requests", async (c) => {
+    if (!isSameOrigin(c)) return c.text("요청 출처를 확인할 수 없습니다.", 403);
+    const owner = await cartOwner(c, false);
+    if (!owner) return c.redirect("/account/login", 303);
+    const orderId = c.req.param("id");
+    if (!/^[a-f0-9]{32}$/.test(orderId)) return c.notFound();
+    const body = await c.req.parseBody();
+    const reasonCode = String(body.reasonCode || "");
+    const reasonDetail = String(body.reasonDetail || "").trim();
+    if (!['customer_change', 'damaged', 'wrong_item', 'other'].includes(reasonCode)
+      || reasonDetail.length < 2 || reasonDetail.length > 1000) {
+      return c.text("요청 사유를 확인해 주세요.", 400);
+    }
+    const order = await c.env.DB.prepare(
+      `SELECT o.workflow_status,p.status payment_status,p.amount,p.refunded_amount,p.refund_pending_amount
+       FROM orders o JOIN payments p ON p.order_id=o.id
+       WHERE o.id=? AND (o.user_id=? OR EXISTS(
+         SELECT 1 FROM guest_order_access g WHERE g.order_id=o.id AND g.token_hash=? AND g.expires_at>?
+       )) ORDER BY p.created_at DESC LIMIT 1`,
+    ).bind(orderId, owner.userId, owner.guestHash, Date.now()).first<{
+      workflow_status: OrderStatus;
+      payment_status: string;
+      amount: number;
+      refunded_amount: number;
+      refund_pending_amount: number;
+    }>();
+    if (!order) return c.notFound();
+    const hasRefundableBalance = order.amount - order.refunded_amount - order.refund_pending_amount > 0;
+    const cancelEligible = ['pending_payment', 'paid', 'preparing', 'ready_to_ship'].includes(order.workflow_status)
+      && ((order.workflow_status === 'pending_payment' && order.payment_status === 'requested')
+        || (order.payment_status === 'paid' && hasRefundableBalance));
+    const returnEligible = ['shipped', 'delivered', 'completed'].includes(order.workflow_status)
+      && order.payment_status === 'paid' && hasRefundableBalance;
+    if (!cancelEligible && !returnEligible) return c.text("현재 주문 상태에서는 요청할 수 없습니다.", 409);
+    const requestType: 'cancel' | 'return' = cancelEligible ? 'cancel' : 'return';
+    const nextStatus: OrderStatus = requestType === 'cancel' ? 'cancel_requested' : 'return_requested';
+    const { results: items } = await c.env.DB.prepare(
+      `SELECT id,quantity FROM order_items WHERE order_id=? ORDER BY rowid`,
+    ).bind(orderId).all<{ id: string; quantity: number }>();
+    if (!items.length) return c.text("주문 품목을 찾을 수 없습니다.", 409);
+    const id = randomHex(16);
+    const now = Date.now();
+    const inserted = await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO return_requests(id,order_id,request_type,status,reason_code,reason_detail,return_shipping_fee,requested_by,created_at,updated_at)
+         SELECT ?,o.id,?,'requested',?,?,0,?,?,? FROM orders o
+         WHERE o.id=? AND o.workflow_status=? AND (o.user_id=? OR EXISTS(
+           SELECT 1 FROM guest_order_access g WHERE g.order_id=o.id AND g.token_hash=? AND g.expires_at>?
+         )) AND NOT EXISTS(
+           SELECT 1 FROM return_requests r WHERE r.order_id=o.id AND r.status NOT IN ('completed','rejected','cancelled')
+         ) AND EXISTS(
+           SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.status=? AND (p.status='requested' OR p.amount>p.refunded_amount+p.refund_pending_amount)
+         )`,
+      ).bind(id, requestType, reasonCode, reasonDetail, owner.actorId ?? `guest:${owner.guestHash}`, now, now, orderId, order.workflow_status, owner.userId, owner.guestHash, now, order.payment_status),
+      ...items.map((item) => c.env.DB.prepare(
+        `INSERT INTO return_request_items(id,return_request_id,order_item_id,quantity,restock)
+         SELECT ?,?,?,?,0 WHERE EXISTS(SELECT 1 FROM return_requests WHERE id=?)`,
+      ).bind(randomHex(16), id, item.id, item.quantity, id)),
+      c.env.DB.prepare(
+        `UPDATE orders SET status=?,workflow_status=?,updated_at=? WHERE id=? AND workflow_status=? AND EXISTS(SELECT 1 FROM return_requests WHERE id=?)`,
+      ).bind(legacyOrderStatus(nextStatus), nextStatus, now, orderId, order.workflow_status, id),
+      c.env.DB.prepare(
+        `INSERT INTO order_status_history(id,order_id,previous_status,next_status,reason,actor_type,actor_id,created_at)
+         SELECT ?,o.id,o.workflow_status,?,?, 'user',?,? FROM orders o
+         WHERE o.id=? AND o.workflow_status=? AND EXISTS(SELECT 1 FROM return_requests WHERE id=?)`,
+      ).bind(randomHex(16), nextStatus, `customer_${requestType}:${reasonCode}`, owner.actorId, now, orderId, order.workflow_status, id),
+    ]);
+    if (!inserted[0]?.meta?.changes) return c.text("이미 처리 중인 요청이 있거나 주문 상태가 변경되었습니다.", 409);
+    return c.redirect(`/account/orders/${orderId}?request=received`, 303);
   });
   app.get("/account/orders/:id", async (c) => {
     const owner = await cartOwner(c, false);
     if (!owner) return c.redirect("/account/login");
-    const [order, itemResult, settings, noteResult] = await Promise.all([
+    const [order, itemResult, settings, noteResult, request] = await Promise.all([
       c.env.DB.prepare(
-        `SELECT o.id,o.order_number,o.workflow_status,o.subtotal_amount,o.shipping_amount,o.discount_amount,o.total_amount,o.created_at,o.reservation_expires_at,COUNT(i.id) item_count,MIN(i.product_name) first_product,p.provider,p.status payment_status,p.refunded_amount,s.carrier,s.tracking_number,e.request_type evidence_type,e.status evidence_status FROM orders o JOIN order_items i ON i.order_id=o.id JOIN payments p ON p.order_id=o.id LEFT JOIN shipments s ON s.order_id=o.id LEFT JOIN order_evidence_requests e ON e.order_id=o.id LEFT JOIN guest_order_access g ON g.order_id=o.id AND g.expires_at>? WHERE o.id=? AND (o.user_id=? OR g.token_hash=?) GROUP BY o.id`,
+        `SELECT o.id,o.order_number,o.workflow_status,o.subtotal_amount,o.shipping_amount,o.discount_amount,o.total_amount,o.created_at,o.reservation_expires_at,COUNT(i.id) item_count,MIN(i.product_name) first_product,p.provider,p.status payment_status,p.refunded_amount,p.refund_pending_amount,s.carrier,s.tracking_number,e.request_type evidence_type,e.status evidence_status FROM orders o JOIN order_items i ON i.order_id=o.id JOIN payments p ON p.order_id=o.id LEFT JOIN shipments s ON s.order_id=o.id LEFT JOIN order_evidence_requests e ON e.order_id=o.id LEFT JOIN guest_order_access g ON g.order_id=o.id AND g.expires_at>? WHERE o.id=? AND (o.user_id=? OR g.token_hash=?) GROUP BY o.id`,
       )
         .bind(Date.now(), c.req.param("id"), owner.userId, owner.guestHash)
         .first<
@@ -1185,6 +1330,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
             provider: string;
             reservation_expires_at: number | null;
             refunded_amount: number;
+            refund_pending_amount: number;
             carrier: string | null;
             tracking_number: string | null;
             evidence_type: string | null;
@@ -1202,7 +1348,13 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
       )
         .bind(c.req.param("id"))
         .all<{ body: string; created_at: number }>(),
+      c.env.DB.prepare(
+        `SELECT request_type,status,reason_code,reason_detail,created_at FROM return_requests WHERE order_id=? ORDER BY created_at DESC LIMIT 1`,
+      ).bind(c.req.param("id")).first<CustomerOrderRequest>(),
     ]);
+    const requestNotice = c.req.query("request") === "received"
+      ? "요청을 접수했습니다. 처리 상태는 이 주문 화면에서 확인할 수 있습니다."
+      : "";
     return order
       ? c.html(
           orderDetailPage(
@@ -1210,6 +1362,8 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
             itemResult.results,
             settings,
             noteResult.results,
+            request,
+            requestNotice,
           ),
         )
       : c.notFound();
