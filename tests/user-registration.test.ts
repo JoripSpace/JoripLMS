@@ -82,6 +82,8 @@ test('ALTCHA proof 없이 가입할 수 없고 유효한 proof는 1회만 허용
     assert.match(pageHtml, /name="password"/);
     assert.match(pageHtml, /altcha-widget/);
     assert.match(pageHtml, /auto="off"/);
+    assert.match(pageHtml, /<div class="registration-consent-row"><label class="checkbox"><input name="terms"[^>]*><span>QA 테스트 약관에 동의합니다\. \(필수\)<\/span><\/label><a class="registration-consent-view" href="\/terms"[^>]*>본문 확인<\/a><\/div>/);
+    assert.match(pageHtml, /<div class="registration-consent-row"><label class="checkbox"><input name="privacy"[^>]*><span>QA 테스트 개인정보 안내에 동의합니다\. \(필수\)<\/span><\/label><a class="registration-consent-view" href="\/privacy"[^>]*>본문 확인<\/a><\/div>/);
 
     const missingProof = await worker.fetch(signupRequest('missing@example.test'), env, context);
     assert.equal(missingProof.status, 400);
