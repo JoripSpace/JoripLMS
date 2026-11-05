@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { adminNavigation, adminModules, adminModuleGroups, buildShopNavCounts, formatAdminNavCount } from '../src/admin/modules.ts';
-import { orderGroupFilterTabs, shopPage } from '../src/modules/shop/admin.ts';
+import { orderGroupFilterTabs, productEditorPage, shopPage } from '../src/modules/shop/admin.ts';
 import { adminLayout } from '../src/site.ts';
 
 test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한다', () => {
@@ -50,6 +50,16 @@ test('쇼핑몰은 상품·주문·설정 3개 대메뉴로 나뉘고 묶음 상
   assert.doesNotMatch(output, /href=""/);
   assert.match(output, /<!-- shop-nav-count:all -->/);
   assert.match(output, /<!-- shop-nav-count:return_group -->/);
+});
+
+test('상품 등록·편집 상태 옵션의 value에는 상태 키만 저장한다', () => {
+  const create = String(shopPage([], [], 'products', 1, 0, 30, true));
+  assert.match(create, /value="draft" selected/);
+  assert.doesNotMatch(create, /value="draft selected"/);
+
+  const edit = String(productEditorPage({ id: 'qa', slug: 'qa', name: 'QA', status: 'draft' } as never));
+  assert.match(edit, /value="draft" selected/);
+  assert.doesNotMatch(edit, /value="draft selected"/);
 });
 
 test('관리자 메뉴 건수는 0을 포함해 표시하고 99를 초과하면 축약한다', () => {

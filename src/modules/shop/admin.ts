@@ -142,7 +142,7 @@ function productCreateDrawer(open: boolean) {
           ${Object.entries(productStatusLabels).map(
             ([value, label]) =>
               html`<option
-                value="${value}${value === "draft" ? html` selected` : ""}"
+                value="${value}"${value === "draft" ? html` selected` : ""}
               >
                 ${label}
               </option>`,
@@ -668,9 +668,9 @@ ${item?.seo_description ?? ""}</textarea
                     ${Object.entries(productStatusLabels).map(
                       ([value, label]) =>
                         html`<option
-                          value="${value}${item?.status === value
+                          value="${value}"${item?.status === value
                             ? html` selected`
-                            : ""}"
+                            : ""}
                         >
                           ${label}
                         </option>`,
