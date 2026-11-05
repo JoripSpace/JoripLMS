@@ -276,9 +276,15 @@ app.use('*', async (c, next) => {
   c.header('X-Frame-Options', 'DENY');
   const fontSources = path.startsWith('/admin') ? "'self' https://cdn.jsdelivr.net" : "'self'";
   const tossCheckout = path.startsWith('/shop/payments/toss/');
+  const altchaRegistrationPage = path === '/account/register';
+  const scriptSources = [
+    "'self'",
+    altchaRegistrationPage ? 'https://cdn.jsdelivr.net' : '',
+    tossCheckout ? 'https://js.tosspayments.com' : '',
+  ].filter(Boolean).join(' ');
   c.header(
     'Content-Security-Policy',
-    `default-src 'self'; img-src 'self' data:; font-src ${fontSources}; style-src 'self' 'nonce-${adminStyleNonce}'; script-src 'self'${tossCheckout ? ' https://js.tosspayments.com' : ''}; connect-src 'self'${tossCheckout ? ' https://api.tosspayments.com https://*.tosspayments.com' : ''}; frame-src ${tossCheckout ? 'https://*.tosspayments.com' : "'none'"}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
+    `default-src 'self'; img-src 'self' data:; font-src ${fontSources}; style-src 'self' 'nonce-${adminStyleNonce}'; script-src ${scriptSources}; ${altchaRegistrationPage ? "worker-src 'self' blob:; " : ''}connect-src 'self'${tossCheckout ? ' https://api.tosspayments.com https://*.tosspayments.com' : ''}; frame-src ${tossCheckout ? 'https://*.tosspayments.com' : "'none'"}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
   );
   if (path.startsWith('/admin') || path.startsWith('/api/admin') || path.startsWith('/api/inquiries')) {
     c.header('Cache-Control', 'private, no-store');
@@ -1379,7 +1385,7 @@ app.get('/admin/settings', async (c) => {
   }
   const currentSettings = await settings(c.env.DB, [
     'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
-    'registration_enabled', 'registration_message', 'terms_title', 'terms_version', 'terms_content',
+    'registration_enabled', 'registration_message', 'registration_email_verification_required', 'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',
     'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif',
     'media_duplicate_policy',
@@ -2811,7 +2817,7 @@ app.post('/api/admin/settings', async (c) => {
   const data = await jsonBody(c);
   const allowed = [
     'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
-    'registration_enabled', 'registration_message', 'terms_title', 'terms_version', 'terms_content',
+    'registration_enabled', 'registration_message', 'registration_email_verification_required', 'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',
     'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif',
     'media_duplicate_policy',
@@ -2846,6 +2852,13 @@ app.post('/api/admin/settings', async (c) => {
       ? true : ['0', 'false', 'off', ''].includes(String(raw).toLowerCase()) ? false : null;
     if (enabled === null) return c.json({ error: 'invalid_input', message: '회원가입 사용 여부를 확인해 주세요.' }, 400);
     values.registration_enabled = enabled ? '1' : '0';
+  }
+  if (fields.includes('registration_email_verification_required')) {
+    const raw = data.registration_email_verification_required;
+    const required = typeof raw === 'boolean' ? raw : ['1', 'true', 'on'].includes(String(raw).toLowerCase())
+      ? true : ['0', 'false', 'off', ''].includes(String(raw).toLowerCase()) ? false : null;
+    if (required === null) return c.json({ error: 'invalid_input', message: '이메일 인증 설정을 확인해 주세요.' }, 400);
+    values.registration_email_verification_required = required ? '1' : '0';
   }
   for (const key of ['registration_message', 'terms_title', 'terms_version', 'privacy_title', 'privacy_version']) {
     if (!fields.includes(key)) continue;

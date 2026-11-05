@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
+    "altcha-lib": "2.8.0",
     "hono": "^4.13.10"
   },
   "devDependencies": {

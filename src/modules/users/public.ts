@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { html } from 'hono/html';
+import { deriveKey } from 'altcha-lib/algorithms/web/pbkdf2';
+import { create as createAltcha, deriveHmacKeySecret, randomInt } from 'altcha-lib/frameworks/hono';
 import { moduleIsEnabled } from '../../admin/modules.ts';
 import { outboxStatement, processOutboxBatch } from '../../platform/outbox.ts';
 import {
@@ -28,6 +30,9 @@ import {
 } from './meta.ts';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const altchaChallengeLifetimeMs = 10 * 60_000;
+const altchaWidgetScript = 'https://cdn.jsdelivr.net/npm/altcha@3.5.0/dist/main/altcha.min.js';
+const altchaWidgetIntegrity = 'sha512-vKZsVsMxKNEbe1ED0ZxGSdr/gRNW2Jcq0hBHEvo3xJxbdEnHWrhgksLGnq9De3TjvBV98P/6a2mRXIyKDQMO9Q==';
 
 type UserAuthRow = {
   id: string;
@@ -59,7 +64,7 @@ type MemberSettings = Record<string, string>;
 
 async function readMemberSettings(db: D1Database): Promise<MemberSettings> {
   const keys = [
-    'registration_enabled', 'registration_message',
+    'registration_enabled', 'registration_message', 'registration_email_verification_required',
     'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',
   ];
@@ -75,6 +80,48 @@ function registrationConfigured(settings: MemberSettings) {
     && Boolean(settings.terms_content?.trim())
     && Boolean(settings.privacy_version?.trim())
     && Boolean(settings.privacy_content?.trim());
+}
+
+function emailVerificationRequired(settings: MemberSettings) {
+  return settings.registration_email_verification_required !== '0';
+}
+
+function registrationAvailable(settings: MemberSettings, c: { env: AppEnv['Bindings']; req: { url: string } }) {
+  return registrationConfigured(settings)
+    && Boolean(c.env.ALTCHA_SECRET?.trim())
+    && (!emailVerificationRequired(settings) || deliveryAvailable(c));
+}
+
+async function createRegistrationCaptcha(env: AppEnv['Bindings']) {
+  const secret = env.ALTCHA_SECRET?.trim();
+  if (!secret) return null;
+  const storeKey = async (challengeId: string) => `altcha:${await hashOpaqueToken(challengeId, env.SESSION_HASH_SALT)}`;
+  return createAltcha({
+    hmacSignatureSecret: secret,
+    hmacKeySignatureSecret: await deriveHmacKeySecret(secret),
+    createChallengeParameters: () => ({
+      algorithm: 'PBKDF2/SHA-256',
+      cost: 5_000,
+      counter: randomInt(1_000, 100),
+      expiresAt: new Date(Date.now() + altchaChallengeLifetimeMs),
+    }),
+    deriveKey,
+    store: {
+      get: async (challengeId) => {
+        const row = await env.DB.prepare(
+          'SELECT request_count FROM request_limits WHERE rate_key=? AND window_start>? AND request_count>0',
+        ).bind(await storeKey(challengeId), Date.now() - altchaChallengeLifetimeMs)
+          .first<{ request_count: number }>();
+        return Boolean(row);
+      },
+      set: async (challengeId, used) => {
+        if (used) await consumeRateLimit(env.DB, await storeKey(challengeId), 1, altchaChallengeLifetimeMs);
+      },
+      setIfAbsent: async (challengeId, used) => used
+        ? consumeRateLimit(env.DB, await storeKey(challengeId), 1, altchaChallengeLifetimeMs)
+        : false,
+    },
+  });
 }
 
 function accountShell(title: string, content: ReturnType<typeof html>) {
@@ -104,7 +151,7 @@ function registerPage(settings: MemberSettings, message = '', previewUrl = '', m
   const enabled = registrationConfigured(settings);
   const termsTitle = settings.terms_title?.trim() || '이용약관';
   const privacyTitle = settings.privacy_title?.trim() || '개인정보처리방침';
-  return accountShell('회원가입', html`<div class="account-heading"><h1>회원가입</h1><p>주문과 수강 내역을 한 곳에서 확인할 수 있습니다.</p></div>${message ? alert(message, previewUrl ? 'success' : 'error') : ''}${settings.registration_message && enabled ? html`<p class="notice">${settings.registration_message}</p>` : ''}${previewUrl ? html`<p class="preview-link"><a class="button" href=${previewUrl}>이메일 인증 계속하기</a></p>` : ''}${enabled && !previewUrl ? html`<form class="panel account-form" method="post" action="/account/register"><div class="field"><label for="register-name">이름</label><input id="register-name" name="name" value="${typeof metaValues.name === 'string' ? metaValues.name : ''}" maxlength="80" autocomplete="name" required/></div><div class="field"><label for="register-email">이메일</label><input id="register-email" name="email" value="${typeof metaValues.email === 'string' ? metaValues.email : ''}" type="email" maxlength="254" autocomplete="email" required/></div><div class="field"><label for="register-password">비밀번호</label><input id="register-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required/><small>12자 이상 입력하세요.</small></div><div class="field"><label for="register-confirm">비밀번호 확인</label><input id="register-confirm" name="passwordConfirm" type="password" minlength="12" maxlength="72" autocomplete="new-password" required/></div>${metaFields.length ? html`<div class="field-grid account-meta-fields">${registrationMetaFields(metaFields, metaValues)}</div>` : ''}<label class="checkbox"><input name="terms" type="checkbox" value="yes" required/><span><a href="/terms" target="_blank" rel="noopener">${termsTitle}</a>에 동의합니다. (필수)</span></label><label class="checkbox"><input name="privacy" type="checkbox" value="yes" required/><span><a href="/privacy" target="_blank" rel="noopener">${privacyTitle}</a>에 동의합니다. (필수)</span></label><button class="button" type="submit">가입하기</button></form>` : !previewUrl ? html`<div class="panel empty"><strong>현재 회원가입을 받지 않습니다.</strong><p>서비스 이용에 관한 문의는 운영자에게 남겨 주세요.</p></div>` : ''}<p class="account-links"><a href="/account/login">이미 계정이 있나요? 로그인</a></p>`);
+  return accountShell('회원가입', html`<div class="account-heading"><h1>회원가입</h1><p>주문과 수강 내역을 한 곳에서 확인할 수 있습니다.</p></div>${message ? alert(message, previewUrl ? 'success' : 'error') : ''}${settings.registration_message && enabled ? html`<p class="notice">${settings.registration_message}</p>` : ''}${previewUrl ? html`<p class="preview-link"><a class="button" href=${previewUrl}>이메일 인증 계속하기</a></p>` : ''}${enabled && !previewUrl ? html`<form class="panel account-form" method="post" action="/account/register"><script type="module" src=${altchaWidgetScript} integrity=${altchaWidgetIntegrity} crossorigin="anonymous"></script><div class="field"><label for="register-name">이름</label><input id="register-name" name="name" value="${typeof metaValues.name === 'string' ? metaValues.name : ''}" maxlength="80" autocomplete="name" required/></div><div class="field"><label for="register-email">이메일</label><input id="register-email" name="email" value="${typeof metaValues.email === 'string' ? metaValues.email : ''}" type="email" maxlength="254" autocomplete="email" required/></div><div class="field"><label for="register-password">비밀번호</label><input id="register-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required/><small>12자 이상 입력하세요.</small></div><div class="field"><label for="register-confirm">비밀번호 확인</label><input id="register-confirm" name="passwordConfirm" type="password" minlength="12" maxlength="72" autocomplete="new-password" required/></div><div class="field"><altcha-widget challenge="/account/altcha/challenge" language="ko" type="checkbox" auto="off"></altcha-widget></div>${metaFields.length ? html`<div class="field-grid account-meta-fields">${registrationMetaFields(metaFields, metaValues)}</div>` : ''}<label class="checkbox"><input name="terms" type="checkbox" value="yes" required/><span><a href="/terms" target="_blank" rel="noopener">${termsTitle}</a>에 동의합니다. (필수)</span></label><label class="checkbox"><input name="privacy" type="checkbox" value="yes" required/><span><a href="/privacy" target="_blank" rel="noopener">${privacyTitle}</a>에 동의합니다. (필수)</span></label><button class="button" type="submit">가입하기</button></form>` : !previewUrl ? html`<div class="panel empty"><strong>현재 회원가입을 받지 않습니다.</strong><p>서비스 이용에 관한 문의는 운영자에게 남겨 주세요.</p></div>` : ''}<p class="account-links"><a href="/account/login">이미 계정이 있나요? 로그인</a></p>`);
 }
 
 function loginPage(message = '', success = false) {
@@ -223,17 +270,41 @@ export function registerUserPublicRoutes(app: Hono<AppEnv>) {
     if (await readUserSession(c)) return c.redirect('/account');
     const settings = await readMemberSettings(c.env.DB);
     const metaFields = await listRegistrationMetaFields(c.env.DB);
-    const enabled = registrationConfigured(settings) && deliveryAvailable(c);
+    const enabled = registrationAvailable(settings, c);
     return c.html(registerPage(enabled ? settings : { ...settings, registration_enabled: '0' }, '', '', metaFields));
   });
 
-  app.post('/account/register', async (c) => {
+  app.get('/account/altcha/challenge', async (c) => {
+    if (!moduleIsEnabled('users')) return c.notFound();
+    const settings = await readMemberSettings(c.env.DB);
+    if (!registrationAvailable(settings, c)) return c.json({ error: 'registration_unavailable' }, 503);
+    if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, 'register-altcha-challenge'), 30, 15 * 60_000))) {
+      return c.json({ error: 'rate_limited' }, 429);
+    }
+    const captcha = await createRegistrationCaptcha(c.env);
+    return captcha ? captcha.challengeHandler(c) : c.json({ error: 'registration_unavailable' }, 503);
+  });
+
+  app.post('/account/register', async (c, next) => {
     if (!moduleIsEnabled('users')) return c.notFound();
     const settings = await readMemberSettings(c.env.DB);
     const metaFields = await listRegistrationMetaFields(c.env.DB);
-    const enabled = registrationConfigured(settings) && deliveryAvailable(c);
+    const enabled = registrationAvailable(settings, c);
     if (!isSameOrigin(c)) return c.html(registerPage(enabled ? settings : { ...settings, registration_enabled: '0' }, '요청 출처를 확인할 수 없습니다.', '', metaFields), 403);
     if (!enabled) return c.html(registerPage({ ...settings, registration_enabled: '0' }, '현재 회원가입을 받을 수 없습니다.', '', metaFields), 503);
+    const captcha = await createRegistrationCaptcha(c.env);
+    if (!captcha) return c.html(registerPage({ ...settings, registration_enabled: '0' }, '자동 가입 방지 설정을 확인할 수 없습니다.', '', metaFields), 503);
+    return captcha.middleware<AppEnv, '/account/register'>({ throwOnFailure: false })(c, next);
+  }, async (c) => {
+    if (!moduleIsEnabled('users')) return c.notFound();
+    const settings = await readMemberSettings(c.env.DB);
+    const metaFields = await listRegistrationMetaFields(c.env.DB);
+    const verificationRequired = emailVerificationRequired(settings);
+    const enabled = registrationAvailable(settings, c);
+    if (!enabled) return c.html(registerPage({ ...settings, registration_enabled: '0' }, '현재 회원가입을 받을 수 없습니다.', '', metaFields), 503);
+    if (!c.get('altcha')?.verification?.verified) {
+      return c.html(registerPage(settings, '자동 가입 방지 확인을 완료해 주세요.', '', metaFields), 400);
+    }
     const data = await formData(c);
     const name = typeof data.name === 'string' ? data.name.trim() : '';
     const email = normalizeEmail(data.email);
@@ -254,13 +325,15 @@ export function registerUserPublicRoutes(app: Hono<AppEnv>) {
     const id = randomHex(16);
     const now = Date.now();
     const passwordHash = await hashPassword(password);
-    const action = await actionTokenStatements(c, id, email, 'verify_email');
+    const action = verificationRequired
+      ? await actionTokenStatements(c, id, email, 'verify_email')
+      : { statements: [], actionUrl: '' };
     const metaWrites = userMetaWriteStatements(c.env.DB, 'member', id, metaFields, metaValues, true);
     await c.env.DB.batch([
       c.env.DB.prepare(
-        `INSERT INTO users(id,email,name,password_salt,password_hash,status,created_at,updated_at)
-         VALUES(?,?,?,?,?,'active',?,?)`,
-      ).bind(id, email, name, passwordHash.salt, passwordHash.hash, now, now),
+        `INSERT INTO users(id,email,name,password_salt,password_hash,status,email_verified_at,created_at,updated_at)
+         VALUES(?,?,?,?,?,'active',?,?,?)`,
+      ).bind(id, email, name, passwordHash.salt, passwordHash.hash, verificationRequired ? null : now, now, now),
       c.env.DB.prepare(
         `INSERT INTO user_consents(id,user_id,consent_type,consent_version,agreed_at)
          VALUES(?,?,?,?,?)`,
@@ -272,6 +345,7 @@ export function registerUserPublicRoutes(app: Hono<AppEnv>) {
       ...metaWrites.statements,
       ...action.statements,
     ]);
+    if (!verificationRequired) return c.redirect('/account/login?registered=1', 303);
     await processAccountEmailOutbox(c.env);
     return c.html(registerPage(settings, '인증 링크를 발급했습니다.', localRequest(c) ? action.actionUrl : '', metaFields));
   });
@@ -297,10 +371,11 @@ export function registerUserPublicRoutes(app: Hono<AppEnv>) {
     if (!moduleIsEnabled('users')) return c.notFound();
     if (await readUserSession(c)) return c.redirect('/account');
     const verified = c.req.query('verified') === '1';
+    const registered = c.req.query('registered') === '1';
     const reset = c.req.query('reset') === '1';
     return c.html(loginPage(
-      verified ? '이메일 인증이 완료되었습니다. 로그인해 주세요.' : reset ? '비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.' : '',
-      verified || reset,
+      verified ? '이메일 인증이 완료되었습니다. 로그인해 주세요.' : registered ? '가입이 완료되었습니다. 로그인해 주세요.' : reset ? '비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.' : '',
+      verified || registered || reset,
     ));
   });
 

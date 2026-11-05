@@ -20,6 +20,7 @@ export type AppEnv = {
     STORAGE: R2Bucket;
     SESSION_HASH_SALT: string;
     DATA_ENCRYPTION_KEY: string;
+    ALTCHA_SECRET?: string;
     EMAIL_DELIVERY_MODE?: 'disabled' | 'preview' | 'webhook';
     EMAIL_WEBHOOK_URL?: string;
     EMAIL_WEBHOOK_TOKEN?: string;
