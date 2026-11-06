@@ -27,8 +27,6 @@ export type AppEnv = {
     PAYMENT_WEBHOOK_SECRET?: string;
     TOSS_PAYMENTS_TEST_SECRET_KEY?: string;
     TOSS_PAYMENTS_LIVE_SECRET_KEY?: string;
-    NICEPAY_TEST_MERCHANT_KEY?: string;
-    NICEPAY_LIVE_MERCHANT_KEY?: string;
   };
   Variables: {
     adminSessionHash: string;

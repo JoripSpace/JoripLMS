@@ -118,15 +118,17 @@ export function taxesPage(settings:ShopSettings,rates:TaxRateRow[],evidence:Evid
   `,'/admin/shop/taxes');
 }
 
-export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean; tossTest: boolean; tossLive: boolean; nicepayTest?: boolean; nicepayLive?: boolean }, configs: PaymentProviderConfigRow[], events: PaymentEventRow[], message = '', requestUrl?: string) {
+export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean; tossTest: boolean; tossLive: boolean; nicepayTest?: boolean; nicepayLive?: boolean; nicepayTestClientId?: string; nicepayLiveClientId?: string }, configs: PaymentProviderConfigRow[], events: PaymentEventRow[], message = '', requestUrl?: string) {
   const webhook = configs.find(item => item.provider === 'webhook');
   const toss = configs.find(item => item.provider === 'toss_payments_v2');
   const nicepay = configs.find(item => item.provider === 'nicepay');
   const manual = configs.find(item => item.provider === 'manual');
   const tossSecret = toss?.environment === 'live' ? secrets.tossLive : secrets.tossTest;
-  const nicepaySecret = nicepay?.environment === 'live' ? secrets.nicepayLive : secrets.nicepayTest;
+  const nicepayLiveSelected = nicepay?.environment === 'live';
+  const nicepaySecret = nicepayLiveSelected ? secrets.nicepayLive : secrets.nicepayTest;
+  const nicepayClientId = nicepayLiveSelected ? secrets.nicepayLiveClientId : secrets.nicepayTestClientId;
   const tossConfigured = Boolean(toss?.enabled && toss?.public_client_key && tossSecret);
-  const nicepayConfigured = Boolean(nicepay?.enabled && nicepay?.public_client_key && nicepaySecret);
+  const nicepayConfigured = Boolean(nicepay?.enabled && nicepayClientId && nicepaySecret);
   const manualConfigured = Boolean(manual?.enabled && settings.bankName && settings.bankAccount && settings.bankHolder);
   const webhookConfigured = Boolean(webhook?.enabled && secrets.webhook);
   const tossWebhookUrl = requestUrl
@@ -174,21 +176,24 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       environment: nicepay?.environment === 'live' ? '운영 환경' : '테스트 환경',
       content: html`
         <dl class="payment-provider-facts">
-          <div><dt>가맹점 ID (MID)</dt><dd>${nicepay?.public_client_key ?? '미설정'}</dd></div>
+          <div><dt>Client ID</dt><dd>${nicepayClientId ?? nicepay?.public_client_key ?? '미설정'}</dd></div>
           <div><dt>결제 수단</dt><dd>신용카드</dd></div>
-          <div><dt>Merchant Key</dt><dd>${nicepaySecret ? '등록됨' : nicepay?.environment === 'live' ? 'NICEPAY_LIVE_MERCHANT_KEY 필요' : 'NICEPAY_TEST_MERCHANT_KEY 필요'}</dd></div>
+          <div><dt>Secret Key</dt><dd>${nicepaySecret ? '등록됨' : '미등록'}</dd></div>
           <div><dt>서버 통보 웹훅</dt><dd>미구현</dd></div>
           <div><dt>브라우저 복귀 경로</dt><dd><code>/api/payments/nicepay/return</code><small>브라우저 복귀 경로이며 웹훅 주소가 아닙니다.</small></dd></div>
         </dl>
         <form method="post" action="/admin/shop/payments/nicepay/config">
           <div class="field-grid">
             <div class="field"><label>환경</label><select name="environment"><option value="test"${nicepay?.environment !== 'live' ? html` selected` : ''}>테스트</option><option value="live"${nicepay?.environment === 'live' ? html` selected` : ''}>운영</option></select></div>
-            <div class="field"><label>가맹점 ID (MID)</label><input name="merchantId" value="${nicepay?.public_client_key ?? ''}" maxlength="10" autocomplete="off" pattern="[A-Za-z0-9]{1,10}" required/><small>Merchant Key 원문은 입력하지 마세요. 프로젝트 Secret에 등록합니다.</small></div>
+            <div class="field"><label>테스트 Client ID</label><input name="testClientId" value="${secrets.nicepayTestClientId ?? ''}" maxlength="50" autocomplete="off" placeholder="S1_… 또는 S2_…"/><small>나이스페이 개발자센터의 테스트 Client ID입니다.</small></div>
+            <div class="field"><label>테스트 Secret Key</label><input name="testSecretKey" type="password" maxlength="512" autocomplete="new-password" placeholder="${secrets.nicepayTest ? '등록됨 · 새 값 입력 시 교체' : '테스트 Secret Key 입력'}"/><small>저장 후 원문은 다시 표시되지 않습니다. 비워두면 기존 값이 유지됩니다.</small></div>
+            <div class="field"><label>운영 Client ID</label><input name="liveClientId" value="${secrets.nicepayLiveClientId ?? ''}" maxlength="50" autocomplete="off" placeholder="R1_… 또는 R2_…"/><small>운영 전환 전 나이스페이 개발자센터에서 발급받으세요.</small></div>
+            <div class="field"><label>운영 Secret Key</label><input name="liveSecretKey" type="password" maxlength="512" autocomplete="new-password" placeholder="${secrets.nicepayLive ? '등록됨 · 새 값 입력 시 교체' : '운영 Secret Key 입력'}"/><small>저장 후 원문은 다시 표시되지 않습니다. 비워두면 기존 값이 유지됩니다.</small></div>
             <div class="field"><label>사용 여부</label><select name="enabled"><option value="0"${!nicepay?.enabled ? html` selected` : ''}>비활성</option><option value="1"${nicepay?.enabled ? html` selected` : ''}>활성</option></select></div>
           </div>
           <div class="form-actions"><button class="button" type="submit">나이스페이 설정 저장</button></div>
         </form>
-        <p class="notice compact-notice">사용할 Secret: NICEPAY_TEST_MERCHANT_KEY 또는 NICEPAY_LIVE_MERCHANT_KEY</p>
+        <p class="notice compact-notice">Secret Key는 암호화해 저장하며 결제 승인과 환불 처리에 서버만 사용합니다. 테스트와 운영 키를 각각 입력할 수 있습니다.</p>
       `,
     },
     {

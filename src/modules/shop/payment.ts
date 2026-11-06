@@ -1,4 +1,4 @@
-import { randomHex } from '../../security.ts';
+import { decryptJson, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
 
 type Bindings = AppEnv['Bindings'];
@@ -43,14 +43,42 @@ type TossPayment = {
   cancels?: Array<{ transactionKey?: string; cancelStatus?: string; cancelAmount?: number }> | null;
 };
 
-type NicePayResponse = Record<string, string | undefined>;
+type NicePayResponse = {
+  resultCode?: string;
+  resultMsg?: string;
+  tid?: string;
+  cancelledTid?: string;
+  orderId?: string;
+  status?: string;
+  amount?: number | string;
+  balanceAmt?: number | string;
+  ediDate?: string;
+  signature?: string;
+  payMethod?: string;
+};
 
-function nicePayMerchantKey(env: Bindings, environment: 'test' | 'live') {
-  return environment === 'live' ? env.NICEPAY_LIVE_MERCHANT_KEY : env.NICEPAY_TEST_MERCHANT_KEY;
+export type NicePayCredentialPair = { clientId: string; secretKey: string };
+export type NicePayCredentials = Partial<Record<'test' | 'live', NicePayCredentialPair>>;
+
+export async function decryptNicePayCredentials(cipher: string | null | undefined, encryptionKey: string): Promise<NicePayCredentials> {
+  if (!cipher) return {};
+  const value = await decryptJson<unknown>(cipher, encryptionKey);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid_nicepay_credentials');
+  const result: NicePayCredentials = {};
+  for (const environment of ['test', 'live'] as const) {
+    const pair = (value as Record<string, unknown>)[environment];
+    if (!pair || typeof pair !== 'object' || Array.isArray(pair)) continue;
+    const clientId = (pair as Record<string, unknown>).clientId;
+    const secretKey = (pair as Record<string, unknown>).secretKey;
+    if (typeof clientId === 'string' && typeof secretKey === 'string') result[environment] = { clientId, secretKey };
+  }
+  return result;
 }
 
-export function createNicePayEdiDate() {
-  return new Date(Date.now() + 9 * 60 * 60_000).toISOString().replace(/\D/g, '').slice(0, 14);
+export function validNicePayClientId(environment: 'test' | 'live', clientId: string) {
+  return environment === 'test'
+    ? /^S[12]_[A-Za-z0-9_-]{8,47}$/.test(clientId)
+    : /^R[12]_[A-Za-z0-9_-]{8,47}$/.test(clientId);
 }
 
 async function nicePaySign(value: string) {
@@ -76,93 +104,43 @@ function utf8Prefix(value: string, maxBytes: number) {
   return result;
 }
 
-async function nicePayPost(url: string, fields: Record<string, string>) {
+function nicePayApiBase(environment: 'test' | 'live') {
+  return environment === 'live' ? 'https://api.nicepay.co.kr' : 'https://sandbox-api.nicepay.co.kr';
+}
+
+async function nicePayApi(environment: 'test' | 'live', credentials: NicePayCredentialPair, path: string, init: RequestInit) {
   let response: Response;
   try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-      body: new URLSearchParams(fields),
+    response = await fetch(`${nicePayApiBase(environment)}${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Basic ${btoa(`${credentials.clientId}:${credentials.secretKey}`)}`,
+        'Content-Type': 'application/json',
+        ...(init.headers || {}),
+      },
     });
   } catch {
     throw new PaymentProviderError('provider_unavailable', 502, '나이스페이 요청에 실패했습니다.');
   }
   const body = await response.json().catch(() => null) as NicePayResponse | null;
-  if (!response.ok || !body) throw new PaymentProviderError('provider_error', 502, '나이스페이 응답을 확인하지 못했습니다.');
+  if (!response.ok || !body) throw new PaymentProviderError(body?.resultCode || 'provider_error', 502, body?.resultMsg || '나이스페이 응답을 확인하지 못했습니다.');
   return body;
 }
 
-export async function createNicePayCheckoutSignature(env: Bindings, environment: 'test' | 'live', ediDate: string, merchantId: string, amount: string) {
-  const merchantKey = nicePayMerchantKey(env, environment);
-  if (!merchantKey) throw new PaymentProviderError('secret_not_configured', 503, '나이스페이 Merchant Key가 설정되지 않았습니다.');
-  return nicePaySign(`${ediDate}${merchantId}${amount}${merchantKey}`);
+export async function verifyNicePayAuthResult(secretKey: string, input: { authToken: string; clientId: string; amount: string; signature: string }) {
+  return sameSignature(await nicePaySign(`${input.authToken}${input.clientId}${input.amount}${secretKey}`), input.signature);
 }
 
-export async function verifyNicePayAuthResult(env: Bindings, environment: 'test' | 'live', input: { authToken: string; merchantId: string; amount: string; signature: string }) {
-  const merchantKey = nicePayMerchantKey(env, environment);
-  if (!merchantKey) throw new PaymentProviderError('secret_not_configured', 503, '나이스페이 Merchant Key가 설정되지 않았습니다.');
-  return sameSignature(await nicePaySign(`${input.authToken}${input.merchantId}${input.amount}${merchantKey}`), input.signature);
+export async function verifyNicePayResponseSignature(secretKey: string, input: { transactionId: string; amount: string; ediDate: string; signature: string }) {
+  return sameSignature(await nicePaySign(`${input.transactionId}${input.amount}${input.ediDate}${secretKey}`), input.signature);
 }
 
-export async function verifyNicePayApprovalSignature(env: Bindings, environment: 'test' | 'live', input: { transactionId: string; merchantId: string; amount: string; signature: string }) {
-  const merchantKey = nicePayMerchantKey(env, environment);
-  if (!merchantKey) throw new PaymentProviderError('secret_not_configured', 503, '나이스페이 Merchant Key가 설정되지 않았습니다.');
-  return sameSignature(await nicePaySign(`${input.transactionId}${input.merchantId}${input.amount}${merchantKey}`), input.signature);
-}
-
-export function isNicePayApiEndpoint(value: string, path: string) {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:'
-      && !url.port && !url.username && !url.password && !url.search && !url.hash
-      && ['dc1-api.nicepay.co.kr', 'dc2-api.nicepay.co.kr', 'webapi.nicepay.co.kr'].includes(url.hostname)
-      && url.pathname === path;
-  } catch {
-    return false;
-  }
-}
-
-export async function approveNicePayAuthorization(env: Bindings, environment: 'test' | 'live', input: {
-  endpoint: string; transactionId: string; authToken: string; merchantId: string; amount: string;
-}) {
-  const merchantKey = nicePayMerchantKey(env, environment);
-  if (!merchantKey) throw new PaymentProviderError('secret_not_configured', 503, '나이스페이 Merchant Key가 설정되지 않았습니다.');
-  if (!isNicePayApiEndpoint(input.endpoint, '/webapi/pay_process.jsp')) throw new PaymentProviderError('invalid_provider_endpoint', 400, '나이스페이 승인 주소를 확인할 수 없습니다.');
-  const ediDate = createNicePayEdiDate();
-  return nicePayPost(input.endpoint, {
-    TID: input.transactionId,
-    AuthToken: input.authToken,
-    MID: input.merchantId,
-    Amt: input.amount,
-    EdiDate: ediDate,
-    SignData: await nicePaySign(`${input.authToken}${input.merchantId}${input.amount}${ediDate}${merchantKey}`),
-    CharSet: 'utf-8',
-    EdiType: 'JSON',
+export async function confirmNicePayPaymentApi(environment: 'test' | 'live', credentials: NicePayCredentialPair, transactionId: string, amount: number) {
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(transactionId)) throw new PaymentProviderError('invalid_transaction_id', 400, '나이스페이 거래 정보를 확인할 수 없습니다.');
+  return nicePayApi(environment, credentials, `/v1/payments/${encodeURIComponent(transactionId)}`, {
+    method: 'POST',
+    body: JSON.stringify({ amount }),
   });
-}
-
-export async function cancelNicePayAuthorization(env: Bindings, environment: 'test' | 'live', input: {
-  endpoint: string; transactionId: string; authToken: string; merchantId: string; amount: string;
-}) {
-  const merchantKey = nicePayMerchantKey(env, environment);
-  if (!merchantKey || !isNicePayApiEndpoint(input.endpoint, '/webapi/cancel_process.jsp')) return false;
-  const ediDate = createNicePayEdiDate();
-  try {
-    const result = await nicePayPost(input.endpoint, {
-      TID: input.transactionId,
-      AuthToken: input.authToken,
-      MID: input.merchantId,
-      Amt: input.amount,
-      EdiDate: ediDate,
-      NetCancel: '1',
-      SignData: await nicePaySign(`${input.authToken}${input.merchantId}${input.amount}${ediDate}${merchantKey}`),
-      CharSet: 'utf-8',
-      EdiType: 'JSON',
-    });
-    return result.ResultCode === '2001';
-  } catch {
-    return false;
-  }
 }
 
 function tossSecret(env: Bindings, environment: 'test' | 'live') {
@@ -257,7 +235,7 @@ function tossProvider(env: Bindings, environment: 'test' | 'live'): PaymentProvi
   };
 }
 
-function nicePayProvider(env: Bindings, environment: 'test' | 'live', merchantId: string): PaymentProvider {
+function nicePayProvider(environment: 'test' | 'live', credentials?: NicePayCredentialPair): PaymentProvider {
   return {
     id: 'nicepay',
     async createIntent(input) {
@@ -270,33 +248,30 @@ function nicePayProvider(env: Bindings, environment: 'test' | 'live', merchantId
       };
     },
     async requestRefund(input) {
-      const merchantKey = nicePayMerchantKey(env, environment);
-      if (!merchantKey || !merchantId) return { accepted: false, errorCode: 'provider_not_configured' };
+      if (!credentials?.clientId || !credentials.secretKey) return { accepted: false, errorCode: 'provider_not_configured' };
       try {
-        const amount = String(input.amount);
-        const ediDate = createNicePayEdiDate();
-        const result = await nicePayPost('https://pg-api.nicepay.co.kr/webapi/cancel_process.jsp', {
-          TID: input.paymentId,
-          MID: merchantId,
-          Moid: input.refundId,
-          CancelAmt: amount,
-          CancelMsg: utf8Prefix(input.reason, 100),
-          PartialCancelCode: input.isFullRefund ? '0' : '1',
-          EdiDate: ediDate,
-          SignData: await nicePaySign(`${merchantId}${amount}${ediDate}${merchantKey}`),
-          CharSet: 'utf-8',
-          EdiType: 'JSON',
+        const result = await nicePayApi(environment, credentials, `/v1/payments/${encodeURIComponent(input.paymentId)}/cancel`, {
+          method: 'POST',
+          body: JSON.stringify({
+            reason: utf8Prefix(input.reason, 100),
+            orderId: input.refundId,
+            ...(input.isFullRefund ? {} : { cancelAmt: input.amount }),
+          }),
         });
-        const signature = result.Signature || '';
-        if (result.TID !== input.paymentId || result.MID !== merchantId
-          || Number(result.CancelAmt) !== input.amount
-          || !sameSignature(await nicePaySign(`${result.TID}${result.MID}${result.CancelAmt}${merchantKey}`), signature)) {
+        if (result.resultCode !== '0000' || result.tid !== input.paymentId || result.orderId !== input.refundId
+          || !result.ediDate || result.amount === undefined || !result.signature
+          || !await verifyNicePayResponseSignature(credentials.secretKey, {
+            transactionId: result.tid,
+            amount: String(result.amount),
+            ediDate: result.ediDate,
+            signature: result.signature,
+          })) {
           return { accepted: false, errorCode: 'invalid_provider_response' };
         }
-        const completed = result.ResultCode === '2001' || result.ResultCode === '2211';
-        return completed
-          ? { accepted: true, completed: true, providerRefundId: result.CancelNum || input.refundId }
-          : { accepted: false, errorCode: result.ResultCode || 'provider_rejected' };
+        const expectedStatus = input.isFullRefund ? 'cancelled' : 'partialCancelled';
+        return result.status === expectedStatus
+          ? { accepted: true, completed: true, providerRefundId: result.cancelledTid || input.refundId }
+          : { accepted: false, errorCode: result.resultCode || 'provider_rejected' };
       } catch (error) {
         if (error instanceof PaymentProviderError) return { accepted: false, errorCode: error.code };
         return { accepted: false, errorCode: 'provider_unavailable' };
@@ -305,10 +280,10 @@ function nicePayProvider(env: Bindings, environment: 'test' | 'live', merchantId
   };
 }
 
-export function paymentProvider(id: string, env?: Bindings, environment: 'test' | 'live' = 'test', config?: { merchantId?: string }): PaymentProvider {
+export function paymentProvider(id: string, env?: Bindings, environment: 'test' | 'live' = 'test', config?: { nicePayCredentials?: NicePayCredentialPair }): PaymentProvider {
   if (id === webhookProvider.id) return webhookProvider;
   if (id === manualProvider.id) return manualProvider;
   if (id === 'toss_payments_v2' && env) return tossProvider(env, environment);
-  if (id === 'nicepay' && env) return nicePayProvider(env, environment, config?.merchantId ?? '');
+  if (id === 'nicepay') return nicePayProvider(environment, config?.nicePayCredentials);
   throw new PaymentProviderError('unsupported_provider', 400, '지원하지 않는 결제 Provider입니다.');
 }

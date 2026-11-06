@@ -11,7 +11,7 @@ import {
 } from "../src/modules/shop/operations.ts";
 import { shopSettingsFromRows } from "../src/modules/shop/settings.ts";
 
-test("결제 설정 화면은 Secret 원문 입력이나 값을 렌더링하지 않는다", () => {
+test("결제 설정 화면은 외부 Secret 원문은 렌더링하지 않고 NICEPAY Secret만 관리자 입력으로 받는다", () => {
   const page = String(
     paymentsPage(
       shopSettingsFromRows({ shop_payment_provider: "webhook" }),
@@ -34,7 +34,9 @@ test("결제 설정 화면은 Secret 원문 입력이나 값을 렌더링하지 
   );
   assert.match(page, /PAYMENT_WEBHOOK_SECRET 등록됨/);
   assert.match(page, /토스페이먼츠 V2/);
-  assert.doesNotMatch(page, /type="password"/);
+  assert.match(page, /name="testSecretKey" type="password"/);
+  assert.match(page, /name="liveSecretKey" type="password"/);
+  assert.doesNotMatch(page, /NICEPAY_TEST_MERCHANT_KEY|NICEPAY_LIVE_MERCHANT_KEY/);
   assert.doesNotMatch(page, /name="secret"/);
 });
 

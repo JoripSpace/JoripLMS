@@ -3,7 +3,7 @@ import { outboxStatement } from '../../platform/outbox.ts';
 import { encryptJson, hashOpaqueToken, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
 import { canTransitionOrder, legacyOrderStatus, normalizeCheckoutItems, orderNeedsShipping, orderStatusAfterRefund, orderTotals, type OrderStatus, validRefundAmount } from './domain.ts';
-import { approveNicePayAuthorization, cancelNicePayAuthorization, confirmTossPaymentApi, getTossPaymentApi, isNicePayApiEndpoint, PaymentProviderError, paymentProvider, verifyNicePayApprovalSignature, verifyNicePayAuthResult } from './payment.ts';
+import { confirmNicePayPaymentApi, decryptNicePayCredentials, confirmTossPaymentApi, getTossPaymentApi, PaymentProviderError, paymentProvider, validNicePayClientId, verifyNicePayAuthResult, verifyNicePayResponseSignature } from './payment.ts';
 import { ensureShopDatabaseInvariants } from './schema.ts';
 import { readShippingAmount, readShopSettings, readTaxQuote } from './settings.ts';
 
@@ -157,12 +157,23 @@ export async function createCheckout(
       return { status: 409, body: result };
     }
     const providerConfig = await env.DB.prepare(
-      `SELECT environment,enabled,status FROM shop_payment_provider_configs WHERE provider=?`,
-    ).bind(shopSettings.paymentProvider).first<{ environment: 'test' | 'live'; enabled: number; status: string }>();
+      `SELECT environment,enabled,status,credentials_cipher FROM shop_payment_provider_configs WHERE provider=?`,
+    ).bind(shopSettings.paymentProvider).first<{ environment: 'test' | 'live'; enabled: number; status: string; credentials_cipher: string | null }>();
     if (!providerConfig?.enabled || !['configured', 'verified'].includes(providerConfig.status)) {
       const result = { error: 'payment_not_ready', message: '현재 결제 연결을 사용할 수 없습니다.' };
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
       return { status: 409, body: result };
+    }
+    if (shopSettings.paymentProvider === 'nicepay') {
+      try {
+        const credentials = await decryptNicePayCredentials(providerConfig.credentials_cipher, env.DATA_ENCRYPTION_KEY);
+        const pair = credentials[providerConfig.environment];
+        if (!pair?.clientId || !pair.secretKey) throw new Error('nicepay_credentials_missing');
+      } catch {
+        const result = { error: 'payment_not_ready', message: '나이스페이 Client ID와 Secret Key 설정을 확인해 주세요.' };
+        await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
+        return { status: 409, body: result };
+      }
     }
     const now = Date.now();
     const orderId = randomHex(16);
@@ -458,50 +469,59 @@ export async function confirmTossPayment(
 }
 
 export async function confirmNicePayPayment(env: Bindings, input: {
-  authResultCode: string; authToken: string; merchantId: string; orderNumber: string; amount: string;
-  transactionId: string; signature: string; nextAppUrl: string; netCancelUrl: string;
+  authResultCode: string; authToken: string; clientId: string; orderNumber: string; amount: string;
+  transactionId: string; signature: string;
 }) {
   const amount = Number(input.amount);
   if (input.authResultCode !== '0000' || !/^[A-Za-z0-9_-]{1,40}$/.test(input.authToken)
     || !/^[A-Za-z0-9_-]{1,30}$/.test(input.transactionId) || !/^.{1,64}$/.test(input.orderNumber)
-    || !Number.isSafeInteger(amount) || amount < 1 || !/^[a-f0-9]{64}$/i.test(input.signature)
-    || !isNicePayApiEndpoint(input.nextAppUrl, '/webapi/pay_process.jsp')) {
+    || !Number.isSafeInteger(amount) || amount < 1 || !/^[a-f0-9]{64}$/i.test(input.signature)) {
     return { status: 400, body: { error: 'invalid_payment_result' } };
   }
   const row = await env.DB.prepare(
     `SELECT o.id order_id,o.total_amount,o.workflow_status,p.id payment_id,p.status payment_status,
-      p.provider_payment_id,p.environment,pc.public_client_key merchant_id
+      p.provider_payment_id,p.environment,pc.credentials_cipher
      FROM orders o JOIN payments p ON p.order_id=o.id
      LEFT JOIN shop_payment_provider_configs pc ON pc.provider=p.provider
      WHERE o.order_number=? AND p.provider='nicepay' ORDER BY p.created_at DESC LIMIT 1`,
   ).bind(input.orderNumber).first<{
     order_id: string; total_amount: number; workflow_status: OrderStatus; payment_id: string;
-    payment_status: string; provider_payment_id: string; environment: 'test' | 'live'; merchant_id: string | null;
+    payment_status: string; provider_payment_id: string; environment: 'test' | 'live'; credentials_cipher: string | null;
   }>();
   if (!row) return { status: 404, body: { error: 'payment_not_found' } };
   if (row.payment_status === 'paid' && row.provider_payment_id === input.transactionId) {
     return { status: 200, body: { ok: true, duplicate: true, orderId: row.order_id } };
   }
-  if (!row.merchant_id || input.merchantId !== row.merchant_id || amount !== row.total_amount) {
+  if (!validNicePayClientId(row.environment, input.clientId) || amount !== row.total_amount) {
     return { status: 409, body: { error: 'payment_result_mismatch' } };
   }
   if (row.workflow_status !== 'pending_payment' || row.payment_status !== 'requested') {
     return { status: 409, body: { error: 'invalid_payment_state' } };
   }
-  let authorization: { endpoint: string; transactionId: string; authToken: string; merchantId: string; amount: string } | null = null;
+  let credentials: Awaited<ReturnType<typeof decryptNicePayCredentials>>['test'] | undefined;
+  let approvedTransactionId = '';
   try {
-    if (!await verifyNicePayAuthResult(env, row.environment, {
-      authToken: input.authToken, merchantId: input.merchantId, amount: input.amount, signature: input.signature,
+    const storedCredentials = await decryptNicePayCredentials(row.credentials_cipher, env.DATA_ENCRYPTION_KEY);
+    credentials = storedCredentials[row.environment];
+    if (!credentials?.clientId || !credentials.secretKey) throw new PaymentProviderError('secret_not_configured', 503, '나이스페이 결제 키가 설정되지 않았습니다.');
+    if (credentials.clientId !== input.clientId) return { status: 409, body: { error: 'payment_result_mismatch' } };
+    if (!await verifyNicePayAuthResult(credentials.secretKey, {
+      authToken: input.authToken, clientId: input.clientId, amount: input.amount, signature: input.signature,
     })) return { status: 422, body: { error: 'invalid_provider_signature' } };
-    authorization = { endpoint: input.nextAppUrl, transactionId: input.transactionId, authToken: input.authToken, merchantId: input.merchantId, amount: input.amount };
-    const payment = await approveNicePayAuthorization(env, row.environment, authorization);
-    const resultValid = payment.ResultCode === '3001' && payment.TID === input.transactionId
-      && payment.MID === input.merchantId && payment.Moid === input.orderNumber && Number(payment.Amt) === row.total_amount;
-    const signatureValid = resultValid && await verifyNicePayApprovalSignature(env, row.environment, {
-      transactionId: payment.TID!, merchantId: payment.MID!, amount: payment.Amt!, signature: payment.Signature || '',
-    });
+    const payment = await confirmNicePayPaymentApi(row.environment, credentials, input.transactionId, amount);
+    approvedTransactionId = payment.resultCode === '0000' && payment.tid === input.transactionId ? payment.tid : '';
+    const resultValid = payment.resultCode === '0000' && payment.tid === input.transactionId
+      && payment.orderId === input.orderNumber && Number(payment.amount) === row.total_amount
+      && payment.status === 'paid' && payment.payMethod === 'card';
+    const signatureValid = resultValid && Boolean(payment.ediDate && payment.signature)
+      && await verifyNicePayResponseSignature(credentials.secretKey, {
+        transactionId: payment.tid!, amount: String(payment.amount), ediDate: payment.ediDate!, signature: payment.signature!,
+      });
     if (!resultValid || !signatureValid) {
-      if (payment.ResultCode === '3001') await cancelNicePayAuthorization(env, row.environment, { ...authorization, endpoint: input.netCancelUrl });
+      if (approvedTransactionId) await paymentProvider('nicepay', undefined, row.environment, { nicePayCredentials: credentials }).requestRefund({
+        paymentId: approvedTransactionId, refundId: `comp_${randomHex(16)}`, amount: row.total_amount,
+        reason: '주문 결제 검증 실패', isFullRefund: true,
+      });
       return { status: 422, body: { error: 'provider_result_mismatch' } };
     }
     const now = Date.now();
@@ -513,7 +533,10 @@ export async function confirmNicePayPayment(env: Bindings, input: {
       paymentId: input.transactionId, type: 'payment.paid', amount: row.total_amount,
     }, JSON.stringify(payment));
     if (processed.status !== 200) {
-      await cancelNicePayAuthorization(env, row.environment, { ...authorization, endpoint: input.netCancelUrl });
+      await paymentProvider('nicepay', undefined, row.environment, { nicePayCredentials: credentials }).requestRefund({
+        paymentId: input.transactionId, refundId: `comp_${randomHex(16)}`, amount: row.total_amount,
+        reason: '주문 결제 반영 실패', isFullRefund: true,
+      });
       return processed;
     }
     await env.DB.prepare(
@@ -521,7 +544,10 @@ export async function confirmNicePayPayment(env: Bindings, input: {
     ).bind(now, now).run();
     return { status: 200, body: { ok: true, orderId: row.order_id } };
   } catch (error) {
-    if (authorization) await cancelNicePayAuthorization(env, row.environment, { ...authorization, endpoint: input.netCancelUrl });
+    if (approvedTransactionId && credentials) await paymentProvider('nicepay', undefined, row.environment, { nicePayCredentials: credentials }).requestRefund({
+      paymentId: approvedTransactionId, refundId: `comp_${randomHex(16)}`, amount: row.total_amount,
+      reason: '주문 결제 처리 오류', isFullRefund: true,
+    });
     const code = error instanceof PaymentProviderError ? error.code : 'provider_unavailable';
     const now = Date.now();
     await env.DB.prepare(
@@ -621,9 +647,9 @@ export async function requestRefund(env: Bindings, orderId: string, amount: numb
   const db = env.DB;
   await ensureShopDatabaseInvariants(db);
   const row = await db.prepare(
-    `SELECT p.id payment_id,p.provider,p.provider_payment_id,p.amount,p.refunded_amount,p.refund_pending_amount,p.environment,p.status,o.workflow_status,pc.public_client_key merchant_id
+    `SELECT p.id payment_id,p.provider,p.provider_payment_id,p.amount,p.refunded_amount,p.refund_pending_amount,p.environment,p.status,o.workflow_status,pc.credentials_cipher
      FROM payments p JOIN orders o ON o.id=p.order_id LEFT JOIN shop_payment_provider_configs pc ON pc.provider=p.provider WHERE o.id=? ORDER BY p.created_at DESC LIMIT 1`,
-  ).bind(orderId).first<{ payment_id: string; provider: string; provider_payment_id: string; amount: number; refunded_amount: number; refund_pending_amount: number; environment: 'test' | 'live'; status: string; workflow_status: OrderStatus; merchant_id: string | null }>();
+  ).bind(orderId).first<{ payment_id: string; provider: string; provider_payment_id: string; amount: number; refunded_amount: number; refund_pending_amount: number; environment: 'test' | 'live'; status: string; workflow_status: OrderStatus; credentials_cipher: string | null }>();
   if (!row) return { status: 404, body: { error: 'not_found' } };
   if (row.status !== 'paid' || !validRefundAmount(row.amount, row.refunded_amount, row.refund_pending_amount, amount)) {
     return { status: 409, body: { error: 'invalid_refund_amount', message: '환불 가능 금액을 확인해 주세요.' } };
@@ -639,7 +665,16 @@ export async function requestRefund(env: Bindings, orderId: string, amount: numb
       db.prepare(`INSERT INTO refunds(id,order_id,payment_id,amount,reason,status,requested_by,created_at,updated_at) VALUES(?,?,?,?,?,'requested',?,?,?)`).bind(id, orderId, row.payment_id, amount, reason.trim(), actorId, now, now),
       outboxStatement(db, { eventType: 'payment.refund_requested', aggregateType: 'refund', aggregateId: id, payload: { refundId: id, orderId, paymentId: row.payment_id, amount } }),
     ]);
-    const providerResult = await paymentProvider(row.provider, env, row.environment, { merchantId: row.merchant_id ?? undefined }).requestRefund({
+    let nicePayCredentials: Awaited<ReturnType<typeof decryptNicePayCredentials>>['test'] | undefined;
+    if (row.provider === 'nicepay') {
+      try {
+        const credentials = await decryptNicePayCredentials(row.credentials_cipher, env.DATA_ENCRYPTION_KEY);
+        nicePayCredentials = credentials[row.environment];
+      } catch {
+        nicePayCredentials = undefined;
+      }
+    }
+    const providerResult = await paymentProvider(row.provider, env, row.environment, { nicePayCredentials }).requestRefund({
       paymentId: row.provider_payment_id,
       refundId: id,
       amount,
