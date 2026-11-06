@@ -1382,9 +1382,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .rich-editor-surface .ql-editor li.ql-direction-rtl>.ql-ui:before{margin-left:.3em;margin-right:-1.5em;text-align:left}
 /* Payment settings: show the active method first and keep connector forms on demand. */
 .admin-body .payment-config-page .admin-page-heading{margin-bottom:18px}
-.admin-body .payment-current-method{display:grid;grid-template-columns:42px minmax(0,1fr) auto auto;align-items:center;gap:16px;margin:0 0 28px;padding:18px 20px;border:1px solid var(--admin-line);border-left:4px solid var(--admin-accent);border-radius:10px;background:var(--admin-accent-soft)}
+.admin-body .payment-current-method{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:16px;margin:0 0 28px;padding:18px 20px;border:1px solid var(--admin-line);border-left:4px solid var(--admin-accent);border-radius:10px;background:var(--admin-accent-soft)}
 .admin-body .payment-current-method.needs-setup{border-left-color:#b7791f;background:#fffbeb}
-.admin-body .payment-current-mark{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#fff;color:var(--admin-accent);font-size:18px;font-weight:800}
 .admin-body .payment-current-copy{display:grid;gap:3px;min-width:0}
 .admin-body .payment-current-copy>span{color:var(--admin-muted);font-size:12px;font-weight:700}
 .admin-body .payment-current-copy>strong{color:var(--admin-ink);font-size:16px;line-height:22px}
@@ -1427,8 +1426,8 @@ export const ADMIN_THEME = String.raw`
   .admin-body .payment-provider .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:760px){
-  .admin-body .payment-current-method{grid-template-columns:40px minmax(0,1fr) auto;gap:12px;margin-bottom:22px;padding:14px}
-  .admin-body .payment-current-method>.button{grid-column:2 / -1;justify-self:start}
+  .admin-body .payment-current-method{grid-template-columns:minmax(0,1fr) auto;gap:12px;margin-bottom:22px;padding:14px}
+  .admin-body .payment-current-method>.button{grid-column:1 / -1;justify-self:start}
   .admin-body .payment-current-state{justify-self:end}
   .admin-body .payment-provider-summary{grid-template-columns:36px minmax(0,1fr) 16px;gap:10px;padding:13px 14px}
   .admin-body .payment-provider-mark{width:34px;height:34px}
@@ -1439,10 +1438,9 @@ export const ADMIN_THEME = String.raw`
   .admin-body .payment-provider .field-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:420px){
-  .admin-body .payment-current-method{grid-template-columns:36px minmax(0,1fr);gap:10px}
-  .admin-body .payment-current-mark{width:34px;height:34px}
+  .admin-body .payment-current-method{grid-template-columns:minmax(0,1fr) auto;gap:10px}
   .admin-body .payment-current-state{grid-column:2;justify-self:start}
-  .admin-body .payment-current-method>.button{grid-column:2}
+  .admin-body .payment-current-method>.button{grid-column:1 / -1}
   .admin-body .payment-section-heading{align-items:flex-start}
 }
 `;

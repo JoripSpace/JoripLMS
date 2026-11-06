@@ -258,7 +258,6 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       </div>
       ${message ? html`<p class="notice compact-notice">${message}</p>` : ''}
       <section class="payment-current-method${selectedProvider?.configured ? ' is-configured' : ' needs-setup'}" aria-label="현재 결제수단">
-        <div class="payment-current-mark" aria-hidden="true">₩</div>
         <div class="payment-current-copy">
           <span>현재 기본 결제수단</span>
           <strong>${providerLabels[settings.paymentProvider] ?? '선택되지 않음'}</strong>
