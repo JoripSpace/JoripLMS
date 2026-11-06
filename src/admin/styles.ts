@@ -1382,8 +1382,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .rich-editor-surface .ql-editor li.ql-direction-rtl>.ql-ui:before{margin-left:.3em;margin-right:-1.5em;text-align:left}
 /* Payment settings: show the active method first and keep connector forms on demand. */
 .admin-body .payment-config-page .admin-page-heading{margin-bottom:18px}
-.admin-body .payment-current-method{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:16px;margin:0 0 28px;padding:18px 20px;border:1px solid var(--admin-line);border-left:4px solid var(--admin-accent);border-radius:10px;background:var(--admin-accent-soft)}
-.admin-body .payment-current-method.needs-setup{border-left-color:#b7791f;background:#fffbeb}
+.admin-body .payment-current-method{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;margin:0 0 28px;padding:0;border:0;border-radius:0;background:transparent}
 .admin-body .payment-current-copy{display:grid;gap:3px;min-width:0}
 .admin-body .payment-current-copy>span{color:var(--admin-muted);font-size:12px;font-weight:700}
 .admin-body .payment-current-copy>strong{color:var(--admin-ink);font-size:16px;line-height:22px}
@@ -1418,7 +1417,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .payment-provider-facts code{font-size:12px}
 .admin-body .payment-provider-facts .payment-webhook-value{display:grid;justify-items:start;gap:8px}
 .admin-body .payment-webhook-value code{overflow-wrap:anywhere}
-.admin-body .payment-provider .field-grid{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:18px}
+.admin-body .payment-provider .field-grid{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:18px}.admin-body .payment-provider .field-grid>.field[data-payment-environment-field][hidden]{display:none!important}
 .admin-body .payment-toggle{position:relative;display:flex;align-items:center;gap:11px;width:max-content;max-width:100%;min-height:42px;margin-top:2px;color:var(--admin-ink);font-size:13px;font-weight:700;cursor:pointer}
 .admin-body .payment-toggle>input{position:absolute;width:1px;height:1px;opacity:0}
 .admin-body .payment-toggle-track{position:relative;flex:0 0 42px;width:42px;height:24px;border-radius:999px;background:#c6cbd2;transition:background .15s ease}
@@ -1434,7 +1433,7 @@ export const ADMIN_THEME = String.raw`
   .admin-body .payment-provider .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:760px){
-  .admin-body .payment-current-method{grid-template-columns:minmax(0,1fr) auto;gap:12px;margin-bottom:22px;padding:14px}
+  .admin-body .payment-current-method{grid-template-columns:minmax(0,1fr) auto;gap:12px;margin-bottom:22px;padding:0}
   .admin-body .payment-current-method>.button{grid-column:1 / -1;justify-self:start}
   .admin-body .payment-current-state{justify-self:end}
   .admin-body .payment-provider-summary{grid-template-columns:36px minmax(0,1fr) 16px;gap:10px;padding:13px 14px}
