@@ -34,7 +34,7 @@ function lessonForm(courseId:string,item?:LessonRow){
       </div>
       <div class="lesson-publish-options">${adminToggle('published',item?.status==='published','차시 공개')}${adminToggle('is_required',item?.is_required!==0,'수료에 필요한 필수 차시')}${adminToggle('is_preview',item?.is_preview===1,'로그인 없이 공개하는 맛보기')}</div>
       <div class="field-grid">
-        <div class="field"><label>영상 주소 (${lmsVideoProviderLabel})</label><input name="video_url" type="url" value="${item?.video_url??''}" maxlength="500" placeholder="https://vimeo.com/..."/></div>
+        <div class="field"><label>영상 주소</label><input name="video_url" type="url" value="${item?.video_url??''}" maxlength="500" placeholder="https://vimeo.com/..."/></div>
         <div class="field"><label>영상 길이 (초)</label><input name="duration_seconds" type="number" min="0" max="86400" value="${String(item?.duration_seconds??0)}"/></div>
       </div>
       <div class="field lesson-body-field"><label for="${editorId}">차시 내용</label>${richDocumentEditor(item?.content??'','content',editorId,'차시 내용',true)}</div>
