@@ -30,6 +30,7 @@ test('PG 설정 화면은 현재 결제수단을 먼저 펼치고 연결 폼을 
   assert.match(page, /name="testSecretKey" type="password"/);
   assert.match(page, /name="liveClientId"/);
   assert.match(page, /name="liveSecretKey" type="password"/);
+  assert.match(page, /NICEPAY Client ID와 Secret Key는 CMS에 암호화해 저장합니다/);
   assert.match(page, /action="\/admin\/shop\/payments\/manual\/config"/);
   assert.match(page, /action="\/admin\/shop\/payments\/webhook\/config"/);
 });

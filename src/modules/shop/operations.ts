@@ -276,7 +276,7 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
         <span class="payment-current-state">${selectedProvider?.configured ? '설정 완료' : '설정 필요'}</span>
         <a class="button ghost small" href="/admin/shop/settings">기본 결제수단 변경</a>
       </section>
-      <div class="payment-section-heading"><div><h3>결제 서비스</h3><p>항목을 열어 연결 정보를 관리하세요. Secret 원문은 프로젝트 Secret에 보관합니다.</p></div></div>
+      <div class="payment-section-heading"><div><h3>결제 서비스</h3><p>토스 Secret은 프로젝트 Secret에서, NICEPAY Client ID와 Secret Key는 CMS에 암호화해 저장합니다. Secret 원문은 다시 표시되지 않습니다.</p></div></div>
       <div class="payment-provider-list" aria-label="결제 서비스 설정">
         ${providers.map(provider => html`
           <details class="panel payment-provider" data-payment-provider="${provider.key}"${provider.selected ? html` open` : ''}>
