@@ -819,8 +819,9 @@ function postBodyEditor(value: unknown) {
   </div>`;
 }
 
-export function richDocumentEditor(value: unknown, name: string, id: string, label: string) {
-  const body = sanitizeRichText(String(value ?? '')).replace(/<img\b[^>]*>/gi, '');
+export function richDocumentEditor(value: unknown, name: string, id: string, label: string, allowImages = false) {
+  const sanitized = sanitizeRichText(String(value ?? ''));
+  const body = allowImages ? sanitized : sanitized.replace(/<img\b[^>]*>/gi, '');
   return html`<div class="rich-editor" data-rich-editor>
     <div class="rich-editor-toolbar ql-toolbar" data-rich-toolbar role="toolbar" aria-label="${`${label} 서식 도구`}">
       <span class="ql-formats rich-editor-toolbar-selects rich-editor-advanced"><select class="ql-font" aria-label="글꼴"><option selected value="">기본 글꼴</option><option value="serif">명조</option><option value="monospace">고정폭</option></select><select class="ql-size" aria-label="글자 크기"><option selected value="">기본 크기</option><option value="12px">12px</option><option value="14px">14px</option><option value="16px">16px</option><option value="18px">18px</option><option value="24px">24px</option><option value="32px">32px</option></select><select class="ql-header" aria-label="문단 형식"><option selected value="">본문</option><option value="2">제목 2</option><option value="3">제목 3</option><option value="4">제목 4</option></select></span>

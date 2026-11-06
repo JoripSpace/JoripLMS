@@ -1449,4 +1449,31 @@ export const ADMIN_THEME = String.raw`
   .admin-body .payment-current-method>.button{grid-column:1 / -1}
   .admin-body .payment-section-heading{align-items:flex-start}
 }
+
+/* Product fulfillment and lesson editing. */
+.admin-body .product-fulfillment-panel>.panel-heading{margin-bottom:24px}
+.admin-body .product-fulfillment-panel>.field-grid{row-gap:20px;column-gap:24px;margin-bottom:24px}
+.admin-body .product-fulfillment-panel>.field-grid>.field{margin:0}
+.admin-body [data-product-shipping-field][hidden]{display:none!important}
+.admin-body .field>.product-dimension-inputs{order:3;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;min-width:0}
+.admin-body .product-dimension-inputs input{min-width:0}
+.admin-body .course-lessons-panel{width:100%;max-width:1080px;margin:32px auto}
+.admin-body .course-lessons-panel>.panel-heading{margin-bottom:24px}
+.admin-body .lesson-list{display:grid;gap:12px;margin-bottom:12px}
+.admin-body .lesson-item{border:1px solid var(--admin-line);border-radius:8px;background:#fff;overflow:hidden}
+.admin-body .lesson-item>summary{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px;cursor:pointer;list-style:none}
+.admin-body .lesson-item>summary::-webkit-details-marker{display:none}
+.admin-body .lesson-item>summary>div{display:grid;gap:6px;min-width:0}
+.admin-body .lesson-item>summary strong{font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.admin-body .lesson-item>summary small{color:var(--admin-muted);font-size:13px}
+.admin-body .lesson-item-action{flex:none;color:var(--admin-accent);font-size:13px;font-weight:700}
+.admin-body .lesson-item[open]>summary{border-bottom:1px solid var(--admin-line);background:#f8fafb}
+.admin-body .lesson-item .lesson-editor{display:grid;gap:24px;margin:0;padding:24px;border:0}
+.admin-body .lesson-editor>.field-grid{column-gap:24px;row-gap:20px}
+.admin-body .lesson-editor .field{margin:0}
+.admin-body .lesson-publish-options{display:flex;flex-wrap:wrap;align-items:center;gap:20px 28px;padding:0 0 24px;border-bottom:1px solid var(--admin-line)}
+.admin-body .lesson-publish-options .admin-toggle{margin:0}
+.admin-body .lesson-body-field .rich-editor{width:100%;min-width:0}
+.admin-body .lesson-body-field .ql-editor{min-height:260px}
+@media(max-width:600px){.admin-body .lesson-item>summary,.admin-body .lesson-item .lesson-editor{padding:18px}.admin-body .lesson-publish-options{align-items:flex-start;flex-direction:column;gap:16px}.admin-body .field>.product-dimension-inputs{gap:8px}}
 `;

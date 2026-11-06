@@ -508,7 +508,7 @@ export function productEditorPage(
 ${item?.description ?? ""}</textarea
                 >
               </div>
-              <section class="panel">
+              <section class="panel product-fulfillment-panel">
                 <div class="panel-heading"><h3>판매·배송 정보</h3></div>
                 <div class="field-grid">
                   <div class="field">
@@ -551,7 +551,7 @@ ${item?.description ?? ""}</textarea
                       placeholder="판매가보다 큰 경우 표시"
                     />
                   </div>
-                  <div class="field">
+                  <div class="field" data-product-shipping-field${item && item.product_type !== 'physical' ? html` hidden` : ''}>
                     <label>배송 필요</label
                     ><select name="requires_shipping">
                       <option
@@ -568,7 +568,7 @@ ${item?.description ?? ""}</textarea
                       </option>
                     </select>
                   </div>
-                  <div class="field">
+                  <div class="field" data-product-shipping-field${item && item.product_type !== 'physical' ? html` hidden` : ''}>
                     <label>배송 클래스</label
                     ><input
                       name="shipping_class"
@@ -576,7 +576,7 @@ ${item?.description ?? ""}</textarea
                       maxlength="80"
                     />
                   </div>
-                  <div class="field">
+                  <div class="field" data-product-shipping-field${item && item.product_type !== 'physical' ? html` hidden` : ''}>
                     <label>무게(g)</label
                     ><input
                       name="weight_grams"
@@ -585,23 +585,23 @@ ${item?.description ?? ""}</textarea
                       value="${item?.weight_grams ?? ""}"
                     />
                   </div>
-                  <div class="field">
+                  <div class="field" data-product-shipping-field${item && item.product_type !== 'physical' ? html` hidden` : ''}>
                     <label>크기(mm)</label>
-                    <div class="field-grid">
+                    <div class="product-dimension-inputs" role="group" aria-label="크기(mm)">
                       <input
-                        name="length_mm"
+                        name="length_mm" aria-label="길이(mm)"
                         type="number"
                         min="0"
                         value="${item?.length_mm ?? ""}"
                         placeholder="길이"
                       /><input
-                        name="width_mm"
+                        name="width_mm" aria-label="너비(mm)"
                         type="number"
                         min="0"
                         value="${item?.width_mm ?? ""}"
                         placeholder="너비"
                       /><input
-                        name="height_mm"
+                        name="height_mm" aria-label="높이(mm)"
                         type="number"
                         min="0"
                         value="${item?.height_mm ?? ""}"

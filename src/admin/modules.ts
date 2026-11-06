@@ -554,6 +554,13 @@ const moduleCatalog: Array<Omit<AdminModule, "enabled">> = [
     adminHref: "/admin/lms",
   },
   {
+    id: "shop-lms",
+    label: "구매 강의 자동 등록",
+    description: "결제 완료 시 상품에 연결된 강좌의 수강권 자동 지급 (쇼핑몰·강좌·회원 필요)",
+    group: "learning",
+    adminHref: "/admin/lms",
+  },
+  {
     id: "media",
     label: "미디어",
     description: "이미지와 첨부파일 보관함",
