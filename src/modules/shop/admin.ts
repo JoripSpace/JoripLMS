@@ -1494,15 +1494,6 @@ function shopSettingsPage(settings: ShopSettings) {
               /><small>일 단위로 입력합니다.</small>
             </div>
           </section>
-          <section class="settings-section">
-            <div class="settings-section-heading">
-              <div>
-                <h3>결제수단</h3>
-                <p class="muted">결제·PG 설정에서 활성화한 결제수단이 주문 화면에 표시됩니다.</p>
-              </div>
-            </div>
-            <p><a class="button ghost small" href="/admin/shop/payments">결제·PG 설정에서 결제수단 관리</a></p>
-          </section>
           <div class="form-actions">
             <button class="button" type="submit">변경사항 저장</button>
             <div class="form-message" data-form-message></div>
