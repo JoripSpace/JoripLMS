@@ -1423,10 +1423,7 @@ function refundsPage(
   );
 }
 
-function shopSettingsPage(
-  settings: ShopSettings,
-  paymentSecretConfigured: boolean,
-) {
+function shopSettingsPage(settings: ShopSettings) {
   return adminLayout(
     "쇼핑몰 설정",
     html`<div class="admin-page-heading">
@@ -1500,30 +1497,11 @@ function shopSettingsPage(
           <section class="settings-section">
             <div class="settings-section-heading">
               <div>
-                <h3>결제 연결</h3>
-                <p class="muted">
-                  결제사 구현은 주문 로직과 분리되어 있습니다.
-                </p>
+                <h3>결제수단</h3>
+                <p class="muted">결제·PG 설정에서 활성화한 결제수단이 주문 화면에 표시됩니다.</p>
               </div>
             </div>
-            <div class="field">
-              <label for="shop-payment-provider">결제 Provider</label
-              ><select id="shop-payment-provider" name="paymentProvider">
-                <option
-                  value="webhook"
-                  ${settings.paymentProvider === "webhook"
-                    ? html` selected`
-                    : ""}
-                >
-                  Webhook 개발 연결
-                </option>
-              </select>
-            </div>
-            <p class="notice compact-notice">
-              웹훅 비밀값:
-              ${paymentSecretConfigured ? "Secret에 설정됨" : "미설정"} · 비밀값
-              원문은 화면에 표시하지 않습니다.
-            </p>
+            <p><a class="button ghost small" href="/admin/shop/payments">결제·PG 설정에서 결제수단 관리</a></p>
           </section>
           <div class="form-actions">
             <button class="button" type="submit">변경사항 저장</button>
@@ -1856,12 +1834,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
   app.get("/admin/shop/settings", async (c) => {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
-    return c.html(
-      shopSettingsPage(
-        await readShopSettings(c.env.DB),
-        Boolean(c.env.PAYMENT_WEBHOOK_SECRET),
-      ),
-    );
+    return c.html(shopSettingsPage(await readShopSettings(c.env.DB)));
   });
 }
 
@@ -2335,13 +2308,11 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
         0,
         1_000_000_000,
       ),
-      autoCompleteDays = integerValue(data.autoCompleteDays, 1, 90),
-      provider = String(data.paymentProvider || "");
+      autoCompleteDays = integerValue(data.autoCompleteDays, 1, 90);
     if (
       shippingFee === null ||
       freeShippingThreshold === null ||
-      autoCompleteDays === null ||
-      provider !== "webhook"
+      autoCompleteDays === null
     )
       return c.json({ error: "invalid_input" }, 400);
     const values: Record<string, string> = {
@@ -2350,7 +2321,6 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       shop_block_insufficient_stock:
         data.blockInsufficientStock === true ? "1" : "0",
       shop_auto_complete_days: String(autoCompleteDays),
-      shop_payment_provider: provider,
     };
     const now = Date.now();
     await c.env.DB.batch([

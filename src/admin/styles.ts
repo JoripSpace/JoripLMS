@@ -1395,7 +1395,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .payment-section-heading p{margin:4px 0 0;color:var(--admin-muted);font-size:13px;line-height:20px}
 .admin-body .payment-provider-list{display:grid;gap:10px;margin:0 0 24px}
 .admin-body .panel.payment-provider{margin:0;padding:0;overflow:hidden}
-.admin-body .payment-provider-summary{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto 18px;align-items:center;gap:14px;min-height:76px;padding:14px 20px;cursor:pointer;list-style:none}
+.admin-body .payment-provider-summary{display:grid;grid-template-columns:40px minmax(0,1fr) auto 18px;align-items:center;gap:14px;min-height:76px;padding:14px 20px;cursor:pointer;list-style:none}
 .admin-body .payment-provider-summary::-webkit-details-marker{display:none}
 .admin-body .payment-provider-summary:focus-visible{position:relative;z-index:1;outline:3px solid rgba(23,105,210,.24);outline-offset:-3px}
 .admin-body .payment-provider-summary:hover{background:#f8fafc}
@@ -1407,7 +1407,6 @@ export const ADMIN_THEME = String.raw`
 .admin-body .payment-provider-meta small{color:var(--admin-muted);font-size:11px}
 .admin-body .payment-provider-meta>span{color:#8a5a00;font-size:12px;font-weight:700}
 .admin-body .payment-provider-meta>span.is-configured{color:#18794e}
-.admin-body .payment-provider-selection{min-width:36px;color:var(--admin-accent);font-size:11px;font-weight:800;text-align:center}
 .admin-body .payment-provider-summary:after{width:8px;height:8px;border-right:1.5px solid #77818d;border-bottom:1.5px solid #77818d;content:"";transform:rotate(45deg);transition:transform .15s ease}
 .admin-body .payment-provider[open]>.payment-provider-summary{border-bottom:1px solid var(--admin-line-soft);background:#fbfcfe}
 .admin-body .payment-provider[open]>.payment-provider-summary:after{transform:rotate(225deg)}
@@ -1420,6 +1419,13 @@ export const ADMIN_THEME = String.raw`
 .admin-body .payment-provider-facts .payment-webhook-value{display:grid;justify-items:start;gap:8px}
 .admin-body .payment-webhook-value code{overflow-wrap:anywhere}
 .admin-body .payment-provider .field-grid{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:18px}
+.admin-body .payment-toggle{position:relative;display:flex;align-items:center;gap:11px;width:max-content;max-width:100%;min-height:42px;margin-top:2px;color:var(--admin-ink);font-size:13px;font-weight:700;cursor:pointer}
+.admin-body .payment-toggle>input{position:absolute;width:1px;height:1px;opacity:0}
+.admin-body .payment-toggle-track{position:relative;flex:0 0 42px;width:42px;height:24px;border-radius:999px;background:#c6cbd2;transition:background .15s ease}
+.admin-body .payment-toggle-track:after{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18);content:"";transition:transform .15s ease}
+.admin-body .payment-toggle>input:checked+.payment-toggle-track{background:var(--admin-accent)}
+.admin-body .payment-toggle>input:checked+.payment-toggle-track:after{transform:translateX(18px)}
+.admin-body .payment-toggle:has(input:focus-visible){outline:3px solid rgba(20,120,242,.25);outline-offset:4px;border-radius:5px}
 .admin-body .payment-provider .form-actions{margin-top:18px;padding-top:14px}
 .admin-body .payment-provider-content>.notice{margin:0}
 .admin-body .payment-events .panel-heading{align-items:center}
@@ -1434,7 +1440,6 @@ export const ADMIN_THEME = String.raw`
   .admin-body .payment-provider-summary{grid-template-columns:36px minmax(0,1fr) 16px;gap:10px;padding:13px 14px}
   .admin-body .payment-provider-mark{width:34px;height:34px}
   .admin-body .payment-provider-meta{grid-column:2;grid-row:2;display:flex;justify-items:start;gap:8px}
-  .admin-body .payment-provider-selection{display:none}
   .admin-body .payment-provider-summary:after{grid-column:3;grid-row:1}
   .admin-body .payment-provider-content{gap:14px;padding:16px}
   .admin-body .payment-provider .field-grid{grid-template-columns:minmax(0,1fr)}

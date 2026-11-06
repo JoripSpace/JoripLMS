@@ -5,7 +5,7 @@ export const shopSettingKeys = [
   'shop_business_registration_number', 'shop_ecommerce_registration_number', 'shop_business_address',
   'shop_support_phone', 'shop_support_email', 'shop_privacy_officer', 'shop_terms_url', 'shop_privacy_url',
   'shop_refund_policy_url', 'shop_shipping_fee', 'shop_free_shipping_threshold', 'shop_block_insufficient_stock',
-  'shop_auto_complete_days', 'shop_payment_provider',
+  'shop_auto_complete_days',
   'shop_bank_name', 'shop_bank_account', 'shop_bank_holder', 'shop_bank_deposit_hours',
 ] as const;
 
@@ -38,7 +38,6 @@ export type ShopSettings = {
   freeShippingThreshold: number;
   blockInsufficientStock: boolean;
   autoCompleteDays: number;
-  paymentProvider: string;
   bankName: string;
   bankAccount: string;
   bankHolder: string;
@@ -86,7 +85,6 @@ export function shopSettingsFromRows(rows: Record<string, string>): ShopSettings
     freeShippingThreshold: integer(rows.shop_free_shipping_threshold, 0, 0, 1_000_000_000),
     blockInsufficientStock: rows.shop_block_insufficient_stock !== '0',
     autoCompleteDays: integer(rows.shop_auto_complete_days, 7, 1, 90),
-    paymentProvider: /^[a-z0-9_-]{2,40}$/.test(rows.shop_payment_provider || '') ? rows.shop_payment_provider : 'webhook',
     bankName: text(rows.shop_bank_name, '', 40),
     bankAccount: text(rows.shop_bank_account, '', 80),
     bankHolder: text(rows.shop_bank_holder, '', 80),
@@ -108,7 +106,7 @@ export function shopSettingsToRows(settings: ShopSettings): Record<ShopSettingKe
     shop_terms_url: settings.termsUrl, shop_privacy_url: settings.privacyUrl, shop_refund_policy_url: settings.refundPolicyUrl,
     shop_shipping_fee: String(settings.shippingFee), shop_free_shipping_threshold: String(settings.freeShippingThreshold),
     shop_block_insufficient_stock: settings.blockInsufficientStock ? '1' : '0',
-    shop_auto_complete_days: String(settings.autoCompleteDays), shop_payment_provider: settings.paymentProvider,
+    shop_auto_complete_days: String(settings.autoCompleteDays),
     shop_bank_name: settings.bankName, shop_bank_account: settings.bankAccount,
     shop_bank_holder: settings.bankHolder, shop_bank_deposit_hours: String(settings.bankDepositHours),
   };

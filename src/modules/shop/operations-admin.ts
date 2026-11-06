@@ -5,7 +5,7 @@ import { integerValue, optionalTextValue, readJson } from '../../lib/validation.
 import { decryptJson, encryptJson, isSameOrigin, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
 import { legacyOrderStatus, type OrderStatus } from './domain.ts';
-import { confirmManualPayment } from './service.ts';
+import { confirmManualPayment, listCheckoutPaymentMethods } from './service.ts';
 import { decryptNicePayCredentials, validNicePayClientId } from './payment.ts';
 import { processCommerceAccessOutbox } from './entitlements.ts';
 import { paymentsPage, returnsPage, shippingPage, shopDashboardPage, shopSettingsPage, taxesPage, variantsPage, type EvidenceRequestRow, type PaymentEventRow, type PaymentProviderConfigRow, type ReturnOrderItemRow, type ReturnOrderRow, type ReturnRequestRow, type ShippingMethodRow, type TaxRateRow, type VariantAdminRow, type VariantProductRow } from './operations.ts';
@@ -54,7 +54,6 @@ function shopSettingsInput(data: Record<string, unknown>): ShopSettings | null {
   const countryCode = String(data.countryCode || '');
   const timezone = String(data.timezone || '');
   const currency = String(data.currency || '');
-  const paymentProvider = String(data.paymentProvider || '');
   const minimumOrderAmount = integerValue(data.minimumOrderAmount, 0, 1_000_000_000);
   const holdStockMinutes = integerValue(data.holdStockMinutes, 5, 1_440);
   const shippingFee = integerValue(data.shippingFee, 0, 10_000_000);
@@ -66,7 +65,7 @@ function shopSettingsInput(data: Record<string, unknown>): ShopSettings | null {
     || !['preparing', 'open', 'paused'].includes(operatingStatus)
     || !/^[A-Z0-9-]{1,12}$/.test(orderPrefix)
     || countryCode !== 'KR' || timezone !== 'Asia/Seoul' || currency !== 'KRW'
-    || !['webhook','toss_payments_v2','nicepay','manual'].includes(paymentProvider) || minimumOrderAmount === null || holdStockMinutes === null
+    || minimumOrderAmount === null || holdStockMinutes === null
     || shippingFee === null || freeShippingThreshold === null || autoCompleteDays === null || bankDepositHours === null) return null;
   if (supportEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)) return null;
   if (!validUrl(termsUrl!) || !validUrl(privacyUrl!) || !validUrl(refundPolicyUrl!)) return null;
@@ -81,7 +80,7 @@ function shopSettingsInput(data: Record<string, unknown>): ShopSettings | null {
     supportPhone: supportPhone!, supportEmail: supportEmail!, privacyOfficer: privacyOfficer!,
     termsUrl: termsUrl!, privacyUrl: privacyUrl!, refundPolicyUrl: refundPolicyUrl!,
     shippingFee, freeShippingThreshold, blockInsufficientStock: checkbox(data.blockInsufficientStock),
-    autoCompleteDays, paymentProvider, bankName:bankName!, bankAccount:bankAccount!, bankHolder:bankHolder!, bankDepositHours,
+    autoCompleteDays, bankName:bankName!, bankAccount:bankAccount!, bankHolder:bankHolder!, bankDepositHours,
   };
 }
 
@@ -92,7 +91,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     if (denied) return denied;
     const seoulDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const dayStart = new Date(`${seoulDate}T00:00:00+09:00`).getTime();
-    const [metrics, settings] = await Promise.all([
+    const [metrics, settings, paymentMethods] = await Promise.all([
       c.env.DB.prepare(`SELECT
         (SELECT COUNT(*) FROM orders WHERE created_at>=?) todayOrders,
         (SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='paid' AND paid_at>=?) todaySales,
@@ -102,34 +101,16 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
         (SELECT COUNT(*) FROM return_requests WHERE status IN ('requested','approved','collecting','received')) serviceRequests,
         (SELECT COUNT(*) FROM products WHERE status='active' AND stock_quantity-reserved_quantity<=low_stock_threshold) lowStock,
         (SELECT COUNT(*) FROM payments WHERE status='failed') failedPayments,
-        (SELECT COUNT(*) FROM payment_events WHERE status='rejected') rejectedWebhooks,
-        (SELECT COALESCE(MAX(enabled),0) FROM shop_payment_provider_configs WHERE provider=(SELECT setting_value FROM site_settings WHERE setting_key='shop_payment_provider')) providerEnabled,
-        (SELECT environment FROM shop_payment_provider_configs WHERE provider=(SELECT setting_value FROM site_settings WHERE setting_key='shop_payment_provider')) providerEnvironment,
-        (SELECT public_client_key FROM shop_payment_provider_configs WHERE provider=(SELECT setting_value FROM site_settings WHERE setting_key='shop_payment_provider')) providerMID,
-        (SELECT credentials_cipher FROM shop_payment_provider_configs WHERE provider=(SELECT setting_value FROM site_settings WHERE setting_key='shop_payment_provider')) credentialsCipher`).bind(dayStart, dayStart).first<Record<string, number | string | null>>(),
+        (SELECT COUNT(*) FROM payment_events WHERE status='rejected') rejectedWebhooks`).bind(dayStart, dayStart).first<Record<string, number | string | null>>(),
       readShopSettings(c.env.DB),
+      listCheckoutPaymentMethods(c.env),
     ]);
-    let nicePayReady = false;
-    if (settings.paymentProvider === 'nicepay' && metrics?.credentialsCipher) {
-      try {
-        const credentials = await decryptNicePayCredentials(String(metrics.credentialsCipher), c.env.DATA_ENCRYPTION_KEY);
-        const pair = metrics.providerEnvironment === 'live' ? credentials.live : credentials.test;
-        nicePayReady = Boolean(pair?.clientId && pair.secretKey && validNicePayClientId(metrics.providerEnvironment === 'live' ? 'live' : 'test', pair.clientId));
-      } catch { /* A damaged or undecryptable credential is reported as not configured. */ }
-    }
-    const providerConfigured = Boolean(metrics?.providerEnabled) && (settings.paymentProvider === 'webhook'
-      ? Boolean(c.env.PAYMENT_WEBHOOK_SECRET)
-      : settings.paymentProvider === 'manual'
-        ? Boolean(settings.bankName&&settings.bankAccount&&settings.bankHolder)
-        : settings.paymentProvider === 'nicepay'
-          ? nicePayReady
-          : Boolean(metrics?.providerEnvironment === 'live' ? c.env.TOSS_PAYMENTS_LIVE_SECRET_KEY : c.env.TOSS_PAYMENTS_TEST_SECRET_KEY));
     return c.html(shopDashboardPage({
       todayOrders: Number(metrics?.todayOrders || 0), todaySales: Number(metrics?.todaySales || 0),
       pendingPayments: Number(metrics?.pendingPayments || 0), preparing: Number(metrics?.preparing || 0),
       refundRequests: Number(metrics?.refundRequests || 0), serviceRequests: Number(metrics?.serviceRequests || 0), lowStock: Number(metrics?.lowStock || 0),
       failedPayments: Number(metrics?.failedPayments || 0), rejectedWebhooks: Number(metrics?.rejectedWebhooks || 0),
-    }, settings, providerConfigured));
+    }, settings, paymentMethods.length > 0));
   });
 
   app.get('/admin/shop/payments', async (c) => {
@@ -460,22 +441,10 @@ export function registerShopOperationsApi(app: Hono<AppEnv>) {
     const settings = shopSettingsInput(await readJson(c.req));
     if (!settings) return c.json({ error: 'invalid_input', message: '설정값을 확인해 주세요.' }, 400);
     if(settings.operatingStatus==='open'){
-      const provider=await c.env.DB.prepare(`SELECT enabled,status FROM shop_payment_provider_configs WHERE provider=?`).bind(settings.paymentProvider).first<{enabled:number;status:string}>();
-      const nicepayConfig=settings.paymentProvider==='nicepay'?await c.env.DB.prepare(`SELECT environment,public_client_key,credentials_cipher FROM shop_payment_provider_configs WHERE provider='nicepay'`).first<{environment:'test'|'live';public_client_key:string|null;credentials_cipher:string|null}>():null;
       const required=[settings.storeName,settings.businessName,settings.representativeName,settings.businessRegistrationNumber,settings.termsUrl,settings.privacyUrl,settings.refundPolicyUrl];
       if(required.some(value=>!value))return c.json({error:'setup_incomplete',message:'운영 전환 전에 기본 정보, 사업자 정보와 정책 연결을 모두 입력해 주세요.'},409);
-      let nicePayReady=false;
-      if(nicepayConfig)try{const credentials=await decryptNicePayCredentials(nicepayConfig.credentials_cipher,c.env.DATA_ENCRYPTION_KEY);const pair=credentials[nicepayConfig.environment];nicePayReady=Boolean(pair?.clientId&&pair.secretKey&&validNicePayClientId(nicepayConfig.environment,pair.clientId));}catch{/* Report invalid credentials as not ready. */}
-      const secretReady=settings.paymentProvider==='webhook'
-        ? Boolean(c.env.PAYMENT_WEBHOOK_SECRET)
-        : settings.paymentProvider==='manual'
-          ? Boolean(settings.bankName&&settings.bankAccount&&settings.bankHolder)
-          : settings.paymentProvider==='nicepay'
-            ? (provider?.status==='configured'||provider?.status==='verified')
-              && nicePayReady
-          : settings.paymentProvider==='toss_payments_v2' && (provider?.status==='configured'||provider?.status==='verified')
-            && Boolean((await c.env.DB.prepare(`SELECT environment FROM shop_payment_provider_configs WHERE provider='toss_payments_v2'`).first<{environment:string}>())?.environment==='live'?c.env.TOSS_PAYMENTS_LIVE_SECRET_KEY:c.env.TOSS_PAYMENTS_TEST_SECRET_KEY);
-      if(!secretReady||!provider?.enabled)return c.json({error:'payment_not_ready',message:'운영 전환 전에 선택한 결제사의 키를 등록하고 연결을 활성화해 주세요.'},409);
+      const paymentMethods = await listCheckoutPaymentMethods(c.env);
+      if(!paymentMethods.length)return c.json({error:'payment_not_ready',message:'운영 전환 전에 결제·PG에서 연결된 결제수단을 하나 이상 활성화해 주세요.'},409);
     }
     const values = shopSettingsToRows(settings);
     const now = Date.now();

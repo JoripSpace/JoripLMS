@@ -50,14 +50,59 @@ type OrderPayment = {
 
 export type CheckoutInput = {
   items: Array<{ productId: string; variantId?: string; quantity: number }>;
+  paymentProvider: 'manual' | 'toss_payments_v2' | 'nicepay';
   customer: { name: string; phone: string; postalCode: string; address: string; addressDetail: string };
   evidence?: { type?: string; identifier?: string; email?: string };
 };
+
+export type CheckoutPaymentMethod = {
+  provider: 'manual' | 'toss_payments_v2' | 'nicepay';
+  label: string;
+  description: string;
+};
+
+export async function listCheckoutPaymentMethods(env: Bindings): Promise<CheckoutPaymentMethod[]> {
+  const [settings, configs] = await Promise.all([
+    readShopSettings(env.DB),
+    env.DB.prepare(`SELECT provider,environment,status,enabled,public_client_key,credentials_cipher FROM shop_payment_provider_configs WHERE provider IN ('manual','toss_payments_v2','nicepay') ORDER BY sort_order,provider`)
+      .all<{ provider: string; environment: string; status: string; enabled: number; public_client_key: string | null; credentials_cipher: string | null }>(),
+  ]);
+  const methods: CheckoutPaymentMethod[] = [];
+  for (const config of configs.results) {
+    if (!config.enabled || !['configured', 'verified'].includes(config.status)) continue;
+    if (config.provider === 'manual'
+      && settings.bankName && settings.bankAccount && settings.bankHolder) {
+      methods.push({ provider: 'manual', label: '무통장입금', description: '입금 확인 후 주문이 확정됩니다.' });
+    } else if (config.provider === 'toss_payments_v2') {
+      if (config.environment !== 'test' && config.environment !== 'live') continue;
+      const live = config.environment === 'live';
+      const keyMatches = typeof config.public_client_key === 'string'
+        && new RegExp(`^${live ? 'live' : 'test'}_(?:g?ck)_`).test(config.public_client_key);
+      const secretConfigured = Boolean(live ? env.TOSS_PAYMENTS_LIVE_SECRET_KEY : env.TOSS_PAYMENTS_TEST_SECRET_KEY);
+      if (keyMatches && secretConfigured) {
+        methods.push({ provider: 'toss_payments_v2', label: '토스페이먼츠', description: '카드와 간편결제를 이용할 수 있습니다.' });
+      }
+    } else if (config.provider === 'nicepay') {
+      try {
+        if (config.environment !== 'test' && config.environment !== 'live') continue;
+        const credentials = await decryptNicePayCredentials(config.credentials_cipher, env.DATA_ENCRYPTION_KEY);
+        const pair = credentials[config.environment];
+        if (pair?.clientId && pair.secretKey && validNicePayClientId(config.environment, pair.clientId)) {
+          methods.push({ provider: 'nicepay', label: '나이스페이', description: '신용카드 결제를 이용할 수 있습니다.' });
+        }
+      } catch {
+        // Unreadable credentials must never make a provider selectable.
+      }
+    }
+  }
+  return methods;
+}
 
 function checkoutInput(value: CheckoutInput) {
   const items = normalizeCheckoutItems(Array.isArray(value.items) ? value.items : []);
   const customer = value.customer;
   if (!items) return null;
+  if (!['manual', 'toss_payments_v2', 'nicepay'].includes(value.paymentProvider)) return null;
   if (!customer || typeof customer !== 'object') return null;
   const name = String(customer.name || '').trim();
   const phone = String(customer.phone || '').trim();
@@ -65,12 +110,12 @@ function checkoutInput(value: CheckoutInput) {
   const address = String(customer.address || '').trim();
   const addressDetail = String(customer.addressDetail || '').trim();
   if (name.length < 2 || name.length > 80 || phone.length < 8 || phone.length > 30) return null;
-  if (!postalCode || postalCode.length > 20 || !address || address.length > 250 || addressDetail.length > 250) return null;
+  if (postalCode.length > 20 || address.length > 250 || addressDetail.length > 250) return null;
   const evidenceType=String(value.evidence?.type||'');
   if(evidenceType&&!['cash_receipt','tax_invoice'].includes(evidenceType))return null;
   const identifier=String(value.evidence?.identifier||'').trim(),email=String(value.evidence?.email||'').trim();
   if(evidenceType&&(!/^[0-9-]{6,40}$/.test(identifier)||(evidenceType==='tax_invoice'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))))return null;
-  return { items, customer: { name, phone, postalCode, address, addressDetail }, evidence:evidenceType?{type:evidenceType as 'cash_receipt'|'tax_invoice',identifier,email}:null };
+  return { items, paymentProvider: value.paymentProvider, customer: { name, phone, postalCode, address, addressDetail }, evidence:evidenceType?{type:evidenceType as 'cash_receipt'|'tax_invoice',identifier,email}:null };
 }
 
 function orderNumber(now: number, prefix = 'ORD') {
@@ -144,6 +189,12 @@ export async function createCheckout(
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
       return { status: 409, body: result };
     }
+    const needsShipping = orderNeedsShipping(pricedItems.map((item) => ({ requiresShipping: item.product.requires_shipping })));
+    if (needsShipping && (!input.customer.postalCode || !input.customer.address)) {
+      const result = { error: 'shipping_address_required', message: '배송 상품의 우편번호와 주소를 입력해 주세요.' };
+      await completeIdempotency(env.DB, scope, idempotencyKey, 400, result);
+      return { status: 400, body: result };
+    }
     if (pricedItems.some((item) => item.quantity > item.product.stock_quantity - item.product.reserved_quantity
       || (item.variant && item.quantity > item.variant.stock_quantity - item.variant.reserved_quantity))) {
       const result = { error: 'insufficient_stock', message: '재고가 부족한 상품이 있습니다.' };
@@ -156,15 +207,21 @@ export async function createCheckout(
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
       return { status: 409, body: result };
     }
+    const availableMethods = await listCheckoutPaymentMethods(env);
+    if (!availableMethods.some((method) => method.provider === input.paymentProvider)) {
+      const result = { error: 'payment_not_ready', message: '선택한 결제수단을 사용할 수 없습니다. 결제수단을 다시 선택해 주세요.' };
+      await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
+      return { status: 409, body: result };
+    }
     const providerConfig = await env.DB.prepare(
       `SELECT environment,enabled,status,credentials_cipher FROM shop_payment_provider_configs WHERE provider=?`,
-    ).bind(shopSettings.paymentProvider).first<{ environment: 'test' | 'live'; enabled: number; status: string; credentials_cipher: string | null }>();
+    ).bind(input.paymentProvider).first<{ environment: 'test' | 'live'; enabled: number; status: string; credentials_cipher: string | null }>();
     if (!providerConfig?.enabled || !['configured', 'verified'].includes(providerConfig.status)) {
       const result = { error: 'payment_not_ready', message: '현재 결제 연결을 사용할 수 없습니다.' };
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
       return { status: 409, body: result };
     }
-    if (shopSettings.paymentProvider === 'nicepay') {
+    if (input.paymentProvider === 'nicepay') {
       try {
         const credentials = await decryptNicePayCredentials(providerConfig.credentials_cipher, env.DATA_ENCRYPTION_KEY);
         const pair = credentials[providerConfig.environment];
@@ -178,10 +235,10 @@ export async function createCheckout(
     const now = Date.now();
     const orderId = randomHex(16);
     const paymentId = randomHex(16);
-    const holdMinutes = shopSettings.paymentProvider === 'manual' ? shopSettings.bankDepositHours * 60 : shopSettings.holdStockMinutes;
+    const holdMinutes = input.paymentProvider === 'manual' ? shopSettings.bankDepositHours * 60 : shopSettings.holdStockMinutes;
     const expiresAt = now + holdMinutes * 60_000;
     const baseTotals = orderTotals(pricedItems, shopSettings.shippingFee, shopSettings.freeShippingThreshold);
-    const shipping = orderNeedsShipping(pricedItems.map(item=>({requiresShipping:item.product.requires_shipping})))
+    const shipping = needsShipping
       ? await readShippingAmount(env.DB,input.customer.postalCode,baseTotals.subtotal,baseTotals.shipping)
       : 0;
     const taxBases=pricedItems.reduce<Record<string,number>>((bases,item)=>{if(item.product.taxable)bases[item.product.tax_class]=(bases[item.product.tax_class]||0)+item.unitPrice*item.quantity;return bases;},{});
@@ -193,7 +250,7 @@ export async function createCheckout(
       return { status: 409, body: result };
     }
     const number = orderNumber(now, shopSettings.orderPrefix);
-    const intent = await paymentProvider(shopSettings.paymentProvider, env, providerConfig.environment).createIntent({
+    const intent = await paymentProvider(input.paymentProvider, env, providerConfig.environment).createIntent({
       orderId,
       orderNumber: number,
       amount: totals.total,

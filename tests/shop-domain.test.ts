@@ -133,7 +133,7 @@ test('쇼핑몰 설정은 허용 범위 밖 값을 안전한 기본값으로 복
   assert.equal(settings.freeShippingThreshold, 50_000);
   assert.equal(settings.blockInsufficientStock, false);
   assert.equal(settings.autoCompleteDays, 7);
-  assert.equal(settings.paymentProvider, 'webhook');
+  assert.equal(Object.hasOwn(settings, 'paymentProvider'), false);
   assert.equal(settings.operatingStatus, 'preparing');
   assert.equal(settings.guestCheckout, false);
   assert.equal(settings.holdStockMinutes, 15);

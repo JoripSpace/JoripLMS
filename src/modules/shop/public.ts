@@ -12,11 +12,13 @@ import {
   confirmTossPayment,
   createCheckout,
   expireReservations,
+  listCheckoutPaymentMethods,
   processPaymentWebhook,
   processTossWebhook,
   verifyWebhookSignature,
   verifyWebhookTimestamp,
   type PaymentWebhook,
+  type CheckoutPaymentMethod,
 } from "./service.ts";
 import { readShopSettings, type ShopSettings } from "./settings.ts";
 
@@ -243,177 +245,54 @@ function productPage(
   );
 }
 
-function cartPage(items: CartRow[], settings: ShopSettings, message = "") {
+function cartPage(items: CartRow[], settings: ShopSettings, paymentMethods: CheckoutPaymentMethod[], message = "") {
+  const requiresShipping = items.some((item) => Boolean(item.requires_shipping));
   const totals = orderTotals(
     items.map((item) => ({
       productId: item.id,
       unitPrice: item.price,
       quantity: item.quantity,
     })),
-    settings.shippingFee,
+    requiresShipping ? settings.shippingFee : 0,
     settings.freeShippingThreshold,
   );
   return shopShell(
     "장바구니",
-    html`<div class="section-heading">
-        <div>
-          <p class="eyebrow">구매 준비</p>
-          <h1>장바구니</h1>
-        </div>
-        ${items.length
-          ? html`<form method="post" action="/cart/clear">
-              <button class="button ghost small" type="submit">
-                전체 비우기
-              </button>
-            </form>`
-          : ""}
-      </div>
-      ${message
-        ? html`<p class="form-alert error">${message}</p>`
-        : ""}${items.length
-        ? html`<div class="checkout-layout">
-            <section class="panel cart-summary">
-              <h2>주문 상품</h2>
-              <div class="cart-item-list">
-                ${items.map(
-                  (item) =>
-                    html`<article class="cart-line">
-                      <div>
-                        <strong>${item.name}</strong>${item.sku
-                          ? html`<small>SKU ${item.sku}</small>`
-                          : ""}<span>${won(item.price)}</span>
-                      </div>
-                      <form method="post" action="/cart/items/update">
-                        <input
-                          type="hidden"
-                          name="productId"
-                          value=${item.id}
-                        /><label class="skip" for=${`cart-${item.id}`}
-                          >${item.name} 수량</label
-                        ><input
-                          id=${`cart-${item.id}`}
-                          name="quantity"
-                          type="number"
-                          min="1"
-                          max="99"
-                          value=${String(item.quantity)}
-                          required
-                        /><button class="button ghost small" type="submit">
-                          변경
-                        </button>
-                      </form>
-                      <form method="post" action="/cart/items/remove">
-                        <input
-                          type="hidden"
-                          name="productId"
-                          value=${item.id}
-                        /><button class="text-link" type="submit">삭제</button>
-                      </form>
-                    </article>`,
-                )}
-              </div>
-              <dl class="contact-list cart-totals">
-                <div>
-                  <dt>상품 금액</dt>
-                  <dd>${won(totals.subtotal)}</dd>
-                </div>
-                <div>
-                  <dt>배송비</dt>
-                  <dd>${totals.shipping ? won(totals.shipping) : "무료"}</dd>
-                </div>
-                <div>
-                  <dt>결제 예정</dt>
-                  <dd><strong>${won(totals.total)}</strong></dd>
-                </div>
-              </dl>
+    html`<section class="cart-page">
+      <header class="cart-page-heading">
+        <div><p class="eyebrow">수강 신청 및 주문</p><h1>장바구니</h1><p>주문 내용을 확인하고 결제 정보를 입력해 주세요.</p></div>
+        ${items.length ? html`<form method="post" action="/cart/clear"><button class="button ghost small" type="submit">장바구니 비우기</button></form>` : ''}
+      </header>
+      ${message ? html`<p class="form-alert error">${message}</p>` : ''}
+      ${items.length ? html`
+        <ol class="cart-progress" aria-label="주문 단계"><li class="is-current"><span>1</span>주문 확인</li><li><span>2</span>주문자 정보</li><li><span>3</span>결제</li></ol>
+        <div class="cart-checkout-grid">
+          <div class="cart-left-column">
+            <section class="panel cart-panel">
+              <div class="cart-panel-heading"><div><span class="cart-step-number">01</span><h2>주문 상품</h2></div><span>${items.length}개 상품</span></div>
+              <div class="cart-product-list">${items.map((item) => html`
+                <article class="cart-product-row">
+                  <div class="cart-product-icon" aria-hidden="true">${item.requires_shipping ? '📦' : '▶'}</div>
+                  <div class="cart-product-info"><span class="cart-product-type">${item.requires_shipping ? '배송 상품' : item.product_type === 'course' ? '온라인 강좌' : '디지털 상품'}</span><strong>${item.name}</strong>${item.sku ? html`<small>상품번호 ${item.sku}</small>` : ''}<span class="cart-product-price">${won(item.price)} <small>· 1개</small></span></div>
+                  <div class="cart-product-actions"><form method="post" action="/cart/items/update"><input type="hidden" name="productId" value=${item.id}/><label for=${`cart-${item.id}`}>수량</label><div class="cart-quantity-control"><input id=${`cart-${item.id}`} name="quantity" type="number" min="1" max="99" value=${String(item.quantity)} required/><button class="button ghost small" type="submit">변경</button></div></form><form method="post" action="/cart/items/remove"><input type="hidden" name="productId" value=${item.id}/><button class="text-link" type="submit">삭제</button></form></div>
+                  <strong class="cart-line-total">${won(item.price * item.quantity)}</strong>
+                </article>` )}</div>
+              <dl class="cart-totals"><div><dt>상품 금액</dt><dd>${won(totals.subtotal)}</dd></div><div><dt>배송비</dt><dd>${requiresShipping && totals.shipping ? won(totals.shipping) : requiresShipping ? '무료' : '배송 없음'}</dd></div><div class="cart-total-final"><dt>총 결제 금액</dt><dd>${won(totals.total)}</dd></div></dl>
+              ${!requiresShipping ? html`<p class="cart-digital-note"><span aria-hidden="true">✓</span> 온라인 상품이라 배송지 입력 없이 주문할 수 있습니다.</p>` : ''}
             </section>
-            <form
-              class="panel account-form"
-              method="post"
-              action="/shop/checkout"
-            >
-              <h2>배송 정보</h2>
-              <input
-                type="hidden"
-                name="idempotencyKey"
-                value=${randomHex(16)}
-              />
-              <div class="field-grid">
-                <div class="field">
-                  <label for="order-name">받는 분</label
-                  ><input id="order-name" name="name" maxlength="80" required />
-                </div>
-                <div class="field">
-                  <label for="order-phone">연락처</label
-                  ><input
-                    id="order-phone"
-                    name="phone"
-                    maxlength="30"
-                    required
-                  />
-                </div>
-                <div class="field">
-                  <label for="postal-code">우편번호</label
-                  ><input
-                    id="postal-code"
-                    name="postalCode"
-                    maxlength="20"
-                    required
-                  />
-                </div>
-                <div class="field full">
-                  <label for="address">주소</label
-                  ><input
-                    id="address"
-                    name="address"
-                    maxlength="250"
-                    required
-                  />
-                </div>
-                <div class="field full">
-                  <label for="address-detail">상세주소</label
-                  ><input
-                    id="address-detail"
-                    name="addressDetail"
-                    maxlength="250"
-                  />
-                </div>
-              </div>
-              <h2>증빙 신청</h2>
-              <div class="field-grid">
-                <div class="field">
-                  <label>증빙 종류</label
-                  ><select name="evidenceType">
-                    <option value="">신청 안 함</option>
-                    <option value="cash_receipt">현금영수증</option>
-                    <option value="tax_invoice">세금계산서</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label>휴대폰 또는 사업자번호</label
-                  ><input
-                    name="evidenceIdentifier"
-                    maxlength="40"
-                    placeholder="숫자와 하이픈"
-                  />
-                </div>
-                <div class="field">
-                  <label>수신 이메일</label
-                  ><input name="evidenceEmail" type="email" maxlength="254" />
-                </div>
-              </div>
-              <p class="muted">
-                주문 요청 후 설정된 입금·결제 기한 동안 재고가 확보됩니다.
-              </p>
-              <button class="button" type="submit">
-                ${won(totals.total)} 주문 요청하기
-              </button>
-            </form>
-          </div>`
-        : html`<div class="panel empty">
-            <strong>장바구니가 비어 있습니다.</strong>
-            <p><a href="/shop">상품 보기</a></p>
-          </div>`}`,
+          </div>
+          <form class="panel cart-form" method="post" action="/shop/checkout">
+            <input type="hidden" name="idempotencyKey" value=${randomHex(16)}/>
+            <section class="cart-form-section"><div class="cart-panel-heading"><div><span class="cart-step-number">02</span><h2>주문자 정보</h2></div></div><p class="cart-section-hint">결제와 주문 안내에 사용할 정보를 입력해 주세요.</p><div class="field-grid"><div class="field"><label for="order-name">이름</label><input id="order-name" name="name" maxlength="80" autocomplete="name" required/></div><div class="field"><label for="order-phone">연락처</label><input id="order-phone" name="phone" maxlength="30" autocomplete="tel" inputmode="tel" required/></div></div></section>
+            ${requiresShipping ? html`<section class="cart-form-section"><div class="cart-panel-heading"><div><span class="cart-step-number">배송</span><h2>배송지</h2></div></div><div class="field-grid"><div class="field"><label for="postal-code">우편번호</label><input id="postal-code" name="postalCode" maxlength="20" autocomplete="postal-code" required/></div><div class="field full"><label for="address">주소</label><input id="address" name="address" maxlength="250" autocomplete="street-address" required/></div><div class="field full"><label for="address-detail">상세주소 <span class="muted">선택</span></label><input id="address-detail" name="addressDetail" maxlength="250" autocomplete="address-line2"/></div></div></section>` : ''}
+            <section class="cart-form-section"><div class="cart-panel-heading"><div><span class="cart-step-number">03</span><h2>결제수단</h2></div></div><p class="cart-section-hint">사용할 결제수단을 선택해 주세요.</p>${paymentMethods.length ? html`<div class="checkout-payment-methods">${paymentMethods.map((method) => html`<label class="checkout-payment-method"><input type="radio" name="paymentProvider" value=${method.provider} required/><span class="checkout-payment-radio" aria-hidden="true"></span><span><strong>${method.label}</strong><small>${method.description}</small></span></label>`)}</div>` : html`<div class="cart-no-payment-method"><strong>현재 선택할 수 있는 결제수단이 없습니다.</strong><p>잠시 후 다시 시도하거나 고객센터로 문의해 주세요.</p></div>`}</section>
+            <details class="cart-evidence"><summary>현금영수증·세금계산서 신청 <span>선택 사항</span></summary><div class="field-grid"><div class="field"><label for="evidence-type">증빙 종류</label><select id="evidence-type" name="evidenceType"><option value="">신청 안 함</option><option value="cash_receipt">현금영수증</option><option value="tax_invoice">세금계산서</option></select></div><div class="field"><label for="evidence-id">휴대폰 또는 사업자번호</label><input id="evidence-id" name="evidenceIdentifier" maxlength="40" placeholder="숫자와 하이픈"/></div><div class="field full"><label for="evidence-email">수신 이메일</label><input id="evidence-email" name="evidenceEmail" type="email" maxlength="254"/></div></div></details>
+            <p class="cart-terms-note">주문 요청 시 이용약관과 환불 정책에 동의한 것으로 처리됩니다.</p>
+            <button class="button cart-submit" type="submit"${paymentMethods.length ? '' : ' disabled'}>${won(totals.total)} 주문 요청하기</button>
+            <p class="cart-stock-note">주문 후 설정된 결제 기한 동안 재고가 예약됩니다.</p>
+          </form>
+        </div>` : html`<section class="panel cart-empty"><span class="cart-empty-icon" aria-hidden="true">🛒</span><h2>장바구니가 비어 있습니다</h2><p>관심 있는 강좌를 담고 수강 신청을 이어가세요.</p><a class="button" href="/shop">강좌 둘러보기</a></section>`}
+    </section>`,
   );
 }
 
@@ -767,7 +646,7 @@ const TOSS_CHECKOUT_JS = `(()=>{const root=document.querySelector('#toss-checkou
 async function cartItems(db: D1Database, owner: CartOwner) {
   const { results } = await db
     .prepare(
-      `SELECT ci.id,p.id product_id,ci.variant_id,COALESCE(v.sku,p.sku) sku,p.slug,p.name||CASE WHEN v.id IS NULL THEN '' ELSE ' · '||(SELECT group_concat(value,' / ') FROM json_each(v.option_values_json)) END name,p.description,p.price+COALESCE(v.price_adjustment,0) price,p.stock_quantity,p.reserved_quantity,p.image_key,ci.quantity FROM carts c JOIN cart_items ci ON ci.cart_id=c.id JOIN products p ON p.id=ci.product_id LEFT JOIN product_variants v ON v.id=ci.variant_id WHERE (c.user_id=? OR c.guest_token_hash=?) ORDER BY ci.created_at`,
+      `SELECT ci.id,p.id product_id,ci.variant_id,COALESCE(v.sku,p.sku) sku,p.slug,p.name||CASE WHEN v.id IS NULL THEN '' ELSE ' · '||(SELECT group_concat(value,' / ') FROM json_each(v.option_values_json)) END name,p.description,p.price+COALESCE(v.price_adjustment,0) price,p.stock_quantity,p.reserved_quantity,p.product_type,p.requires_shipping,p.image_key,ci.quantity FROM carts c JOIN cart_items ci ON ci.cart_id=c.id JOIN products p ON p.id=ci.product_id LEFT JOIN product_variants v ON v.id=ci.variant_id WHERE (c.user_id=? OR c.guest_token_hash=?) ORDER BY ci.created_at`,
     )
     .bind(owner.userId, owner.guestHash)
     .all<CartRow>();
@@ -1092,6 +971,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
       cartPage(
         await cartItems(c.env.DB, owner),
         await readShopSettings(c.env.DB),
+        await listCheckoutPaymentMethods(c.env),
         message,
       ),
     );
@@ -1165,7 +1045,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
     const items = await cartItems(c.env.DB, owner);
     const settings = await readShopSettings(c.env.DB);
     if (!items.length)
-      return c.html(cartPage([], settings, "장바구니가 비어 있습니다."), 409);
+      return c.html(cartPage([], settings, await listCheckoutPaymentMethods(c.env), "장바구니가 비어 있습니다."), 409);
     const body = await c.req.parseBody();
     const result = await createCheckout(
       c.env,
@@ -1183,6 +1063,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
           address: String(body.address || ""),
           addressDetail: String(body.addressDetail || ""),
         },
+        paymentProvider: String(body.paymentProvider || '') as CheckoutPaymentMethod['provider'],
         evidence: {
           type: String(body.evidenceType || ""),
           identifier: String(body.evidenceIdentifier || ""),
@@ -1217,6 +1098,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
       cartPage(
         items,
         settings,
+        await listCheckoutPaymentMethods(c.env),
         String(
           (result.body as { message?: string }).message ||
             "주문을 생성하지 못했습니다.",
