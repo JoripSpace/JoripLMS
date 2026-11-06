@@ -38,6 +38,32 @@ test("결제 설정 화면은 Secret 원문 입력이나 값을 렌더링하지 
   assert.doesNotMatch(page, /name="secret"/);
 });
 
+test("PG 웹훅 안내는 토스 중계 URL만 제공하고 나이스페이 복귀 URL과 구분한다", () => {
+  const page = String(
+    paymentsPage(
+      shopSettingsFromRows({ shop_payment_provider: "toss_payments_v2" }),
+      { webhook: false, tossTest: false, tossLive: false },
+      [],
+      [],
+      "",
+      "https://shop.example.test/admin/shop/payments",
+    ),
+  );
+  const tossWebhookUrl =
+    "https://shop.example.test/_joripspace/payment-notify/api/payments/toss/webhook";
+
+  assert.ok(page.includes(tossWebhookUrl));
+  assert.ok(page.includes(`data-copy=${tossWebhookUrl}`));
+  assert.match(page, /data-copy-success="토스페이먼츠 웹훅 URL을 복사했습니다\."/);
+  assert.match(page, /토스페이먼츠 개발자센터의 웹훅 설정에 등록하세요/);
+  assert.match(page, /서버 통보 웹훅/);
+  assert.match(page, /브라우저 복귀 경로/);
+  assert.ok(page.includes("/api/payments/nicepay/return"));
+  assert.doesNotMatch(page, /payment-notify\/api\/payments\/nicepay\/return/);
+  assert.ok(page.includes("/api/payments/webhook"));
+  assert.doesNotMatch(page, /INICIS|KCP/);
+});
+
 test("쇼핑 대시보드는 샘플 수치 대신 전달된 실제 집계만 표시한다", () => {
   const page = String(
     shopDashboardPage(

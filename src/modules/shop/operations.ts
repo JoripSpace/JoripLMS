@@ -118,7 +118,7 @@ export function taxesPage(settings:ShopSettings,rates:TaxRateRow[],evidence:Evid
   `,'/admin/shop/taxes');
 }
 
-export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean; tossTest: boolean; tossLive: boolean; nicepayTest?: boolean; nicepayLive?: boolean }, configs: PaymentProviderConfigRow[], events: PaymentEventRow[], message = '') {
+export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean; tossTest: boolean; tossLive: boolean; nicepayTest?: boolean; nicepayLive?: boolean }, configs: PaymentProviderConfigRow[], events: PaymentEventRow[], message = '', requestUrl?: string) {
   const webhook = configs.find(item => item.provider === 'webhook');
   const toss = configs.find(item => item.provider === 'toss_payments_v2');
   const nicepay = configs.find(item => item.provider === 'nicepay');
@@ -129,6 +129,9 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
   const nicepayConfigured = Boolean(nicepay?.enabled && nicepay?.public_client_key && nicepaySecret);
   const manualConfigured = Boolean(manual?.enabled && settings.bankName && settings.bankAccount && settings.bankHolder);
   const webhookConfigured = Boolean(webhook?.enabled && secrets.webhook);
+  const tossWebhookUrl = requestUrl
+    ? new URL('/_joripspace/payment-notify/api/payments/toss/webhook', requestUrl).toString()
+    : '/_joripspace/payment-notify/api/payments/toss/webhook';
   const providerLabels: Record<string, string> = {
     toss_payments_v2: '토스페이먼츠 V2',
     nicepay: '나이스페이',
@@ -147,7 +150,7 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       content: html`
         <dl class="payment-provider-facts">
           <div><dt>연결 상태</dt><dd>${toss?.status ?? '미연결'}</dd></div>
-          <div><dt>Webhook 주소</dt><dd><code>/api/payments/toss/webhook</code></dd></div>
+          <div><dt>웹훅 등록 URL</dt><dd class="payment-webhook-value"><code>${tossWebhookUrl}</code><button class="button ghost small" type="button" data-copy=${tossWebhookUrl} data-copy-success="토스페이먼츠 웹훅 URL을 복사했습니다.">URL 복사</button><small>토스페이먼츠 개발자센터의 웹훅 설정에 등록하세요.</small></dd></div>
           <div><dt>Secret</dt><dd>${tossSecret ? '등록됨' : toss?.environment === 'live' ? 'TOSS_PAYMENTS_LIVE_SECRET_KEY 필요' : 'TOSS_PAYMENTS_TEST_SECRET_KEY 필요'}</dd></div>
           <div><dt>최근 검증</dt><dd>${toss?.last_tested_at ? `${formatDate(toss.last_tested_at)} · ${toss.last_test_status ?? '결과 확인'}` : '검증 이력 없음'}</dd></div>
         </dl>
@@ -174,6 +177,8 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
           <div><dt>가맹점 ID (MID)</dt><dd>${nicepay?.public_client_key ?? '미설정'}</dd></div>
           <div><dt>결제 수단</dt><dd>신용카드</dd></div>
           <div><dt>Merchant Key</dt><dd>${nicepaySecret ? '등록됨' : nicepay?.environment === 'live' ? 'NICEPAY_LIVE_MERCHANT_KEY 필요' : 'NICEPAY_TEST_MERCHANT_KEY 필요'}</dd></div>
+          <div><dt>서버 통보 웹훅</dt><dd>미구현</dd></div>
+          <div><dt>브라우저 복귀 경로</dt><dd><code>/api/payments/nicepay/return</code><small>브라우저 복귀 경로이며 웹훅 주소가 아닙니다.</small></dd></div>
         </dl>
         <form method="post" action="/admin/shop/payments/nicepay/config">
           <div class="field-grid">

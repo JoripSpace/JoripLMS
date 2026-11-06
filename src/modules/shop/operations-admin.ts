@@ -136,7 +136,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
       tossLive: Boolean(c.env.TOSS_PAYMENTS_LIVE_SECRET_KEY),
       nicepayTest: Boolean(c.env.NICEPAY_TEST_MERCHANT_KEY),
       nicepayLive: Boolean(c.env.NICEPAY_LIVE_MERCHANT_KEY),
-    }, configs.results, events.results,state==='saved'?'결제 연결 설정을 저장했습니다.':state==='secret'?'선택한 환경의 Secret을 먼저 등록해 주세요.':state==='key'?'환경과 일치하는 Client Key를 입력해 주세요.':''));
+    }, configs.results, events.results,state==='saved'?'결제 연결 설정을 저장했습니다.':state==='secret'?'선택한 환경의 Secret을 먼저 등록해 주세요.':state==='key'?'환경과 일치하는 Client Key를 입력해 주세요.':'',c.req.url));
   });
 
   app.post('/admin/shop/payments/webhook/config',async c=>{

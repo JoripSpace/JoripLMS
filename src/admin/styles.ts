@@ -1417,6 +1417,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .payment-provider-facts dt{color:var(--admin-muted);font-size:11px;font-weight:700;line-height:16px}
 .admin-body .payment-provider-facts dd{margin:0;color:var(--admin-ink);font-size:13px;font-weight:650;line-height:19px;overflow-wrap:anywhere}
 .admin-body .payment-provider-facts code{font-size:12px}
+.admin-body .payment-provider-facts .payment-webhook-value{display:grid;justify-items:start;gap:8px}
+.admin-body .payment-webhook-value code{overflow-wrap:anywhere}
 .admin-body .payment-provider .field-grid{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:18px}
 .admin-body .payment-provider .form-actions{margin-top:18px;padding-top:14px}
 .admin-body .payment-provider-content>.notice{margin:0}
