@@ -1476,4 +1476,18 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lesson-body-field .rich-editor{width:100%;min-width:0}
 .admin-body .lesson-body-field .ql-editor{min-height:260px}
 @media(max-width:600px){.admin-body .lesson-item>summary,.admin-body .lesson-item .lesson-editor{padding:18px}.admin-body .lesson-publish-options{align-items:flex-start;flex-direction:column;gap:16px}.admin-body .field>.product-dimension-inputs{gap:8px}}
+
+/* Course editor tabs keep each editing task in one centered workspace. */
+.admin-body .course-editor-shell{width:100%;max-width:1080px;margin-inline:auto}
+.admin-body .course-editor-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px;padding:0 0 16px;border-bottom:1px solid var(--admin-line)}
+.admin-body .course-editor-tabs button{min-height:44px;padding:10px 18px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--admin-muted);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.admin-body .course-editor-tabs button[aria-selected=true]{border-color:var(--admin-line);background:#fff;color:var(--admin-ink)}
+.admin-body .course-editor-tabs button:focus-visible{outline:3px solid #8eb4f5;outline-offset:2px}
+.admin-body .course-editor-shell [data-course-panel][hidden],.admin-body .course-editor-shell [data-course-settings-form][hidden],.admin-body .course-editor-shell [data-course-save][hidden]{display:none!important}
+.admin-body .course-settings-form,.admin-body .course-editor-shell .course-editor-panel{margin:0}
+.admin-body .course-editor-panel>.panel-heading{margin-bottom:24px}
+.admin-body .course-editor-panel>.field-grid{column-gap:24px;row-gap:20px}
+.admin-body .course-editor-panel>.field-grid>.field{margin:0}
+.admin-body .course-editor-panel .image-preview-box{max-width:480px;margin-bottom:24px}
+@media(max-width:600px){.admin-body .course-editor-tabs{gap:6px}.admin-body .course-editor-tabs button{padding:9px 12px;font-size:13px}}
 `;

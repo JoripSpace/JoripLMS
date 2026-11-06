@@ -59,3 +59,34 @@ test('paid course integration is visible and validates its module dependencies',
   assert.deepEqual(validateModuleConfiguration([...selected]),[]);
   assert.ok(validateModuleConfiguration(['shop-lms']).length>0);
 });
+
+test('course editing exposes separate refreshable tabs and keeps every settings field in its form', () => {
+  const item={id:'c'.repeat(32),title:'강좌',slug:'course',status:'published',access_type:'paid'} as Parameters<typeof courseEditorPage>[0];
+  const page=String(courseEditorPage(item,[],[],'','lessons'));
+  assert.equal((page.match(/role="tab"/g)||[]).length,5);
+  assert.match(page,/id="?course-tab-lessons"?[^>]*aria-selected="?true"?/);
+  assert.match(page,/id="course-panel-basic"[^>]* hidden/);
+  assert.doesNotMatch(page,/id="course-panel-lessons"[^>]* hidden/);
+  assert.ok(page.includes('name="title"') && page.includes('name="product_id"') && page.includes('name="image_key"'));
+  assert.ok(!page.includes('admin-inspector'));
+});
+
+test('course tabs switch panels without replacing inputs and support keyboard navigation', () => {
+  const ids=['basic','access','image','lessons','students'];
+  const tabs=ids.map(id=>({dataset:{courseTab:id},attrs:{} as Record<string,string>,tabIndex:0,focused:false,handlers:{} as Record<string,Function>,setAttribute(key:string,value:string){this.attrs[key]=value},addEventListener(key:string,handler:Function){this.handlers[key]=handler},focus(){this.focused=true}}));
+  const panels=ids.map(id=>({dataset:{coursePanel:id},hidden:false}));
+  const settings={hidden:false,value:'저장 전 강좌명'},save={hidden:false};
+  let url:URL|undefined;
+  const start=ADMIN_CLIENT_JS.indexOf('const courseEditorTabs=');
+  const end=ADMIN_CLIENT_JS.indexOf('\n',start);
+  vm.runInNewContext(ADMIN_CLIENT_JS.slice(start,end),{one:(selector:string)=>selector==='[data-course-editor]'?{}:selector==='[data-course-settings-form]'?settings:save,all:(selector:string)=>selector==='[data-course-tab]'?tabs:panels,location:{href:'https://example.com/admin/lms/courses/123'},URL,history:{replaceState:(_a:unknown,_b:string,next:URL)=>{url=next}}});
+  tabs[3].handlers.click();
+  assert.equal(settings.hidden,true);
+  assert.equal(save.hidden,true);
+  assert.deepEqual(panels.map(panel=>panel.hidden),[true,true,true,false,true]);
+  assert.equal(url?.searchParams.get('tab'),'lessons');
+  tabs[3].handlers.keydown({key:'ArrowLeft',preventDefault(){}});
+  assert.equal(settings.hidden,false);
+  assert.equal(tabs[2].focused,true);
+  assert.equal(settings.value,'저장 전 강좌명');
+});
