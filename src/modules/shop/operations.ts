@@ -118,19 +118,173 @@ export function taxesPage(settings:ShopSettings,rates:TaxRateRow[],evidence:Evid
   `,'/admin/shop/taxes');
 }
 
-export function paymentsPage(settings: ShopSettings, secrets:{webhook:boolean;tossTest:boolean;tossLive:boolean;nicepayTest?:boolean;nicepayLive?:boolean}, configs:PaymentProviderConfigRow[], events: PaymentEventRow[], message='') {
-  const webhook=configs.find(item=>item.provider==='webhook');
-  const toss=configs.find(item=>item.provider==='toss_payments_v2');
-  const nicepay=configs.find(item=>item.provider==='nicepay');
-  const manual=configs.find(item=>item.provider==='manual');
-  const tossSecret=toss?.environment==='live'?secrets.tossLive:secrets.tossTest;
-  const nicepaySecret=nicepay?.environment==='live'?secrets.nicepayLive:secrets.nicepayTest;
+export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean; tossTest: boolean; tossLive: boolean; nicepayTest?: boolean; nicepayLive?: boolean }, configs: PaymentProviderConfigRow[], events: PaymentEventRow[], message = '') {
+  const webhook = configs.find(item => item.provider === 'webhook');
+  const toss = configs.find(item => item.provider === 'toss_payments_v2');
+  const nicepay = configs.find(item => item.provider === 'nicepay');
+  const manual = configs.find(item => item.provider === 'manual');
+  const tossSecret = toss?.environment === 'live' ? secrets.tossLive : secrets.tossTest;
+  const nicepaySecret = nicepay?.environment === 'live' ? secrets.nicepayLive : secrets.nicepayTest;
+  const tossConfigured = Boolean(toss?.enabled && toss?.public_client_key && tossSecret);
+  const nicepayConfigured = Boolean(nicepay?.enabled && nicepay?.public_client_key && nicepaySecret);
+  const manualConfigured = Boolean(manual?.enabled && settings.bankName && settings.bankAccount && settings.bankHolder);
+  const webhookConfigured = Boolean(webhook?.enabled && secrets.webhook);
+  const providerLabels: Record<string, string> = {
+    toss_payments_v2: '토스페이먼츠 V2',
+    nicepay: '나이스페이',
+    manual: '무통장입금',
+    webhook: 'Webhook 개발 연결',
+  };
+  const providers = [
+    {
+      key: 'toss_payments_v2',
+      name: '토스페이먼츠 V2',
+      mark: 'T',
+      description: '결제창 인증 후 서버에서 승인·취소합니다.',
+      selected: settings.paymentProvider === 'toss_payments_v2',
+      configured: tossConfigured,
+      environment: toss?.environment === 'live' ? '운영 환경' : '테스트 환경',
+      content: html`
+        <dl class="payment-provider-facts">
+          <div><dt>연결 상태</dt><dd>${toss?.status ?? '미연결'}</dd></div>
+          <div><dt>Webhook 주소</dt><dd><code>/api/payments/toss/webhook</code></dd></div>
+          <div><dt>Secret</dt><dd>${tossSecret ? '등록됨' : toss?.environment === 'live' ? 'TOSS_PAYMENTS_LIVE_SECRET_KEY 필요' : 'TOSS_PAYMENTS_TEST_SECRET_KEY 필요'}</dd></div>
+          <div><dt>최근 검증</dt><dd>${toss?.last_tested_at ? `${formatDate(toss.last_tested_at)} · ${toss.last_test_status ?? '결과 확인'}` : '검증 이력 없음'}</dd></div>
+        </dl>
+        <form method="post" action="/admin/shop/payments/toss/config">
+          <div class="field-grid">
+            <div class="field"><label>환경</label><select name="environment"><option value="test"${toss?.environment !== 'live' ? html` selected` : ''}>테스트</option><option value="live"${toss?.environment === 'live' ? html` selected` : ''}>운영</option></select></div>
+            <div class="field"><label>Client Key</label><input name="clientKey" value="${toss?.public_client_key ?? ''}" maxlength="250" autocomplete="off" required/><small>공개 가능한 클라이언트 키입니다. Secret은 프로젝트 Secret에서 관리하세요.</small></div>
+            <div class="field"><label>사용 여부</label><select name="enabled"><option value="0"${!toss?.enabled ? html` selected` : ''}>비활성</option><option value="1"${toss?.enabled ? html` selected` : ''}>활성</option></select></div>
+          </div>
+          <div class="form-actions"><button class="button" type="submit">토스 설정 저장</button></div>
+        </form>
+      `,
+    },
+    {
+      key: 'nicepay',
+      name: '나이스페이',
+      mark: 'N',
+      description: '카드 결제 승인 결과를 확인하고 승인 취소를 처리합니다.',
+      selected: settings.paymentProvider === 'nicepay',
+      configured: nicepayConfigured,
+      environment: nicepay?.environment === 'live' ? '운영 환경' : '테스트 환경',
+      content: html`
+        <dl class="payment-provider-facts">
+          <div><dt>가맹점 ID (MID)</dt><dd>${nicepay?.public_client_key ?? '미설정'}</dd></div>
+          <div><dt>결제 수단</dt><dd>신용카드</dd></div>
+          <div><dt>Merchant Key</dt><dd>${nicepaySecret ? '등록됨' : nicepay?.environment === 'live' ? 'NICEPAY_LIVE_MERCHANT_KEY 필요' : 'NICEPAY_TEST_MERCHANT_KEY 필요'}</dd></div>
+        </dl>
+        <form method="post" action="/admin/shop/payments/nicepay/config">
+          <div class="field-grid">
+            <div class="field"><label>환경</label><select name="environment"><option value="test"${nicepay?.environment !== 'live' ? html` selected` : ''}>테스트</option><option value="live"${nicepay?.environment === 'live' ? html` selected` : ''}>운영</option></select></div>
+            <div class="field"><label>가맹점 ID (MID)</label><input name="merchantId" value="${nicepay?.public_client_key ?? ''}" maxlength="10" autocomplete="off" pattern="[A-Za-z0-9]{1,10}" required/><small>Merchant Key 원문은 입력하지 마세요. 프로젝트 Secret에 등록합니다.</small></div>
+            <div class="field"><label>사용 여부</label><select name="enabled"><option value="0"${!nicepay?.enabled ? html` selected` : ''}>비활성</option><option value="1"${nicepay?.enabled ? html` selected` : ''}>활성</option></select></div>
+          </div>
+          <div class="form-actions"><button class="button" type="submit">나이스페이 설정 저장</button></div>
+        </form>
+        <p class="notice compact-notice">사용할 Secret: NICEPAY_TEST_MERCHANT_KEY 또는 NICEPAY_LIVE_MERCHANT_KEY</p>
+      `,
+    },
+    {
+      key: 'manual',
+      name: '무통장입금',
+      mark: '₩',
+      description: '입금 대기 주문을 받고 운영자가 입금 여부를 확인합니다.',
+      selected: settings.paymentProvider === 'manual',
+      configured: manualConfigured,
+      environment: '계좌 입금',
+      content: html`
+        <dl class="payment-provider-facts">
+          <div><dt>입금 확인</dt><dd>관리자 확인 후 결제 완료</dd></div>
+          <div><dt>입금 기한</dt><dd>${String(settings.bankDepositHours)}시간</dd></div>
+        </dl>
+        <form method="post" action="/admin/shop/payments/manual/config">
+          <div class="field-grid">
+            <div class="field"><label>은행</label><input name="bankName" value="${settings.bankName}" maxlength="40" required/></div>
+            <div class="field"><label>계좌번호</label><input name="bankAccount" value="${settings.bankAccount}" maxlength="80" required/></div>
+            <div class="field"><label>예금주</label><input name="bankHolder" value="${settings.bankHolder}" maxlength="80" required/></div>
+            <div class="field"><label>입금 기한(시간)</label><input name="depositHours" type="number" min="1" max="168" value="${String(settings.bankDepositHours)}" required/></div>
+            <div class="field"><label>사용 여부</label><select name="enabled"><option value="0"${!manual?.enabled ? html` selected` : ''}>비활성</option><option value="1"${manual?.enabled ? html` selected` : ''}>활성</option></select></div>
+          </div>
+          <div class="form-actions"><button class="button" type="submit">무통장입금 설정 저장</button></div>
+        </form>
+      `,
+    },
+    {
+      key: 'webhook',
+      name: 'Webhook 개발 연결',
+      mark: '{}',
+      description: '실제 PG 계약 전 주문·결제 상태 흐름을 검증합니다.',
+      selected: settings.paymentProvider === 'webhook',
+      configured: webhookConfigured,
+      environment: webhook?.environment === 'live' ? '운영 환경' : '테스트 환경',
+      content: html`
+        <dl class="payment-provider-facts">
+          <div><dt>연결 상태</dt><dd>${webhook?.status ?? '미연결'}</dd></div>
+          <div><dt>Webhook 주소</dt><dd><code>/api/payments/webhook</code></dd></div>
+          <div><dt>Secret</dt><dd>${secrets.webhook ? 'PAYMENT_WEBHOOK_SECRET 등록됨' : 'PAYMENT_WEBHOOK_SECRET 필요'}</dd></div>
+        </dl>
+        <form method="post" action="/admin/shop/payments/webhook/config">
+          <div class="field-grid">
+            <div class="field"><label>환경</label><select name="environment"><option value="test"${webhook?.environment !== 'live' ? html` selected` : ''}>테스트</option><option value="live"${webhook?.environment === 'live' ? html` selected` : ''}>운영</option></select></div>
+            <div class="field"><label>사용 여부</label><select name="enabled"><option value="0"${!webhook?.enabled ? html` selected` : ''}>비활성</option><option value="1"${webhook?.enabled ? html` selected` : ''}>활성</option></select></div>
+          </div>
+          <div class="form-actions"><button class="button" type="submit">개발 연결 설정 저장</button></div>
+        </form>
+        <p class="notice compact-notice">비밀값 원문은 이 화면에 표시하지 않습니다.</p>
+      `,
+    },
+  ].sort((a, b) => Number(b.selected) - Number(a.selected));
+  const selectedProvider = providers.find(provider => provider.selected);
+
+  const eventProviderLabels: Record<string, string> = {
+    toss_payments_v2: '토스페이먼츠',
+    nicepay: '나이스페이',
+    manual: '무통장입금',
+    webhook: '개발 연결',
+  };
+  const eventStatusLabels: Record<string, string> = {
+    received: '수신',
+    processed: '처리 완료',
+    rejected: '거절',
+    duplicate: '중복',
+  };
+
   return adminLayout('결제·PG', html`
-    <div class="admin-page-heading"><div><h2>결제·PG</h2><p class="muted">결제 연결 상태와 승인·Webhook 처리 결과를 확인합니다.</p></div><a class="button ghost small" href="/admin/shop/settings">쇼핑몰 설정</a></div>
-    ${message?html`<p class="notice compact-notice">${message}</p>`:''}<section class="panel"><div class="panel-heading"><div><h3>토스페이먼츠 V2</h3><p class="muted">결제창 인증 후 서버 승인, 조회 검증, 전체·부분 취소를 처리합니다.</p></div><span class="publish-state ${toss?.enabled&&tossSecret?'on':'off'}">${toss?.enabled&&tossSecret?'활성':tossSecret?'비활성':'Secret 미설정'}</span></div><dl class="contact-list"><div><dt>선택 Provider</dt><dd>${settings.paymentProvider}</dd></div><div><dt>환경</dt><dd>${toss?.environment==='live'?'운영':'테스트'}</dd></div><div><dt>상태</dt><dd>${toss?.status??'미연결'}</dd></div><div><dt>Webhook URL</dt><dd><code>/api/payments/toss/webhook</code></dd></div><div><dt>Secret</dt><dd>${tossSecret?'선택 환경 Secret 등록됨':toss?.environment==='live'?'TOSS_PAYMENTS_LIVE_SECRET_KEY 필요':'TOSS_PAYMENTS_TEST_SECRET_KEY 필요'}</dd></div><div><dt>최근 검증</dt><dd>${toss?.last_tested_at?`${formatDate(toss.last_tested_at)} · ${toss.last_test_status}`:'-'}</dd></div></dl><form method="post" action="/admin/shop/payments/toss/config"><div class="field-grid"><div class="field"><label>환경</label><select name="environment"><option value="test"${toss?.environment!=='live'?html` selected`:''}>테스트</option><option value="live"${toss?.environment==='live'?html` selected`:''}>운영</option></select></div><div class="field"><label>Client Key</label><input name="clientKey" value="${toss?.public_client_key??''}" maxlength="250" autocomplete="off" required/><small>공개 가능한 클라이언트 키입니다. Secret은 입력하지 않습니다.</small></div><div class="field"><label>사용 여부</label><select name="enabled"><option value="0"${!toss?.enabled?html` selected`:''}>비활성</option><option value="1"${toss?.enabled?html` selected`:''}>활성</option></select></div></div><div class="form-actions"><button class="button" type="submit">토스 연결 저장</button></div></form></section>
-    <section class="panel"><div class="panel-heading"><div><h3>나이스페이</h3><p class="muted">카드 결제창 인증 결과를 서버에서 승인하고 응답 서명을 확인한 뒤 승인 취소 API로 환불합니다.</p></div><span class="publish-state ${nicepay?.enabled&&nicepaySecret&&nicepay?.public_client_key?'on':'off'}">${nicepay?.enabled&&nicepaySecret&&nicepay?.public_client_key?'활성':nicepaySecret?'비활성':'Merchant Key 미설정'}</span></div><dl class="contact-list"><div><dt>선택 Provider</dt><dd>${settings.paymentProvider}</dd></div><div><dt>환경</dt><dd>${nicepay?.environment==='live'?'운영':'테스트'}</dd></div><div><dt>MID</dt><dd>${nicepay?.public_client_key??'미설정'}</dd></div><div><dt>Merchant Key</dt><dd>${nicepaySecret?'선택 환경 Merchant Key 등록됨':nicepay?.environment==='live'?'NICEPAY_LIVE_MERCHANT_KEY 필요':'NICEPAY_TEST_MERCHANT_KEY 필요'}</dd></div><div><dt>결제 수단</dt><dd>신용카드</dd></div></dl><form method="post" action="/admin/shop/payments/nicepay/config"><div class="field-grid"><div class="field"><label>환경</label><select name="environment"><option value="test"${nicepay?.environment!=='live'?html` selected`:''}>테스트</option><option value="live"${nicepay?.environment==='live'?html` selected`:''}>운영</option></select></div><div class="field"><label>가맹점 ID (MID)</label><input name="merchantId" value="${nicepay?.public_client_key??''}" maxlength="10" autocomplete="off" pattern="[A-Za-z0-9]{1,10}" required/><small>Merchant Key는 입력하지 않습니다. 프로젝트 Secret에 등록하세요.</small></div><div class="field"><label>사용 여부</label><select name="enabled"><option value="0"${!nicepay?.enabled?html` selected`:''}>비활성</option><option value="1"${nicepay?.enabled?html` selected`:''}>활성</option></select></div></div><div class="form-actions"><button class="button" type="submit">나이스페이 연결 저장</button></div></form><p class="notice compact-notice">Secret 이름: NICEPAY_TEST_MERCHANT_KEY / NICEPAY_LIVE_MERCHANT_KEY. 실제 결제 전에 나이스페이 테스트 MID와 키를 등록하세요.</p></section>
-    <section class="panel"><div class="panel-heading"><div><h3>무통장입금</h3><p class="muted">입금 기한까지 재고를 예약하고 관리자가 실제 입금을 확인한 뒤 결제 완료 처리합니다.</p></div><span class="publish-state ${manual?.enabled&&settings.bankAccount?'on':'off'}">${manual?.enabled&&settings.bankAccount?'활성':'비활성'}</span></div><form method="post" action="/admin/shop/payments/manual/config"><div class="field-grid"><div class="field"><label>은행</label><input name="bankName" value="${settings.bankName}" maxlength="40" required/></div><div class="field"><label>계좌번호</label><input name="bankAccount" value="${settings.bankAccount}" maxlength="80" required/></div><div class="field"><label>예금주</label><input name="bankHolder" value="${settings.bankHolder}" maxlength="80" required/></div><div class="field"><label>입금 기한(시간)</label><input name="depositHours" type="number" min="1" max="168" value="${String(settings.bankDepositHours)}" required/></div><div class="field"><label>사용 여부</label><select name="enabled"><option value="0"${!manual?.enabled?html` selected`:''}>비활성</option><option value="1"${manual?.enabled?html` selected`:''}>활성</option></select></div></div><div class="form-actions"><button class="button" type="submit">무통장입금 저장</button></div></form></section>
-    <section class="panel"><div class="panel-heading"><div><h3>Webhook 개발 연결</h3><p class="muted">실제 PG 계약 전 내부 결제 상태 흐름을 검증하는 Provider입니다.</p></div><span class="publish-state ${webhook?.enabled&&secrets.webhook?'on':'off'}">${webhook?.enabled&&secrets.webhook?'활성':secrets.webhook?'비활성':'Secret 미설정'}</span></div><dl class="contact-list"><div><dt>환경</dt><dd>${webhook?.environment==='live'?'운영':'테스트'}</dd></div><div><dt>상태</dt><dd>${webhook?.status??'미연결'}</dd></div><div><dt>Webhook URL</dt><dd><code>/api/payments/webhook</code></dd></div><div><dt>Secret</dt><dd>${secrets.webhook?'PAYMENT_WEBHOOK_SECRET 등록됨':'PAYMENT_WEBHOOK_SECRET 필요'}</dd></div></dl><form method="post" action="/admin/shop/payments/webhook/config"><div class="field-grid"><div class="field"><label>환경</label><select name="environment"><option value="test"${webhook?.environment!=='live'?html` selected`:''}>테스트</option><option value="live"${webhook?.environment==='live'?html` selected`:''}>운영</option></select></div><div class="field"><label>사용 여부</label><select name="enabled"><option value="0"${!webhook?.enabled?html` selected`:''}>비활성</option><option value="1"${webhook?.enabled?html` selected`:''}>활성</option></select></div></div><div class="form-actions"><button class="button" type="submit">개발 연결 저장</button></div></form><p class="notice compact-notice">비밀값 원문은 DB, HTML, API 응답 또는 로그에 저장하거나 표시하지 않습니다.</p></section>
-    <section class="panel admin-list-panel"><div class="panel-heading"><h3>최근 결제 이벤트</h3><span class="panel-count">${events.length}</span></div>${events.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>시간</th><th>Provider</th><th>이벤트</th><th>금액</th><th>상태</th><th>거절 사유</th></tr></thead><tbody>${events.map((event) => html`<tr><td>${formatDate(event.created_at)}</td><td>${event.provider}</td><td>${event.event_type}</td><td>${won(event.amount)}</td><td>${event.status}</td><td>${event.rejection_reason ?? '-'}</td></tr>`)}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>수신된 결제 이벤트가 없습니다.</strong><p>Secret을 설정하고 테스트 결제를 진행하면 이곳에 이력이 표시됩니다.</p></div>`}</section>
+    <div class="admin-page payment-config-page">
+      <div class="admin-page-heading">
+        <div><h2>결제·PG</h2><p class="muted">결제 서비스 연결 정보를 관리하고 최근 처리 결과를 확인합니다.</p></div>
+      </div>
+      ${message ? html`<p class="notice compact-notice">${message}</p>` : ''}
+      <section class="payment-current-method${selectedProvider?.configured ? ' is-configured' : ' needs-setup'}" aria-label="현재 결제수단">
+        <div class="payment-current-mark" aria-hidden="true">₩</div>
+        <div class="payment-current-copy">
+          <span>현재 기본 결제수단</span>
+          <strong>${providerLabels[settings.paymentProvider] ?? '선택되지 않음'}</strong>
+          <small>${selectedProvider?.configured ? '필수 설정값이 등록되어 있습니다.' : '선택된 결제수단의 연결 설정을 확인하세요.'}</small>
+        </div>
+        <span class="payment-current-state">${selectedProvider?.configured ? '설정 완료' : '설정 필요'}</span>
+        <a class="button ghost small" href="/admin/shop/settings">기본 결제수단 변경</a>
+      </section>
+      <div class="payment-section-heading"><div><h3>결제 서비스</h3><p>항목을 열어 연결 정보를 관리하세요. Secret 원문은 프로젝트 Secret에 보관합니다.</p></div></div>
+      <div class="payment-provider-list" aria-label="결제 서비스 설정">
+        ${providers.map(provider => html`
+          <details class="panel payment-provider" data-payment-provider="${provider.key}"${provider.selected ? html` open` : ''}>
+            <summary class="payment-provider-summary">
+              <span class="payment-provider-mark" aria-hidden="true">${provider.mark}</span>
+              <span class="payment-provider-title"><strong>${provider.name}</strong><small>${provider.description}</small></span>
+              <span class="payment-provider-meta"><small>${provider.environment}</small><span class="${provider.configured ? 'is-configured' : 'needs-setup'}">${provider.configured ? '설정 완료' : '설정 필요'}</span></span>
+              <span class="payment-provider-selection">${provider.selected ? '기본' : ''}</span>
+            </summary>
+            <div class="payment-provider-content">${provider.content}</div>
+          </details>
+        `)}
+      </div>
+      <section class="panel admin-list-panel payment-events">
+        <div class="panel-heading"><div><h3>최근 결제 이벤트</h3><p>결제 처리 요청과 Webhook 수신 결과입니다.</p></div><span class="panel-count">${events.length}</span></div>
+        ${events.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>시간</th><th>결제 서비스</th><th>이벤트</th><th>금액</th><th>상태</th><th>거절 사유</th></tr></thead><tbody>${events.map(event => html`<tr><td>${formatDate(event.created_at)}</td><td>${eventProviderLabels[event.provider] ?? event.provider}</td><td>${event.event_type}</td><td>${won(event.amount)}</td><td>${eventStatusLabels[event.status] ?? event.status}</td><td>${event.rejection_reason ?? '-'}</td></tr>`)}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>수신된 결제 이벤트가 없습니다.</strong><p>Secret을 등록하고 테스트 결제를 진행하면 처리 이력이 표시됩니다.</p></div>`}
+      </section>
+    </div>
   `, '/admin/shop/payments');
 }

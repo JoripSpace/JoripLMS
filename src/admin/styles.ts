@@ -1380,4 +1380,69 @@ export const ADMIN_THEME = String.raw`
 .admin-body .rich-editor-surface .ql-editor li.ql-indent-8:not(.ql-direction-rtl){padding-left:25.5em}
 .admin-body .rich-editor-surface .ql-editor li.ql-direction-rtl{padding-right:1.5em}
 .admin-body .rich-editor-surface .ql-editor li.ql-direction-rtl>.ql-ui:before{margin-left:.3em;margin-right:-1.5em;text-align:left}
+/* Payment settings: show the active method first and keep connector forms on demand. */
+.admin-body .payment-config-page .admin-page-heading{margin-bottom:18px}
+.admin-body .payment-current-method{display:grid;grid-template-columns:42px minmax(0,1fr) auto auto;align-items:center;gap:16px;margin:0 0 28px;padding:18px 20px;border:1px solid var(--admin-line);border-left:4px solid var(--admin-accent);border-radius:10px;background:var(--admin-accent-soft)}
+.admin-body .payment-current-method.needs-setup{border-left-color:#b7791f;background:#fffbeb}
+.admin-body .payment-current-mark{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#fff;color:var(--admin-accent);font-size:18px;font-weight:800}
+.admin-body .payment-current-copy{display:grid;gap:3px;min-width:0}
+.admin-body .payment-current-copy>span{color:var(--admin-muted);font-size:12px;font-weight:700}
+.admin-body .payment-current-copy>strong{color:var(--admin-ink);font-size:16px;line-height:22px}
+.admin-body .payment-current-copy>small{color:var(--admin-muted);font-size:12px;line-height:18px}
+.admin-body .payment-current-state{color:var(--admin-accent);font-size:13px;font-weight:750;white-space:nowrap}
+.admin-body .payment-current-method.needs-setup .payment-current-state{color:#8a5a00}
+.admin-body .payment-section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 12px}
+.admin-body .payment-section-heading h3{margin:0;color:var(--admin-ink);font-size:18px;font-weight:780;line-height:26px}
+.admin-body .payment-section-heading p{margin:4px 0 0;color:var(--admin-muted);font-size:13px;line-height:20px}
+.admin-body .payment-provider-list{display:grid;gap:10px;margin:0 0 24px}
+.admin-body .panel.payment-provider{margin:0;padding:0;overflow:hidden}
+.admin-body .payment-provider-summary{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto 18px;align-items:center;gap:14px;min-height:76px;padding:14px 20px;cursor:pointer;list-style:none}
+.admin-body .payment-provider-summary::-webkit-details-marker{display:none}
+.admin-body .payment-provider-summary:focus-visible{position:relative;z-index:1;outline:3px solid rgba(23,105,210,.24);outline-offset:-3px}
+.admin-body .payment-provider-summary:hover{background:#f8fafc}
+.admin-body .payment-provider-mark{display:grid;place-items:center;width:38px;height:38px;border:1px solid var(--admin-line);border-radius:9px;background:#f7f9fc;color:var(--admin-accent);font-size:14px;font-weight:800}
+.admin-body .payment-provider-title{display:grid;gap:3px;min-width:0}
+.admin-body .payment-provider-title strong{color:var(--admin-ink);font-size:15px;font-weight:760;line-height:21px}
+.admin-body .payment-provider-title small{color:var(--admin-muted);font-size:12px;line-height:18px}
+.admin-body .payment-provider-meta{display:grid;justify-items:end;gap:3px;white-space:nowrap}
+.admin-body .payment-provider-meta small{color:var(--admin-muted);font-size:11px}
+.admin-body .payment-provider-meta>span{color:#8a5a00;font-size:12px;font-weight:700}
+.admin-body .payment-provider-meta>span.is-configured{color:#18794e}
+.admin-body .payment-provider-selection{min-width:36px;color:var(--admin-accent);font-size:11px;font-weight:800;text-align:center}
+.admin-body .payment-provider-summary:after{width:8px;height:8px;border-right:1.5px solid #77818d;border-bottom:1.5px solid #77818d;content:"";transform:rotate(45deg);transition:transform .15s ease}
+.admin-body .payment-provider[open]>.payment-provider-summary{border-bottom:1px solid var(--admin-line-soft);background:#fbfcfe}
+.admin-body .payment-provider[open]>.payment-provider-summary:after{transform:rotate(225deg)}
+.admin-body .payment-provider-content{display:grid;gap:18px;padding:20px}
+.admin-body .payment-provider-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:0}
+.admin-body .payment-provider-facts>div{display:grid;align-content:start;gap:4px;min-width:0;padding:11px 13px;border-radius:8px;background:#f6f8fa}
+.admin-body .payment-provider-facts dt{color:var(--admin-muted);font-size:11px;font-weight:700;line-height:16px}
+.admin-body .payment-provider-facts dd{margin:0;color:var(--admin-ink);font-size:13px;font-weight:650;line-height:19px;overflow-wrap:anywhere}
+.admin-body .payment-provider-facts code{font-size:12px}
+.admin-body .payment-provider .field-grid{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:18px}
+.admin-body .payment-provider .form-actions{margin-top:18px;padding-top:14px}
+.admin-body .payment-provider-content>.notice{margin:0}
+.admin-body .payment-events .panel-heading{align-items:center}
+.admin-body .payment-events .panel-heading p{margin:3px 0 0;color:var(--admin-muted);font-size:12px;line-height:18px}
+@media(max-width:1000px){
+  .admin-body .payment-provider .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .admin-body .payment-current-method{grid-template-columns:40px minmax(0,1fr) auto;gap:12px;margin-bottom:22px;padding:14px}
+  .admin-body .payment-current-method>.button{grid-column:2 / -1;justify-self:start}
+  .admin-body .payment-current-state{justify-self:end}
+  .admin-body .payment-provider-summary{grid-template-columns:36px minmax(0,1fr) 16px;gap:10px;padding:13px 14px}
+  .admin-body .payment-provider-mark{width:34px;height:34px}
+  .admin-body .payment-provider-meta{grid-column:2;grid-row:2;display:flex;justify-items:start;gap:8px}
+  .admin-body .payment-provider-selection{display:none}
+  .admin-body .payment-provider-summary:after{grid-column:3;grid-row:1}
+  .admin-body .payment-provider-content{gap:14px;padding:16px}
+  .admin-body .payment-provider .field-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:420px){
+  .admin-body .payment-current-method{grid-template-columns:36px minmax(0,1fr);gap:10px}
+  .admin-body .payment-current-mark{width:34px;height:34px}
+  .admin-body .payment-current-state{grid-column:2;justify-self:start}
+  .admin-body .payment-current-method>.button{grid-column:2}
+  .admin-body .payment-section-heading{align-items:flex-start}
+}
 `;
