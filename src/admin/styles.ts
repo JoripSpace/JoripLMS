@@ -1457,7 +1457,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body [data-product-shipping-field][hidden]{display:none!important}
 .admin-body .field>.product-dimension-inputs{order:3;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;min-width:0}
 .admin-body .product-dimension-inputs input{min-width:0}
-.admin-body .course-lessons-panel{width:100%;max-width:1080px;margin:32px auto}
+.admin-body .course-lessons-panel{width:100%;max-width:none;margin:32px 0}
 .admin-body .course-lessons-panel>.panel-heading{margin-bottom:24px}
 .admin-body .lesson-list{display:grid;gap:12px;margin-bottom:12px}
 .admin-body .lesson-item{border:1px solid var(--admin-line);border-radius:8px;background:#fff;overflow:hidden}
@@ -1477,8 +1477,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lesson-body-field .ql-editor{min-height:260px}
 @media(max-width:600px){.admin-body .lesson-item>summary,.admin-body .lesson-item .lesson-editor{padding:18px}.admin-body .lesson-publish-options{align-items:flex-start;flex-direction:column;gap:16px}.admin-body .field>.product-dimension-inputs{gap:8px}}
 
-/* Course editor tabs keep each editing task in one centered workspace. */
-.admin-body .course-editor-shell{width:100%;max-width:1080px;margin-inline:auto}
+/* Course editor tabs follow the shared admin content width. */
+.admin-body .course-editor-shell{width:100%;max-width:var(--admin-page-max);min-width:0;margin:0}
 .admin-body .course-editor-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px;padding:0 0 16px;border-bottom:1px solid var(--admin-line)}
 .admin-body .course-editor-tabs button{min-height:44px;padding:10px 18px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--admin-muted);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .admin-body .course-editor-tabs button[aria-selected=true]{border-color:var(--admin-line);background:#fff;color:var(--admin-ink)}
