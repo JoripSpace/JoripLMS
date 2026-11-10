@@ -1,11 +1,12 @@
 import { Hono } from 'hono';
 import { html } from 'hono/html';
+import { bodyLimit } from 'hono/body-limit';
 import { auditFor } from '../../admin/audit.ts';
-import { requireEnabledModule, requireModulePage, requireApiPermission } from '../../admin/access.ts';
-import { videoEmbed, type VideoProvider } from '../../cms/video.ts';
+import { requireEnabledModule, requireModulePage, requireApiPermission, requirePagePermission } from '../../admin/access.ts';
+import { cloudflareStreamSignedEmbed, validateCloudflareStreamSigningKey, videoEmbed, videoProviderFor, type CloudflareStreamSigningKey, type VideoProvider } from '../../cms/video.ts';
 import { syncMediaUsage } from '../../admin/media.ts';
 import { integerValue, optionalTextValue, readJson, requiredText, slugValue } from '../../lib/validation.ts';
-import { randomHex } from '../../security.ts';
+import { decryptJson, encryptJson, isSameOrigin, randomHex } from '../../security.ts';
 import { adminDrawer, adminLayout, adminListHeading, adminToggle, formatDate, pagination, richDocumentEditor } from '../../admin/ui.ts';
 import type { AppEnv } from '../../types.ts';
 import { siteConfig } from '../../site-config.ts';
@@ -15,11 +16,35 @@ type CourseRow={id:string;slug:string;title:string;description:string;status:'dr
 type LessonRow={id:string;course_id:string;title:string;content:string;sort_order:number;status:'draft'|'published';archived:number;is_required:number;video_url?:string;duration_seconds?:number;is_preview?:number;created_at:number;updated_at:number};
 const courseStatusLabels={draft:'임시저장',published:'공개',archived:'보관'} as const;
 const lmsVideoProviders:readonly VideoProvider[]=(siteConfig as typeof siteConfig & {lmsVideoProviders?:readonly VideoProvider[]}).lmsVideoProviders??['youtube','vimeo'];
-const lmsVideoProviderLabel=lmsVideoProviders.map(provider=>provider==='youtube'?'YouTube':'Vimeo').join('·');
+const CLOUDFLARE_STREAM_SETTING_KEY='lms_cloudflare_stream_signing';
+const videoProviderLabels:Record<VideoProvider,string>={'youtube':'YouTube','vimeo':'Vimeo','cloudflare-stream':'Cloudflare Stream'};
+const videoProviderFieldName=(provider:VideoProvider)=>`video_${provider.replaceAll('-','_')}_url`;
 
 function courseCreateDrawer(products:Array<{id:string;name:string}>, open:boolean){return adminDrawer('course-create','강좌 등록',html`<form data-course-form data-id=""><p class="drawer-form-note">강좌를 등록한 뒤 상세 화면에서 차시를 구성할 수 있습니다.</p><div class="field"><label for="course-drawer-slug">슬러그</label><input id="course-drawer-slug" name="slug" pattern="[a-z0-9-]+" required/></div><div class="field"><label for="course-drawer-status">상태</label><select id="course-drawer-status" name="status"><option value="draft" selected>임시저장</option><option value="published">공개</option><option value="archived">보관</option></select></div><div class="field"><label for="course-drawer-access">수강 방식</label><select id="course-drawer-access" name="access_type"><option value="free" selected>무료</option><option value="paid">수강권 필요</option></select></div><div class="field"><label for="course-drawer-product">연결 상품</label><select id="course-drawer-product" name="product_id"><option value="">연결 안 함</option>${products.map(product=>html`<option value=${product.id}>${product.name}</option>`)}</select></div><div class="field"><label for="course-drawer-title">강좌명</label><input id="course-drawer-title" name="title" maxlength="150" required/></div><div class="field"><label for="course-drawer-description">강좌 설명</label><textarea id="course-drawer-description" name="description" maxlength="10000"></textarea></div>${courseExtraFields()}<div class="field"><label for="course-drawer-image">이미지 키</label><input id="course-drawer-image" name="image_key" /></div><div class="form-actions"><button class="button" type="submit">강좌 등록</button><button class="button ghost" type="button" data-admin-drawer-close>취소</button><div class="form-message" data-form-message></div></div></form>`,open,'교육');}
 
-function coursesPage(items:CourseRow[],page:number,total:number,pageSize:number,products:Array<{id:string;name:string}>=[],drawerOpen=false){return adminLayout('강좌·수강',html`${adminListHeading('강좌·수강', '강좌 구성, 차시와 수강 현황을 관리합니다.', total, html`<button class="button" type="button" data-admin-drawer-open="course-create" aria-haspopup="dialog">강좌 등록</button>`)}<section class="panel admin-list-panel">${items.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>강좌</th><th>차시</th><th>수강</th><th>상태</th><th>수정일</th><th>동작</th></tr></thead><tbody>${items.map(item=>html`<tr><td data-label="강좌"><a class="table-title" href=${`/admin/lms/courses/${item.id}`}><strong>${item.title}</strong><small>/${item.slug}</small></a></td><td data-label="차시">${item.lesson_count??0}</td><td data-label="수강">${item.enrollment_count??0}</td><td data-label="상태"><span class=${`publish-state ${item.status==='published'?'on':'off'}`}>${courseStatusLabels[item.status]}</span></td><td data-label="수정일">${formatDate(item.updated_at)}</td><td data-label="동작"><a class="table-action" href=${`/admin/lms/courses/${item.id}`}>편집</a></td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>등록된 강좌가 없습니다.</strong><p>강좌를 만든 뒤 차시를 순서대로 구성할 수 있습니다.</p><button class="button small" type="button" data-admin-drawer-open="course-create">첫 강좌 등록</button></div>`}${pagination('/admin/lms',{page,total,pageSize})}</section>${courseCreateDrawer(products,drawerOpen)}`,'/admin/lms');}
+function coursesPage(items:CourseRow[],page:number,total:number,pageSize:number,products:Array<{id:string;name:string}>=[],drawerOpen=false){return adminLayout('강좌·수강',html`${adminListHeading('강좌·수강', '강좌 구성, 차시와 수강 현황을 관리합니다.', total, html`${lmsVideoProviders.includes('cloudflare-stream')?html`<a class="button ghost" href="/admin/lms/video-settings">영상 설정</a>`:''}<button class="button" type="button" data-admin-drawer-open="course-create" aria-haspopup="dialog">강좌 등록</button>`)}<section class="panel admin-list-panel">${items.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>강좌</th><th>차시</th><th>수강</th><th>상태</th><th>수정일</th><th>동작</th></tr></thead><tbody>${items.map(item=>html`<tr><td data-label="강좌"><a class="table-title" href=${`/admin/lms/courses/${item.id}`}><strong>${item.title}</strong><small>/${item.slug}</small></a></td><td data-label="차시">${item.lesson_count??0}</td><td data-label="수강">${item.enrollment_count??0}</td><td data-label="상태"><span class=${`publish-state ${item.status==='published'?'on':'off'}`}>${courseStatusLabels[item.status]}</span></td><td data-label="수정일">${formatDate(item.updated_at)}</td><td data-label="동작"><a class="table-action" href=${`/admin/lms/courses/${item.id}`}>편집</a></td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>등록된 강좌가 없습니다.</strong><p>강좌를 만든 뒤 차시를 순서대로 구성할 수 있습니다.</p><button class="button small" type="button" data-admin-drawer-open="course-create">첫 강좌 등록</button></div>`}${pagination('/admin/lms',{page,total,pageSize})}</section>${courseCreateDrawer(products,drawerOpen)}`,'/admin/lms');}
+
+async function readCloudflareStreamSigningKey(db:D1Database,encryptionKey:string):Promise<CloudflareStreamSigningKey|null>{
+  const row=await db.prepare('SELECT setting_value FROM site_settings WHERE setting_key=?').bind(CLOUDFLARE_STREAM_SETTING_KEY).first<{setting_value:string}>();
+  if(!row?.setting_value)return null;
+  try{
+    const settings=await decryptJson<CloudflareStreamSigningKey>(row.setting_value,encryptionKey);
+    return await validateCloudflareStreamSigningKey(settings.keyId,settings.jwk)?settings:null;
+  }catch{return null;}
+}
+
+function cloudflareStreamSettingsPage(settings:CloudflareStreamSigningKey|null,status:string){
+  const statusMessage=status==='saved'?'Cloudflare Stream 서명 키를 저장했습니다.':status==='cleared'?'저장된 서명 키를 삭제했습니다.':status==='invalid'?'키 ID와 개인 JWK를 확인해 주세요. Cloudflare에서 같은 서명 키로 받은 값을 입력해야 합니다.':'';
+  return adminLayout('영상 설정',html`<div class="admin-page admin-lms-video-settings"><div class="admin-breadcrumb"><a href="/admin/lms">강좌·수강</a><span>/</span><span>영상 설정</span></div><div class="admin-page-heading"><div><h2>영상 설정</h2><p class="muted">Cloudflare Stream 영상을 재생할 때 사용할 서명 키를 관리합니다.</p></div><a class="button ghost small" href="/admin/lms">강좌 목록</a></div>
+    <section class="panel editor-panel"><div class="panel-heading"><div><h3>Cloudflare Stream</h3><p class="muted">상태: <strong>${settings?'서명 키 등록됨':'설정 필요'}</strong></p></div></div>
+      ${statusMessage?html`<p class="form-message" role="status">${statusMessage}</p>`:''}
+      <p class="muted">Cloudflare Stream에서 서명 키를 만든 뒤 키 ID와 base64 JWK를 입력하세요. 개인 키는 암호화해 저장하며 다시 표시하지 않습니다. 기존 키를 유지하려면 개인 JWK를 비워 두세요.</p>
+      <form id="stream-settings-form" method="post" action="/admin/lms/video-settings"><input type="hidden" name="action" value="save"/><div class="field-grid admin-settings-grid"><div class="field"><label for="stream-key-id">서명 키 ID</label><input id="stream-key-id" name="keyId" value=${settings?.keyId??''} maxlength="128" autocomplete="off" required/></div><div class="field"><label for="stream-key-jwk">개인 JWK</label><textarea id="stream-key-jwk" name="jwk" maxlength="12000" rows="4" autocomplete="off" placeholder="Cloudflare에서 받은 base64 JWK를 붙여넣으세요"></textarea><small>입력한 키는 서버에서 검증하고 암호화해 저장합니다.</small></div></div><div class="form-actions"><button class="button" type="submit">서명 키 저장</button></div></form>
+      ${settings?html`<form class="form-actions" method="post" action="/admin/lms/video-settings"><input type="hidden" name="action" value="clear"/><button class="button ghost small" type="submit">서명 키 삭제</button></form>`:''}
+    </section>
+    <section class="panel editor-panel"><h3>Cloudflare에서 준비할 항목</h3><ol class="admin-instruction-list"><li>Stream 설정에서 서명 키를 생성하고 키 ID와 base64 JWK를 안전하게 복사합니다.</li><li>재생할 각 영상에서 <code>Require signed URLs</code>를 켭니다. 이 설정이 꺼져 있으면 원본 영상 ID로도 공개 재생될 수 있습니다.</li><li>차시 편집에서 <code>Cloudflare Stream</code>을 선택하고 iframe 주소를 붙여넣습니다.</li></ol><a class="table-action" href="https://developers.cloudflare.com/stream/viewing-videos/securing-your-stream/" target="_blank" rel="noopener">Cloudflare Stream 서명 URL 안내</a></section>
+  </div>`,'/admin/lms');
+}
 
 export function courseEditorPage(item?:CourseRow,lessons:LessonRow[]=[],products:Array<{id:string;name:string}>=[],linkedProductId='',requestedTab='basic'){
   const editing=Boolean(item),formId='course-editor-form';
@@ -57,6 +82,8 @@ export function courseEditorPage(item?:CourseRow,lessons:LessonRow[]=[],products
 
 function lessonForm(courseId:string,item?:LessonRow){
   const editorId='lesson-content-'+(item?.id??'new');
+  const detectedProvider=videoProviderFor(item?.video_url??'');
+  const selectedProvider=detectedProvider&&lmsVideoProviders.includes(detectedProvider)?detectedProvider:'none';
   return html`<details class="lesson-item">
     <summary><div><strong>${item ? `${item.sort_order}. ${item.title}` : '새 차시 추가'}</strong><small>${item ? `${item.status==='published'?'공개':'임시저장'} · ${item.is_required?'필수 차시':'선택 차시'}${item.is_preview?' · 무료 맛보기':''}` : '제목, 영상과 본문을 입력해 차시를 추가합니다.'}</small></div><span class="lesson-item-action">${item?'편집':'추가'}</span></summary>
     <form class="lesson-editor" data-lesson-form data-course-id="${courseId}" data-id="${item?.id??''}">
@@ -66,7 +93,17 @@ function lessonForm(courseId:string,item?:LessonRow){
       </div>
       <div class="lesson-publish-options">${adminToggle('published',item?.status==='published','차시 공개')}${adminToggle('is_required',item?.is_required!==0,'수료에 필요한 필수 차시')}${adminToggle('is_preview',item?.is_preview===1,'로그인 없이 공개하는 맛보기')}</div>
       <div class="field-grid">
-        <div class="field"><label>영상 주소</label><input name="video_url" type="url" value="${item?.video_url??''}" maxlength="500" placeholder="https://vimeo.com/..."/></div>
+        <fieldset class="lesson-video-settings field"><legend>영상 서비스</legend><div class="lesson-video-options"><label class="lesson-video-option"><input type="radio" name="video_provider" value="none"${selectedProvider==='none'?html` checked`:''}/><span>영상 없음</span></label>${lmsVideoProviders.map(provider=>html`<label class="lesson-video-option"><input type="radio" name="video_provider" value=${provider}${selectedProvider===provider?html` checked`:''}/><span>${videoProviderLabels[provider]}</span></label>`)}</div>
+          <div class="lesson-video-provider-panels">${lmsVideoProviders.map(provider=>{
+            const inputName=videoProviderFieldName(provider);
+            const inputId=`${editorId}-video-${provider}`;
+            const value=selectedProvider===provider?item?.video_url??'':'';
+            const help=provider==='cloudflare-stream'
+              ? html`<small>Cloudflare Stream의 iframe 주소를 붙여넣으세요. 재생에는 서명 키 설정이 필요합니다. <a href="/admin/lms/video-settings">영상 설정 열기</a></small>`
+              : html`<small>${videoProviderLabels[provider]}의 공유 또는 재생 주소를 붙여넣으세요.</small>`;
+            return html`<div class="lesson-video-provider-panel" data-video-provider-panel=${provider}><label for=${inputId}>${videoProviderLabels[provider]} 영상 주소</label><input id=${inputId} name=${inputName} type="url" value=${value} maxlength="500" placeholder=${provider==='cloudflare-stream'?'https://customer-….cloudflarestream.com/영상ID/iframe':provider==='vimeo'?'https://vimeo.com/…':'https://www.youtube.com/watch?v=…'}/>${help}</div>`;
+          })}</div>
+        </fieldset>
         <div class="field"><label>영상 길이 (초)</label><input name="duration_seconds" type="number" min="0" max="86400" value="${String(item?.duration_seconds??0)}"/></div>
       </div>
       <div class="field lesson-body-field"><label for="${editorId}">차시 내용</label>${richDocumentEditor(item?.content??'','content',editorId,'차시 내용',true)}</div>
@@ -81,7 +118,7 @@ function enrollmentsPage(course:CourseRow,items:Array<{id:string;name:string;ema
 export function registerLmsAdminPages(app:Hono<AppEnv>){app.get('/admin/lms',async c=>{const denied=await requireModulePage(c,'lms');if(denied)return denied;const page=Math.max(1,Number.parseInt(c.req.query('page')||'1',10)||1),pageSize=30;const[list,count,products]=await Promise.all([c.env.DB.prepare(`SELECT c.*,COUNT(DISTINCT l.id) lesson_count,COUNT(DISTINCT e.id) enrollment_count FROM courses c LEFT JOIN lessons l ON l.course_id=c.id AND l.archived=0 LEFT JOIN enrollments e ON e.course_id=c.id GROUP BY c.id ORDER BY c.created_at DESC LIMIT ? OFFSET ?`).bind(pageSize,(page-1)*pageSize).all<CourseRow>(),c.env.DB.prepare('SELECT COUNT(*) count FROM courses').first<{count:number}>(),c.env.DB.prepare(`SELECT id,name FROM products WHERE status!='archived' ORDER BY name`).all<{id:string;name:string}>()]);return c.html(coursesPage(list.results,page,Number(count?.count||0),pageSize,products.results,c.req.query('drawer')==='add'));});app.get('/admin/lms/courses/new',async c=>{const denied=await requireModulePage(c,'lms');if(denied)return denied;return c.redirect('/admin/lms?drawer=add',301);});app.get('/admin/lms/courses/:id/enrollments',async c=>{const denied=await requireModulePage(c,'lms');if(denied)return denied;const course=await c.env.DB.prepare(`SELECT * FROM courses WHERE id=?`).bind(c.req.param('id')).first<CourseRow>();if(!course)return c.notFound();const page=Math.max(1,Number.parseInt(c.req.query('page')||'1',10)||1),pageSize=30;const[list,count]=await Promise.all([c.env.DB.prepare(`SELECT e.id,u.name,u.email,e.status,e.enrolled_at,e.starts_at,e.expires_at,COUNT(DISTINCT CASE WHEN l.is_required=1 THEN l.id END) lesson_count,COUNT(DISTINCT CASE WHEN l.is_required=1 AND lp.completed_at IS NOT NULL THEN l.id END) completed_count FROM enrollments e JOIN users u ON u.id=e.user_id LEFT JOIN lessons l ON l.course_id=e.course_id AND l.status='published' AND l.archived=0 LEFT JOIN lesson_progress lp ON lp.enrollment_id=e.id AND lp.lesson_id=l.id WHERE e.course_id=? GROUP BY e.id ORDER BY e.enrolled_at DESC LIMIT ? OFFSET ?`).bind(course.id,pageSize,(page-1)*pageSize).all<{id:string;name:string;email:string;status:string;enrolled_at:number;starts_at:number|null;expires_at:number|null;completed_count:number;lesson_count:number}>(),c.env.DB.prepare('SELECT COUNT(*) count FROM enrollments WHERE course_id=?').bind(course.id).first<{count:number}>()]);return c.html(enrollmentsPage(course,list.results,page,Number(count?.count||0),pageSize));});app.get('/admin/lms/courses/:id',async c=>{const denied=await requireModulePage(c,'lms');if(denied)return denied;const[item,lessonResult,productResult,linked]=await Promise.all([c.env.DB.prepare('SELECT * FROM courses WHERE id=?').bind(c.req.param('id')).first<CourseRow>(),c.env.DB.prepare('SELECT * FROM lessons WHERE course_id=? ORDER BY archived,sort_order,created_at').bind(c.req.param('id')).all<LessonRow>(),c.env.DB.prepare(`SELECT id,name FROM products WHERE status!='archived' ORDER BY name`).all<{id:string;name:string}>(),c.env.DB.prepare(`SELECT product_id FROM course_products WHERE course_id=?`).bind(c.req.param('id')).first<{product_id:string}>()]);return item?c.html(courseEditorPage(item,lessonResult.results,productResult.results,linked?.product_id??'',c.req.query('tab')??'basic')):c.notFound();});}
 
 function courseInput(data:Record<string,unknown>){const slug=slugValue(data.slug),title=requiredText(data.title,2,150),description=optionalTextValue(data.description,10000),status=String(data.status||''),accessType=String(data.access_type||''),imageKey=optionalTextValue(data.image_key,250),productId=optionalTextValue(data.product_id,32);if(!slug||!title||description===null||!(status in courseStatusLabels)||!['free','paid'].includes(accessType)||imageKey===null||productId===null)return null;const extra=courseExtraInput(data);if(!extra)return null;return{slug,title,description,status,accessType,imageKey,productId,...extra};}
-function lessonInput(data:Record<string,unknown>){const title=requiredText(data.title,2,150),content=optionalTextValue(data.content,30000),sortOrder=integerValue(data.sort_order,0,1_000_000),status=String(data.status||''),required=data.is_required===true||data.is_required==='true';if(!title||content===null||sortOrder===null||!['draft','published'].includes(status))return null;const videoUrl=optionalTextValue(data.video_url,500),duration=integerValue(data.duration_seconds??0,0,86400),preview=data.is_preview===true||data.is_preview==='true';if(videoUrl===null||(videoUrl&&!videoEmbed(videoUrl,lmsVideoProviders))||duration===null)return null;return{title,content,sortOrder,status,required,videoUrl,duration,preview};}
+function lessonInput(data:Record<string,unknown>){const title=requiredText(data.title,2,150),content=optionalTextValue(data.content,30000),sortOrder=integerValue(data.sort_order,0,1_000_000),status=String(data.status||''),required=data.is_required===true||data.is_required==='true';if(!title||content===null||sortOrder===null||!['draft','published'].includes(status))return null;const providerValue=String(data.video_provider??'');let videoUrl='';if(providerValue&&providerValue!=='none'){if(!lmsVideoProviders.includes(providerValue as VideoProvider))return null;const raw=optionalTextValue(data[videoProviderFieldName(providerValue as VideoProvider)],500);if(raw===null||!raw||videoProviderFor(raw)!==providerValue||!videoEmbed(raw,[providerValue as VideoProvider]))return null;videoUrl=raw;}else if(data.video_provider===undefined&&data.video_url!==undefined){const raw=optionalTextValue(data.video_url,500);if(raw===null)return null;if(raw){const provider=videoProviderFor(raw);if(!provider||!lmsVideoProviders.includes(provider)||!videoEmbed(raw,lmsVideoProviders))return null;videoUrl=raw;}}const duration=integerValue(data.duration_seconds??0,0,86400),preview=data.is_preview===true||data.is_preview==='true';if(duration===null)return null;return{title,content,sortOrder,status,required,videoUrl,duration,preview};}
 
 export function registerLmsAdminApi(app:Hono<AppEnv>){
   app.patch('/api/admin/lms/enrollments/:id/period',async c=>{const denied=requireEnabledModule(c,'lms')||requireApiPermission(c,'enrollments.manage');if(denied)return denied;const data=await readJson(c.req);const result=await setEnrollmentPeriod(c.env.DB,c.req.param('id'),data.starts_at,data.expires_at,c.get('adminActor').username,String(data.reason||''));if(result.status===200)await auditFor(c,'enrollment.period','enrollment',c.req.param('id')).run();return c.json(result.body,result.status as 200|400|404);});
@@ -107,6 +144,38 @@ function enrollmentCreatePage(courses: Array<{ id: string; title: string }>) {
 }
 
 export function registerLmsAdminCmsPages(app: Hono<AppEnv>) {
+  app.use('/admin/lms/video-settings',bodyLimit({maxSize:16384}));
+  app.get('/admin/lms/video-settings',async c=>{
+    const denied=await requireModulePage(c,'lms');if(denied)return denied;
+    const manageDenied=await requirePagePermission(c,'lms.manage');if(manageDenied)return manageDenied;
+    if(!lmsVideoProviders.includes('cloudflare-stream'))return c.notFound();
+    const settings=await readCloudflareStreamSigningKey(c.env.DB,c.env.DATA_ENCRYPTION_KEY);
+    const status=c.req.query('saved')?'saved':c.req.query('cleared')?'cleared':c.req.query('error')==='invalid'?'invalid':'';
+    return c.html(cloudflareStreamSettingsPage(settings,status));
+  });
+  app.post('/admin/lms/video-settings',async c=>{
+    const denied=requireEnabledModule(c,'lms');if(denied)return denied;
+    if(!isSameOrigin(c))return c.text('요청 출처를 확인할 수 없습니다.',403);
+    if(!lmsVideoProviders.includes('cloudflare-stream'))return c.notFound();
+    const data=await c.req.parseBody();
+    if(data.action==='clear'){
+      await c.env.DB.prepare('DELETE FROM site_settings WHERE setting_key=?').bind(CLOUDFLARE_STREAM_SETTING_KEY).run();
+      await auditFor(c,'lms.video-signing-key.clear','settings','cloudflare-stream').run();
+      return c.redirect('/admin/lms/video-settings?cleared=1',303);
+    }
+    const existing=await readCloudflareStreamSigningKey(c.env.DB,c.env.DATA_ENCRYPTION_KEY);
+    const submittedKeyId=typeof data.keyId==='string'?data.keyId.trim():'';
+    const keyId=submittedKeyId||existing?.keyId||'';
+    const submittedJwk=typeof data.jwk==='string'?data.jwk.trim():'';
+    const jwk=submittedJwk||existing?.jwk||'';
+    if(!keyId||!jwk||jwk.length>12000||(existing&&keyId!==existing.keyId&&!submittedJwk)||!await validateCloudflareStreamSigningKey(keyId,jwk)){
+      return c.redirect('/admin/lms/video-settings?error=invalid',303);
+    }
+    const encrypted=await encryptJson({keyId,jwk},c.env.DATA_ENCRYPTION_KEY);
+    await c.env.DB.prepare('INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at').bind(CLOUDFLARE_STREAM_SETTING_KEY,encrypted,Date.now()).run();
+    await auditFor(c,'lms.video-signing-key.update','settings','cloudflare-stream').run();
+    return c.redirect('/admin/lms/video-settings?saved=1',303);
+  });
   app.get('/admin/lms/enrollments', async (c) => {
     const denied = await requireModulePage(c, 'lms');
     if (denied) return denied;

@@ -1,14 +1,15 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { readUserSession, requireUser, isSameOrigin } from '../../security.ts';
+import { decryptJson, readUserSession, requireUser, isSameOrigin } from '../../security.ts';
 import { sanitizeRichText } from '../posts/rich-text.ts';
-import { videoEmbed, type VideoProvider } from '../../cms/video.ts';
+import { cloudflareStreamSignedEmbed, videoEmbed, videoProviderFor, type CloudflareStreamSigningKey, type VideoProvider } from '../../cms/video.ts';
 import { canLearn, enrollmentState, type EnrollmentPeriod } from './access.ts';
 import { updateLessonProgress, grantEnrollment } from './service.ts';
 import type { AppEnv } from '../../types.ts';
 import { siteConfig } from '../../site-config.ts';
 
 const lmsVideoProviders:readonly VideoProvider[]=(siteConfig as typeof siteConfig & {lmsVideoProviders?:readonly VideoProvider[]}).lmsVideoProviders??['youtube','vimeo'];
+const CLOUDFLARE_STREAM_SETTING_KEY='lms_cloudflare_stream_signing';
 
 export function registerLearningDelivery(app: Hono<AppEnv>) {
   const root='/api/cms/v1';
@@ -71,7 +72,17 @@ export function registerLearningDelivery(app: Hono<AppEnv>) {
     if(!lesson.is_preview && !actor)return c.json({error:'login_required'},401);
     if(!lesson.is_preview && !canLearn(enrollment))return c.json({error:'enrollment_required',state:enrollmentState(enrollment)},403);
     const progress=enrollment&&canLearn(enrollment)?await c.env.DB.prepare('SELECT last_position,completed_at FROM lesson_progress WHERE enrollment_id=? AND lesson_id=?').bind(enrollment.id,lesson.id).first():null;
-    return c.json({data:{id:lesson.id,courseId:lesson.course_id,title:lesson.title,courseSlug:lesson.course_slug,courseTitle:lesson.course_title,bodyHtml:sanitizeRichText(lesson.content),videoUrl:videoEmbed(lesson.video_url,lmsVideoProviders),durationSeconds:lesson.duration_seconds,isPreview:!!lesson.is_preview,canSaveProgress:canLearn(enrollment),progress},meta:{apiVersion:'v1'}});
+    let videoUrl=videoEmbed(lesson.video_url,lmsVideoProviders);
+    if(lmsVideoProviders.includes('cloudflare-stream')&&videoProviderFor(lesson.video_url)==='cloudflare-stream'){
+      const row=await c.env.DB.prepare('SELECT setting_value FROM site_settings WHERE setting_key=?').bind(CLOUDFLARE_STREAM_SETTING_KEY).first<{setting_value:string}>();
+      if(!row?.setting_value)return c.json({error:'video_provider_not_configured',provider:'cloudflare-stream'},503);
+      try{
+        const signingKey=await decryptJson<CloudflareStreamSigningKey>(row.setting_value,c.env.DATA_ENCRYPTION_KEY);
+        videoUrl=await cloudflareStreamSignedEmbed(lesson.video_url,signingKey);
+      }catch{return c.json({error:'video_provider_not_configured',provider:'cloudflare-stream'},503);}
+      if(!videoUrl)return c.json({error:'video_provider_not_configured',provider:'cloudflare-stream'},503);
+    }
+    return c.json({data:{id:lesson.id,courseId:lesson.course_id,title:lesson.title,courseSlug:lesson.course_slug,courseTitle:lesson.course_title,bodyHtml:sanitizeRichText(lesson.content),videoUrl,durationSeconds:lesson.duration_seconds,isPreview:!!lesson.is_preview,canSaveProgress:canLearn(enrollment),progress},meta:{apiVersion:'v1'}});
   });
   app.use(`${root}/me/progress/*`,bodyLimit({maxSize:4096}));
   app.post(`${root}/me/progress/:courseId/:lessonId`,async c=>{

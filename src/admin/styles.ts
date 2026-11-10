@@ -1490,4 +1490,20 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-editor-panel>.field-grid>.field{margin:0}
 .admin-body .course-editor-panel .image-preview-box{max-width:480px;margin-bottom:24px}
 @media(max-width:600px){.admin-body .course-editor-tabs{gap:6px}.admin-body .course-editor-tabs button{padding:9px 12px;font-size:13px}}
+
+.admin-body .lesson-video-settings{min-width:0;margin:0;padding:0;border:0}
+.admin-body .lesson-video-settings>legend{margin-bottom:10px;color:var(--admin-ink);font-size:14px;font-weight:700}
+.admin-body .lesson-video-options{display:flex;flex-wrap:wrap;gap:8px}
+.admin-body .lesson-video-option{position:relative;display:inline-flex;align-items:center;min-height:38px;padding:7px 12px;border:1px solid var(--admin-line);border-radius:6px;background:#fff;color:var(--admin-muted);font-size:13px;font-weight:650;cursor:pointer}
+.admin-body .lesson-video-option input{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.admin-body .lesson-video-option:has(input:checked){border-color:var(--admin-accent);background:var(--admin-accent-soft);color:var(--admin-ink)}
+.admin-body .lesson-video-option:focus-within{outline:3px solid #8eb4f5;outline-offset:2px}
+.admin-body .lesson-video-provider-panel{display:none;margin-top:16px}
+.admin-body .lesson-video-provider-panel small{display:block;margin-top:8px;color:var(--admin-muted);line-height:1.6}
+.admin-body .lesson-video-provider-panel small a{color:var(--admin-accent);font-weight:650}
+.admin-body .lesson-editor:has(input[name=video_provider][value=vimeo]:checked) [data-video-provider-panel=vimeo],.admin-body .lesson-editor:has(input[name=video_provider][value=youtube]:checked) [data-video-provider-panel=youtube],.admin-body .lesson-editor:has(input[name=video_provider][value="cloudflare-stream"]:checked) [data-video-provider-panel="cloudflare-stream"]{display:block}
+.admin-body .admin-lms-video-settings>.panel{margin-top:24px}
+.admin-body .admin-lms-video-settings .admin-instruction-list{display:grid;gap:10px;margin:16px 0;padding-left:22px;line-height:1.65}
+.admin-body .admin-lms-video-settings .admin-instruction-list code{font-size:.92em}
+@media(max-width:600px){.admin-body .lesson-video-options{gap:6px}.admin-body .lesson-video-option{min-height:40px;padding:8px 10px}}
 `;

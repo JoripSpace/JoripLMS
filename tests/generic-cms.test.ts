@@ -6,6 +6,8 @@ import { randomBytes, createHmac } from 'node:crypto';
 import worker from '../src/index.ts';
 import { adminSetupPage, adminOnboardingPage, adminDashboardPage, adminContentEditorPage } from '../src/admin/ui.ts';
 import { createCmsClient, videoEmbed } from '../src/cms/client.ts';
+import { cloudflareStreamReference, cloudflareStreamSignedEmbed, validateCloudflareStreamSigningKey, videoProviderFor } from '../src/cms/video.ts';
+import { courseEditorPage } from '../src/modules/lms/admin.ts';
 import type { AppEnv } from '../src/types.ts';
 function database() {
   const sql = new DatabaseSync(':memory:');
@@ -44,6 +46,44 @@ test('shared CMS screens contain generic branding and real configurable board sh
   assert.ok(videoEmbed('https://vimeo.com/123456', ['vimeo']));
   assert.equal(videoEmbed('https://www.youtube.com/watch?v=VOeeNCJauZY', ['vimeo']), '');
   assert.equal(videoEmbed('https://youtube.com.evil.test/watch?v=VOeeNCJauZY'),'');
+});
+
+test('lesson editor changes video fields by provider and validates Cloudflare Stream player URLs',()=>{
+  const streamUrl='https://customer-abc123.cloudflarestream.com/0123456789abcdef0123456789abcdef/iframe';
+  const page=String(courseEditorPage({id:'course-a',slug:'course-a',title:'강좌',description:'',status:'published',access_type:'free',image_key:null,created_at:1,updated_at:1},[{id:'lesson-a',course_id:'course-a',title:'차시',content:'',sort_order:1,status:'published',archived:0,is_required:1,video_url:streamUrl,duration_seconds:60,is_preview:0,created_at:1,updated_at:1}]));
+  assert.match(page,/name="video_provider" value=cloudflare-stream checked/);
+  assert.match(page,/name=video_cloudflare_stream_url type="url" value=https:\/\/customer-abc123\.cloudflarestream\.com/);
+  assert.match(page,/영상 설정 열기/);
+  assert.equal(videoProviderFor(streamUrl),'cloudflare-stream');
+  assert.equal(videoEmbed(streamUrl,['cloudflare-stream']),'https://customer-abc123.cloudflarestream.com/0123456789abcdef0123456789abcdef/iframe');
+  assert.equal(videoEmbed(streamUrl),'');
+  assert.equal(cloudflareStreamReference('https://customer-abc123.cloudflarestream.com.evil.test/0123456789abcdef0123456789abcdef/iframe'),null);
+  assert.equal(cloudflareStreamReference('http://customer-abc123.cloudflarestream.com/0123456789abcdef0123456789abcdef/iframe'),null);
+});
+
+test('Cloudflare Stream signed embed tokens use the configured RSA key and expire after one hour',async()=>{
+  const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+  const privateJwk=await crypto.subtle.exportKey('jwk',pair.privateKey);
+  const jwk=btoa(JSON.stringify(privateJwk));
+  assert.equal(await validateCloudflareStreamSigningKey('key_123',jwk),true);
+  assert.equal(await validateCloudflareStreamSigningKey('bad key',jwk),false);
+  assert.equal(await validateCloudflareStreamSigningKey('key_123','not-a-jwk'),false);
+  const now=1_800_000_000_000;
+  const embed=await cloudflareStreamSignedEmbed('https://customer-abc123.cloudflarestream.com/0123456789abcdef0123456789abcdef/iframe',{keyId:'key_123',jwk},now);
+  const [token]=new URL(embed).pathname.split('/').filter(Boolean);
+  const parts=token.split('.');
+  const decode=(value:string)=>JSON.parse(atob(value.replace(/-/g,'+').replace(/_/g,'/')));
+  const header=decode(parts[0]);
+  const payload=decode(parts[1]);
+  assert.equal(header.alg,'RS256');
+  assert.equal(header.kid,'key_123');
+  assert.equal(payload.sub,'0123456789abcdef0123456789abcdef');
+  assert.equal(payload.kid,'key_123');
+  assert.equal(payload.exp,Math.floor(now/1000)+3600);
+  const publicJwk=await crypto.subtle.exportKey('jwk',pair.publicKey);
+  const verifyKey=await crypto.subtle.importKey('jwk',publicJwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+  const signature=Uint8Array.from(atob(parts[2].replace(/-/g,'+').replace(/_/g,'/')),character=>character.charCodeAt(0));
+  assert.equal(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',verifyKey,signature,new TextEncoder().encode(`${parts[0]}.${parts[1]}`)),true);
 });
 
 test('new CMS posts default to general posts while notice edits retain notice type',()=>{

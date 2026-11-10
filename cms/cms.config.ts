@@ -5,7 +5,7 @@ export const cmsConfig = {
   adminDescription: '홈페이지 운영 및 콘텐츠 관리',
   adminBaseUrl: 'https://jorip-admin.joripspace.run/admin',
   emailDomain: 'jorip-admin.joripspace.run',
-  lmsVideoProviders: ['youtube', 'vimeo'],
+  lmsVideoProviders: ['youtube', 'vimeo', 'cloudflare-stream'],
   modules: [
     'dashboard',
     'users',

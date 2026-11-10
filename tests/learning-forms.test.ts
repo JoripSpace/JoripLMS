@@ -97,6 +97,41 @@ test('versioned learning API separates public samples, membership and private pr
     assert.equal((await request('/api/cms/v1/samples')).status,404);
   }finally{close()}
 });
+test('Cloudflare Stream key setup is encrypted and playback tokens require an active enrollment',async()=>{
+  const {db,sqlite,close}=memoryD1();try{
+    fixtures(sqlite);
+    const env=environment(db);
+    const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+    const jwk=btoa(JSON.stringify(await crypto.subtle.exportKey('jwk',pair.privateKey)));
+    const admin=await cookie(db,'admin');
+    const saveRequest=(origin:string)=>worker.fetch(new Request('https://example.test/admin/lms/video-settings',{method:'POST',headers:{Cookie:admin,Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'save',keyId:'stream-test-key',jwk}).toString()}),env,ctx);
+    assert.equal((await saveRequest('https://attacker.test')).status,403);
+    const saved=await saveRequest('https://example.test');assert.equal(saved.status,303);
+    const setting=sqlite.prepare("SELECT setting_value FROM site_settings WHERE setting_key='lms_cloudflare_stream_signing'").get() as {setting_value:string};
+    assert.equal(setting.setting_value.includes(jwk),false);
+    const settingsPage=await worker.fetch(new Request('https://example.test/admin/lms/video-settings',{headers:{Cookie:admin}}),env,ctx);
+    const settingsHtml=await settingsPage.text();assert.equal(settingsPage.status,200);assert.match(settingsHtml,/stream-test-key/);assert.equal(settingsHtml.includes(jwk),false);
+
+    const videoId='0123456789abcdef0123456789abcdef';
+    sqlite.prepare('INSERT INTO lessons(id,course_id,title,content,sort_order,status,is_required,is_preview,video_url,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run('stream-lesson','course-a','Stream 차시','',3,'published',1,0,`https://customer-abc123.cloudflarestream.com/${videoId}/iframe`,60,1,1);
+    const path='/api/cms/v1/courses/neutral-course/lessons/stream-lesson';
+    assert.equal((await worker.fetch(new Request(`https://example.test${path}`),env,ctx)).status,401);
+    const member=await cookie(db,'member');
+    assert.equal((await worker.fetch(new Request(`https://example.test${path}`,{headers:{Cookie:member}}),env,ctx)).status,403);
+    await grantEnrollment(db,userId,'course-a','admin',null,'admin',null);
+    const playback=await worker.fetch(new Request(`https://example.test${path}`,{headers:{Cookie:member}}),env,ctx);
+    assert.equal(playback.status,200);
+    const payload=await playback.json() as {data:{videoUrl:string}};
+    const token=new URL(payload.data.videoUrl).pathname.split('/').filter(Boolean)[0];
+    const parts=token.split('.');
+    const decode=(value:string)=>JSON.parse(atob(value.replace(/-/g,'+').replace(/_/g,'/')));
+    assert.equal(decode(parts[1]).sub,videoId);
+    const publicJwk=await crypto.subtle.exportKey('jwk',pair.publicKey);
+    const verifyKey=await crypto.subtle.importKey('jwk',publicJwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+    const signature=Uint8Array.from(atob(parts[2].replace(/-/g,'+').replace(/_/g,'/')),character=>character.charCodeAt(0));
+    assert.equal(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',verifyKey,signature,new TextEncoder().encode(`${parts[0]}.${parts[1]}`)),true);
+  }finally{close()}
+});
 test('forms admin enforces authentication, role and same-origin checks',async()=>{
   const {db,sqlite,close}=memoryD1();try{
     fixtures(sqlite);formFixture(sqlite);const env=environment(db),editor=await cookie(db,'editor'),admin=await cookie(db,'admin');
