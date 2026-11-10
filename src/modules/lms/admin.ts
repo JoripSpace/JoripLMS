@@ -93,7 +93,7 @@ function lessonForm(courseId:string,item?:LessonRow){
       </div>
       <div class="lesson-publish-options">${adminToggle('published',item?.status==='published','차시 공개')}${adminToggle('is_required',item?.is_required!==0,'수료에 필요한 필수 차시')}${adminToggle('is_preview',item?.is_preview===1,'로그인 없이 공개하는 맛보기')}</div>
       <div class="field-grid">
-        <fieldset class="lesson-video-settings field"><legend>영상 서비스</legend><div class="lesson-video-options"><label class="lesson-video-option"><input type="radio" name="video_provider" value="none"${selectedProvider==='none'?html` checked`:''}/><span>영상 없음</span></label>${lmsVideoProviders.map(provider=>html`<label class="lesson-video-option"><input type="radio" name="video_provider" value=${provider}${selectedProvider===provider?html` checked`:''}/><span>${videoProviderLabels[provider]}</span></label>`)}</div>
+        <fieldset class="lesson-video-settings field"><legend>영상 서비스</legend><div class="lesson-video-options"><label class="lesson-video-option"><input type="radio" name="video_provider" value="none"${selectedProvider==='none'?html` checked`:''}/><span>영상 없음</span></label>${lmsVideoProviders.map(provider=>html`<label class="lesson-video-option"><input type="radio" name="video_provider" value="${provider}"${selectedProvider===provider?html` checked`:''}/><span>${videoProviderLabels[provider]}</span></label>`)}</div>
           <div class="lesson-video-provider-panels">${lmsVideoProviders.map(provider=>{
             const inputName=videoProviderFieldName(provider);
             const inputId=`${editorId}-video-${provider}`;
@@ -101,7 +101,7 @@ function lessonForm(courseId:string,item?:LessonRow){
             const help=provider==='cloudflare-stream'
               ? html`<small>Cloudflare Stream의 iframe 주소를 붙여넣으세요. 재생에는 서명 키 설정이 필요합니다. <a href="/admin/lms/video-settings">영상 설정 열기</a></small>`
               : html`<small>${videoProviderLabels[provider]}의 공유 또는 재생 주소를 붙여넣으세요.</small>`;
-            return html`<div class="lesson-video-provider-panel" data-video-provider-panel=${provider}><label for=${inputId}>${videoProviderLabels[provider]} 영상 주소</label><input id=${inputId} name=${inputName} type="url" value=${value} maxlength="500" placeholder=${provider==='cloudflare-stream'?'https://customer-….cloudflarestream.com/영상ID/iframe':provider==='vimeo'?'https://vimeo.com/…':'https://www.youtube.com/watch?v=…'}/>${help}</div>`;
+            return html`<div class="lesson-video-provider-panel" data-video-provider-panel="${provider}"><label for="${inputId}">${videoProviderLabels[provider]} 영상 주소</label><input id="${inputId}" name="${inputName}" type="url" value="${value}" maxlength="500" placeholder="${provider==='cloudflare-stream'?'https://customer-….cloudflarestream.com/영상ID/iframe':provider==='vimeo'?'https://vimeo.com/…':'https://www.youtube.com/watch?v=…'}"/>${help}</div>`;
           })}</div>
         </fieldset>
         <div class="field"><label>영상 길이 (초)</label><input name="duration_seconds" type="number" min="0" max="86400" value="${String(item?.duration_seconds??0)}"/></div>
