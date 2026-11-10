@@ -1500,7 +1500,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lesson-video-option:focus-within{outline:3px solid #8eb4f5;outline-offset:2px}
 .admin-body .lesson-video-provider-panel{display:none;margin-top:16px}
 .admin-body .lesson-video-block{display:grid;gap:16px;min-width:0}
-.admin-body .lesson-video-details-grid{align-items:start;column-gap:24px}
+.admin-body .lesson-editor .lesson-video-details-grid{align-items:start;column-gap:24px}
 .admin-body .lesson-video-details-grid .lesson-video-provider-panel{margin-top:0}
 .admin-body .lesson-editor:has(input[name=video_provider][value=none]:checked) .lesson-video-details-grid{grid-template-columns:minmax(0,1fr)}
 .admin-body .lesson-editor:has(input[name=video_provider][value=none]:checked) .lesson-video-provider-panels{display:none}
