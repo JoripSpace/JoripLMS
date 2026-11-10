@@ -103,7 +103,7 @@ function lessonForm(courseId:string,item?:LessonRow){
             const help=provider==='cloudflare-stream'
               ? html`<small>Cloudflare Stream의 iframe 주소를 붙여넣으세요. 재생에는 서명 키 설정이 필요합니다. <a href="/admin/lms/video-settings">영상 설정 열기</a></small>`
               : html`<small>${videoProviderLabels[provider]}의 공유 또는 재생 주소를 붙여넣으세요.</small>`;
-            return html`<div class="lesson-video-provider-panel" data-video-provider-panel="${provider}"><label for="${inputId}">${videoProviderLabels[provider]} 영상 주소</label><input id="${inputId}" name="${inputName}" type="url" value="${value}" maxlength="500" placeholder="${provider==='cloudflare-stream'?'https://customer-….cloudflarestream.com/영상ID/iframe':provider==='vimeo'?'https://vimeo.com/…':'https://www.youtube.com/watch?v=…'}"/>${help}</div>`;
+            return html`<div class="field lesson-video-provider-panel" data-video-provider-panel="${provider}"><label for="${inputId}">${videoProviderLabels[provider]} 영상 주소</label><input id="${inputId}" name="${inputName}" type="url" value="${value}" maxlength="500" placeholder="${provider==='cloudflare-stream'?'https://customer-….cloudflarestream.com/영상ID/iframe':provider==='vimeo'?'https://vimeo.com/…':'https://www.youtube.com/watch?v=…'}"/>${help}</div>`;
           })}</div>
         <div class="field"><label>영상 길이 (초)</label><input name="duration_seconds" type="number" min="0" max="86400" value="${String(item?.duration_seconds??0)}"/></div>
       </div>

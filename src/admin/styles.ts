@@ -1498,15 +1498,15 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lesson-video-option input{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .admin-body .lesson-video-option:has(input:checked){border-color:var(--admin-accent);background:var(--admin-accent-soft);color:var(--admin-ink)}
 .admin-body .lesson-video-option:focus-within{outline:3px solid #8eb4f5;outline-offset:2px}
-.admin-body .lesson-video-provider-panel{display:none;margin-top:16px}
+.admin-body .lesson-video-provider-panel{display:none;margin:0}
 .admin-body .lesson-video-block{display:grid;gap:16px;min-width:0}
 .admin-body .lesson-editor .lesson-video-details-grid{align-items:start;column-gap:24px}
 .admin-body .lesson-video-details-grid .lesson-video-provider-panel{margin-top:0}
 .admin-body .lesson-editor:has(input[name=video_provider][value=none]:checked) .lesson-video-details-grid{grid-template-columns:minmax(0,1fr)}
 .admin-body .lesson-editor:has(input[name=video_provider][value=none]:checked) .lesson-video-provider-panels{display:none}
-.admin-body .lesson-video-provider-panel small{display:block;margin-top:8px;color:var(--admin-muted);line-height:1.6}
+.admin-body .lesson-video-provider-panel small{display:block;margin-top:0;color:var(--admin-muted);line-height:1.6}
 .admin-body .lesson-video-provider-panel small a{color:var(--admin-accent);font-weight:650}
-.admin-body .lesson-editor:has(input[name=video_provider][value=vimeo]:checked) [data-video-provider-panel=vimeo],.admin-body .lesson-editor:has(input[name=video_provider][value=youtube]:checked) [data-video-provider-panel=youtube],.admin-body .lesson-editor:has(input[name=video_provider][value="cloudflare-stream"]:checked) [data-video-provider-panel="cloudflare-stream"]{display:block}
+.admin-body .lesson-editor:has(input[name=video_provider][value=vimeo]:checked) [data-video-provider-panel=vimeo],.admin-body .lesson-editor:has(input[name=video_provider][value=youtube]:checked) [data-video-provider-panel=youtube],.admin-body .lesson-editor:has(input[name=video_provider][value="cloudflare-stream"]:checked) [data-video-provider-panel="cloudflare-stream"]{display:grid;gap:8px;align-content:start}
 .admin-body .admin-lms-video-settings>.panel{margin-top:24px}
 .admin-body .admin-lms-video-settings .admin-instruction-list{display:grid;gap:10px;margin:16px 0;padding-left:22px;line-height:1.65}
 .admin-body .admin-lms-video-settings .admin-instruction-list code{font-size:.92em}
