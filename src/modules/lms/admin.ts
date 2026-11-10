@@ -92,9 +92,11 @@ function lessonForm(courseId:string,item?:LessonRow){
         <div class="field"><label>정렬 순서</label><input name="sort_order" type="number" min="0" max="1000000" value="${String(item?.sort_order??0)}" required/></div>
       </div>
       <div class="lesson-publish-options">${adminToggle('published',item?.status==='published','차시 공개')}${adminToggle('is_required',item?.is_required!==0,'수료에 필요한 필수 차시')}${adminToggle('is_preview',item?.is_preview===1,'로그인 없이 공개하는 맛보기')}</div>
-      <div class="field-grid">
+      <div class="lesson-video-block">
         <fieldset class="lesson-video-settings field"><legend>영상 서비스</legend><div class="lesson-video-options"><label class="lesson-video-option"><input type="radio" name="video_provider" value="none"${selectedProvider==='none'?html` checked`:''}/><span>영상 없음</span></label>${lmsVideoProviders.map(provider=>html`<label class="lesson-video-option"><input type="radio" name="video_provider" value="${provider}"${selectedProvider===provider?html` checked`:''}/><span>${videoProviderLabels[provider]}</span></label>`)}</div>
-          <div class="lesson-video-provider-panels">${lmsVideoProviders.map(provider=>{
+        </fieldset>
+        <div class="field-grid lesson-video-details-grid">
+          <div class="field lesson-video-provider-panels">${lmsVideoProviders.map(provider=>{
             const inputName=videoProviderFieldName(provider);
             const inputId=`${editorId}-video-${provider}`;
             const value=selectedProvider===provider?item?.video_url??'':'';
@@ -103,8 +105,8 @@ function lessonForm(courseId:string,item?:LessonRow){
               : html`<small>${videoProviderLabels[provider]}의 공유 또는 재생 주소를 붙여넣으세요.</small>`;
             return html`<div class="lesson-video-provider-panel" data-video-provider-panel="${provider}"><label for="${inputId}">${videoProviderLabels[provider]} 영상 주소</label><input id="${inputId}" name="${inputName}" type="url" value="${value}" maxlength="500" placeholder="${provider==='cloudflare-stream'?'https://customer-….cloudflarestream.com/영상ID/iframe':provider==='vimeo'?'https://vimeo.com/…':'https://www.youtube.com/watch?v=…'}"/>${help}</div>`;
           })}</div>
-        </fieldset>
         <div class="field"><label>영상 길이 (초)</label><input name="duration_seconds" type="number" min="0" max="86400" value="${String(item?.duration_seconds??0)}"/></div>
+      </div>
       </div>
       <div class="field lesson-body-field"><label for="${editorId}">차시 내용</label>${richDocumentEditor(item?.content??'','content',editorId,'차시 내용',true)}</div>
       <div class="row-actions"><button class="button small" type="submit">${item?'차시 저장':'차시 추가'}</button>${item?html`<button class="button ghost small" type="button" data-lesson-delete data-course-id="${courseId}" data-id="${item.id}">${item.archived?'보관됨':'삭제'}</button>`:''}</div>
