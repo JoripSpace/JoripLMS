@@ -1085,7 +1085,8 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
       if (owner.guestHash)
         statements.push(
           c.env.DB.prepare(
-            `INSERT INTO guest_order_access(order_id,token_hash,expires_at,created_at) VALUES(?,?,?,?)`,
+            `INSERT INTO guest_order_access(order_id,token_hash,expires_at,created_at) VALUES(?,?,?,?)
+             ON CONFLICT(order_id) DO NOTHING`,
           ).bind(orderId, owner.guestHash, now + 90 * 24 * 60 * 60_000, now),
         );
       await c.env.DB.batch(statements);

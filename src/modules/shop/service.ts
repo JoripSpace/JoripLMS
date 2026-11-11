@@ -1,6 +1,6 @@
 import { completeIdempotency, claimIdempotency, releaseIdempotency, requestHash, validIdempotencyKey } from '../../lib/idempotency.ts';
 import { outboxStatement } from '../../platform/outbox.ts';
-import { encryptJson, hashOpaqueToken, randomHex } from '../../security.ts';
+import { decryptJson, encryptJson, hashOpaqueToken, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
 import { canTransitionOrder, legacyOrderStatus, normalizeCheckoutItems, orderNeedsShipping, orderStatusAfterRefund, orderTotals, type OrderStatus, validRefundAmount } from './domain.ts';
 import { confirmNicePayPaymentApi, decryptNicePayCredentials, confirmTossPaymentApi, getTossPaymentApi, PaymentProviderError, paymentProvider, validNicePayClientId, verifyNicePayAuthResult, verifyNicePayResponseSignature } from './payment.ts';
@@ -98,7 +98,7 @@ export async function listCheckoutPaymentMethods(env: Bindings): Promise<Checkou
   return methods;
 }
 
-function checkoutInput(value: CheckoutInput) {
+function checkoutInput(value: CheckoutInput): NormalizedCheckoutInput | null {
   const items = normalizeCheckoutItems(Array.isArray(value.items) ? value.items : []);
   const customer = value.customer;
   if (!items) return null;
@@ -118,6 +118,131 @@ function checkoutInput(value: CheckoutInput) {
   return { items, paymentProvider: value.paymentProvider, customer: { name, phone, postalCode, address, addressDetail }, evidence:evidenceType?{type:evidenceType as 'cash_receipt'|'tax_invoice',identifier,email}:null };
 }
 
+type NormalizedCheckoutInput = Omit<CheckoutInput, 'evidence'> & {
+  evidence: { type: 'cash_receipt' | 'tax_invoice'; identifier: string; email: string } | null;
+};
+
+type CheckoutLine = { product: Product; variant?: ProductVariant; quantity: number; unitPrice: number };
+type ReusableCheckout = {
+  order_id: string;
+  order_number: string;
+  total_amount: number;
+  currency: string;
+  reservation_expires_at: number;
+  provider: string;
+  provider_payment_id: string;
+  environment: 'test' | 'live';
+};
+
+function reusableCheckoutBody(order: ReusableCheckout) {
+  const providerPath = order.provider === 'nicepay' ? 'nicepay' : order.provider === 'toss_payments_v2' ? 'toss' : null;
+  return {
+    ok: true,
+    orderId: order.order_id,
+    provider: order.provider,
+    providerPaymentId: order.provider_payment_id,
+    ...(providerPath ? { checkoutUrl: '/shop/payments/' + providerPath + '/' + order.order_id } : {}),
+    amount: order.total_amount,
+    currency: order.currency,
+    expiresAt: order.reservation_expires_at,
+  };
+}
+
+async function expireSameCheckout(db: D1Database, ownerKey: string, fingerprint: string, now: number) {
+  const { results } = await db.prepare(
+    "SELECT id FROM orders WHERE checkout_owner_key=? AND checkout_fingerprint=? " +
+    "AND workflow_status='pending_payment' AND reservation_expires_at<=?",
+  ).bind(ownerKey, fingerprint, now).all<{ id: string }>();
+  for (const order of results) {
+    await db.batch([
+      db.prepare("UPDATE inventory_reservations SET status='expired',updated_at=? WHERE order_id=? AND status='active'").bind(now, order.id),
+      db.prepare("UPDATE orders SET status='cancelled',workflow_status='cancelled',cancelled_at=?,updated_at=? WHERE id=? AND workflow_status='pending_payment'").bind(now, now, order.id),
+      db.prepare("UPDATE payments SET status='cancelled',updated_at=? WHERE order_id=? AND status='requested'").bind(now, order.id),
+      db.prepare("INSERT INTO order_status_history(id,order_id,previous_status,next_status,reason,actor_type,created_at) " +
+        "VALUES(?,?,'pending_payment','cancelled','reservation_expired','system',?)").bind(randomHex(16), order.id, now),
+    ]);
+  }
+}
+
+async function findReusableCheckout(
+  env: Bindings,
+  userId: string | null,
+  guestActorKey: string | undefined,
+  input: NormalizedCheckoutInput,
+  pricedItems: CheckoutLine[],
+  amount: number,
+  currency: string,
+  environment: 'test' | 'live',
+  ownerKey: string,
+  fingerprint: string,
+  now: number,
+): Promise<ReusableCheckout | null> {
+  const select = [
+    'SELECT o.id order_id,o.order_number,o.total_amount,o.currency,o.reservation_expires_at,',
+    'p.provider,p.provider_payment_id,p.environment',
+    'FROM orders o JOIN payments p ON p.order_id=o.id',
+    "WHERE o.checkout_owner_key=? AND o.checkout_fingerprint=? AND o.workflow_status='pending_payment'",
+    "AND o.reservation_expires_at>? AND p.status='requested' AND p.provider=? AND p.environment=?",
+    'AND o.total_amount=? AND o.currency=? ORDER BY o.created_at DESC LIMIT 1',
+  ].join('\n');
+  const existing = await env.DB.prepare(select)
+    .bind(ownerKey, fingerprint, now, input.paymentProvider, environment, amount, currency)
+    .first<ReusableCheckout>();
+  if (existing) return existing;
+
+  const legacySelect = [
+    'SELECT o.id order_id,o.order_number,o.total_amount,o.currency,o.reservation_expires_at,',
+    'o.customer_snapshot_cipher,p.provider,p.provider_payment_id,p.environment',
+    'FROM orders o JOIN payments p ON p.order_id=o.id',
+    'LEFT JOIN guest_order_access g ON g.order_id=o.id AND g.expires_at>?',
+    "WHERE o.checkout_fingerprint IS NULL AND o.workflow_status='pending_payment'",
+    "AND o.reservation_expires_at>? AND p.status='requested' AND p.provider=? AND p.environment=?",
+    'AND o.total_amount=? AND o.currency=? AND (o.user_id=? OR g.token_hash=?)',
+    'ORDER BY o.created_at DESC',
+  ].join('\n');
+  const { results: legacyOrders } = await env.DB.prepare(legacySelect)
+    .bind(now, now, input.paymentProvider, environment, amount, currency, userId, guestActorKey ?? null)
+    .all<ReusableCheckout & { customer_snapshot_cipher: string | null }>();
+
+  const expectedItems = [...pricedItems].sort((a, b) =>
+    (a.product.id + ':' + (a.variant?.id ?? '')).localeCompare(b.product.id + ':' + (b.variant?.id ?? '')));
+  for (const order of legacyOrders) {
+    if (!order.customer_snapshot_cipher) continue;
+    try {
+      const customer = await decryptJson<CheckoutInput['customer']>(order.customer_snapshot_cipher, env.DATA_ENCRYPTION_KEY);
+      if (customer.name !== input.customer.name || customer.phone !== input.customer.phone
+        || customer.postalCode !== input.customer.postalCode || customer.address !== input.customer.address
+        || customer.addressDetail !== input.customer.addressDetail) continue;
+      const [{ results: items }, { results: evidence }] = await Promise.all([
+        env.DB.prepare("SELECT product_id,variant_id,quantity,unit_price FROM order_items WHERE order_id=?")
+          .bind(order.order_id).all<{ product_id: string | null; variant_id: string | null; quantity: number; unit_price: number }>(),
+        env.DB.prepare("SELECT request_type,request_cipher FROM order_evidence_requests WHERE order_id=?")
+          .bind(order.order_id).all<{ request_type: string; request_cipher: string }>(),
+      ]);
+      if (items.length !== expectedItems.length || evidence.length !== (input.evidence ? 1 : 0)) continue;
+      const actualItems = [...items].sort((a, b) =>
+        ((a.product_id ?? '') + ':' + (a.variant_id ?? '')).localeCompare((b.product_id ?? '') + ':' + (b.variant_id ?? '')));
+      if (actualItems.some((item, index) => {
+        const expected = expectedItems[index];
+        return item.product_id !== expected.product.id || item.variant_id !== (expected.variant?.id ?? null)
+          || item.quantity !== expected.quantity || item.unit_price !== expected.unitPrice;
+      })) continue;
+      if (input.evidence) {
+        if (evidence[0].request_type !== input.evidence.type) continue;
+        const request = await decryptJson<{ identifier?: string; email?: string }>(evidence[0].request_cipher, env.DATA_ENCRYPTION_KEY);
+        if (request.identifier !== input.evidence.identifier || request.email !== input.evidence.email) continue;
+      }
+      return order;
+    } catch {
+      // An unreadable legacy snapshot cannot be safely matched to a new checkout.
+    }
+  }
+  return null;
+}
+
+function isPendingCheckoutConflict(error: unknown) {
+  return error instanceof Error && /UNIQUE constraint failed:\s*orders\.checkout_owner_key,\s*orders\.checkout_fingerprint/i.test(error.message);
+}
 function orderNumber(now: number, prefix = 'ORD') {
   const date = new Date(now).toISOString().slice(0, 10).replaceAll('-', '');
   return `${prefix}-${date}-${randomHex(4).toUpperCase()}`;
@@ -195,12 +320,6 @@ export async function createCheckout(
       await completeIdempotency(env.DB, scope, idempotencyKey, 400, result);
       return { status: 400, body: result };
     }
-    if (pricedItems.some((item) => item.quantity > item.product.stock_quantity - item.product.reserved_quantity
-      || (item.variant && item.quantity > item.variant.stock_quantity - item.variant.reserved_quantity))) {
-      const result = { error: 'insufficient_stock', message: '재고가 부족한 상품이 있습니다.' };
-      await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
-      return { status: 409, body: result };
-    }
     const shopSettings = await readShopSettings(env.DB);
     if (shopSettings.operatingStatus !== 'open') {
       const result = { error: 'shop_not_accepting_orders', message: shopSettings.operatingStatus === 'paused' ? '현재 주문 접수가 일시 중지되었습니다.' : '쇼핑몰 운영 준비 중입니다.' };
@@ -249,6 +368,54 @@ export async function createCheckout(
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
       return { status: 409, body: result };
     }
+    const ownerKey = await hashOpaqueToken('checkout-owner:' + scope, env.DATA_ENCRYPTION_KEY);
+    const fingerprint = await hashOpaqueToken(JSON.stringify({
+      input: { ...input, items: [...input.items].sort((a, b) =>
+        (a.productId + ':' + (a.variantId ?? '')).localeCompare(b.productId + ':' + (b.variantId ?? ''))) },
+      items: pricedItems.map((item) => [item.product.id, item.variant?.id ?? '', item.quantity, item.unitPrice])
+        .sort((a, b) => (String(a[0]) + ':' + String(a[1])).localeCompare(String(b[0]) + ':' + String(b[1]))),
+      amount: totals.total,
+      currency: shopSettings.currency,
+      environment: providerConfig.environment,
+    }), env.DATA_ENCRYPTION_KEY);
+    await expireSameCheckout(env.DB, ownerKey, fingerprint, now);
+    const reusable = await findReusableCheckout(
+      env, userId, guestActorKey, input, pricedItems, totals.total, shopSettings.currency,
+      providerConfig.environment, ownerKey, fingerprint, now,
+    );
+    if (reusable) {
+      const body = reusableCheckoutBody(reusable);
+      await completeIdempotency(env.DB, scope, idempotencyKey, 201, body);
+      return { status: 201, body };
+    }
+
+    const freshProducts = await env.DB.prepare(
+      'SELECT id,stock_quantity,reserved_quantity FROM products WHERE id IN (' + placeholders + ')',
+    ).bind(...productIds).all<{ id: string; stock_quantity: number; reserved_quantity: number }>();
+    const freshVariants = await env.DB.prepare(
+      "SELECT id,stock_quantity,reserved_quantity FROM product_variants WHERE product_id IN (" + placeholders + ") AND status<>'archived'",
+    ).bind(...productIds).all<{ id: string; stock_quantity: number; reserved_quantity: number }>();
+    const stockByProduct = new Map(freshProducts.results.map((item) => [item.id, item]));
+    const stockByVariant = new Map(freshVariants.results.map((item) => [item.id, item]));
+    if (pricedItems.some((item) => {
+      const product = stockByProduct.get(item.product.id);
+      const variant = item.variant ? stockByVariant.get(item.variant.id) : null;
+      return !product || item.quantity > product.stock_quantity - product.reserved_quantity
+        || (item.variant && (!variant || item.quantity > variant.stock_quantity - variant.reserved_quantity));
+    })) {
+      const concurrentCheckout = await findReusableCheckout(
+        env, userId, guestActorKey, input, pricedItems, totals.total, shopSettings.currency,
+        providerConfig.environment, ownerKey, fingerprint, Date.now(),
+      );
+      if (concurrentCheckout) {
+        const body = reusableCheckoutBody(concurrentCheckout);
+        await completeIdempotency(env.DB, scope, idempotencyKey, 201, body);
+        return { status: 201, body };
+      }
+      const result = { error: 'insufficient_stock', message: '재고가 부족한 상품이 있습니다.' };
+      await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
+      return { status: 409, body: result };
+    }
     const number = orderNumber(now, shopSettings.orderPrefix);
     const intent = await paymentProvider(input.paymentProvider, env, providerConfig.environment).createIntent({
       orderId,
@@ -258,12 +425,12 @@ export async function createCheckout(
     });
     const snapshot = await encryptJson(input.customer, env.DATA_ENCRYPTION_KEY);
     const evidenceCipher=input.evidence?await encryptJson({identifier:input.evidence.identifier,email:input.evidence.email},env.DATA_ENCRYPTION_KEY):null;
-    await env.DB.batch([
+    const statements = [
       env.DB.prepare(
         `INSERT INTO orders(id,order_number,user_id,status,workflow_status,subtotal_amount,shipping_amount,discount_amount,tax_amount,total_amount,currency,
-         customer_snapshot_cipher,reservation_expires_at,created_at,updated_at)
-         VALUES(?,?,?,'pending','pending_payment',?,?,?,?,?,?,?, ?,?,?)`,
-      ).bind(orderId, number, userId, totals.subtotal, totals.shipping, totals.discount, totals.tax, totals.total, shopSettings.currency, snapshot, expiresAt, now, now),
+         customer_snapshot_cipher,checkout_owner_key,checkout_fingerprint,reservation_expires_at,created_at,updated_at)
+         VALUES(?,?,?,'pending','pending_payment',?,?,?,?,?,?,?,?,?,?,?,?)`,
+      ).bind(orderId, number, userId, totals.subtotal, totals.shipping, totals.discount, totals.tax, totals.total, shopSettings.currency, snapshot, ownerKey, fingerprint, expiresAt, now, now),
       ...(input.evidence&&evidenceCipher?[env.DB.prepare(`INSERT INTO order_evidence_requests(id,order_id,request_type,status,request_cipher,created_at,updated_at) VALUES(?,?,?,'requested',?,?,?)`).bind(randomHex(16),orderId,input.evidence.type,evidenceCipher,now,now)]:[]),
       ...pricedItems.map((item) => env.DB.prepare(
         `INSERT INTO order_items(id,order_id,product_id,variant_id,product_sku,product_name,variant_name,unit_price,quantity,product_type,requires_shipping)
@@ -285,7 +452,24 @@ export async function createCheckout(
         `INSERT INTO order_status_history(id,order_id,previous_status,next_status,actor_type,actor_id,created_at)
          VALUES(?,?,NULL,'pending_payment','user',?,?)`,
       ).bind(randomHex(16), orderId, userId, now),
-    ]);
+
+    ];
+    try {
+      await env.DB.batch(statements);
+    } catch (error) {
+      if (isPendingCheckoutConflict(error) || isStockError(error)) {
+        const duplicate = await findReusableCheckout(
+          env, userId, guestActorKey, input, pricedItems, totals.total, shopSettings.currency,
+          providerConfig.environment, ownerKey, fingerprint, Date.now(),
+        );
+        if (duplicate) {
+          const body = reusableCheckoutBody(duplicate);
+          await completeIdempotency(env.DB, scope, idempotencyKey, 201, body);
+          return { status: 201, body };
+        }
+      }
+      throw error;
+    }
     const body = {
       ok: true,
       orderId,
