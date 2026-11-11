@@ -39,7 +39,8 @@ test('learning report applies search and status filters and exports CSV',async()
     const request=(path:string)=>app.fetch(new Request('https://example.test'+path,{headers:{Cookie:cookie}}),environment(db),execution);
     const page=await request('/admin/lms/learning?q=learner&state=active');
     assert.equal(page.status,200);
-    const pageText=await page.text();assert.ok(pageText.includes('보고서 강좌'));assert.ok(pageText.includes('학습 중'));assert.ok(pageText.includes('CSV 다운로드'));
+    const pageText=await page.text();assert.ok(pageText.includes('보고서 강좌'));assert.ok(pageText.includes('학습 중'));assert.ok(pageText.includes('CSV 다운로드'));assert.match(pageText,/placeholder="이름, 이메일, 강좌명" value="learner"/);
+    const unfilteredPage=await request('/admin/lms/learning');const unfilteredHtml=await unfilteredPage.text();assert.match(unfilteredHtml,/placeholder="이름, 이메일, 강좌명" value=""/);assert.doesNotMatch(unfilteredHtml,/value="placeholder=/);
     const csv=await request('/admin/lms/learning.csv?q=learner&state=active');
     assert.equal(csv.status,200);assert.ok((csv.headers.get('Content-Type')||'').includes('text/csv'));assert.ok((await csv.text()).includes('보고서 강좌'));
     assert.ok(enrollment.id.length>0);
