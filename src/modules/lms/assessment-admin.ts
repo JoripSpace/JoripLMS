@@ -19,12 +19,12 @@ function assessmentPage(course:{id:string;title:string},lesson:{id:string;title:
     <div class="admin-page-heading"><div><h2>차시 퀴즈</h2><p class="muted">${lesson.title}의 확인 문제와 응시 결과를 관리합니다.</p></div><a class="button ghost small" href=${`/admin/lms/courses/${course.id}?tab=lessons`}>차시로 돌아가기</a></div>
     ${error?html`<p class="form-alert error" role="alert">${error}</p>`:''}
     <section class="panel editor-panel lms-assessment-editor">
-      <form method="post" action=${`/admin/lms/courses/${course.id}/lessons/${lesson.id}/assessment`} class="lms-assessment-form">
-        <input type="hidden" name="question_count" value=${String(questionCount)}/>
+      <form method="post" action="${`/admin/lms/courses/${course.id}/lessons/${lesson.id}/assessment`}" class="lms-assessment-form">
+        <input type="hidden" name="question_count" value="${String(questionCount)}"/>
         <div class="field-grid lms-assessment-settings">
-          <div class="field"><label for="assessment-title">퀴즈 제목</label><input id="assessment-title" name="title" maxlength="120" value=${submitted?.title??assessment?.title??`${lesson.title} 확인 퀴즈`} required/></div>
-          <div class="field"><label for="assessment-pass">통과 점수 (%)</label><input id="assessment-pass" name="pass_percent" type="number" min="0" max="100" value=${submitted?.passPercent??String(assessment?.pass_percent??70)} required/></div>
-          <div class="field"><label for="assessment-attempts">응시 횟수 제한</label><input id="assessment-attempts" name="max_attempts" type="number" min="1" max="50" value=${submitted?.maxAttempts??assessment?.max_attempts??''} placeholder="비우면 제한 없음"/><small>모든 응시 결과는 회원별로 기록됩니다.</small></div>
+          <div class="field"><label for="assessment-title">퀴즈 제목</label><input id="assessment-title" name="title" maxlength="120" value="${submitted?.title??assessment?.title??`${lesson.title} 확인 퀴즈`}" required/></div>
+          <div class="field"><label for="assessment-pass">통과 점수 (%)</label><input id="assessment-pass" name="pass_percent" type="number" min="0" max="100" value="${submitted?.passPercent??String(assessment?.pass_percent??70)}" required/></div>
+          <div class="field"><label for="assessment-attempts">응시 횟수 제한</label><input id="assessment-attempts" name="max_attempts" type="number" min="1" max="50" placeholder="비우면 제한 없음" value="${submitted?.maxAttempts??assessment?.max_attempts??''}"/><small>모든 응시 결과는 회원별로 기록됩니다.</small></div>
           <div class="field"><label for="assessment-status">공개 상태</label><select id="assessment-status" name="status"><option value="draft"${(submitted?.status??assessment?.status)!=='published'?' selected':''}>임시 저장</option><option value="published"${(submitted?.status??assessment?.status)==='published'?' selected':''}>공개</option></select></div>
         </div>
         <label class="lms-assessment-required"><input type="checkbox" name="required_to_pass" value="yes"${submitted?.required??!!assessment?.required_to_pass?' checked':''}/> 통과해야 강좌 수료 처리</label>
@@ -44,11 +44,11 @@ function assessmentPage(course:{id:string;title:string},lesson:{id:string;title:
 
 function questionEditor(question:QuestionRow|undefined,index:number){
   const options=question?.options??[];
-  return html`<fieldset class="lms-question" data-question-index=${String(index)}><legend>${question?`문제 ${index+1}`:'새 문제'}</legend>
-    <input type="hidden" name=${`question_${index}_id`} value=${question?.id??''}/>
-    <div class="field"><label for=${`question-${index}-prompt`}>문제</label><textarea id=${`question-${index}-prompt`} name=${`question_${index}_prompt`} maxlength="1000" rows="3"${question?' required':''}>${question?.prompt??''}</textarea></div>
-    <div class="field-grid lms-question-settings"><div class="field"><label for=${`question-${index}-type`}>정답 방식</label><select id=${`question-${index}-type`} name=${`question_${index}_type`}><option value="single"${question?.type!=='multiple'?' selected':''}>하나 선택</option><option value="multiple"${question?.type==='multiple'?' selected':''}>여러 개 선택</option></select></div><div class="field"><label for=${`question-${index}-explanation`}>정답 해설</label><textarea id=${`question-${index}-explanation`} name=${`question_${index}_explanation`} maxlength="3000" rows="2" placeholder="제출 후 학습자에게 표시합니다.">${question?.explanation??''}</textarea></div></div>
-    <div class="lms-option-list"><span class="lms-option-heading">선택지 <small>정답 표시를 체크하세요. 최소 2개, 최대 4개.</small></span>${Array.from({length:4},(_,optionIndex)=>html`<label class="lms-option"><input type="checkbox" name=${`question_${index}_correct_${optionIndex}`} value="yes"${options[optionIndex]?.is_correct?' checked':''}/><span>정답</span><input name=${`question_${index}_option_${optionIndex}`} maxlength="500" value=${options[optionIndex]?.text??''} aria-label=${`문제 ${index+1} 선택지 ${optionIndex+1}`} placeholder=${`선택지 ${optionIndex+1}`}/></label>`)}</div>
+  return html`<fieldset class="lms-question" data-question-index="${String(index)}"><legend>${question?`문제 ${index+1}`:'새 문제'}</legend>
+    <input type="hidden" name="${`question_${index}_id`}" value="${question?.id??''}"/>
+    <div class="field"><label for="${`question-${index}-prompt`}">문제</label><textarea id="${`question-${index}-prompt`}" name="${`question_${index}_prompt`}" maxlength="1000" rows="3"${question?' required':''}>${question?.prompt??''}</textarea></div>
+    <div class="field-grid lms-question-settings"><div class="field"><label for="${`question-${index}-type`}">정답 방식</label><select id="${`question-${index}-type`}" name="${`question_${index}_type`}"><option value="single"${question?.type!=='multiple'?' selected':''}>하나 선택</option><option value="multiple"${question?.type==='multiple'?' selected':''}>여러 개 선택</option></select></div><div class="field"><label for="${`question-${index}-explanation`}">정답 해설</label><textarea id="${`question-${index}-explanation`}" name="${`question_${index}_explanation`}" maxlength="3000" rows="2" placeholder="제출 후 학습자에게 표시합니다.">${question?.explanation??''}</textarea></div></div>
+    <div class="lms-option-list"><span class="lms-option-heading">선택지 <small>정답 표시를 체크하세요. 최소 2개, 최대 4개.</small></span>${Array.from({length:4},(_,optionIndex)=>html`<label class="lms-option"><input type="checkbox" name="${`question_${index}_correct_${optionIndex}`}" value="yes"${options[optionIndex]?.is_correct?' checked':''}/><span>정답</span><input name="${`question_${index}_option_${optionIndex}`}" maxlength="500" aria-label="${`문제 ${index+1} 선택지 ${optionIndex+1}`}" placeholder="${`선택지 ${optionIndex+1}`}" value="${options[optionIndex]?.text??''}"/></label>`)}</div>
   </fieldset>`;
 }
 
