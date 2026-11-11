@@ -5,6 +5,7 @@ import { sanitizeRichText } from '../posts/rich-text.ts';
 import { cloudflareStreamSignedEmbed, videoEmbed, videoProviderFor, type CloudflareStreamSigningKey, type VideoProvider } from '../../cms/video.ts';
 import { canLearn, enrollmentState, type EnrollmentPeriod } from './access.ts';
 import { updateLessonProgress, grantEnrollment } from './service.ts';
+import { studentAssessment, submitAssessmentAttempt } from './assessment.ts';
 import type { AppEnv } from '../../types.ts';
 import { siteConfig } from '../../site-config.ts';
 
@@ -59,8 +60,8 @@ export function registerLearningDelivery(app: Hono<AppEnv>) {
   });
   app.get(`${root}/me/courses`,async c=>{
     const rows=await c.env.DB.prepare(`SELECT c.id,c.slug,c.title,c.subject,c.level,c.image_key,e.status,e.starts_at,e.expires_at,e.enrolled_at,
-      (SELECT COUNT(*) FROM lessons l WHERE l.course_id=c.id AND l.status='published' AND l.archived=0 AND l.is_required=1) required_count,
-      (SELECT COUNT(*) FROM lesson_progress p JOIN lessons l ON l.id=p.lesson_id WHERE p.enrollment_id=e.id AND p.completed_at IS NOT NULL AND l.status='published' AND l.archived=0 AND l.is_required=1) completed_count
+      (SELECT COUNT(*) FROM lessons l WHERE l.course_id=c.id AND l.status='published' AND l.archived=0 AND l.is_required=1)+(SELECT COUNT(*) FROM lesson_assessments a JOIN lessons l ON l.id=a.lesson_id WHERE l.course_id=c.id AND l.status='published' AND l.archived=0 AND a.status='published' AND a.required_to_pass=1) required_count,
+      (SELECT COUNT(*) FROM lesson_progress p JOIN lessons l ON l.id=p.lesson_id WHERE p.enrollment_id=e.id AND p.completed_at IS NOT NULL AND l.status='published' AND l.archived=0 AND l.is_required=1)+(SELECT COUNT(DISTINCT a.id) FROM lesson_assessments a JOIN lessons l ON l.id=a.lesson_id JOIN lesson_assessment_attempts at ON at.assessment_id=a.id AND at.enrollment_id=e.id AND at.passed=1 WHERE l.course_id=c.id AND l.status='published' AND l.archived=0 AND a.status='published' AND a.required_to_pass=1) completed_count
       FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.user_id=? AND c.status='published' ORDER BY e.enrolled_at DESC,e.id`).bind(c.get('userActor').id).all<EnrollmentPeriod & Record<string,unknown>>();
     return c.json({data:rows.results.map(row=>({...row,state:enrollmentState(row)})),meta:{apiVersion:'v1'}});
   });
@@ -82,7 +83,8 @@ export function registerLearningDelivery(app: Hono<AppEnv>) {
       }catch{return c.json({error:'video_provider_not_configured',provider:'cloudflare-stream'},503);}
       if(!videoUrl)return c.json({error:'video_provider_not_configured',provider:'cloudflare-stream'},503);
     }
-    return c.json({data:{id:lesson.id,courseId:lesson.course_id,title:lesson.title,courseSlug:lesson.course_slug,courseTitle:lesson.course_title,bodyHtml:sanitizeRichText(lesson.content),videoUrl,durationSeconds:lesson.duration_seconds,isPreview:!!lesson.is_preview,canSaveProgress:canLearn(enrollment),progress},meta:{apiVersion:'v1'}});
+    const assessment=enrollment&&canLearn(enrollment)?await studentAssessment(c.env.DB,lesson.id,enrollment.id):null;
+    return c.json({data:{id:lesson.id,courseId:lesson.course_id,title:lesson.title,courseSlug:lesson.course_slug,courseTitle:lesson.course_title,bodyHtml:sanitizeRichText(lesson.content),videoUrl,durationSeconds:lesson.duration_seconds,isPreview:!!lesson.is_preview,canSaveProgress:canLearn(enrollment),progress,assessment},meta:{apiVersion:'v1'}});
   });
   app.use(`${root}/me/progress/*`,bodyLimit({maxSize:4096}));
   app.post(`${root}/me/progress/:courseId/:lessonId`,async c=>{
@@ -92,5 +94,22 @@ export function registerLearningDelivery(app: Hono<AppEnv>) {
     if(!input||typeof input!=='object'||Array.isArray(input)||typeof input.completed!=='boolean'||(input.lastPosition!==null&&(!Number.isInteger(input.lastPosition)||Number(input.lastPosition)<0)))return c.json({error:'invalid_input'},400);
     const result=await updateLessonProgress(c.env.DB,c.get('userActor').id,c.req.param('courseId'),c.req.param('lessonId'),input.completed,input.lastPosition as number|null);
     return c.json(result.body,result.status as 200|400|403);
+  });
+  app.use(`${root}/me/assessments/*`,bodyLimit({maxSize:16384}));
+  app.post(`${root}/me/assessments/:assessmentId/attempts`,async c=>{
+    if(!isSameOrigin(c))return c.json({error:'invalid_origin'},403);
+    let input:Record<string,unknown>;
+    try{
+      if(c.req.header('content-type')?.includes('application/json'))input=await c.req.json();
+      else{
+        const form=await c.req.parseBody();
+        const answers:Record<string,string[]>={};
+        for(const [key,value] of Object.entries(form))if(key.startsWith('answer-'))answers[key.slice(7)]=(Array.isArray(value)?value:[value]).filter((item):item is string=>typeof item==='string');
+        input={answers};
+      }
+    }catch{return c.json({error:'invalid_json'},400);}
+    if(!input||typeof input!=='object'||Array.isArray(input)||!input.answers||typeof input.answers!=='object'||Array.isArray(input.answers))return c.json({error:'invalid_input'},400);
+    const result=await submitAssessmentAttempt(c.env.DB,c.get('userActor').id,c.req.param('assessmentId'),input.answers);
+    return c.json(result.body,result.status as 201|400|403|409);
   });
 }

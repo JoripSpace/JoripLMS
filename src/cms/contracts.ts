@@ -101,9 +101,14 @@ export type CmsCourse = {
 };
 export type CmsLessonSummary = {id:string;title:string;sort_order:number;is_required:number;is_preview:number;duration_seconds:number};
 export type CmsCourseDetail = CmsCourse & {lessons:CmsLessonSummary[]};
+export type CmsLearningAssessment = {
+  id:string;title:string;passPercent:number;maxAttempts:number|null;attemptsUsed:number;canSubmit:boolean;
+  latestAttempt:{id:string;score:number;passed:boolean;createdAt:number;review:Array<{questionId:string;prompt:string;type:'single'|'multiple';selectedOptionIds:string[];correctOptionIds:string[];explanation:string;correct:boolean;options:Array<{id:string;text:string;isCorrect:boolean}>}>}|null;
+  questions:Array<{id:string;prompt:string;type:'single'|'multiple';options:Array<{id:string;text:string}>}>;
+};
 export type CmsLearningLesson = {
   id:string;courseId:string;title:string;courseSlug:string;courseTitle:string;bodyHtml:string;videoUrl:string;
-  durationSeconds:number;isPreview:boolean;canSaveProgress:boolean;progress:{last_position:number|null;completed_at:number|null}|null;
+  durationSeconds:number;isPreview:boolean;canSaveProgress:boolean;progress:{last_position:number|null;completed_at:number|null}|null;assessment:CmsLearningAssessment|null;
 };
 export type CmsEnrollment = {id:string;slug:string;title:string;subject:string;level:string;image_key:string|null;status:string;state:string;starts_at:number|null;expires_at:number|null;required_count:number;completed_count:number};
 export type CmsFormSummary = {slug:string;title:string;description:string;kind:string;event_at:number|null;location:string;state:string};

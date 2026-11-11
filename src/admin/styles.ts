@@ -1510,5 +1510,55 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-lms-video-settings>.panel{margin-top:24px}
 .admin-body .admin-lms-video-settings .admin-instruction-list{display:grid;gap:10px;margin:16px 0;padding-left:22px;line-height:1.65}
 .admin-body .admin-lms-video-settings .admin-instruction-list code{font-size:.92em}
+.admin-body .lms-learning-report{display:grid;gap:20px;min-width:0}
+.admin-body .lms-learning-report .admin-page-heading{margin-bottom:0}
+.admin-body .lms-report-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:0;border:1px solid var(--admin-line);border-radius:10px;background:#fff}
+.admin-body .lms-report-summary>div{display:grid;align-content:start;gap:6px;min-width:0;padding:18px 20px;border-right:1px solid var(--admin-line-soft)}
+.admin-body .lms-report-summary>div:last-child{border-right:0}
+.admin-body .lms-report-summary span{color:var(--admin-muted);font-size:13px;font-weight:650}
+.admin-body .lms-report-summary strong{color:var(--admin-ink);font-size:25px;line-height:1.2;font-variant-numeric:tabular-nums}
+.admin-body .lms-report-summary small{color:var(--admin-muted);font-size:12px}
+.admin-body .lms-report-filters{padding:18px 20px}
+.admin-body .lms-report-filters form{display:grid;grid-template-columns:minmax(180px,1.3fr) minmax(150px,1fr) minmax(140px,.8fr) auto;align-items:end;gap:16px}
+.admin-body .lms-report-filters .field{min-width:0;margin:0}
+.admin-body .lms-report-result-count{margin:0 0 12px;color:var(--admin-muted);font-size:13px;font-weight:650}
+.admin-body .lms-report-table-panel .admin-table{min-width:940px}
+.admin-body .lms-report-table-panel .admin-table td[data-label="수강기간"] span,.admin-body .lms-report-table-panel .admin-table td[data-label="수강기간"] small{display:block}
+.admin-body .lms-assessment-page{display:grid;gap:20px;min-width:0}
+.admin-body .lms-assessment-page .admin-page-heading{margin-bottom:0}
+.admin-body .lms-assessment-form{display:grid;gap:28px}
+.admin-body .lms-assessment-settings{column-gap:24px;row-gap:20px}
+.admin-body .lms-assessment-settings>.field,.admin-body .lms-question .field{min-width:0;margin:0}
+.admin-body .lms-assessment-required{display:flex;align-items:center;gap:10px;color:var(--admin-ink);font-weight:650}
+.admin-body .lms-assessment-required input{width:18px;height:18px;margin:0;accent-color:var(--admin-accent)}
+.admin-body .lms-assessment-note{margin:-18px 0 0;font-size:13px;line-height:1.6}
+.admin-body .lms-question-list{display:grid;gap:16px;min-width:0}
+.admin-body .lms-question-list>h3{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0;color:var(--admin-ink);font-size:18px}
+.admin-body .lms-question-list>h3 span{color:var(--admin-muted);font-size:13px;font-weight:500}
+.admin-body .lms-question{display:grid;gap:18px;min-width:0;margin:0;padding:20px;border:1px solid var(--admin-line);border-radius:9px;background:#fff}
+.admin-body .lms-question>legend{padding:0 8px;color:var(--admin-ink);font-size:14px;font-weight:700}
+.admin-body .lms-question-settings{column-gap:20px;row-gap:18px}
+.admin-body .lms-option-list{display:grid;gap:10px;min-width:0}
+.admin-body .lms-option-heading{display:grid;gap:4px;color:var(--admin-ink);font-size:14px;font-weight:700}
+.admin-body .lms-option-heading small{color:var(--admin-muted);font-size:12px;font-weight:500}
+.admin-body .lms-option{display:grid;grid-template-columns:18px 52px minmax(0,1fr);align-items:center;gap:10px;min-width:0;color:var(--admin-muted);font-size:12px}
+.admin-body .lms-option input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--admin-accent)}
+.admin-body .lms-option input:not([type=checkbox]){min-width:0;width:100%}
+.admin-body .lms-assessment-attempts{display:grid;gap:16px}
+.admin-body .lms-assessment-attempts>.panel-heading{margin:0}
+.admin-body .lms-assessment-attempts .admin-table{min-width:680px}
+.admin-body .lms-attempt-summary{display:flex;align-items:center;gap:14px}
+.admin-body .lms-attempt-summary>strong{color:var(--admin-ink);font-size:30px;font-variant-numeric:tabular-nums}
+.admin-body .lms-attempt-summary>small{margin-left:auto;color:var(--admin-muted)}
+.admin-body .lms-review-list{display:grid;gap:14px}
+.admin-body .lms-review-question{display:grid;gap:12px}
+.admin-body .lms-review-question>.panel-heading{align-items:center;margin:0}
+.admin-body .lms-review-question h3{margin:0;font-size:16px;line-height:1.55;overflow-wrap:anywhere}
+.admin-body .lms-review-question ul{display:grid;gap:8px;margin:0;padding-left:22px}
+.admin-body .lms-review-question li{line-height:1.6}
+.admin-body .lms-review-question li.is-correct{color:var(--admin-accent);font-weight:650}
+.admin-body .lms-review-explanation{margin:0;padding:12px 14px;background:#f5f7fa;border-radius:6px;line-height:1.65}
 @media(max-width:600px){.admin-body .lesson-video-options{gap:6px}.admin-body .lesson-video-option{min-height:40px;padding:8px 10px}}
+@media(max-width:800px){.admin-body .lms-report-filters form{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-body .lms-report-filters form>.button{width:100%}.admin-body .lms-report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-body .lms-report-summary>div:nth-child(2){border-right:0}.admin-body .lms-report-summary>div:nth-child(-n+2){border-bottom:1px solid var(--admin-line-soft)}}
+@media(max-width:600px){.admin-body .lms-report-filters{padding:16px}.admin-body .lms-report-filters form{grid-template-columns:minmax(0,1fr);gap:14px}.admin-body .lms-report-summary>div{padding:14px}.admin-body .lms-assessment-form{gap:22px}.admin-body .lms-assessment-settings,.admin-body .lms-question-settings{grid-template-columns:minmax(0,1fr)}.admin-body .lms-question{padding:16px}.admin-body .lms-option{grid-template-columns:18px 40px minmax(0,1fr);gap:8px}.admin-body .lms-attempt-summary{flex-wrap:wrap}.admin-body .lms-attempt-summary>small{width:100%;margin:0}}
 `;

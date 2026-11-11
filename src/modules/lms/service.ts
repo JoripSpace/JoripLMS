@@ -49,10 +49,29 @@ export async function updateLessonProgress(db:D1Database,userId:string,courseId:
   if(!row)return {status:403,body:{error:'lesson_access_denied'}};
   if(lastPosition!==null&&(!Number.isInteger(lastPosition)||lastPosition<0||lastPosition>(row.duration_seconds||86400)))return {status:400,body:{error:'invalid_position'}};
   await db.prepare(`INSERT INTO lesson_progress(enrollment_id,lesson_id,completed_at,started_at,updated_at,last_position) VALUES(?,?,?, ?,?,?) ON CONFLICT(enrollment_id,lesson_id) DO UPDATE SET completed_at=COALESCE(lesson_progress.completed_at,excluded.completed_at),started_at=COALESCE(lesson_progress.started_at,excluded.started_at),updated_at=excluded.updated_at,last_position=COALESCE(excluded.last_position,lesson_progress.last_position)`).bind(row.enrollment_id,lessonId,completed?now:null,now,now,lastPosition).run();
-  const totals=await db.prepare(`SELECT COUNT(*) required_count,SUM(CASE WHEN lp.completed_at IS NOT NULL THEN 1 ELSE 0 END) completed_count FROM lessons l LEFT JOIN lesson_progress lp ON lp.lesson_id=l.id AND lp.enrollment_id=? WHERE l.course_id=? AND l.status='published' AND l.archived=0 AND l.is_required=1`).bind(row.enrollment_id,courseId).first<{required_count:number;completed_count:number|null}>();
-  const required=Number(totals?.required_count||0),done=Number(totals?.completed_count||0),complete=required>0&&done===required;
-  if(complete){await db.batch([db.prepare(`INSERT INTO enrollment_history(id,enrollment_id,previous_status,next_status,source_type,source_id,created_at) SELECT ?,id,'active','completed','progress',?,? FROM enrollments WHERE id=? AND status='active'`).bind(randomHex(16),lessonId,now,row.enrollment_id),db.prepare(`UPDATE enrollments SET status='completed',completed_at=?,updated_at=? WHERE id=? AND status='active'`).bind(now,now,row.enrollment_id)]);}
-  return {status:200,body:{ok:true,completed:complete,progress:required?Math.round(done/required*100):0}};
+  const completion=await refreshEnrollmentCompletion(db,row.enrollment_id,lessonId);
+  return {status:200,body:{ok:true,...completion}};
+}
+
+export async function refreshEnrollmentCompletion(db:D1Database,enrollmentId:string,sourceId:string){
+  const enrollment=await db.prepare('SELECT id,course_id,status FROM enrollments WHERE id=?').bind(enrollmentId).first<{id:string;course_id:string;status:string}>();
+  if(!enrollment)return {completed:false,progress:0};
+  const [lessons,assessments]=await Promise.all([
+    db.prepare(`SELECT COUNT(*) required_count,SUM(CASE WHEN lp.completed_at IS NOT NULL THEN 1 ELSE 0 END) completed_count FROM lessons l LEFT JOIN lesson_progress lp ON lp.lesson_id=l.id AND lp.enrollment_id=? WHERE l.course_id=? AND l.status='published' AND l.archived=0 AND l.is_required=1`).bind(enrollmentId,enrollment.course_id).first<{required_count:number;completed_count:number|null}>(),
+    db.prepare(`SELECT COUNT(*) required_count,SUM(CASE WHEN EXISTS(SELECT 1 FROM lesson_assessment_attempts a WHERE a.assessment_id=la.id AND a.enrollment_id=? AND a.passed=1) THEN 1 ELSE 0 END) passed_count FROM lesson_assessments la JOIN lessons l ON l.id=la.lesson_id WHERE l.course_id=? AND l.status='published' AND l.archived=0 AND la.status='published' AND la.required_to_pass=1`).bind(enrollmentId,enrollment.course_id).first<{required_count:number;passed_count:number|null}>(),
+  ]);
+  const requiredLessons=Number(lessons?.required_count||0),completedLessons=Number(lessons?.completed_count||0);
+  const requiredAssessments=Number(assessments?.required_count||0),passedAssessments=Number(assessments?.passed_count||0);
+  const required=requiredLessons+requiredAssessments,done=completedLessons+passedAssessments;
+  const complete=required>0&&done===required;
+  if(complete&&enrollment.status==='active'){
+    const now=Date.now();
+    await db.batch([
+      db.prepare(`INSERT INTO enrollment_history(id,enrollment_id,previous_status,next_status,source_type,source_id,created_at) SELECT ?,id,'active','completed','progress',?,? FROM enrollments WHERE id=? AND status='active'`).bind(randomHex(16),sourceId,now,enrollmentId),
+      db.prepare(`UPDATE enrollments SET status='completed',completed_at=?,updated_at=? WHERE id=? AND status='active'`).bind(now,now,enrollmentId),
+    ]);
+  }
+  return {completed:complete,progress:required?Math.round(done/required*100):0,requiredCount:required,completedCount:done};
 }
 
 export async function setEnrollmentPeriod(db:D1Database,id:string,starts:unknown,expires:unknown,actorId:string,reason:string) {
