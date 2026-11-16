@@ -1052,6 +1052,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .rich-editor-button:hover{border-color:transparent;background:#eef1f5;color:var(--admin-ink)}
 .admin-body .rich-editor-button.is-active,.admin-body .rich-editor-button.ql-active{border-color:transparent;background:var(--admin-accent-soft);color:var(--admin-accent)}
 .admin-body .rich-editor-surface,.admin-body .rich-editor-surface .ql-editor{min-height:400px}
+.admin-body .rich-editor-surface{display:flex;flex-direction:column}
+.admin-body .rich-editor-surface>.ql-editor{flex:1 0 auto}
+.admin-body .rich-editor-toolbar{border-radius:calc(var(--admin-control-radius) - 1px) calc(var(--admin-control-radius) - 1px) 0 0}
 .admin-body .editor-note{padding:12px 14px;border-radius:var(--admin-control-radius)}
 .admin-body .editor-secondary-settings{border-radius:var(--admin-control-radius)}
 .admin-body .editor-secondary-settings summary{padding:12px 14px}
@@ -1212,6 +1215,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .editor-body-field .rich-editor-surface,.admin-body .editor-body-field .rich-editor-surface .ql-editor,.admin-body .editor-body-field .rich-editor-source{min-height:480px;font-size:16px;line-height:1.8}
 .admin-body .editor-body-field .rich-editor-surface .ql-editor,.admin-body .editor-body-field .rich-editor-surface:not(:has(>.ql-editor)),.admin-body .editor-body-field .rich-editor-source{padding:24px 0}
 .admin-body .editor-body-field .rich-editor-surface .ql-editor:focus{box-shadow:none}
+.admin-body .editor-body-field .rich-editor-toolbar{border-radius:0}
 .admin-body .editor-body-field .rich-editor-footer{padding:12px 0 0;border-top:1px solid var(--admin-line-soft)}
 .admin-body .admin-editor-main .editor-note{display:flex;flex-wrap:wrap;gap:2px 8px;margin:0 0 24px;padding:10px 14px;border:0;border-radius:var(--admin-control-radius)}
 .admin-body .admin-editor-main .editor-note strong,.admin-body .admin-editor-main .editor-note span{font-size:13px;line-height:20px}
@@ -1477,7 +1481,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lesson-publish-options{display:flex;flex-wrap:wrap;align-items:center;gap:20px 28px;padding:0 0 24px;border-bottom:1px solid var(--admin-line)}
 .admin-body .lesson-publish-options .admin-toggle{margin:0}
 .admin-body .lesson-body-field .rich-editor{width:100%;min-width:0}
-.admin-body .lesson-body-field .ql-editor{min-height:260px}
+.admin-body .lesson-body-field .rich-editor-surface,.admin-body .lesson-body-field .rich-editor-surface .ql-editor,.admin-body .lesson-body-field .rich-editor-source{min-height:260px}
 @media(max-width:600px){.admin-body .lesson-item>summary,.admin-body .lesson-item .lesson-editor{padding:18px}.admin-body .lesson-publish-options{align-items:flex-start;flex-direction:column;gap:16px}.admin-body .field>.product-dimension-inputs{gap:8px}}
 
 /* Course editor tabs follow the shared admin content width. */
