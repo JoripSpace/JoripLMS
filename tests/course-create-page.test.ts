@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import vm from 'node:vm';
 import { Hono } from 'hono';
 import { ADMIN_CLIENT_JS } from '../src/admin/client.ts';
 import { courseEditorPage, coursesPage, courseInputResult, courseSlugFromTitle, uniqueCourseSlug, registerLmsAdminApi } from '../src/modules/lms/admin.ts';
@@ -89,4 +90,34 @@ test('직접 입력한 주소가 겹치거나 형식이 틀리면 이유를 알�
   assert.match((await invalid.json() as { message: string }).message, /영상 주소는 차시 구성 탭/);
   const update = await send('PATCH', '/api/admin/lms/courses/' + 'c'.repeat(32), { ...base, slug: 'sat-reading-writing' });
   assert.equal(update.status, 409);
+});
+
+test('강좌를 새로 등록하면 이동하기 전에 저장 전 변경 표시를 지워 나가기 경고가 뜨지 않는다', async () => {
+  const start = ADMIN_CLIENT_JS.indexOf('const courseForm=');
+  const end = ADMIN_CLIENT_JS.indexOf("\nall('[data-lesson-form]')", start);
+  const calls: string[] = [];
+  let submit: ((event: { preventDefault(): void }) => Promise<void>) | undefined;
+  const form = { dataset: { id: '' }, addEventListener(_: string, handler: typeof submit) { submit = handler; } };
+  const location = { set href(value: string) { calls.push('navigate:' + value); } };
+  const context = {
+    one: () => form, FormData: class { constructor() { return [['title', '강좌']]; } }, Object, JSON, location,
+    request: async () => ({ id: 'abc' }), setAdminDirty: (_: unknown, dirty: boolean) => calls.push('dirty:' + dirty),
+    message: () => calls.push('message'), notify: () => calls.push('notify'),
+  };
+  vm.runInNewContext(ADMIN_CLIENT_JS.slice(start, end), context);
+  await submit!({ preventDefault() {} });
+  assert.deepEqual(calls, ['dirty:false', "navigate:/admin/lms/courses/abc?tab=lessons&created=1"]);
+});
+
+test('저장 후 다른 페이지로 이동하는 관리자 폼은 이동 전에 변경 표시를 지운다', () => {
+  for (const [form, navigation] of [
+    ['productForm', "location.href='/admin/shop/products/'+result.id"],
+    ['boardForm', "location.href=editing?location.href:"],
+    ['adminCreateForm', "const url=new URL(location.href);url.searchParams.delete('drawer')"],
+    ['form', "location.href='/admin/users?drawer=edit&entity=admin"],
+  ]) {
+    const at = ADMIN_CLIENT_JS.indexOf(navigation);
+    assert.ok(at > 0, navigation);
+    assert.ok(ADMIN_CLIENT_JS.slice(at - 80, at).includes(`setAdminDirty(${form},false);`), form);
+  }
 });
