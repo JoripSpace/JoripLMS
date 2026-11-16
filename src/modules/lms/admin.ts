@@ -63,6 +63,7 @@ export function courseEditorPage(item?:CourseRow,lessons:LessonRow[]=[],products
         <div class="field"><label for="course-title">강좌명</label><input id="course-title" name="title" value="${item?.title??''}" maxlength="150" placeholder="강좌명을 입력하세요" required/></div>
         <div class="field"><label for="course-description">강좌 설명</label><textarea id="course-description" name="description" maxlength="10000" placeholder="강좌 설명을 입력하세요">${item?.description??''}</textarea></div>
         <div class="field"><label for="course-slug">강좌 주소 (영문)</label><input id="course-slug" name="slug" value="${item?.slug??''}" pattern="[a-z0-9-]+" placeholder="예: sat-reading-basic"${editing?html` required`:''}/><small>사이트의 /courses/강좌주소 에 쓰입니다. 영문 소문자, 숫자, 하이픈만 쓸 수 있습니다.${editing?'':' 비워 두면 강좌명으로 자동 생성합니다.'}</small></div>
+        ${editing?html`<div class="course-editor-danger-actions"><button class="button danger small" type="button" data-course-delete data-id="${item!.id}" data-title="${item!.title}" data-lessons="${String(lessons.length)}" data-redirect="/admin/lms">강좌 삭제</button></div>`:''}
       </section>
       <section class="panel editor-panel course-editor-panel" id="course-panel-access" role="tabpanel" aria-labelledby="course-tab-access" data-course-panel="access"${activeTab==='access'?'':html` hidden`}>
         <div class="panel-heading"><div><h3>수강·판매 설정</h3><p class="muted">결제 상품, 수강 방식과 수강기간을 설정합니다.</p></div></div>

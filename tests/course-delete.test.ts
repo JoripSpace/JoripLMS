@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { Hono } from 'hono';
 import { ADMIN_CLIENT_JS } from '../src/admin/client.ts';
 import { ADMIN_THEME } from '../src/admin/styles.ts';
-import { coursesPage, registerLmsAdminApi } from '../src/modules/lms/admin.ts';
+import { courseEditorPage, coursesPage, registerLmsAdminApi } from '../src/modules/lms/admin.ts';
 import type { AppEnv } from '../src/types.ts';
 
 const course = { id: 'c'.repeat(32), slug: 'sat', title: 'SAT "입문"', description: '', status: 'draft', access_type: 'free', image_key: null, created_at: 1, updated_at: 1, lesson_count: 3, enrollment_count: 0 } as Parameters<typeof coursesPage>[0][number];
@@ -91,4 +91,32 @@ test('삭제 버튼은 확인창에서 강좌명과 차시 수를 보여주고 �
   assert.equal(calls[2], 'DELETE /api/admin/lms/courses/' + course.id);
   assert.equal(calls[3], 'reload');
   assert.equal(button.disabled, true);
+});
+
+test('강좌 편집 기본 정보 탭 오른쪽 아래에 강좌 삭제 버튼을 두고 새 강좌 등록에는 두지 않는다', () => {
+  const lessons = [{ id: 'l1' }, { id: 'l2' }] as Parameters<typeof courseEditorPage>[1];
+  const page = String(courseEditorPage(course, lessons));
+  const basic = page.slice(page.indexOf('id="course-panel-basic"'), page.indexOf('id="course-panel-access"'));
+  assert.match(basic, /<div class="course-editor-danger-actions"><button class="button danger small" type="button" data-course-delete data-id="c{32}" data-title="SAT &quot;입문&quot;" data-lessons="2" data-redirect="\/admin\/lms">강좌 삭제<\/button><\/div>\s*<\/section>\s*<section /);
+  assert.ok(!String(courseEditorPage()).includes('data-course-delete'));
+  assert.match(ADMIN_THEME, /\.admin-body \.course-editor-danger-actions\{display:flex;justify-content:flex-end;[^}]*\}/);
+});
+
+test('편집 화면에서 강좌를 삭제하면 변경 표시를 지우고 강좌 목록으로 이동한다', async () => {
+  const start = ADMIN_CLIENT_JS.indexOf("all('[data-course-delete]')");
+  const end = ADMIN_CLIENT_JS.indexOf('\n', start);
+  let click: (() => Promise<void>) | undefined;
+  const form = { id: 'course-form' };
+  const button = { dataset: { id: course.id, title: '강좌A', lessons: '2', redirect: '/admin/lms' }, disabled: false, closest: () => form, addEventListener(_: string, handler: typeof click) { click = handler; } };
+  const calls: string[] = [];
+  const context = {
+    all: () => [button], encodeURIComponent,
+    confirmAdminDelete: async (_title: string, _message: string, onConfirm: () => Promise<unknown>) => { await onConfirm(); return true; },
+    request: async () => ({ ok: true }),
+    setAdminDirty: (target: unknown, dirty: boolean) => calls.push(`dirty:${target === form}:${dirty}`),
+    location: { reload: () => calls.push('reload'), set href(value: string) { calls.push('navigate:' + value); } },
+  };
+  vm.runInNewContext(ADMIN_CLIENT_JS.slice(start, end), context);
+  await click!();
+  assert.deepEqual(calls, ['dirty:true:false', 'navigate:/admin/lms']);
 });
