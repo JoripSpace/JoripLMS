@@ -922,6 +922,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-table .table-title strong{color:#101828;font-size:var(--admin-type-body);font-weight:750}
 .admin-body .admin-table .table-action{color:#52606d;font-weight:650}
 .admin-body .admin-table .table-action:hover{color:var(--admin-accent);text-decoration:none}
+.admin-body .admin-table button.table-action{padding:0;border:0;background:none;font:inherit;font-size:14px;font-weight:650;cursor:pointer}
+.admin-body .admin-table .table-action.danger{color:var(--admin-danger)}
+.admin-body .admin-table .table-action.danger:hover{color:var(--admin-danger);text-decoration:underline;text-underline-offset:3px}
 .admin-body .admin-board-table{table-layout:fixed}
 .admin-body .admin-board-table th:nth-child(1),.admin-body .admin-board-table td:nth-child(1){width:auto}
 .admin-body .admin-board-table th:nth-child(2),.admin-body .admin-board-table td:nth-child(2){width:140px;text-align:right}
