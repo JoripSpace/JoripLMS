@@ -1510,6 +1510,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-lms-video-settings>.panel{margin-top:24px}
 .admin-body .admin-lms-video-settings .admin-instruction-list{display:grid;gap:10px;margin:16px 0;padding-left:22px;line-height:1.65}
 .admin-body .admin-lms-video-settings .admin-instruction-list code{font-size:.92em}
+@media(max-width:600px){.admin-body .lesson-video-options{gap:6px}.admin-body .lesson-video-option{min-height:40px;padding:8px 10px}}
 .admin-body .lms-learning-report{display:grid;gap:20px;min-width:0}
 .admin-body .lms-learning-report .admin-page-heading{margin-bottom:0}
 .admin-body .lms-report-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:0;border:1px solid var(--admin-line);border-radius:10px;background:#fff}
