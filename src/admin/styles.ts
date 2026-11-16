@@ -1480,6 +1480,7 @@ export const ADMIN_THEME = String.raw`
 /* Course editor tabs follow the shared admin content width. */
 .admin-body .course-editor-shell{width:100%;max-width:var(--admin-page-max);min-width:0;margin:0}
 .admin-body .course-editor-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px;padding:0 0 16px;border-bottom:1px solid var(--admin-line)}
+.admin-body .course-editor-notice{margin:0 0 16px;border-color:var(--admin-line);background:var(--admin-accent-soft);color:var(--admin-ink);font-size:14px;line-height:21px}
 .admin-body .course-editor-tabs button{min-height:44px;padding:10px 18px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--admin-muted);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .admin-body .course-editor-tabs button[aria-selected=true]{border-color:var(--admin-line);background:#fff;color:var(--admin-ink)}
 .admin-body .course-editor-tabs button:focus-visible{outline:3px solid #8eb4f5;outline-offset:2px}

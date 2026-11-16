@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Hono } from 'hono';
+import { ADMIN_CLIENT_JS } from '../src/admin/client.ts';
+import { courseEditorPage, coursesPage, courseInputResult, courseSlugFromTitle, uniqueCourseSlug, registerLmsAdminApi } from '../src/modules/lms/admin.ts';
+import type { AppEnv } from '../src/types.ts';
+
+test('강좌 목록의 등록 버튼은 옆 패널 대신 전체 화면 등록 페이지로 이동한다', () => {
+  const page = String(coursesPage([], 1, 0, 30));
+  assert.match(page, /<a class="button" href="\/admin\/lms\/courses\/new">강좌 등록<\/a>/);
+  assert.ok(!page.includes('data-admin-drawer-open="course-create"'));
+  assert.ok(!page.includes('id="course-create"'));
+});
+
+test('새 강좌 등록 화면은 주소를 선택 입력으로 두고 영상은 차시에서 입력한다고 안내한다', () => {
+  const page = String(courseEditorPage());
+  assert.match(page, /<h2>새 강좌 등록<\/h2>/);
+  assert.match(page, /<input id="course-slug" name="slug" value="" pattern="\[a-z0-9-\]\+" placeholder="[^"]+"\/>/);
+  assert.ok(page.includes('비워 두면 강좌명으로 자동 생성합니다'));
+  assert.ok(page.includes('영상 주소는 강좌를 등록한 뒤 <strong>차시 구성</strong> 탭에서 차시마다 입력합니다'));
+  const editing = String(courseEditorPage({ id: 'c'.repeat(32), slug: 'course', title: '강좌', description: '', status: 'draft', access_type: 'free', image_key: null, created_at: 1, updated_at: 1 }));
+  assert.match(editing, /<input id="course-slug" name="slug" value="course" pattern="\[a-z0-9-\]\+" placeholder="[^"]+" required\/>/);
+  assert.ok(!editing.includes('비워 두면 강좌명으로 자동 생성합니다'));
+});
+
+test('강좌명에서 영문 주소를 만들고 영문이 없으면 course를 쓴다', () => {
+  assert.equal(courseSlugFromTitle('SAT Reading & Writing 입문반'), 'sat-reading-writing');
+  assert.equal(courseSlugFromTitle('  TOEFL  실전 2026 '), 'toefl-2026');
+  assert.equal(courseSlugFromTitle('토플 기초반'), 'course');
+  assert.equal(courseSlugFromTitle('a'.repeat(120)).length, 80);
+});
+
+test('중복 주소는 -2, -3으로 증가하고 길이를 제한한다', async () => {
+  const rows = ['sat', 'sat-2', 'b'.repeat(100)];
+  const db = { prepare() { return { args: [] as unknown[], bind(...args: unknown[]) { this.args = args; return this; }, async all() { const prefix = String(this.args[1]); return { results: rows.filter(slug => slug.startsWith(prefix)).map(slug => ({ slug })) }; } }; } } as unknown as D1Database;
+  assert.equal(await uniqueCourseSlug(db, 'sat'), 'sat-3');
+  assert.equal(await uniqueCourseSlug(db, 'new'), 'new');
+  const long = await uniqueCourseSlug(db, 'b'.repeat(100));
+  assert.equal(long.length, 100);
+  assert.ok(long.endsWith('-2'));
+});
+
+test('강좌 입력 오류는 고칠 항목을 한국어로 알려준다', () => {
+  const base = { title: 'SAT 입문반', description: '', status: 'draft', access_type: 'free', image_key: '', product_id: '' };
+  assert.equal(courseInputResult({ ...base, slug: '' }, true).input?.slug, '');
+  assert.match(courseInputResult({ ...base, slug: '' }, false).message ?? '', /강좌 주소를 입력/);
+  assert.match(courseInputResult({ ...base, slug: 'https://vimeo.com/123' }, true).message ?? '', /영문 소문자, 숫자, 하이픈.*영상 주소는 차시/);
+  assert.match(courseInputResult({ ...base, slug: 'ok', title: 'A' }, true).message ?? '', /강좌명/);
+  assert.equal(courseInputResult({ ...base, slug: 'sat-basic' }, true).input?.slug, 'sat-basic');
+});
+
+test('강좌를 새로 등록하면 차시 구성 탭으로 이동한다', () => {
+  assert.ok(ADMIN_CLIENT_JS.includes("location.href='/admin/lms/courses/'+result.id+'?tab=lessons&created=1'"));
+});
+
+function courseApi() {
+  const slugs = new Set(['sat-reading-writing']);
+  const inserted: string[] = [];
+  const statement = (sql: string) => ({ sql, args: [] as unknown[], bind(...args: unknown[]) { this.args = args; return this; }, async all() { const prefix = String(this.args[1] ?? ''); return { results: [...slugs].filter(slug => slug.startsWith(prefix)).map(slug => ({ slug })) }; }, async run() { return { meta: { changes: 1 } }; }, async first() { return null; } });
+  const db = { prepare: statement, async batch(statements: Array<{ sql: string; args: unknown[] }>) {
+    const [first] = statements;
+    if (first.sql.startsWith('INSERT INTO courses')) { const slug = String(first.args[1]); if (slugs.has(slug)) throw new Error('D1_ERROR: UNIQUE constraint failed: courses.slug: SQLITE_CONSTRAINT'); slugs.add(slug); inserted.push(slug); }
+    if (first.sql.startsWith('UPDATE courses')) { const slug = String(first.args[0]); if (slugs.has(slug)) throw new Error('D1_ERROR: UNIQUE constraint failed: courses.slug: SQLITE_CONSTRAINT'); }
+    return statements.map(() => ({ meta: { changes: 1 } }));
+  } };
+  const app = new Hono<AppEnv>();
+  app.use('*', async (c, next) => { c.set('enabledModuleIds', new Set(['lms'])); c.set('adminActor', { username: 'admin', role: 'owner' } as never); await next(); });
+  registerLmsAdminApi(app);
+  const send = (method: string, path: string, body: Record<string, unknown>) => app.request(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, { DB: db } as never);
+  return { send, inserted };
+}
+
+test('주소를 비우고 등록하면 강좌명으로 주소를 만들고 겹치면 번호를 붙인다', async () => {
+  const { send, inserted } = courseApi();
+  const base = { title: 'SAT Reading & Writing 입문반', description: '', status: 'draft', access_type: 'free', image_key: '', product_id: '', slug: '' };
+  assert.equal((await send('POST', '/api/admin/lms/courses', base)).status, 201);
+  assert.equal((await send('POST', '/api/admin/lms/courses', { ...base, title: '토플 기초반' })).status, 201);
+  assert.deepEqual(inserted, ['sat-reading-writing-2', 'course']);
+});
+
+test('직접 입력한 주소가 겹치거나 형식이 틀리면 이유를 알려준다', async () => {
+  const { send } = courseApi();
+  const base = { title: 'SAT 입문반', description: '', status: 'draft', access_type: 'free', image_key: '', product_id: '' };
+  const conflict = await send('POST', '/api/admin/lms/courses', { ...base, slug: 'sat-reading-writing' });
+  assert.equal(conflict.status, 409);
+  assert.match((await conflict.json() as { message: string }).message, /이미 사용 중인 강좌 주소/);
+  const invalid = await send('POST', '/api/admin/lms/courses', { ...base, slug: 'https://vimeo.com/123' });
+  assert.equal(invalid.status, 400);
+  assert.match((await invalid.json() as { message: string }).message, /영상 주소는 차시 구성 탭/);
+  const update = await send('PATCH', '/api/admin/lms/courses/' + 'c'.repeat(32), { ...base, slug: 'sat-reading-writing' });
+  assert.equal(update.status, 409);
+});
