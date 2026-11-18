@@ -43,6 +43,7 @@ base AS (
     COALESCE(lc.completed_count,0)+COALESCE(qc.quiz_passed,0) completed_count,
     CASE
       WHEN e.status='cancelled' THEN 'cancelled'
+      WHEN NOT EXISTS(SELECT 1 FROM course_access_grants g WHERE g.enrollment_id=e.id AND g.status='active' AND (g.starts_at IS NULL OR g.starts_at<=params.now) AND (g.expires_at IS NULL OR g.expires_at>params.now)) THEN CASE WHEN EXISTS(SELECT 1 FROM course_access_grants g WHERE g.enrollment_id=e.id AND g.status='active' AND g.starts_at>params.now) THEN 'scheduled' ELSE 'expired' END
       WHEN e.status='completed' THEN 'completed'
       WHEN e.starts_at IS NOT NULL AND e.starts_at>params.now THEN 'scheduled'
       WHEN e.expires_at IS NOT NULL AND e.expires_at<=params.now THEN 'expired'

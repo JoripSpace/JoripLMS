@@ -1,3 +1,4 @@
+import { registerCommerceAdminPages, registerCommerceAdminApi } from './commerce-admin.ts';
 import { Hono, type Context } from "hono";
 import { html } from "hono/html";
 import { auditFor } from "../../admin/audit.ts";
@@ -62,6 +63,8 @@ type ProductRow = {
   status: "draft" | "active" | "archived";
   image_key: string | null;
   product_type: string;
+  catalog_type?: string;
+  course_id?:string;
   requires_shipping: number;
   shipping_class: string;
   weight_grams: number | null;
@@ -87,6 +90,7 @@ type OrderRow = {
   refund_pending_amount: number;
 };
 type OrderItemRow = {
+  requires_shipping?:number;
   product_name: string;
   product_sku: string | null;
   unit_price: number;
@@ -122,7 +126,7 @@ function productCreateDrawer(open: boolean) {
     "상품 등록",
     html`<form data-product-form data-id="">
       <p class="drawer-form-note">
-        상품을 등록한 뒤 상세 화면에서 내용을 계속 편집할 수 있습니다.
+        배송 상품과 디지털 콘텐츠를 등록합니다. VOD 강좌는 강좌 관리에서 영상과 판매 조건을 함께 등록하세요.
       </p>
       <div class="field">
         <label for="product-drawer-sku">SKU</label
@@ -279,7 +283,7 @@ export function shopPage(
           <thead>
             <tr>
               <th>상품</th>
-              <th>SKU</th>
+              <th>유형</th><th>SKU</th>
               <th>가격</th>
               <th>판매 가능 / 총 재고</th>
               <th>상태</th>
@@ -298,11 +302,10 @@ export function shopPage(
                       ><small>/${item.slug}</small></a
                     >
                   </td>
-                  <td data-label="SKU">${item.sku ?? "-"}</td>
+                  <td data-label="유형">${item.catalog_type==='vod'?'VOD 강좌':item.catalog_type==='physical'?'배송 상품':item.catalog_type==='service'?'서비스':'디지털 콘텐츠'}</td><td data-label="SKU">${item.sku ?? "-"}</td>
                   <td data-label="가격">${won(item.price)}</td>
                   <td data-label="재고">
-                    ${item.stock_quantity - item.reserved_quantity} /
-                    ${item.stock_quantity}
+                    ${item.catalog_type==='vod'?'수량 제한 없음':`${item.stock_quantity-item.reserved_quantity} / ${item.stock_quantity}`}
                   </td>
                   <td data-label="상태">
                     <span
@@ -313,8 +316,8 @@ export function shopPage(
                   <td data-label="동작">
                     <a
                       class="table-action"
-                       href="${`/admin/shop/products/${item.id}`}"
-                      >편집</a
+                       href="${item.catalog_type==='vod'&&item.course_id?`/admin/lms/courses/${item.course_id}?tab=access`:`/admin/shop/products/${item.id}`}"
+                      >${item.catalog_type==='vod'?'강좌·판매 편집':'편집'}</a
                     >
                   </td>
                 </tr>`,
@@ -418,8 +421,8 @@ export function shopPage(
               aria-haspopup="dialog"
             >
               상품 등록
-            </button>`
-          : "",
+            </button><a class="button ghost" href="/admin/lms/courses/new">VOD 강좌 등록</a>`
+          : html`<a class="button" href="/admin/shop/orders/new">수동 주문 등록</a>`,
       )}
       <section
         class="panel admin-list-panel"
@@ -786,6 +789,10 @@ ${item?.seo_description ?? ""}</textarea
 }
 
 type OrderDetail = OrderRow & {
+  user_id?:string|null;
+  admin_entry_type?:string|null;
+  admin_reason?:string|null;
+  admin_actor?:string|null;
   user_email: string | null;
   subtotal_amount: number;
   shipping_amount: number;
@@ -827,9 +834,10 @@ function orderDetailPage(
   }>,
   notes: OrderNoteRow[],
 ) {
-  const canPrepare = item.workflow_status === "paid";
-  const canShip = item.workflow_status === "preparing";
-  const canComplete = item.workflow_status === "shipped";
+  const needsShipping=items.some(row=>row.requires_shipping!==0);
+  const canPrepare = needsShipping && item.workflow_status === "paid";
+  const canShip = needsShipping && item.workflow_status === "preparing";
+  const canComplete = needsShipping && item.workflow_status === "shipped";
   const canCancel = item.workflow_status === "pending_payment";
   const refundable =
     item.payment_status === "paid" &&
@@ -899,8 +907,7 @@ function orderDetailPage(
               <div>
                 <dt>결제</dt>
                 <dd>
-                  ${paymentProviderLabel(item.provider)} · ${paymentStatusLabel(item.provider, item.payment_status, item.refund_pending_amount)} ·
-                  ${item.provider_payment_id ?? "-"}
+                  ${item.admin_entry_type?html`관리자 등록 · ${item.admin_entry_type==='complimentary'?'무료 제공':'외부 결제 확인'}`:html`${paymentProviderLabel(item.provider)} · ${paymentStatusLabel(item.provider, item.payment_status, item.refund_pending_amount)} · ${item.provider_payment_id??'-'}`}
                 </dd>
               </div>
               <div>
@@ -913,7 +920,7 @@ function orderDetailPage(
             </dl>
           </section>
           <section class="panel">
-            <div class="panel-heading"><h3>구매자·배송지</h3></div>
+            <div class="panel-heading"><h3>${needsShipping?'구매자·배송지':'구매 회원'}</h3></div>${item.admin_entry_type?html`<p class="notice">${item.admin_actor} · ${item.admin_reason}</p>`:''}
             <dl class="contact-list">
               <div>
                 <dt>회원</dt>
@@ -939,7 +946,7 @@ function orderDetailPage(
                 <dd>
                   ${item.tracking_number
                     ? `${item.carrier} ${item.tracking_number}`
-                    : "미등록"}
+                    : needsShipping?"미등록":"배송 없음"}
                 </dd>
               </div>
             </dl>
@@ -1018,7 +1025,7 @@ function orderDetailPage(
               </section>`
             : ""}
           <section class="panel">
-            <div class="panel-heading"><h3>배송 처리</h3></div>
+            <div class="panel-heading"><h3>${needsShipping?'배송 처리':'수강 권한'}</h3></div>
             ${canPrepare
               ? html`<form data-order-transition data-id="${item.id}">
                   <input type="hidden" name="status" value="preparing" /><button
@@ -1067,7 +1074,7 @@ function orderDetailPage(
                 </form>`
               : ""}${!canPrepare && !canShip && !canComplete && !canCancel
               ? html`<p class="muted">
-                  현재 단계에서 처리할 배송 작업이 없습니다.
+                  ${needsShipping?'현재 단계에서 처리할 배송 작업이 없습니다.':'배송이 없는 상품입니다. 결제 후 지급된 수강권과 기간을 확인하세요.'}${!needsShipping&&item.user_id?html`<a class="button ghost" href=${`/admin/lms/access?userId=${item.user_id}`}>수강 권한 관리</a>`:''}
                 </p>`
               : ""}
           </section>
@@ -1505,6 +1512,7 @@ function shopSettingsPage(settings: ShopSettings) {
 }
 
 export function registerShopAdminPages(app: Hono<AppEnv>) {
+  registerCommerceAdminPages(app);
   const renderShopList = async (c: Context<AppEnv>, forcedView?: "orders") => {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
@@ -1577,7 +1585,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     }
     const [items, count] = await Promise.all([
       c.env.DB.prepare(
-        "SELECT id,sku,slug,name,description,price,stock_quantity,reserved_quantity,status,image_key,created_at,updated_at FROM products ORDER BY created_at DESC LIMIT ? OFFSET ?",
+        "SELECT id,sku,slug,name,description,price,stock_quantity,reserved_quantity,status,image_key,created_at,updated_at,catalog_type,(SELECT min(cp.course_id) FROM course_products cp WHERE cp.product_id=products.id) course_id FROM products ORDER BY created_at DESC LIMIT ? OFFSET ?",
       )
         .bind(pageSize, offset)
         .all<ProductRow>(),
@@ -1715,7 +1723,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
     const item = await c.env.DB.prepare(
-      `SELECT o.id,o.order_number,o.workflow_status,o.subtotal_amount,o.shipping_amount,o.discount_amount,o.total_amount,o.created_at,o.customer_snapshot_cipher,u.email user_email,p.id payment_id,p.status payment_status,p.refunded_amount,p.refund_pending_amount,p.provider,p.provider_payment_id,s.carrier,s.tracking_number,(SELECT COUNT(*) FROM order_items WHERE order_id=o.id) item_count FROM orders o LEFT JOIN users u ON u.id=o.user_id JOIN payments p ON p.order_id=o.id LEFT JOIN shipments s ON s.order_id=o.id WHERE o.id=?`,
+      `SELECT o.id,o.order_number,o.workflow_status,o.subtotal_amount,o.shipping_amount,o.discount_amount,o.total_amount,o.created_at,o.customer_snapshot_cipher,o.user_id,ae.entry_type admin_entry_type,ae.reason admin_reason,ae.actor_id admin_actor,u.email user_email,p.id payment_id,p.status payment_status,p.refunded_amount,p.refund_pending_amount,p.provider,p.provider_payment_id,s.carrier,s.tracking_number,(SELECT COUNT(*) FROM order_items WHERE order_id=o.id) item_count FROM orders o LEFT JOIN users u ON u.id=o.user_id JOIN payments p ON p.order_id=o.id LEFT JOIN shipments s ON s.order_id=o.id LEFT JOIN admin_order_entries ae ON ae.order_id=o.id WHERE o.id=?`,
     )
       .bind(c.req.param("id"))
       .first<OrderDetail>();
@@ -1723,7 +1731,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const [itemResult, historyResult, refundResult, noteResult] =
       await Promise.all([
         c.env.DB.prepare(
-          `SELECT product_name,product_sku,unit_price,quantity FROM order_items WHERE order_id=? ORDER BY rowid`,
+          `SELECT product_name,product_sku,unit_price,quantity,requires_shipping FROM order_items WHERE order_id=? ORDER BY rowid`,
         )
           .bind(item.id)
           .all<OrderItemRow>(),
@@ -1930,6 +1938,7 @@ async function categoryIdsExist(db: D1Database, ids: string[]) {
 }
 
 export function registerShopAdminApi(app: Hono<AppEnv>) {
+  registerCommerceAdminApi(app);
   app.post("/api/admin/shop/products", async (c) => {
     const denied = requireEnabledModule(c, "shop");
     if (denied) return denied;
@@ -2003,6 +2012,8 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
         },
         409,
       );
+    const linkedCourse=await c.env.DB.prepare('SELECT 1 FROM course_products WHERE product_id=? LIMIT 1').bind(c.req.param("id")).first();
+    if(linkedCourse&&(input.productType==='physical'||input.requiresShipping))return c.json({error:'vod_requires_digital_type',message:'강좌가 연결된 상품은 배송 상품으로 변경할 수 없습니다. 강좌 관리에서 판매 조건을 편집하세요.'},409);
     const delta = input.stock - current.stock_quantity,
       now = Date.now();
     const statements = [

@@ -5,6 +5,7 @@ import { sanitizeRichText } from '../posts/rich-text.ts';
 import { cloudflareStreamSignedEmbed, videoEmbed, videoProviderFor, type CloudflareStreamSigningKey, type VideoProvider } from '../../cms/video.ts';
 import { canLearn, enrollmentState, type EnrollmentPeriod } from './access.ts';
 import { updateLessonProgress, grantEnrollment } from './service.ts';
+import { readLearningAccess, enrollmentAccessSql } from './grants.ts';
 import { studentAssessment, submitAssessmentAttempt } from './assessment.ts';
 import type { AppEnv } from '../../types.ts';
 import { siteConfig } from '../../site-config.ts';
@@ -58,18 +59,18 @@ export function registerLearningDelivery(app: Hono<AppEnv>) {
     const lessons=await c.env.DB.prepare(`SELECT id,title,sort_order,is_required,is_preview,duration_seconds FROM lessons WHERE course_id=? AND status='published' AND archived=0 ORDER BY sort_order,created_at,id`).bind(course.id).all();
     return c.json({data:{...course,lessons:lessons.results},meta:{apiVersion:'v1'}});
   });
-  app.get(`${root}/me/courses`,async c=>{
-    const rows=await c.env.DB.prepare(`SELECT c.id,c.slug,c.title,c.subject,c.level,c.image_key,e.status,e.starts_at,e.expires_at,e.enrolled_at,
+  app.get(`${root}/me/courses`,async c=>{const now=Date.now();
+    const rows=await c.env.DB.prepare(`SELECT c.id,c.slug,c.title,c.subject,c.level,c.image_key,e.status,e.starts_at,e.expires_at,e.enrolled_at,${enrollmentAccessSql} has_access,(SELECT min(g.starts_at) FROM course_access_grants g WHERE g.enrollment_id=e.id AND g.status='active' AND g.starts_at>?) next_start,
       (SELECT COUNT(*) FROM lessons l WHERE l.course_id=c.id AND l.status='published' AND l.archived=0 AND l.is_required=1)+(SELECT COUNT(*) FROM lesson_assessments a JOIN lessons l ON l.id=a.lesson_id WHERE l.course_id=c.id AND l.status='published' AND l.archived=0 AND a.status='published' AND a.required_to_pass=1) required_count,
       (SELECT COUNT(*) FROM lesson_progress p JOIN lessons l ON l.id=p.lesson_id WHERE p.enrollment_id=e.id AND p.completed_at IS NOT NULL AND l.status='published' AND l.archived=0 AND l.is_required=1)+(SELECT COUNT(DISTINCT a.id) FROM lesson_assessments a JOIN lessons l ON l.id=a.lesson_id JOIN lesson_assessment_attempts at ON at.assessment_id=a.id AND at.enrollment_id=e.id AND at.passed=1 WHERE l.course_id=c.id AND l.status='published' AND l.archived=0 AND a.status='published' AND a.required_to_pass=1) completed_count
-      FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.user_id=? AND c.status='published' ORDER BY e.enrolled_at DESC,e.id`).bind(c.get('userActor').id).all<EnrollmentPeriod & Record<string,unknown>>();
+      FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.user_id=? AND c.status='published' ORDER BY e.enrolled_at DESC,e.id`).bind(now,now,now,c.get('userActor').id).all<EnrollmentPeriod & Record<string,unknown>>();
     return c.json({data:rows.results.map(row=>({...row,state:enrollmentState(row)})),meta:{apiVersion:'v1'}});
   });
   app.get(`${root}/courses/:slug/lessons/:lessonId`,async c=>{
     const lesson=await c.env.DB.prepare(`SELECT l.id,l.title,l.content,l.video_url,l.duration_seconds,l.is_preview,l.course_id,c.slug course_slug,c.title course_title FROM lessons l JOIN courses c ON c.id=l.course_id WHERE c.slug=? AND c.status='published' AND l.id=? AND l.status='published' AND l.archived=0`).bind(c.req.param('slug'),c.req.param('lessonId')).first<{id:string;title:string;content:string;video_url:string;duration_seconds:number;is_preview:number;course_id:string;course_slug:string;course_title:string}>();
     if(!lesson)return c.json({error:'not_found'},404);
     const actor=await readUserSession(c);
-    const enrollment=actor?await c.env.DB.prepare('SELECT id,status,starts_at,expires_at FROM enrollments WHERE user_id=? AND course_id=?').bind(actor.id,lesson.course_id).first<EnrollmentPeriod & {id:string}>():null;
+    const enrollment=actor?await readLearningAccess(c.env.DB,actor.id,lesson.course_id):null;
     if(!lesson.is_preview && !actor)return c.json({error:'login_required'},401);
     if(!lesson.is_preview && !canLearn(enrollment))return c.json({error:'enrollment_required',state:enrollmentState(enrollment)},403);
     const progress=enrollment&&canLearn(enrollment)?await c.env.DB.prepare('SELECT last_position,completed_at FROM lesson_progress WHERE enrollment_id=? AND lesson_id=?').bind(enrollment.id,lesson.id).first():null;
@@ -79,7 +80,7 @@ export function registerLearningDelivery(app: Hono<AppEnv>) {
       if(!row?.setting_value)return c.json({error:'video_provider_not_configured',provider:'cloudflare-stream'},503);
       try{
         const signingKey=await decryptJson<CloudflareStreamSigningKey>(row.setting_value,c.env.DATA_ENCRYPTION_KEY);
-        videoUrl=await cloudflareStreamSignedEmbed(lesson.video_url,signingKey);
+        videoUrl=await cloudflareStreamSignedEmbed(lesson.video_url,signingKey,Date.now(),lesson.is_preview?null:enrollment?.access_expires_at??null);
       }catch{return c.json({error:'video_provider_not_configured',provider:'cloudflare-stream'},503);}
       if(!videoUrl)return c.json({error:'video_provider_not_configured',provider:'cloudflare-stream'},503);
     }

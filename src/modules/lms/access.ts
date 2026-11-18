@@ -1,8 +1,9 @@
-export type EnrollmentPeriod = { status: string; starts_at: number | null; expires_at: number | null };
+export type EnrollmentPeriod = { status: string; starts_at: number | null; expires_at: number | null; has_access?: number; next_start?:number|null };
 
 export function enrollmentState(enrollment: EnrollmentPeriod | null, now = Date.now()) {
   if (!enrollment) return 'none';
   if (!['active','completed'].includes(enrollment.status)) return 'cancelled';
+  if (enrollment.has_access===0) return enrollment.next_start ? 'scheduled' : 'expired';
   if (enrollment.starts_at !== null && enrollment.starts_at > now) return 'scheduled';
   if (enrollment.expires_at !== null && enrollment.expires_at <= now) return 'expired';
   return enrollment.status;

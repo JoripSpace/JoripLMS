@@ -2,6 +2,7 @@ import { processOutboxBatch } from '../../platform/outbox.ts';
 import { randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
 import { grantCourseEnrollmentsForOrder } from '../lms/service.ts';
+import { revokeOrderAccess } from '../lms/grants.ts';
 
 export async function processCommerceAccessOutbox(env: AppEnv['Bindings']) {
   return processOutboxBatch(env.DB, {
@@ -28,6 +29,7 @@ export async function processCommerceAccessOutbox(env: AppEnv['Bindings']) {
     },
     'order.refunded': async (event) => {
       if (event.payload.full !== true) return;
+      await revokeOrderAccess(env.DB,event.aggregateId,event.id);
       const now = Date.now();
       await env.DB.prepare(
         `UPDATE board_entitlements SET status='revoked',revoked_at=?,updated_at=?

@@ -75,7 +75,14 @@
       "migrations/**",
       "src/modules/forms/**",
       "src/modules/lms/access.ts",
-      "src/modules/lms/delivery.ts"
+      "src/modules/lms/delivery.ts",
+      "src/modules/lms/grants.ts",
+      "src/modules/lms/sales.ts",
+      "src/modules/shop/admin-orders.ts",
+      "src/modules/shop/commerce-admin.ts",
+      "src/modules/shop/entitlements.ts",
+      "src/modules/lms/assessment.ts",
+      "src/modules/lms/learning-admin.ts"
     ],
     "projectOwnedPaths": [
       "site/**",

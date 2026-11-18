@@ -443,20 +443,22 @@ export const adminNavigation: AdminNavigationItem[] = [
   },
   {
     id: "lms",
-    label: "교육",
+    label: "강좌 관리",
     href: "/admin/lms",
     match: "/admin/lms",
     moduleId: "lms",
     dividerBefore: true,
     children: [
+      { label: "수강 권한 관리", href: "/admin/lms/access", match: "/admin/lms/access", moduleId: "lms" },
+      { label: "수동 주문 등록", href: "/admin/shop/orders/new", match: "/admin/shop/orders/new", moduleId: "shop" },
       {
-        label: "강좌 목록",
+        label: "강좌·판매",
         href: "/admin/lms",
         match: "/admin/lms",
         moduleId: "lms",
       },
       {
-        label: "수강 목록",
+        label: "수강 현황",
         href: "/admin/lms/enrollments",
         match: "/admin/lms/enrollments",
         moduleId: "lms",

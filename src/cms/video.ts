@@ -100,6 +100,7 @@ export async function cloudflareStreamSignedEmbed(
   value: string,
   signingKey: CloudflareStreamSigningKey,
   now = Date.now(),
+  expiresAt:number|null=null,
 ) {
   const stream = cloudflareStreamReference(value);
   if (!stream) return '';
@@ -113,7 +114,9 @@ export async function cloudflareStreamSignedEmbed(
   );
   const keyId = signingKey.keyId;
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(keyId)) throw new Error('invalid_stream_signing_key');
-  const input = `${base64UrlJson({ alg: 'RS256', kid: keyId })}.${base64UrlJson({ sub: stream.videoId, kid: keyId, exp: Math.floor(now / 1000) + 3600 })}`;
+  const expiry=Math.min(Math.floor(now/1000)+3600,expiresAt===null?Infinity:Math.floor(expiresAt/1000));
+  if(expiry<=Math.floor(now/1000))return '';
+  const input = `${base64UrlJson({ alg: 'RS256', kid: keyId })}.${base64UrlJson({ sub: stream.videoId, kid: keyId, exp: expiry })}`;
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(input));
   const token = `${input}.${base64Url(new Uint8Array(signature))}`;
   return `https://${stream.hostname}/${token}/iframe`;

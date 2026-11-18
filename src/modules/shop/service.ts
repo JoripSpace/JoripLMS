@@ -21,6 +21,7 @@ type Product = {
   taxable: number;
   tax_class: string;
   product_type: string;
+  catalog_type: string;
   requires_shipping: number;
 };
 
@@ -274,7 +275,7 @@ export async function createCheckout(
     const productIds = [...new Set(input.items.map((item) => item.productId))];
     const placeholders = productIds.map(() => '?').join(',');
     const [{ results: products }, { results: variants }] = await Promise.all([env.DB.prepare(
-      `SELECT id,sku,slug,name,price,stock_quantity,reserved_quantity,status,taxable,tax_class,product_type,requires_shipping FROM products WHERE id IN (${placeholders})`,
+      `SELECT id,sku,slug,name,price,stock_quantity,reserved_quantity,status,taxable,tax_class,product_type,catalog_type,requires_shipping FROM products WHERE id IN (${placeholders})`,
     ).bind(...productIds).all<Product>(), env.DB.prepare(
       `SELECT id,product_id,sku,option_values_json,price_adjustment,stock_quantity,reserved_quantity,status FROM product_variants WHERE product_id IN (${placeholders}) AND status<>'archived'`,
     ).bind(...productIds).all<ProductVariant>()]);
@@ -296,6 +297,10 @@ export async function createCheckout(
       await completeIdempotency(env.DB, scope, idempotencyKey, 401, result);
       return { status: 401, body: result };
     }
+    const {results:courseMappings}=await env.DB.prepare(`SELECT cp.product_id,c.status FROM course_products cp JOIN courses c ON c.id=cp.course_id WHERE cp.product_id IN (${placeholders})`).bind(...productIds).all<{product_id:string;status:string}>();
+    if(products.some(product=>product.catalog_type==='vod'&&(!courseMappings.some(mapping=>mapping.product_id===product.id)||courseMappings.some(mapping=>mapping.product_id===product.id&&mapping.status!=='published')))){
+      const result={error:'course_unavailable',message:'판매 강좌의 공개 상태를 확인해 주세요.'};await completeIdempotency(env.DB,scope,idempotencyKey,409,result);return {status:409,body:result};
+    }
     const accessProductIds = new Set(accessMappings.map((mapping) => mapping.product_id));
     if (input.items.some((item) => accessProductIds.has(item.productId)
       && (item.quantity !== 1 || Boolean(item.variantId)))) {
@@ -303,6 +308,9 @@ export async function createCheckout(
       await completeIdempotency(env.DB, scope, idempotencyKey, 400, result);
       return { status: 400, body: result };
     }
+    const vodIds=new Set(products.filter(product=>product.catalog_type==='vod').map(product=>product.id));
+    if(vodIds.size&&!userId){const result={error:'login_required',message:'VOD 상품은 회원 로그인 후 구매할 수 있습니다.'};await completeIdempotency(env.DB,scope,idempotencyKey,401,result);return {status:401,body:result};}
+    if(input.items.some(item=>vodIds.has(item.productId)&&(item.quantity!==1||item.variantId))){const result={error:'invalid_vod_quantity',message:'VOD 상품은 옵션 없이 한 개씩 주문해 주세요.'};await completeIdempotency(env.DB,scope,idempotencyKey,400,result);return {status:400,body:result};}
     const pricedItems = input.items.map((item) => {
       const product = productsById.get(item.productId)!;
       const variant = item.variantId ? variantsById.get(item.variantId) : undefined;
@@ -400,7 +408,7 @@ export async function createCheckout(
     if (pricedItems.some((item) => {
       const product = stockByProduct.get(item.product.id);
       const variant = item.variant ? stockByVariant.get(item.variant.id) : null;
-      return !product || item.quantity > product.stock_quantity - product.reserved_quantity
+      return !product || (item.product.catalog_type!=='vod' && item.quantity > product.stock_quantity - product.reserved_quantity)
         || (item.variant && (!variant || item.quantity > variant.stock_quantity - variant.reserved_quantity));
     })) {
       const concurrentCheckout = await findReusableCheckout(
@@ -433,10 +441,15 @@ export async function createCheckout(
       ).bind(orderId, number, userId, totals.subtotal, totals.shipping, totals.discount, totals.tax, totals.total, shopSettings.currency, snapshot, ownerKey, fingerprint, expiresAt, now, now),
       ...(input.evidence&&evidenceCipher?[env.DB.prepare(`INSERT INTO order_evidence_requests(id,order_id,request_type,status,request_cipher,created_at,updated_at) VALUES(?,?,?,'requested',?,?,?)`).bind(randomHex(16),orderId,input.evidence.type,evidenceCipher,now,now)]:[]),
       ...pricedItems.map((item) => env.DB.prepare(
-        `INSERT INTO order_items(id,order_id,product_id,variant_id,product_sku,product_name,variant_name,unit_price,quantity,product_type,requires_shipping)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO order_items(id,order_id,product_id,variant_id,product_sku,product_name,variant_name,unit_price,quantity,product_type,requires_shipping,course_snapshot_recorded)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,1)`,
       ).bind(item.orderItemId, orderId, item.product.id, item.variant?.id ?? null, item.variant?.sku ?? item.product.sku, item.product.name,
         item.variant ? Object.values(JSON.parse(item.variant.option_values_json) as Record<string,string>).join(' / ') : null, item.unitPrice, item.quantity,item.product.product_type,item.product.requires_shipping)),
+      ...pricedItems.map((item) => env.DB.prepare(
+        `INSERT INTO order_item_course_snapshots(order_item_id,course_id,duration_days,provenance)
+         SELECT ?,cp.course_id,COALESCE(v.duration_days,c.duration_days),'checkout' FROM course_products cp
+         JOIN courses c ON c.id=cp.course_id JOIN product_vod_details v ON v.product_id=cp.product_id WHERE cp.product_id=?`,
+      ).bind(item.orderItemId, item.product.id)),
       ...pricedItems.flatMap((item) => accessMappings.filter((mapping) => mapping.product_id === item.product.id).map((mapping) => env.DB.prepare(
         `INSERT INTO order_item_board_access(order_item_id,board_slug,duration_days) VALUES(?,?,?)`,
       ).bind(item.orderItemId, mapping.board_slug, mapping.duration_days))),
@@ -444,7 +457,7 @@ export async function createCheckout(
         `INSERT INTO payments(id,order_id,provider,provider_payment_id,status,amount,currency,environment,created_at,updated_at)
          VALUES(?,?,?,?, 'requested',?,?,?,?,?)`,
       ).bind(paymentId, orderId, intent.provider, intent.providerPaymentId, totals.total, shopSettings.currency, providerConfig.environment, now, now),
-      ...pricedItems.map((item) => env.DB.prepare(
+      ...pricedItems.filter(item=>item.product.catalog_type!=='vod').map((item) => env.DB.prepare(
         `INSERT INTO inventory_reservations(id,order_id,product_id,variant_id,quantity,status,expires_at,created_at,updated_at)
          VALUES(?,?,?,?,?,'active',?,?,?)`,
       ).bind(randomHex(16), orderId, item.product.id, item.variant?.id ?? null, item.quantity, expiresAt, now, now)),

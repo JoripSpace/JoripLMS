@@ -57,7 +57,7 @@ test('강좌를 새로 등록하면 차시 구성 탭으로 이동한다', () =>
 function courseApi() {
   const slugs = new Set(['sat-reading-writing']);
   const inserted: string[] = [];
-  const statement = (sql: string) => ({ sql, args: [] as unknown[], bind(...args: unknown[]) { this.args = args; return this; }, async all() { const prefix = String(this.args[1] ?? ''); return { results: [...slugs].filter(slug => slug.startsWith(prefix)).map(slug => ({ slug })) }; }, async run() { return { meta: { changes: 1 } }; }, async first() { return null; } });
+  const statement = (sql: string) => ({ sql, args: [] as unknown[], bind(...args: unknown[]) { this.args = args; return this; }, async all() { const prefix = String(this.args[1] ?? ''); return { results: [...slugs].filter(slug => slug.startsWith(prefix)).map(slug => ({ slug })) }; }, async run() { return { meta: { changes: 1 } }; }, async first() { return sql==='SELECT id FROM courses WHERE id=?'?{id:this.args[0]}:null; } });
   const db = { prepare: statement, async batch(statements: Array<{ sql: string; args: unknown[] }>) {
     const [first] = statements;
     if (first.sql.startsWith('INSERT INTO courses')) { const slug = String(first.args[1]); if (slugs.has(slug)) throw new Error('D1_ERROR: UNIQUE constraint failed: courses.slug: SQLITE_CONSTRAINT'); slugs.add(slug); inserted.push(slug); }

@@ -1,0 +1,23 @@
+import { randomHex } from '../../security.ts';
+import { integerValue } from '../../lib/validation.ts';
+
+type CourseSale={title:string;description:string;imageKey:string;productId:string;accessType:string};
+export async function courseSalePlan(db:D1Database,input:CourseSale,data:Record<string,unknown>){
+  const statements:D1PreparedStatement[]=[];
+  if(input.accessType!=='paid')return {productId:input.productId,statements};
+  const editingSale=data.sale_price!==undefined;
+  const price=editingSale?integerValue(data.sale_price,0,1_000_000_000):null;
+  const status=String(data.sale_status??'draft');
+  if(editingSale&&(price===null||!['draft','active','archived'].includes(status)))return {error:'판매 가격과 판매 상태를 확인해 주세요.'};
+  let productId=input.productId;
+  if(productId){
+    const product=await db.prepare("SELECT id FROM products WHERE id=? AND product_type!='physical'").bind(productId).first();
+    if(!product)return {error:'배송 없는 판매 상품을 선택해 주세요.'};
+    if(editingSale)statements.push(db.prepare('UPDATE products SET price=?,status=?,updated_at=? WHERE id=?').bind(price,status,Date.now(),productId));
+  }else{
+    if(price===null)return {error:'유료 강좌는 판매 가격을 입력해 주세요.'};
+    productId=randomHex(16);const now=Date.now();
+    statements.push(db.prepare(`INSERT INTO products(id,slug,name,description,price,stock_quantity,status,image_key,product_type,requires_shipping,created_at,updated_at) VALUES(?,?,?,?,?,1000000,?,?,'digital',0,?,?)`).bind(productId,'vod-'+productId,input.title,input.description,price,status,input.imageKey||null,now,now));
+  }
+  return {productId,statements};
+}

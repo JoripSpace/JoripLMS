@@ -80,6 +80,10 @@ test('Cloudflare Stream signed embed tokens use the configured RSA key and expir
   assert.equal(payload.sub,'0123456789abcdef0123456789abcdef');
   assert.equal(payload.kid,'key_123');
   assert.equal(payload.exp,Math.floor(now/1000)+3600);
+  const limited=await cloudflareStreamSignedEmbed('https://customer-abc123.cloudflarestream.com/0123456789abcdef0123456789abcdef/iframe',{keyId:'key_123',jwk},now,now+60000);
+  const limitedToken=new URL(limited).pathname.split('/').filter(Boolean)[0];
+  assert.equal(decode(limitedToken.split('.')[1]).exp,Math.floor(now/1000)+60);
+  assert.equal(await cloudflareStreamSignedEmbed('https://customer-abc123.cloudflarestream.com/0123456789abcdef0123456789abcdef/iframe',{keyId:'key_123',jwk},now,now),'');
   const publicJwk=await crypto.subtle.exportKey('jwk',pair.publicKey);
   const verifyKey=await crypto.subtle.importKey('jwk',publicJwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
   const signature=Uint8Array.from(atob(parts[2].replace(/-/g,'+').replace(/_/g,'/')),character=>character.charCodeAt(0));

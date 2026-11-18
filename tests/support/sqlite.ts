@@ -6,7 +6,7 @@ export function memoryD1(includeSite=false){
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON;');
   for(const file of readdirSync('migrations').filter(file=>file.endsWith('.sql')).sort()){
-    if(!includeSite&&file.startsWith('030_'))continue;
+    if(!includeSite&&file.startsWith('030_')&&!file.includes('paid_board_access'))continue;
     sqlite.exec(readFileSync(resolve('migrations',file),'utf8'));
   }
   function prepare(sql:string){
