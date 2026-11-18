@@ -1911,6 +1911,49 @@ async function copyMediaAssetToPost(
   return { id, key, url: '/media/attachments/' + id, originalName, mimeType: asset.mime_type, fileSize: bytes.length };
 }
 
+app.post('/api/admin/boards/:slug/posts/:id/copy', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  const sourceId = Number(c.req.param('id'));
+  if (!board || !Number.isSafeInteger(sourceId) || sourceId < 1) return c.json({ error: 'not_found' }, 404);
+  const original = await c.env.DB.prepare('SELECT * FROM posts WHERE id=? AND board=? AND deleted_at IS NULL').bind(sourceId, board.slug).first<Record<string, any>>();
+  if (!original) return c.json({ error: 'not_found' }, 404);
+  const files = await c.env.DB.prepare('SELECT id,storage_key,original_name,mime_type,file_size,sha256 FROM post_attachments WHERE post_id=? AND deleted_at IS NULL ORDER BY created_at,id').bind(sourceId).all<{id:string;storage_key:string;original_name:string;mime_type:string;file_size:number;sha256:string}>();
+  const slug = 'copy-' + randomHex(16);
+  const now = Date.now();
+  const copied: Array<{id:string;key:string;source:typeof files.results[number]}> = [];
+  let body = String(original.body);
+  try {
+    for (const file of files.results) {
+      const object = await c.env.STORAGE.get(file.storage_key);
+      if (!object) throw new Error('첨부파일 원본을 찾을 수 없습니다.');
+      const bytes = new Uint8Array(await object.arrayBuffer());
+      if (bytes.length !== file.file_size) throw new Error('첨부파일 크기가 일치하지 않습니다.');
+      const id = randomHex(16);
+      const suffix = /\.[a-z0-9]{1,8}$/i.exec(file.storage_key)?.[0] || '';
+      const key = `site/attachments/${id}${suffix}`;
+      await c.env.STORAGE.put(key, bytes, { httpMetadata: { contentType: file.mime_type } });
+      copied.push({id,key,source:file});
+      body = body.replaceAll('/media/attachments/' + file.id, '/media/attachments/' + id);
+    }
+    const statements = [
+      c.env.DB.prepare(`INSERT INTO posts(slug,title,body,published,created_at,updated_at,type,status,board,display_order,excerpt,published_at,scheduled_at,seo_title,seo_description,image_key,image_alt,visibility,category,approval_status) VALUES(?,?,?,0,?,?,?,'draft',?,?,?,NULL,NULL,?,?,?,?,?,?,'approved')`).bind(slug,(String(original.title)+' (복사)').slice(0,200),body,now,now,original.type,board.slug,original.display_order,original.excerpt,original.seo_title,original.seo_description,copied.find(file => file.source.storage_key === original.image_key)?.key ?? original.image_key,original.image_alt,original.visibility,original.category),
+      c.env.DB.prepare('INSERT INTO post_field_values(post_id,field_id,value_text,updated_at) SELECT (SELECT id FROM posts WHERE slug=?),field_id,value_text,? FROM post_field_values WHERE post_id=?').bind(slug,now,sourceId),
+      c.env.DB.prepare('INSERT INTO post_terms(post_id,term_id) SELECT (SELECT id FROM posts WHERE slug=?),term_id FROM post_terms WHERE post_id=?').bind(slug,sourceId),
+      ...copied.map(file => c.env.DB.prepare('INSERT INTO post_attachments(id,post_id,storage_key,original_name,mime_type,file_size,sha256,uploaded_by,created_at) VALUES(?,(SELECT id FROM posts WHERE slug=?),?,?,?,?,?,?,?)').bind(file.id,slug,file.key,file.source.original_name,file.source.mime_type,file.source.file_size,file.source.sha256,c.get('adminActor').username,now)),
+    ];
+    await c.env.DB.batch(statements);
+  } catch (error) {
+    await Promise.allSettled(copied.map(file => c.env.STORAGE.delete(file.key)));
+    throw error;
+  }
+  const created = await c.env.DB.prepare('SELECT id,slug,type,status,board,display_order,title,excerpt,body,published_at,scheduled_at,seo_title,seo_description,image_key,image_alt,visibility,category,approval_status FROM posts WHERE slug=?').bind(slug).first<PostSnapshot>();
+  if (!created) return c.json({ error: 'create_failed' }, 500);
+  await c.env.DB.batch([revisionStatement(c.env.DB, created, c.get('adminActor').username), auditFor(c, 'content.copy', 'post', String(created.id), { board: board.slug, sourceId })]);
+  await snapshotPostFieldValues(c.env.DB, created.id);
+  return c.json({ ok: true, id: created.id }, 201);
+});
 app.post('/api/admin/boards/:slug/posts', async (c) => {
   const denied = requireApiPermission(c, 'content.manage');
   if (denied) return denied;
