@@ -646,7 +646,7 @@ const TOSS_CHECKOUT_JS = `(()=>{const root=document.querySelector('#toss-checkou
 async function cartItems(db: D1Database, owner: CartOwner) {
   const { results } = await db
     .prepare(
-      `SELECT ci.id,p.id product_id,ci.variant_id,COALESCE(v.sku,p.sku) sku,p.slug,p.name||CASE WHEN v.id IS NULL THEN '' ELSE ' · '||(SELECT group_concat(value,' / ') FROM json_each(v.option_values_json)) END name,p.description,p.price+COALESCE(v.price_adjustment,0) price,p.stock_quantity,p.reserved_quantity,p.product_type,p.requires_shipping,p.image_key,ci.quantity FROM carts c JOIN cart_items ci ON ci.cart_id=c.id JOIN products p ON p.id=ci.product_id LEFT JOIN product_variants v ON v.id=ci.variant_id WHERE (c.user_id=? OR c.guest_token_hash=?) ORDER BY ci.created_at`,
+      `SELECT ci.id,p.id product_id,ci.variant_id,COALESCE(v.sku,p.sku) sku,p.slug,p.name||CASE WHEN v.id IS NULL THEN '' ELSE ' · '||(SELECT group_concat(value,' / ') FROM json_each(v.option_values_json)) END name,p.description,p.price+COALESCE(v.price_adjustment,0) price,CASE WHEN p.catalog_type='vod' THEN 1 ELSE p.stock_quantity END stock_quantity,CASE WHEN p.catalog_type='vod' THEN 0 ELSE p.reserved_quantity END reserved_quantity,p.product_type,p.requires_shipping,p.image_key,ci.quantity FROM carts c JOIN cart_items ci ON ci.cart_id=c.id JOIN products p ON p.id=ci.product_id LEFT JOIN product_variants v ON v.id=ci.variant_id WHERE (c.user_id=? OR c.guest_token_hash=?) ORDER BY ci.created_at`,
     )
     .bind(owner.userId, owner.guestHash)
     .all<CartRow>();
@@ -681,7 +681,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
   app.get("/shop", async (c) => {
     await expireReservations(c.env.DB);
     const { results } = await c.env.DB.prepare(
-      `SELECT id,sku,slug,name,description,price,compare_at_price,product_type,requires_shipping,seo_title,stock_quantity,reserved_quantity,image_key FROM products WHERE status='active' ORDER BY created_at DESC`,
+      `SELECT id,sku,slug,name,description,price,compare_at_price,product_type,requires_shipping,seo_title,CASE WHEN catalog_type='vod' THEN 1 ELSE stock_quantity END stock_quantity,CASE WHEN catalog_type='vod' THEN 0 ELSE reserved_quantity END reserved_quantity,image_key FROM products WHERE status='active' ORDER BY created_at DESC`,
     ).all<ProductRow>();
     return c.html(productListPage(results));
   });
@@ -850,7 +850,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
   });
   app.get("/shop/:slug", async (c) => {
     const item = await c.env.DB.prepare(
-      `SELECT id,sku,slug,name,description,price,compare_at_price,product_type,requires_shipping,seo_title,stock_quantity,reserved_quantity,image_key FROM products WHERE slug=? AND status='active'`,
+      `SELECT id,sku,slug,name,description,price,compare_at_price,product_type,requires_shipping,seo_title,CASE WHEN catalog_type='vod' THEN 1 ELSE stock_quantity END stock_quantity,CASE WHEN catalog_type='vod' THEN 0 ELSE reserved_quantity END reserved_quantity,image_key FROM products WHERE slug=? AND status='active'`,
     )
       .bind(c.req.param("slug"))
       .first<ProductRow>();
@@ -879,7 +879,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
       quantity = Number(body.quantity);
     const [product, variant, current] = await Promise.all([
       c.env.DB.prepare(
-        `SELECT id,sku,slug,name,description,price,compare_at_price,product_type,requires_shipping,seo_title,stock_quantity,reserved_quantity,image_key FROM products WHERE id=? AND status='active'`,
+        `SELECT id,sku,slug,name,description,price,compare_at_price,product_type,requires_shipping,seo_title,CASE WHEN catalog_type='vod' THEN 1 ELSE stock_quantity END stock_quantity,CASE WHEN catalog_type='vod' THEN 0 ELSE reserved_quantity END reserved_quantity,image_key FROM products WHERE id=? AND status='active'`,
       )
         .bind(productId)
         .first<ProductRow>(),
@@ -990,7 +990,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
     )
       return c.redirect("/cart?error=stock", 303);
     const product = await c.env.DB.prepare(
-      `SELECT p.stock_quantity,p.reserved_quantity,p.status,v.stock_quantity variant_stock,v.reserved_quantity variant_reserved,v.status variant_status FROM cart_items ci JOIN carts c ON c.id=ci.cart_id JOIN products p ON p.id=ci.product_id LEFT JOIN product_variants v ON v.id=ci.variant_id WHERE ci.id=? AND (c.user_id=? OR c.guest_token_hash=?)`,
+      `SELECT CASE WHEN p.catalog_type='vod' THEN 1 ELSE p.stock_quantity END stock_quantity,CASE WHEN p.catalog_type='vod' THEN 0 ELSE p.reserved_quantity END reserved_quantity,p.status,v.stock_quantity variant_stock,v.reserved_quantity variant_reserved,v.status variant_status FROM cart_items ci JOIN carts c ON c.id=ci.cart_id JOIN products p ON p.id=ci.product_id LEFT JOIN product_variants v ON v.id=ci.variant_id WHERE ci.id=? AND (c.user_id=? OR c.guest_token_hash=?)`,
     )
       .bind(cartItemId, owner.userId, owner.guestHash)
       .first<{

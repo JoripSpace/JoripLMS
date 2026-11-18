@@ -115,6 +115,12 @@ test('new admin flows enforce login, roles and same-origin writes',async()=>{
     async function cookie(username:string){const app=new Hono<AppEnv>();app.get('/',async c=>{await issueAdminSession(c,username);return c.text('ok')});const r=await app.fetch(new Request('https://example.test/'),env,ctx);return r.headers.get('set-cookie')!.split(';')[0];}
     const admin=await cookie('admin'),viewer=await cookie('viewer');
     const request=(path:string,init:RequestInit={})=>worker.fetch(new Request('https://example.test'+path,init),env,ctx);
+    sqlite.prepare("UPDATE products SET status='active' WHERE id=?").run(product);
+    const productPage=await request('/shop/vod');
+    assert.equal(productPage.status,200);
+    const productHtml=await productPage.text();
+    assert.ok(productHtml.includes('action="/cart/items"'));
+    assert.ok(!productHtml.includes('현재 품절입니다.'));
     assert.equal((await request('/api/admin/shop/admin-orders',{method:'POST',headers:{origin:'https://example.test','content-type':'application/json'},body:JSON.stringify(order())})).status,401);
     assert.equal((await request('/admin/lms/access',{headers:{cookie:viewer}})).status,403);
     assert.equal((await request('/admin/shop/orders/new',{headers:{cookie:admin}})).status,200);
