@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Hono } from 'hono';
+import { memoryD1 } from './support/sqlite.ts';
+import worker from '../src/index.ts';
+import { issueAdminSession } from '../src/security.ts';
+import { orderEntryErrors } from '../src/modules/shop/admin-order-entry.ts';
+import { ADMIN_CLIENT_JS } from '../src/admin/client.ts';
+import type { AppEnv } from '../src/types.ts';
+
+const user='a'.repeat(32),product='b'.repeat(32),course='c'.repeat(32),orphan='e'.repeat(32),requestId='d'.repeat(32);
+const valid={requestId,userId:user,productId:product,entryType:'external_paid',amount:'15000',starts_at:'',expires_at:'',reason:'계좌이체 입금 확인'};
+
+test('order entry validation reports each invalid field in Korean',()=>{
+  assert.deepEqual(orderEntryErrors(valid),{});
+  assert.deepEqual(Object.keys(orderEntryErrors({...valid,userId:'',productId:'x',reason:' '})).sort(),['member','product','reason']);
+  assert.match(orderEntryErrors({...valid,entryType:'complimentary',amount:'100'}).amount!,/0원/);
+  assert.match(orderEntryErrors({...valid,amount:'0'}).amount!,/1원 이상/);
+  assert.match(orderEntryErrors({...valid,amount:'1.5'}).amount!,/정수/);
+  assert.match(orderEntryErrors({...valid,starts_at:'2026-12-02T10:00',expires_at:'2026-12-01T10:00'}).period!,/이후/);
+  assert.match(orderEntryErrors({...valid,expires_at:'2000-01-01T00:00'}).period!,/이후/);
+  assert.match(orderEntryErrors({...valid,starts_at:'tomorrow'}).period!,/날짜/);
+  assert.match(orderEntryErrors({...valid,starts_at:'2026-12-01T10:00:30'}).period!,/날짜/);
+  assert.ok(orderEntryErrors({...valid,requestId:'bad'}).form);
+});
+
+test('admin client script with the order entry enhancement parses',()=>{
+  assert.ok(ADMIN_CLIENT_JS.includes('[data-order-entry]'));
+  assert.doesNotThrow(()=>new Function(ADMIN_CLIENT_JS));
+});
+
+test('manual order page renders steps, member APIs, and preserves input on failure',async()=>{
+  const {db,sqlite,close}=memoryD1();try{
+    sqlite.exec(`INSERT INTO users(id,email,name,created_at,updated_at) VALUES('${user}','member@example.test','김"회원<b>',1,1);
+      INSERT INTO products(id,slug,name,price,stock_quantity,catalog_type,created_at,updated_at) VALUES('${product}','vod','영어 VOD',15000,0,'digital',1,1),('${orphan}','orphan','강좌 없는 VOD',9000,0,'digital',1,1);
+      UPDATE products SET catalog_type='vod';
+      INSERT INTO courses(id,slug,title,status,duration_days,created_at,updated_at) VALUES('${course}','course','기초 회화','published',90,1,1);
+      INSERT INTO course_products(course_id,product_id,created_at) VALUES('${course}','${product}',1);
+      INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules','["dashboard","users","media","shop","lms"]',1) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value;
+      INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,status,setup_completed) VALUES('admin','fixture','fixture',1,'super_admin','active',1),('viewer','fixture','fixture',1,'viewer','active',1);`);
+    const env={DB:db,STORAGE:{} as R2Bucket,SESSION_HASH_SALT:'test',DATA_ENCRYPTION_KEY:'test'};
+    const ctx={waitUntil(){},passThroughOnException(){}} as ExecutionContext;
+    async function cookie(username:string){const app=new Hono<AppEnv>();app.get('/',async c=>{await issueAdminSession(c,username);return c.text('ok')});const r=await app.fetch(new Request('https://example.test/'),env,ctx);return r.headers.get('set-cookie')!.split(';')[0];}
+    const admin=await cookie('admin'),viewer=await cookie('viewer');
+    const request=(path:string,init:RequestInit={})=>worker.fetch(new Request('https://example.test'+path,init),env,ctx);
+
+    const page=await (await request('/admin/shop/orders/new',{headers:{cookie:admin}})).text();
+    for(const text of ['회원','상품','결제 구분','수강 기간','등록 사유','등록 요약','15,000원','기본 90일','연결된 강좌 없음'])assert.ok(page.includes(text),text);
+    assert.ok(page.includes('form="order-entry-form"'));
+    assert.match(page,new RegExp(`value="${orphan}" required\\s+disabled`));
+
+    assert.equal((await request('/api/admin/commerce/members?q=member',{headers:{cookie:viewer}})).status,403);
+    const search=await (await request("/api/admin/commerce/members?q=member",{headers:{cookie:admin}})).json() as {members:{id:string}[]};
+    assert.deepEqual(search.members.map(m=>m.id),[user]);
+    const noGrants=await (await request(`/api/admin/commerce/members/${user}`,{headers:{cookie:admin}})).json() as {grants:unknown[]};
+    assert.deepEqual(noGrants.grants,[]);
+    assert.equal((await request('/api/admin/commerce/members/nope',{headers:{cookie:admin}})).status,400);
+
+    const searchPage=await (await request('/admin/shop/orders/new?q=member',{headers:{cookie:admin}})).text();
+    assert.ok(searchPage.includes('data-name="김&quot;회원&lt;b&gt;"'),'member data attributes must be escaped');
+
+    const failed=await request('/admin/shop/orders/new',{method:'POST',headers:{cookie:admin,origin:'https://example.test'},body:new URLSearchParams({...valid,entryType:'complimentary',amount:'500',reason:'이벤트 제공 메모'})});
+    assert.equal(failed.status,400);
+    const failedHtml=await failed.text();
+    assert.ok(failedHtml.includes('role="alert"'));
+    assert.ok(failedHtml.includes('무료 제공은 0원으로 등록합니다.'));
+    assert.ok(failedHtml.includes('이벤트 제공 메모'),'reason is preserved');
+    assert.match(failedHtml,new RegExp(`value="${product}" required\\s+checked`),'product stays selected');
+    assert.ok(failedHtml.includes(`name="requestId" value="${requestId}"`),'request id is reused for an idempotent retry');
+    assert.ok(failedHtml.includes(`name="userId" value="${user}"`));
+    assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get()!.n,0);
+
+    const created=await request('/admin/shop/orders/new',{method:'POST',headers:{cookie:admin,origin:'https://example.test'},body:new URLSearchParams(valid)});
+    assert.equal(created.status,303,await created.text());
+    const grants=await (await request(`/api/admin/commerce/members/${user}`,{headers:{cookie:admin}})).json() as {grants:{courseId:string;title:string}[]};
+    assert.deepEqual(grants.grants.map(g=>[g.courseId,g.title]),[[course,'기초 회화']]);
+    const selectedPage=await (await request(`/admin/shop/orders/new?userId=${user}`,{headers:{cookie:admin}})).text();
+    assert.ok(selectedPage.includes('이용 중인 수강권 1건'));
+    assert.ok(selectedPage.includes(`data-course-id="${course}"`));
+  }finally{close();}
+});

@@ -10,6 +10,7 @@ import { grantEnrollment } from '../lms/service.ts';
 import { changeGrant } from '../lms/grants.ts';
 import { periodInput } from '../lms/access.ts';
 import { adminOrderInput, createAdminOrder } from './admin-orders.ts';
+import { ENTRY_GRANTS_SQL, ENTRY_PRODUCTS_SQL, emptyEntryValues, entryValues, orderEntryBody, orderEntryErrors, type EntryErrors, type EntryGrant, type EntryProduct, type EntryValues } from './admin-order-entry.ts';
 import { processCommerceAccessOutbox } from './entitlements.ts';
 import type { AppEnv } from '../../types.ts';
 
@@ -32,19 +33,31 @@ function memberPicker(path:string,q:string,members:Member[],selected:Member|null
 export function registerCommerceAdminPages(app:Hono<AppEnv>){
   app.use('/admin/shop/orders/new',bodyLimit({maxSize:16384}));
   app.use('/admin/lms/access',bodyLimit({maxSize:16384}));
+  const orderEntryDenied=async(c:Context<AppEnv>)=>await requireModulePage(c,'shop')||await requireModulePage(c,'lms')||await requirePagePermission(c,'payments.manage')||await requirePagePermission(c,'enrollments.manage');
+  const renderOrderEntry=async(c:Context<AppEnv>,member:{q:string;members:Member[];selected:Member|null},values:EntryValues,errors:EntryErrors,requestId:string,status:200|400|409=200)=>{
+    const [products,grants]=await Promise.all([
+      c.env.DB.prepare(ENTRY_PRODUCTS_SQL).all<EntryProduct>(),
+      member.selected?c.env.DB.prepare(ENTRY_GRANTS_SQL).bind(member.selected.id,Date.now()).all<EntryGrant>():Promise.resolve({results:[] as EntryGrant[]}),
+    ]);
+    return c.html(adminLayout('수동 주문 등록',html`${commerceHeading('수동 주문 등록','외부에서 결제받았거나 무료로 제공한 수강권을 주문으로 기록하고 바로 지급합니다.',html`<a class="button ghost" href="/admin/shop/orders">주문 목록</a>`)}${orderEntryBody({...member,grants:grants.results,products:products.results,values,errors,requestId})}`,'/admin/shop/orders/new'),status);
+  };
   app.get('/admin/shop/orders/new',async c=>{
-    const denied=await requireModulePage(c,'shop')||await requireModulePage(c,'lms')||await requirePagePermission(c,'payments.manage')||await requirePagePermission(c,'enrollments.manage');if(denied)return denied;
-    const {q,members,selected}=await memberSearch(c);
-    const products=await c.env.DB.prepare("SELECT p.id,p.name,p.price,(SELECT count(*) FROM course_products cp WHERE cp.product_id=p.id) course_count FROM products p WHERE p.catalog_type='vod' AND p.status!='archived' ORDER BY p.name LIMIT 500").all<{id:string;name:string;price:number;course_count:number}>();
-    return c.html(adminLayout('수동 주문 등록',html`${commerceHeading('수동 주문 등록','외부 결제 또는 무료 제공 내역을 주문으로 남기고 수강권을 지급합니다.',html`<a class="button ghost" href="/admin/shop/orders">주문 목록</a>`)}<div class="commerce-workspace ${selected?'has-member':'is-selecting'}">${memberPicker('/admin/shop/orders/new',q,members,selected)}<section class="panel commerce-entry-panel" aria-label="등록 조건"><div class="panel-heading"><h3>주문·수강 조건</h3></div><p class="muted">결제사에 청구하지 않습니다. 외부에서 받은 금액이나 무료 제공 내역을 기록하세요.</p>${selected?html`<form method="post" action="/admin/shop/orders/new"><input type="hidden" name="requestId" value="${randomHex(16)}"/><input type="hidden" name="userId" value="${selected.id}"/><div class="field"><label>VOD 상품<select name="productId" required><option value="">상품 선택</option>${products.results.map(p=>html`<option value="${p.id}">${p.name} · ${p.price.toLocaleString()}원 · ${p.course_count}강좌</option>`)}</select></label></div><div class="field-grid"><div class="field"><label>등록 구분<select name="entryType"><option value="external_paid">외부 결제 확인</option><option value="complimentary">무료 제공</option></select></label></div><div class="field"><label>실제 수령 금액 (원)<input name="amount" type="number" min="0" max="1000000000" required/></label><small>무료 제공은 0원을 입력하세요.</small></div>${dates()}</div><div class="field"><label>등록 사유<textarea name="reason" required minlength="2" maxlength="500" placeholder="예: 오프라인 결제 확인, 이벤트 무료 제공"></textarea></label></div><button class="button">주문 등록 및 수강권 지급</button></form>`:html`<div class="empty"><strong>먼저 회원을 선택하세요.</strong><p>회원을 선택하면 상품, 금액과 수강기간을 입력할 수 있습니다.</p></div>`}</section></div>`,'/admin/shop/orders/new'));
+    const denied=await orderEntryDenied(c);if(denied)return denied;
+    return renderOrderEntry(c,await memberSearch(c),emptyEntryValues,{},randomHex(16));
   });
   app.post('/admin/shop/orders/new',async c=>{
-    const denied=await requireModulePage(c,'shop')||await requireModulePage(c,'lms')||await requirePagePermission(c,'payments.manage')||await requirePagePermission(c,'enrollments.manage');if(denied)return denied;
+    const denied=await orderEntryDenied(c);if(denied)return denied;
     if(!isSameOrigin(c))return c.text('요청 출처를 확인할 수 없습니다.',403);
-    const data=await c.req.parseBody(),input=adminOrderInput({...data,starts_at:localTime(data.starts_at),expires_at:localTime(data.expires_at)});
-    if(!input)return c.text('회원, 상품, 금액, 수강기간과 사유를 확인한 뒤 이전 화면에서 다시 등록하세요.',400);
+    const data=await c.req.parseBody(),values=entryValues(data),userId=String(data.userId??''),requestId=String(data.requestId??'');
+    const selected=/^[a-f0-9]{32}$/.test(userId)?await c.env.DB.prepare("SELECT id,name,email FROM users WHERE id=? AND status='active'").bind(userId).first<Member>():null;
+    const member={q:'',members:[] as Member[],selected};
+    const retry=(errors:EntryErrors,status:400|409,freshRequest=false)=>renderOrderEntry(c,member,values,errors,freshRequest||!/^[a-f0-9]{32}$/.test(requestId)?randomHex(16):requestId,status);
+    const errors=orderEntryErrors(data);
+    if(!selected&&!errors.member)errors.member='선택한 회원을 찾을 수 없습니다. 다시 검색해 선택하세요.';
+    const input=adminOrderInput({...data,starts_at:localTime(data.starts_at),expires_at:localTime(data.expires_at)});
+    if(Object.keys(errors).length||!input)return retry(Object.keys(errors).length?errors:{form:'입력값을 다시 확인하세요.'},400);
     const result=await createAdminOrder(c.env.DB,c.env.DATA_ENCRYPTION_KEY,input,c.get('adminActor').username);
-    if(!result.body.ok)return c.text(result.body.message??'주문을 등록할 수 없습니다.',result.status as 400|409);
+    if(!result.body.ok)return result.status===409?retry({form:result.body.message??'이미 처리된 요청입니다.'},409,true):retry({product:result.body.message??'주문을 등록할 수 없습니다.'},400);
     await processCommerceAccessOutbox(c.env);
     await auditFor(c,'order.admin-create','order',result.body.id!,{entryType:input.entryType}).run();
     return c.redirect(`/admin/shop/orders/${result.body.id}`,303);
@@ -85,6 +98,20 @@ export function registerCommerceAdminPages(app:Hono<AppEnv>){
 }
 
 export function registerCommerceAdminApi(app:Hono<AppEnv>){
+  const entryApiDenied=(c:Context<AppEnv>)=>requireEnabledModule(c,'shop')||requireEnabledModule(c,'lms')||requireApiPermission(c,'payments.manage')||requireApiPermission(c,'enrollments.manage');
+  app.get('/api/admin/commerce/members',async c=>{
+    const denied=entryApiDenied(c);if(denied)return denied;
+    const {members}=await memberSearch(c);
+    return c.json({members});
+  });
+  app.get('/api/admin/commerce/members/:id',async c=>{
+    const denied=entryApiDenied(c);if(denied)return denied;
+    const id=c.req.param('id');if(!/^[a-f0-9]{32}$/.test(id))return c.json({error:'invalid_member'},400);
+    const member=await c.env.DB.prepare("SELECT id,name,email FROM users WHERE id=? AND status='active'").bind(id).first<Member>();
+    if(!member)return c.json({error:'member_not_found',message:'활성 회원을 찾을 수 없습니다.'},404);
+    const grants=await c.env.DB.prepare(ENTRY_GRANTS_SQL).bind(id,Date.now()).all<EntryGrant>();
+    return c.json({member,grants:grants.results.map(g=>({courseId:g.course_id,title:g.title,startsAt:g.starts_at,expiresAt:g.expires_at}))});
+  });
   app.post('/api/admin/shop/admin-orders',async c=>{
     const denied=requireEnabledModule(c,'shop')||requireEnabledModule(c,'lms')||requireApiPermission(c,'payments.manage')||requireApiPermission(c,'enrollments.manage');if(denied)return denied;
     const input=adminOrderInput(await readJson(c.req));if(!input)return c.json({error:'invalid_input'},400);
