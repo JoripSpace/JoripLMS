@@ -14,7 +14,6 @@ import type { AppEnv } from '../src/types.ts';
 test('expand and contract preserve shipping and common data while removing duplicate columns',()=>{
  const db=new DatabaseSync(':memory:');try{
   for(const file of readdirSync('migrations').filter(f=>f.endsWith('.sql')&&f<'042_').sort()){
-   if(file.startsWith('030_')&&!file.includes('paid_board_access'))continue;
    db.exec(readFileSync('migrations/'+file,'utf8'));
   }
   db.exec(`INSERT INTO products(id,slug,name,price,product_type,requires_shipping,shipping_class,weight_grams,length_mm,created_at,updated_at) VALUES('norm','norm','배송 검증',123,'physical',0,'large',1800,30,1,1)`);
