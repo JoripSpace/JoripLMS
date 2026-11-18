@@ -146,7 +146,7 @@ function adminChildIsActive(itemId: string, child: AdminNavigationChild, activeP
   if (child.group !== undefined) return activePath === child.match && (activeSearch.get('group') ?? '') === child.group;
   if (child.status !== undefined) return activePath === child.match && (activeSearch.get('status') ?? '') === child.status;
   if ((itemId === 'shop' || itemId === 'shop-products') && child.match === '/admin/shop') {
-    return activePath === '/admin/shop' || activePath.startsWith('/admin/shop/products/');
+    return activePath === '/admin/shop' || activePath.startsWith('/admin/shop/products/') || activePath === '/admin/lms' || activePath.startsWith('/admin/lms/courses/') || activePath === '/admin/lms/video-settings';
   }
   if (itemId === 'lms' && child.match === '/admin/lms') {
     return activePath === '/admin/lms' || activePath.startsWith('/admin/lms/courses/');
@@ -175,7 +175,7 @@ function adminSubnav(children: AdminNavigationChild[], selectedChild?: AdminNavi
   }).join(''));
 }
 
-function adminNavigationForRender() {
+function adminNavigationForRender(enabledIds: ReadonlySet<string>) {
   const shop = adminNavigation.find((item) => item.id === 'shop');
   if (!shop) return adminNavigation;
 
@@ -226,7 +226,11 @@ function adminNavigationForRender() {
       children: grouped.settings.map((child) => child.label === '쇼핑몰 설정' ? { ...child, label: '기본 설정' } : child),
     },
   ];
-  return adminNavigation.flatMap((item) => item.id === 'shop' ? shopItems : [item]);
+  return adminNavigation.flatMap((item) => {
+    if (item.id === 'shop') return shopItems;
+    if (item.id === 'lms' && enabledIds.has('shop')) return [{ ...item, label: '수강 운영', children: item.children?.filter(child => child.match !== '/admin/lms') }];
+    return [item];
+  });
 }
 
 function adminNavigationMarkup(
@@ -304,7 +308,7 @@ function unifiedAdminLayout(title: string, body: ReturnType<typeof html>, active
     if (id === 'boards' && (activePath === '/admin/cases' || activePath.startsWith('/admin/content') || activePath.startsWith('/admin/posts') || activePath.startsWith('/admin/comments'))) return true;
     return activePath === match || activePath.startsWith(`${match}/`);
   };
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260922-20"/>${needsRichEditor ? html`<script src="/assets/quill.js?v=2.0.3" defer></script>` : ''}<script src="/assets/site.js?v=20260924-3" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${`${siteConfig.adminTitle} 홈`}">${adminBrand()}</a><div class="admin-side-head-actions"><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigationMarkup(adminNavigationForRender(), activePath, activeUrl.searchParams, enabledIds, isActive)}</nav><div class="admin-side-footer"><button class="admin-side-logout" type="button" data-admin-logout>로그아웃</button></div></aside><main class="admin-main" id="admin-main"><button class="admin-menu-button admin-mobile-menu-button" type="button" data-admin-nav-open aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><div class="admin-content-frame">${body}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260922-20"/>${needsRichEditor ? html`<script src="/assets/quill.js?v=2.0.3" defer></script>` : ''}<script src="/assets/site.js?v=20260924-3" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${`${siteConfig.adminTitle} 홈`}">${adminBrand()}</a><div class="admin-side-head-actions"><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigationMarkup(adminNavigationForRender(enabledIds), activePath, activeUrl.searchParams, enabledIds, isActive)}</nav><div class="admin-side-footer"><button class="admin-side-logout" type="button" data-admin-logout>로그아웃</button></div></aside><main class="admin-main" id="admin-main"><button class="admin-menu-button admin-mobile-menu-button" type="button" data-admin-nav-open aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><div class="admin-content-frame">${body}</div></main></div></body></html>`;
 }
 
 export function adminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {

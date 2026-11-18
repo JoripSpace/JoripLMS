@@ -65,6 +65,8 @@ type ProductRow = {
   product_type: string;
   catalog_type?: string;
   course_id?:string;
+  course_only?:number;
+  course_access_type?:string;
   requires_shipping: number;
   shipping_class: string;
   weight_grams: number | null;
@@ -112,6 +114,8 @@ type OrderNoteRow = {
   author_id: string;
   created_at: number;
 };
+const catalogTypes: Record<string,string> = {vod:'VOD 강좌',physical:'배송 상품',digital:'디지털 콘텐츠',service:'서비스'};
+const productEditHref = (item:ProductRow) => item.catalog_type==='vod'&&item.course_id ? `/admin/lms/courses/${item.course_id}` : `/admin/shop/products/${item.id}`;
 const productStatusLabels = {
   draft: "판매 대기",
   active: "판매 중",
@@ -213,6 +217,8 @@ function productCreateDrawer(open: boolean) {
 }
 
 type ShopFilters = {
+  catalogType?: string;
+  learningEnabled?: boolean;
   search?: string;
   status?: string;
   group?: OrderStatusGroup | "";
@@ -297,27 +303,27 @@ export function shopPage(
                   <td data-label="상품">
                     <a
                       class="table-title"
-                      href="${`/admin/shop/products/${item.id}`}"
+                      href="${productEditHref(item)}"
                       ><strong>${item.name}</strong
                       ><small>/${item.slug}</small></a
                     >
                   </td>
-                  <td data-label="유형">${item.catalog_type==='vod'?'VOD 강좌':item.catalog_type==='physical'?'배송 상품':item.catalog_type==='service'?'서비스':'디지털 콘텐츠'}</td><td data-label="SKU">${item.sku ?? "-"}</td>
-                  <td data-label="가격">${won(item.price)}</td>
+                  <td data-label="유형">${catalogTypes[item.catalog_type??'physical']??'상품'}</td><td data-label="SKU">${item.sku ?? "-"}</td>
+                  <td data-label="가격">${item.course_only?(item.course_access_type==='free'?'무료':'판매 설정 전'):won(item.price)}</td>
                   <td data-label="재고">
                     ${item.catalog_type==='vod'?'수량 제한 없음':`${item.stock_quantity-item.reserved_quantity} / ${item.stock_quantity}`}
                   </td>
                   <td data-label="상태">
                     <span
                       class="${`publish-state ${item.status === "active" ? "on" : "off"}`}"
-                      >${productStatusLabels[item.status]}</span
+                      >${item.course_only?(item.status==='active'?(item.course_access_type==='free'?'무료 공개':'판매 설정 전'):item.status==='draft'?'준비 중':'보관'):productStatusLabels[item.status]}</span
                     >
                   </td>
                   <td data-label="동작">
                     <a
                       class="table-action"
-                       href="${item.catalog_type==='vod'&&item.course_id?`/admin/lms/courses/${item.course_id}?tab=access`:`/admin/shop/products/${item.id}`}"
-                      >${item.catalog_type==='vod'?'강좌·판매 편집':'편집'}</a
+                       href="${productEditHref(item)}"
+                      >편집</a
                     >
                   </td>
                 </tr>`,
@@ -327,14 +333,8 @@ export function shopPage(
       </div>`
     : html`<div class="empty admin-empty">
         <strong>등록된 상품이 없습니다.</strong>
-        <p>판매할 상품과 초기 재고를 등록해 주세요.</p>
-        <button
-          class="button small"
-          type="button"
-          data-admin-drawer-open="product-create"
-        >
-          첫 상품 등록
-        </button>
+        <p>상품 등록에서 유형을 선택해 등록하세요.</p>
+        <a class="button small" href="/admin/shop/products/new">첫 상품 등록</a>
       </div>`;
   const orderBulk = html`<form
     class="admin-bulk-bar"
@@ -411,17 +411,10 @@ export function shopPage(
     selected === "orders" ? "주문 관리" : "상품 관리",
     html`${adminListHeading(
         selected === "orders" ? "주문 관리" : "상품 관리",
-        selected === "orders" ? "상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다." : "상품, 가격과 판매 상태를 관리합니다.",
+        selected === "orders" ? "상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다." : "VOD 강좌와 배송·디지털·서비스 상품을 한곳에서 등록하고 관리합니다.",
         total,
         selected === "products"
-          ? html`<button
-              class="button"
-              type="button"
-              data-admin-drawer-open="product-create"
-              aria-haspopup="dialog"
-            >
-              상품 등록
-            </button><a class="button ghost" href="/admin/lms/courses/new">VOD 강좌 등록</a>`
+          ? html`<a class="button" href="/admin/shop/products/new">상품 등록</a>`
           : html`<a class="button" href="/admin/shop/orders/new">수동 주문 등록</a>`,
       )}
       <section
@@ -430,13 +423,14 @@ export function shopPage(
       >
         ${selected === "orders"
           ? html`${orderGroupFilterTabs(filters)}${orderFilters}${orderBulk}`
-          : ""}${selected === "products"
+          : html`<nav class="admin-content-tabs" aria-label="상품 유형"><a class="content-tab ${!filters.catalogType?'active':''}" href="/admin/shop">전체</a>${Object.entries(catalogTypes).filter(([type])=>type!=='vod'||filters.learningEnabled!==false).map(([type,label])=>html`<a class="content-tab ${filters.catalogType===type?'active':''}" href="${`/admin/shop?type=${type}`}">${label}</a>`)}</nav>${adminListFilters('/admin/shop',html`${adminSearchField('catalog-search',filters.search??'','상품명 또는 주소','상품 검색')}<input type="hidden" name="type" value="${filters.catalogType??''}"/>`,filters.search?`/admin/shop${filters.catalogType?'?type='+filters.catalogType:''}`:'')}`}${selected === "products"
           ? productTable
           : orderTable}${pagination(selected === "orders" ? "/admin/shop/orders" : "/admin/shop", {
           page,
           total,
           pageSize,
           q: filters.search ?? "",
+          type: filters.catalogType ?? "",
           status: filters.status ?? "",
           group: filters.group ?? "",
           from: filters.from ?? "",
@@ -451,8 +445,10 @@ export function productEditorPage(
   item?: ProductRow,
   categories: CategoryRow[] = [],
   selectedCategoryIds: string[] = [],
+  initialType = 'physical',
 ) {
   const editing = Boolean(item);
+  const productType = item?.product_type ?? initialType;
   const formId = "product-editor-form";
   return adminLayout(
     editing ? "상품 편집" : "상품 등록",
@@ -519,7 +515,7 @@ ${item?.description ?? ""}</textarea
                     ><select name="product_type">
                       <option
                         value="physical"
-                        ${!item || item.product_type === "physical"
+                        ${productType === "physical"
                           ? html` selected`
                           : ""}
                       >
@@ -527,15 +523,15 @@ ${item?.description ?? ""}</textarea
                       </option>
                       <option
                         value="no_shipping"
-                        ${item?.product_type === "no_shipping"
+                        ${productType === "no_shipping"
                           ? html` selected`
                           : ""}
                       >
-                        배송 없는 상품
+                        서비스
                       </option>
                       <option
                         value="digital"
-                        ${item?.product_type === "digital"
+                        ${productType === "digital"
                           ? html` selected`
                           : ""}
                       >
@@ -554,24 +550,24 @@ ${item?.description ?? ""}</textarea
                       placeholder="판매가보다 큰 경우 표시"
                     />
                   </div>
-                  <div class="field" data-product-shipping-field${item && item.product_type !== 'physical' ? html` hidden` : ''}>
+                  <div class="field" data-product-shipping-field${productType !== 'physical' ? html` hidden` : ''}>
                     <label>배송 필요</label
                     ><select name="requires_shipping">
                       <option
                         value="1"
-                        ${item?.requires_shipping !== 0 ? html` selected` : ""}
+                        ${(item?.requires_shipping ?? (productType==='physical'?1:0)) !== 0 ? html` selected` : ""}
                       >
                         필요
                       </option>
                       <option
                         value="0"
-                        ${item?.requires_shipping === 0 ? html` selected` : ""}
+                        ${(item?.requires_shipping ?? (productType==='physical'?1:0)) === 0 ? html` selected` : ""}
                       >
                         필요 없음
                       </option>
                     </select>
                   </div>
-                  <div class="field" data-product-shipping-field${item && item.product_type !== 'physical' ? html` hidden` : ''}>
+                  <div class="field" data-product-shipping-field${productType !== 'physical' ? html` hidden` : ''}>
                     <label>배송 클래스</label
                     ><input
                       name="shipping_class"
@@ -579,7 +575,7 @@ ${item?.description ?? ""}</textarea
                       maxlength="80"
                     />
                   </div>
-                  <div class="field" data-product-shipping-field${item && item.product_type !== 'physical' ? html` hidden` : ''}>
+                  <div class="field" data-product-shipping-field${productType !== 'physical' ? html` hidden` : ''}>
                     <label>무게(g)</label
                     ><input
                       name="weight_grams"
@@ -588,7 +584,7 @@ ${item?.description ?? ""}</textarea
                       value="${item?.weight_grams ?? ""}"
                     />
                   </div>
-                  <div class="field" data-product-shipping-field${item && item.product_type !== 'physical' ? html` hidden` : ''}>
+                  <div class="field" data-product-shipping-field${productType !== 'physical' ? html` hidden` : ''}>
                     <label>크기(mm)</label>
                     <div class="product-dimension-inputs" role="group" aria-label="크기(mm)">
                       <input
@@ -1583,34 +1579,36 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         ),
       );
     }
-    const [items, count] = await Promise.all([
-      c.env.DB.prepare(
-        "SELECT id,sku,slug,name,description,price,stock_quantity,reserved_quantity,status,image_key,created_at,updated_at,catalog_type,(SELECT min(cp.course_id) FROM course_products cp WHERE cp.product_id=products.id) course_id FROM products ORDER BY created_at DESC LIMIT ? OFFSET ?",
-      )
-        .bind(pageSize, offset)
-        .all<ProductRow>(),
-      c.env.DB.prepare("SELECT COUNT(*) count FROM products").first<{
-        count: number;
-      }>(),
+    const learningEnabled=c.get('enabledModuleIds')?.has('lms')??false;
+    const requestedType=c.req.query('type')??'';
+    const catalogType=requestedType in catalogTypes && (requestedType!=='vod'||learningEnabled)?requestedType:'';
+    const search=(c.req.query('q')??'').trim().slice(0,100);
+    const catalog=`SELECT p.id,p.sku,p.slug,p.name,p.description,p.price,p.stock_quantity,p.reserved_quantity,p.status,p.image_key,p.created_at,p.updated_at,p.catalog_type,
+      ${learningEnabled?"(SELECT min(cp.course_id) FROM course_products cp WHERE cp.product_id=p.id)":"NULL"} course_id,0 course_only,NULL course_access_type FROM products p
+      ${learningEnabled?`UNION ALL SELECT c.id,NULL,c.slug,c.title,c.description,0,0,0,CASE c.status WHEN 'published' THEN 'active' WHEN 'archived' THEN 'archived' ELSE 'draft' END,c.image_key,c.created_at,c.updated_at,'vod',c.id,1,c.access_type FROM courses c WHERE NOT EXISTS(SELECT 1 FROM course_products cp WHERE cp.course_id=c.id)`:''}`;
+    const clauses:string[]=[],values:string[]=[];
+    if(catalogType){clauses.push('catalog_type=?');values.push(catalogType);}
+    if(search){clauses.push('(name LIKE ? OR slug LIKE ?)');values.push('%'+search+'%','%'+search+'%');}
+    const where=clauses.length?' WHERE '+clauses.join(' AND '):'';
+    const [items,count]=await Promise.all([
+      c.env.DB.prepare(`SELECT * FROM (${catalog})${where} ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).bind(...values,pageSize,offset).all<ProductRow>(),
+      c.env.DB.prepare(`SELECT count(*) count FROM (${catalog})${where}`).bind(...values).first<{count:number}>(),
     ]);
-    return c.html(
-      shopPage(
-        items.results,
-        [],
-        view,
-        page,
-        Number(count?.count || 0),
-        pageSize,
-        c.req.query("drawer") === "add",
-      ),
-    );
+    return c.html(shopPage(items.results,[],view,page,Number(count?.count??0),pageSize,c.req.query('drawer')==='add',{catalogType,search,learningEnabled}));
   };
   app.get("/admin/shop", (c) => renderShopList(c));
   app.get("/admin/shop/orders", (c) => renderShopList(c, "orders"));
   app.get("/admin/shop/products/new", async (c) => {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
-    return c.redirect("/admin/shop?drawer=add", 301);
+    const type=c.req.query('type')??'';
+    if(type==='vod'){
+      const denied=await requireModulePage(c,'lms');if(denied)return denied;
+      return c.redirect('/admin/lms/courses/new',302);
+    }
+    if(['physical','digital','service'].includes(type))return c.html(productEditorPage(undefined,[],[],type==='service'?'no_shipping':type));
+    const learningEnabled=c.get('enabledModuleIds')?.has('lms')??false;
+    return c.html(adminLayout('상품 등록',html`<div class="admin-breadcrumb"><a href="/admin/shop">상품 관리</a><span>/</span><span>상품 등록</span></div><div class="admin-page-heading"><div><h2>상품 등록</h2><p class="muted">등록할 상품 유형을 선택하세요.</p></div><a class="button ghost" href="/admin/shop">목록으로</a></div><section class="panel catalog-type-picker">${Object.entries(catalogTypes).filter(([type])=>type!=='vod'||learningEnabled).map(([type,label])=>html`<a href="${`/admin/shop/products/new?type=${type}`}" class="catalog-type-option"><strong>${label}</strong><span>${({vod:'영상·차시, 판매 가격과 수강기간을 함께 등록합니다.',physical:'배송, 옵션과 재고를 관리하는 상품입니다.',digital:'배송 없이 제공하는 파일·디지털 콘텐츠입니다.',service:'배송 없이 제공하는 상담·서비스 상품입니다.'} as Record<string,string>)[type]}</span></a>`)}</section>`,'/admin/shop/products/new'));
   });
   app.get("/admin/shop/orders/export.csv", async (c) => {
     const denied =
@@ -1709,6 +1707,10 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         .bind(c.req.param("id"))
         .all<{ category_id: string }>(),
     ]);
+    if(item?.catalog_type==='vod'&&c.get('enabledModuleIds')?.has('lms')){
+      const linked=await c.env.DB.prepare('SELECT course_id FROM course_products WHERE product_id=? ORDER BY course_id LIMIT 1').bind(item.id).first<{course_id:string}>();
+      if(linked)return c.redirect('/admin/lms/courses/'+linked.course_id,302);
+    }
     return item
       ? c.html(
           productEditorPage(

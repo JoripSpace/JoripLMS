@@ -1572,6 +1572,12 @@ export const ADMIN_THEME = String.raw`
 @media(max-width:600px){.admin-body .lms-report-filters{padding:16px}.admin-body .lms-report-filters form{grid-template-columns:minmax(0,1fr);gap:14px}.admin-body .lms-report-summary>div{padding:14px}.admin-body .lms-assessment-form{gap:22px}.admin-body .lms-assessment-settings,.admin-body .lms-question-settings{grid-template-columns:minmax(0,1fr)}.admin-body .lms-question{padding:16px}.admin-body .lms-option{grid-template-columns:18px 40px minmax(0,1fr);gap:8px}.admin-body .lms-attempt-summary{flex-wrap:wrap}.admin-body .lms-attempt-summary>small{width:100%;margin:0}}
 
 /* Sales and learning access share a member-first workspace. */
+.admin-body .catalog-type-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.admin-body .catalog-type-option{display:grid;gap:10px;padding:24px;border:1px solid var(--admin-line);border-radius:var(--admin-control-radius);color:var(--admin-ink)}
+.admin-body .catalog-type-option:hover,.admin-body .catalog-type-option:focus-visible{border-color:var(--admin-accent);background:var(--admin-accent-soft)}
+.admin-body .catalog-type-option strong{font-size:18px}
+.admin-body .catalog-type-option span{color:var(--admin-muted);line-height:1.7}
+@media(max-width:600px){.admin-body .catalog-type-picker{grid-template-columns:minmax(0,1fr)}}
 .admin-body .commerce-workspace{display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);align-items:start;gap:24px;margin-bottom:24px}
 .admin-body .commerce-member-picker,.admin-body .commerce-entry-panel,.admin-body .commerce-grants{padding:24px;margin-bottom:0;min-width:0}
 .admin-body .commerce-entry-panel>.muted{margin:0 0 24px;max-width:60ch}
