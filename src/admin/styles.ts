@@ -6,7 +6,6 @@
  * 레이아웃 → 공통 컨트롤 → 화면군 → 반응형 규칙을 정의한다.
  */
 export const ADMIN_THEME = String.raw`
-@view-transition{navigation:auto}
 @font-face{
   font-family:"SUIT Variable";
   font-style:normal;
@@ -1573,24 +1572,36 @@ export const ADMIN_THEME = String.raw`
 @media(max-width:600px){.admin-body .lms-report-filters{padding:16px}.admin-body .lms-report-filters form{grid-template-columns:minmax(0,1fr);gap:14px}.admin-body .lms-report-summary>div{padding:14px}.admin-body .lms-assessment-form{gap:22px}.admin-body .lms-assessment-settings,.admin-body .lms-question-settings{grid-template-columns:minmax(0,1fr)}.admin-body .lms-question{padding:16px}.admin-body .lms-option{grid-template-columns:18px 40px minmax(0,1fr);gap:8px}.admin-body .lms-attempt-summary{flex-wrap:wrap}.admin-body .lms-attempt-summary>small{width:100%;margin:0}}
 
 /* Sales and learning access share a member-first workspace. */
-.admin-body .commerce-workspace{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);align-items:start;gap:24px;margin-bottom:24px}
-.admin-body .commerce-member-picker,.admin-body .commerce-entry-panel,.admin-body .commerce-grants{padding:24px}
+.admin-body .commerce-workspace{display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);align-items:start;gap:24px;margin-bottom:24px}
+.admin-body .commerce-member-picker,.admin-body .commerce-entry-panel,.admin-body .commerce-grants{padding:24px;margin-bottom:0;min-width:0}
+.admin-body .commerce-entry-panel>.muted{margin:0 0 24px;max-width:60ch}
+.admin-body .commerce-workspace .empty{display:grid;align-content:center;min-height:140px;padding:24px 0;border-top:1px solid var(--admin-line-soft);color:var(--admin-muted)}
+.admin-body .commerce-workspace .empty strong{color:var(--admin-ink);font-size:16px}
+.admin-body .commerce-workspace .empty p{margin:8px 0 0;line-height:1.7}
 .admin-body .commerce-member-search{display:grid;gap:8px}
 .admin-body .commerce-member-search .upload-row{display:flex;gap:8px}
+.admin-body .commerce-member-search label{font-size:14px;font-weight:650}
+.admin-body .commerce-member-search .button{flex-shrink:0}
 .admin-body .commerce-member-search input{min-width:0;flex:1;width:100%;height:44px;padding:10px 12px;border:1px solid var(--admin-line);border-radius:8px;background:#fff;font:inherit;color:inherit}
-.admin-body .commerce-selected-member{display:grid;gap:4px;border-left:4px solid var(--admin-accent);padding:14px 16px;background:#f0f5ff;margin-top:20px}
+.admin-body .commerce-selected-member{display:grid;gap:6px;border-left:3px solid var(--admin-accent);padding:14px 16px;background:var(--admin-accent-soft);margin-top:20px}
 .admin-body .commerce-selected-member span,.admin-body .commerce-member-results span{font-size:13px;overflow-wrap:anywhere}
 .admin-body .commerce-member-results{display:grid;margin-top:16px;max-height:440px;overflow:auto}
 .admin-body .commerce-member-results a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:14px 8px;border-bottom:1px solid var(--admin-line-soft);color:inherit;text-decoration:none}
 .admin-body .commerce-member-results span{grid-column:1}.admin-body .commerce-member-results small{grid-column:2;grid-row:1/3;align-self:center;color:var(--admin-accent)}
-.admin-body .commerce-member-results a:hover,.admin-body .commerce-member-results a.is-selected{background:#f0f5ff}
-.admin-body .commerce-entry-panel form,.admin-body .commerce-grant form{display:grid;gap:18px}
+.admin-body .commerce-member-results a:hover,.admin-body .commerce-member-results a.is-selected{background:var(--admin-accent-soft)}
+.admin-body .commerce-entry-panel form,.admin-body .commerce-grant form{display:grid;gap:24px}
+.admin-body .commerce-entry-panel .field,.admin-body .commerce-grant .field{margin:0;min-width:0}
+.admin-body .commerce-entry-panel .field>label,.admin-body .commerce-grant .field>label{display:grid;gap:8px;min-width:0}
+.admin-body .commerce-entry-panel .field-grid,.admin-body .commerce-grant .field-grid{row-gap:24px}
+.admin-body .commerce-entry-panel textarea{min-height:100px}
+.admin-body .commerce-entry-panel form>.button{margin-top:0}
+.admin-body .commerce-grants{margin-top:24px}
 .admin-body .commerce-grant{padding:22px 0;border-top:1px solid var(--admin-line-soft)}
 .admin-body .commerce-grant-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .admin-body .commerce-grant-heading>div{display:grid;gap:6px}.admin-body .commerce-grant-heading small{color:var(--admin-muted)}
 .admin-body .commerce-grant details summary{cursor:pointer;font-weight:600}.admin-body .commerce-grant details form{margin-top:18px}
 .admin-body .commerce-grant .button,.admin-body .commerce-entry-panel .button{justify-self:start}
-.admin-body .course-sale-summary{display:flex;gap:16px;flex-wrap:wrap;padding:16px 20px;background:#f0f5ff;border-left:4px solid var(--admin-accent);margin-bottom:18px}
+.admin-body .course-sale-summary{display:flex;gap:16px;flex-wrap:wrap;padding:16px 20px;background:var(--admin-accent-soft);border-left:3px solid var(--admin-accent);margin-bottom:18px}
 .admin-body .course-sale-fields{margin-bottom:20px}.admin-body .course-sale-fields details{margin-top:16px}
 @media(max-width:900px){.admin-body .commerce-workspace{grid-template-columns:minmax(0,1fr)}.admin-body .commerce-member-results{max-height:260px}}
 @media(max-width:600px){.admin-body .commerce-member-picker,.admin-body .commerce-entry-panel,.admin-body .commerce-grants{padding:18px}.admin-body .commerce-grant-heading{align-items:start}}

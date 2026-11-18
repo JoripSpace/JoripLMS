@@ -298,6 +298,7 @@ export const adminNavigation: AdminNavigationItem[] = [
         exact: true,
         countKey: "all",
       },
+      { label: "수동 주문 등록", href: "/admin/shop/orders/new", match: "/admin/shop/orders/new", moduleId: "lms" },
       {
         label: "신규 주문",
         href: "/admin/shop/orders?status=paid",
@@ -449,20 +450,20 @@ export const adminNavigation: AdminNavigationItem[] = [
     moduleId: "lms",
     dividerBefore: true,
     children: [
-      { label: "수강 권한 관리", href: "/admin/lms/access", match: "/admin/lms/access", moduleId: "lms" },
-      { label: "수동 주문 등록", href: "/admin/shop/orders/new", match: "/admin/shop/orders/new", moduleId: "shop" },
       {
         label: "강좌·판매",
         href: "/admin/lms",
         match: "/admin/lms",
         moduleId: "lms",
       },
+      { label: "수강 권한 관리", href: "/admin/lms/access", match: "/admin/lms/access", moduleId: "lms" },
       {
         label: "수강 현황",
         href: "/admin/lms/enrollments",
         match: "/admin/lms/enrollments",
         moduleId: "lms",
       },
+      { label: "학습 현황", href: "/admin/lms/learning", match: "/admin/lms/learning", moduleId: "lms" },
     ],
   },
   {

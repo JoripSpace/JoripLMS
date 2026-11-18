@@ -148,6 +148,9 @@ function adminChildIsActive(itemId: string, child: AdminNavigationChild, activeP
   if ((itemId === 'shop' || itemId === 'shop-products') && child.match === '/admin/shop') {
     return activePath === '/admin/shop' || activePath.startsWith('/admin/shop/products/');
   }
+  if (itemId === 'lms' && child.match === '/admin/lms') {
+    return activePath === '/admin/lms' || activePath.startsWith('/admin/lms/courses/');
+  }
   if (child.exact) return activePath === child.match && !activeSearch.get('status') && !activeSearch.get('group');
   if (itemId !== 'boards') return activePath === child.match || activePath.startsWith(`${child.match}/`);
   if (child.match === '/admin/boards') return activePath === '/admin/boards' || /^\/admin\/boards\/[^/]+(?:\/\d+)?$/.test(activePath);
@@ -156,11 +159,11 @@ function adminChildIsActive(itemId: string, child: AdminNavigationChild, activeP
   return activePath === child.match || activePath.startsWith(`${child.match}/`);
 }
 
-function adminSubnav(itemId: string, children: AdminNavigationChild[], activePath: string, activeSearch: URLSearchParams) {
+function adminSubnav(children: AdminNavigationChild[], selectedChild?: AdminNavigationChild) {
   return raw(children.map((child) => {
     if (child.kind === 'section') return String(html`<div class="admin-subnav-section"><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</div>`);
     if (child.kind === 'subsection') return String(html`<div class="admin-subnav-subsection">${child.label}</div>`);
-    const active = adminChildIsActive(itemId, child, activePath, activeSearch);
+    const active = child === selectedChild;
     const classes = ['admin-subnav-link', child.nested ? 'is-nested' : '', active ? 'is-active' : ''].filter(Boolean).join(' ');
     const statusAttribute = child.status
       ? html` data-admin-nav-status=${child.status}`
@@ -233,11 +236,18 @@ function adminNavigationMarkup(
   enabledIds: ReadonlySet<string>,
   isActive: (id: string, match: string) => boolean,
 ) {
-  return raw(items.filter((item) => enabledIds.has(item.moduleId)).map((item) => {
-    const childActive = (child: AdminNavigationChild) => adminChildIsActive(item.id, child, activePath, activeSearch);
-    const activeItem = item.children?.length
-      ? isActive(item.id, item.match) || item.children.some(childActive)
-      : isActive(item.id, item.match);
+  const visibleItems = items.filter((item) => enabledIds.has(item.moduleId)).map(item => ({
+    ...item, children: item.children?.filter(child => enabledIds.has(child.moduleId)),
+  }));
+  // Only the most specific destination owns the current page, including filtered lists.
+  const selected = visibleItems.flatMap(item => (item.children ?? []).filter(child =>
+    adminChildIsActive(item.id, child, activePath, activeSearch)
+  ).map(child => ({ item, child, score: child.match.length + (child.group !== undefined ? 2000 : child.status !== undefined ? 1000 : 0) })))
+    .sort((a, b) => b.score - a.score)[0];
+  const selectedItem = selected?.item ?? visibleItems.filter(item => isActive(item.id, item.match))
+    .sort((a, b) => b.match.length - a.match.length)[0];
+  return raw(visibleItems.map((item) => {
+    const activeItem = item === selectedItem;
     const open = Boolean(item.children?.length && activeItem);
     const submenuId = `admin-subnav-${item.id}`;
     const parentCount = item.id === 'shop-orders'
@@ -245,7 +255,7 @@ function adminNavigationMarkup(
       : item.id === 'inquiries'
         ? adminNavCount('inquiry_actionable', 'danger')
         : '';
-    return String(html`<div class="admin-nav-group ${item.dividerBefore ? 'divider-before' : ''} ${open ? 'is-open' : ''}" data-admin-nav-group data-module-id=${item.moduleId}>${item.children?.length ? html`<button class="admin-nav-parent admin-nav-toggle ${activeItem ? 'is-active' : ''}" type="button" data-admin-nav-toggle data-module-id=${item.moduleId} aria-expanded=${open ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(item.id)}<span>${item.label}</span>${parentCount}<span class="admin-nav-chevron-wrap">${adminChevron()}</span></button>` : html`<a class="admin-nav-parent ${activeItem ? 'is-active' : ''}" data-admin-nav-link data-module-id=${item.moduleId} href=${item.href} aria-current=${activeItem ? 'page' : undefined}>${adminNavIcon(item.id)}<span>${item.label}</span></a>`}${item.children?.length ? html`<div class="admin-subnav" id=${submenuId} data-admin-subnav>${adminSubnav(item.id, item.children, activePath, activeSearch)}${item.id === 'boards' ? html`<!-- admin-board-post-links -->` : ''}</div>` : ''}</div>`);
+    return String(html`<div class="admin-nav-group ${item.dividerBefore ? 'divider-before' : ''} ${open ? 'is-open' : ''}" data-admin-nav-group data-module-id=${item.moduleId}>${item.children?.length ? html`<button class="admin-nav-parent admin-nav-toggle ${activeItem ? 'is-active' : ''}" type="button" data-admin-nav-toggle data-module-id=${item.moduleId} aria-expanded=${open ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(item.id)}<span>${item.label}</span>${parentCount}<span class="admin-nav-chevron-wrap">${adminChevron()}</span></button>` : html`<a class="admin-nav-parent ${activeItem ? 'is-active' : ''}" data-admin-nav-link data-module-id=${item.moduleId} href=${item.href} aria-current=${activeItem ? 'page' : undefined}>${adminNavIcon(item.id)}<span>${item.label}</span></a>`}${item.children?.length ? html`<div class="admin-subnav" id=${submenuId} data-admin-subnav>${adminSubnav(item.children, selected?.item === item ? selected.child : undefined)}${item.id === 'boards' ? html`<!-- admin-board-post-links -->` : ''}</div>` : ''}</div>`);
   }).join(''));
 }
 
