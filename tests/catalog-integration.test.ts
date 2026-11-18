@@ -11,7 +11,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const baseline=Number(sqlite.prepare('SELECT (SELECT count(*) FROM products)+(SELECT count(*) FROM courses c WHERE NOT EXISTS(SELECT 1 FROM course_products cp WHERE cp.course_id=c.id)) n').get()!.n);
     sqlite.exec(`INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules','["dashboard","users","media","shop","lms"]',1) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value;
       INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,status,setup_completed) VALUES('admin','fixture','fixture',1,'super_admin','active',1);
-      INSERT INTO products(id,slug,name,price,product_type,requires_shipping,created_at,updated_at) VALUES('p','physical-item','배송 검증',500,'physical',1,1,1),('v','vod-item','VOD 검증',1000,'digital',0,2,2);
+      INSERT INTO products(id,slug,name,price,catalog_type,created_at,updated_at) VALUES('p','physical-item','배송 검증',500,'physical',1,1),('v','vod-item','VOD 검증',1000,'digital',2,2);
       INSERT INTO courses(id,slug,title,status,access_type,created_at,updated_at) VALUES('c','paid-course','유료 강좌','published','paid',1,1),('f','free-course','무료 강좌','published','free',3,3);
       INSERT INTO course_products(course_id,product_id,created_at) VALUES('c','v',1);`);
     const env={DB:db,STORAGE:{} as R2Bucket,SESSION_HASH_SALT:'test',DATA_ENCRYPTION_KEY:'test'};

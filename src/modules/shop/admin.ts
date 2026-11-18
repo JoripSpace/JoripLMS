@@ -1,3 +1,4 @@
+import { digitalFilePanel, registerDigitalAdminPages } from './digital.ts';
 import { registerCommerceAdminPages, registerCommerceAdminApi } from './commerce-admin.ts';
 import { Hono, type Context } from "hono";
 import { html } from "hono/html";
@@ -64,6 +65,8 @@ type ProductRow = {
   image_key: string | null;
   product_type: string;
   catalog_type?: string;
+  digital_file_name?:string;
+  digital_duration_days?:number|null;
   course_id?:string;
   course_only?:number;
   course_access_type?:string;
@@ -311,7 +314,7 @@ export function shopPage(
                   <td data-label="유형">${catalogTypes[item.catalog_type??'physical']??'상품'}</td><td data-label="SKU">${item.sku ?? "-"}</td>
                   <td data-label="가격">${item.course_only?(item.course_access_type==='free'?'무료':'판매 설정 전'):won(item.price)}</td>
                   <td data-label="재고">
-                    ${item.catalog_type==='vod'?'수량 제한 없음':`${item.stock_quantity-item.reserved_quantity} / ${item.stock_quantity}`}
+                    ${['vod','digital'].includes(item.catalog_type??'')?'수량 제한 없음':`${item.stock_quantity-item.reserved_quantity} / ${item.stock_quantity}`}
                   </td>
                   <td data-label="상태">
                     <span
@@ -460,7 +463,7 @@ export function productEditorPage(
         <div>
           <h2>${editing ? "상품 편집" : "새 상품 등록"}</h2>
           <p class="muted">
-            가격은 원 단위 정수로, 재고는 실제 판매 가능 수량으로 입력합니다.
+            ${productType==='digital'?'디지털 파일은 재고 제한 없이 판매합니다. 저장 후 아래에서 다운로드 파일을 연결하세요.':'가격은 원 단위 정수로, 재고는 실제 판매 가능 수량으로 입력합니다.'}
           </p>
         </div>
         <div class="admin-editor-heading-actions">
@@ -508,7 +511,7 @@ ${item?.description ?? ""}</textarea
                 >
               </div>
               <section class="panel product-fulfillment-panel">
-                <div class="panel-heading"><h3>판매·배송 정보</h3></div>
+                <div class="panel-heading"><h3>${productType==='physical'?'판매·배송 정보':'판매 정보'}</h3></div>
                 <div class="field-grid">
                   <div class="field">
                     <label>상품 유형</label
@@ -696,7 +699,7 @@ ${item?.seo_description ?? ""}</textarea
                       required
                     />
                   </div>
-                  <div class="field">
+                  <div class="field" data-product-stock-field${productType==='digital'?html` hidden`:''}>
                     <label for="product-stock">재고</label
                     ><input
                       id="product-stock"
@@ -779,7 +782,7 @@ ${item?.seo_description ?? ""}</textarea
             </aside>
           </div>
         </form>
-      </section>`,
+      </section>${item?digitalFilePanel(item):''}`,
     "/admin/shop",
   );
 }
@@ -1509,6 +1512,7 @@ function shopSettingsPage(settings: ShopSettings) {
 
 export function registerShopAdminPages(app: Hono<AppEnv>) {
   registerCommerceAdminPages(app);
+  registerDigitalAdminPages(app);
   const renderShopList = async (c: Context<AppEnv>, forcedView?: "orders") => {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
@@ -1695,7 +1699,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
     const [item, categoryResult, assignmentResult] = await Promise.all([
-      c.env.DB.prepare("SELECT * FROM products WHERE id=?")
+      c.env.DB.prepare("SELECT * FROM product_catalog WHERE id=?")
         .bind(c.req.param("id"))
         .first<ProductRow>(),
       c.env.DB.prepare(
@@ -1939,6 +1943,14 @@ async function categoryIdsExist(db: D1Database, ids: string[]) {
   return Number(row?.count || 0) === ids.length;
 }
 
+function physicalProductStatement(db:D1Database,id:string,input:NonNullable<ReturnType<typeof productInput>>) {
+  return db.prepare(`INSERT INTO product_physical_details(product_id,requires_shipping,shipping_class,weight_grams,length_mm,width_mm,height_mm)
+    SELECT id,?,?,?,?,?,? FROM products WHERE id=? AND catalog_type='physical'
+    ON CONFLICT(product_id) DO UPDATE SET requires_shipping=excluded.requires_shipping,shipping_class=excluded.shipping_class,weight_grams=excluded.weight_grams,length_mm=excluded.length_mm,width_mm=excluded.width_mm,height_mm=excluded.height_mm`)
+    .bind(input.requiresShipping?1:0,input.shippingClass,input.weightGrams??null,input.lengthMm??null,input.widthMm??null,input.heightMm??null,id);
+}
+const inputCatalogType=(input:NonNullable<ReturnType<typeof productInput>>)=>input.productType==='physical'?'physical':input.productType==='digital'?'digital':'service';
+
 export function registerShopAdminApi(app: Hono<AppEnv>) {
   registerCommerceAdminApi(app);
   app.post("/api/admin/shop/products", async (c) => {
@@ -1952,7 +1964,7 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       now = Date.now();
     await c.env.DB.batch([
       c.env.DB.prepare(
-        "INSERT INTO products(id,sku,slug,name,description,price,compare_at_price,stock_quantity,status,image_key,product_type,requires_shipping,shipping_class,weight_grams,length_mm,width_mm,height_mm,seo_title,seo_description,tags_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO products(id,sku,slug,name,description,price,compare_at_price,stock_quantity,status,image_key,catalog_type,seo_title,seo_description,tags_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       ).bind(
         id,
         input.sku || null,
@@ -1964,19 +1976,15 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
         input.stock,
         input.status,
         input.imageKey || null,
-        input.productType,
-        input.requiresShipping ? 1 : 0,
-        input.shippingClass,
-        input.weightGrams ?? null,
-        input.lengthMm ?? null,
-        input.widthMm ?? null,
-        input.heightMm ?? null,
+        inputCatalogType(input),
         input.seoTitle,
         input.seoDescription,
         input.tagsJson,
         now,
         now,
       ),
+      c.env.DB.prepare('UPDATE products SET catalog_type=? WHERE id=?').bind(inputCatalogType(input),id),
+      physicalProductStatement(c.env.DB,id,input),
       c.env.DB.prepare(
         "INSERT INTO inventory_movements(id,product_id,quantity_delta,reason,created_at) VALUES(?,?,?,?,?)",
       ).bind(randomHex(16), id, input.stock, "initial_stock", now),
@@ -2020,7 +2028,7 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       now = Date.now();
     const statements = [
       c.env.DB.prepare(
-        "UPDATE products SET sku=?,slug=?,name=?,description=?,price=?,compare_at_price=?,stock_quantity=?,status=?,image_key=?,product_type=?,requires_shipping=?,shipping_class=?,weight_grams=?,length_mm=?,width_mm=?,height_mm=?,seo_title=?,seo_description=?,tags_json=?,updated_at=? WHERE id=?",
+        "UPDATE products SET sku=?,slug=?,name=?,description=?,price=?,compare_at_price=?,stock_quantity=?,status=?,image_key=?,catalog_type=?,seo_title=?,seo_description=?,tags_json=?,updated_at=? WHERE id=?",
       ).bind(
         input.sku || null,
         input.slug,
@@ -2031,19 +2039,14 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
         input.stock,
         input.status,
         input.imageKey || null,
-        input.productType,
-        input.requiresShipping ? 1 : 0,
-        input.shippingClass,
-        input.weightGrams ?? null,
-        input.lengthMm ?? null,
-        input.widthMm ?? null,
-        input.heightMm ?? null,
+        linkedCourse?'vod':inputCatalogType(input),
         input.seoTitle,
         input.seoDescription,
         input.tagsJson,
         now,
         c.req.param("id"),
       ),
+      physicalProductStatement(c.env.DB,c.req.param('id'),input),
       auditFor(c, "product.update", "product", c.req.param("id"), {
         status: input.status,
         stockDelta: delta,

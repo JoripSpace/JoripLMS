@@ -196,7 +196,7 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
     const { results } = await c.env.DB.prepare(
       `SELECT b.slug board_slug,b.name board_name,b.description board_description,p.id product_id,p.slug product_slug,
          p.name product_name,p.description product_description,p.price,duration_days
-       FROM board_product_access bpa JOIN boards b ON b.slug=bpa.board_slug JOIN products p ON p.id=bpa.product_id
+       FROM board_product_access bpa JOIN boards b ON b.slug=bpa.board_slug JOIN product_catalog p ON p.id=bpa.product_id
        WHERE b.enabled=1 AND b.paid_access_enabled=1 AND bpa.enabled=1 AND p.status='active'
        ORDER BY b.name,p.name,p.id`,
     ).all<{ board_slug:string; board_name:string; board_description:string; product_id:string; product_slug:string; product_name:string; product_description:string; price:number; duration_days:number|null }>();
@@ -301,8 +301,8 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
     if (!c.get('enabledModuleIds').has('shop')) return c.json({ error: 'not_found' }, 404);
     const rows = await c.env.DB.prepare(
       `SELECT id,sku,slug,name,description,price,compare_at_price,product_type,requires_shipping,
-        stock_quantity,reserved_quantity,image_key,seo_title
-       FROM products WHERE status='active' ORDER BY created_at DESC`,
+        CASE WHEN catalog_type IN ('vod','digital') THEN 1 ELSE stock_quantity END stock_quantity,CASE WHEN catalog_type IN ('vod','digital') THEN 0 ELSE reserved_quantity END reserved_quantity,image_key,seo_title
+       FROM product_catalog WHERE status='active' ORDER BY created_at DESC`,
     ).all<PublicProductRow>();
     const products: CmsProduct[] = rows.results.map(productContract);
     withDeliveryCache(c);
@@ -313,8 +313,8 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
     if (!c.get('enabledModuleIds').has('shop')) return c.json({ error: 'not_found' }, 404);
     const item = await c.env.DB.prepare(
       `SELECT id,sku,slug,name,description,price,compare_at_price,product_type,requires_shipping,
-        stock_quantity,reserved_quantity,image_key,seo_title
-       FROM products WHERE slug=? AND status='active' LIMIT 1`,
+        CASE WHEN catalog_type IN ('vod','digital') THEN 1 ELSE stock_quantity END stock_quantity,CASE WHEN catalog_type IN ('vod','digital') THEN 0 ELSE reserved_quantity END reserved_quantity,image_key,seo_title
+       FROM product_catalog WHERE slug=? AND status='active' LIMIT 1`,
     ).bind(c.req.param('slug')).first<PublicProductRow>();
     if (!item) return c.json({ error: 'not_found' }, 404);
     const variants = await c.env.DB.prepare(

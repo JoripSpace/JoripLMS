@@ -20,6 +20,7 @@ type Product = {
   status: string;
   taxable: number;
   tax_class: string;
+  digital_file_id?:string|null;
   product_type: string;
   catalog_type: string;
   requires_shipping: number;
@@ -275,7 +276,7 @@ export async function createCheckout(
     const productIds = [...new Set(input.items.map((item) => item.productId))];
     const placeholders = productIds.map(() => '?').join(',');
     const [{ results: products }, { results: variants }] = await Promise.all([env.DB.prepare(
-      `SELECT id,sku,slug,name,price,stock_quantity,reserved_quantity,status,taxable,tax_class,product_type,catalog_type,requires_shipping FROM products WHERE id IN (${placeholders})`,
+      `SELECT id,sku,slug,name,price,stock_quantity,reserved_quantity,status,taxable,tax_class,product_type,catalog_type,requires_shipping,digital_file_id FROM product_catalog WHERE id IN (${placeholders})`,
     ).bind(...productIds).all<Product>(), env.DB.prepare(
       `SELECT id,product_id,sku,option_values_json,price_adjustment,stock_quantity,reserved_quantity,status FROM product_variants WHERE product_id IN (${placeholders}) AND status<>'archived'`,
     ).bind(...productIds).all<ProductVariant>()]);
@@ -307,6 +308,10 @@ export async function createCheckout(
       const result = { error: 'invalid_access_product_quantity', message: '게시판 이용권 상품은 옵션 없이 한 개씩 주문해 주세요.' };
       await completeIdempotency(env.DB, scope, idempotencyKey, 400, result);
       return { status: 400, body: result };
+    }
+    const digitalProducts=products.filter(product=>product.catalog_type==='digital');
+    if(digitalProducts.some(product=>!product.digital_file_id)||digitalProducts.length&&(!userId||input.items.some(item=>digitalProducts.some(p=>p.id===item.productId)&&(item.quantity!==1||item.variantId)))){
+      const result={error:'digital_product_unavailable',message:'파일 연결 상태를 확인하고 로그인 후 디지털 상품을 한 개씩 주문해 주세요.'};await completeIdempotency(env.DB,scope,idempotencyKey,409,result);return {status:409,body:result};
     }
     const vodIds=new Set(products.filter(product=>product.catalog_type==='vod').map(product=>product.id));
     if(vodIds.size&&!userId){const result={error:'login_required',message:'VOD 상품은 회원 로그인 후 구매할 수 있습니다.'};await completeIdempotency(env.DB,scope,idempotencyKey,401,result);return {status:401,body:result};}
@@ -398,7 +403,7 @@ export async function createCheckout(
     }
 
     const freshProducts = await env.DB.prepare(
-      'SELECT id,stock_quantity,reserved_quantity FROM products WHERE id IN (' + placeholders + ')',
+      'SELECT id,stock_quantity,reserved_quantity FROM product_catalog WHERE id IN (' + placeholders + ')',
     ).bind(...productIds).all<{ id: string; stock_quantity: number; reserved_quantity: number }>();
     const freshVariants = await env.DB.prepare(
       "SELECT id,stock_quantity,reserved_quantity FROM product_variants WHERE product_id IN (" + placeholders + ") AND status<>'archived'",
@@ -408,7 +413,7 @@ export async function createCheckout(
     if (pricedItems.some((item) => {
       const product = stockByProduct.get(item.product.id);
       const variant = item.variant ? stockByVariant.get(item.variant.id) : null;
-      return !product || (item.product.catalog_type!=='vod' && item.quantity > product.stock_quantity - product.reserved_quantity)
+      return !product || (!['vod','digital'].includes(item.product.catalog_type) && item.quantity > product.stock_quantity - product.reserved_quantity)
         || (item.variant && (!variant || item.quantity > variant.stock_quantity - variant.reserved_quantity));
     })) {
       const concurrentCheckout = await findReusableCheckout(
@@ -450,6 +455,7 @@ export async function createCheckout(
          SELECT ?,cp.course_id,COALESCE(v.duration_days,c.duration_days),'checkout' FROM course_products cp
          JOIN courses c ON c.id=cp.course_id JOIN product_vod_details v ON v.product_id=cp.product_id WHERE cp.product_id=?`,
       ).bind(item.orderItemId, item.product.id)),
+      ...pricedItems.map(item=>env.DB.prepare(`INSERT INTO order_item_digital_snapshots(order_item_id,file_id,duration_days) SELECT ?,d.file_id,d.duration_days FROM product_digital_details d JOIN products p ON p.id=d.product_id WHERE d.product_id=? AND p.catalog_type='digital' AND d.file_id IS NOT NULL`).bind(item.orderItemId,item.product.id)),
       ...pricedItems.flatMap((item) => accessMappings.filter((mapping) => mapping.product_id === item.product.id).map((mapping) => env.DB.prepare(
         `INSERT INTO order_item_board_access(order_item_id,board_slug,duration_days) VALUES(?,?,?)`,
       ).bind(item.orderItemId, mapping.board_slug, mapping.duration_days))),
@@ -457,7 +463,7 @@ export async function createCheckout(
         `INSERT INTO payments(id,order_id,provider,provider_payment_id,status,amount,currency,environment,created_at,updated_at)
          VALUES(?,?,?,?, 'requested',?,?,?,?,?)`,
       ).bind(paymentId, orderId, intent.provider, intent.providerPaymentId, totals.total, shopSettings.currency, providerConfig.environment, now, now),
-      ...pricedItems.filter(item=>item.product.catalog_type!=='vod').map((item) => env.DB.prepare(
+      ...pricedItems.filter(item=>!['vod','digital'].includes(item.product.catalog_type)).map((item) => env.DB.prepare(
         `INSERT INTO inventory_reservations(id,order_id,product_id,variant_id,quantity,status,expires_at,created_at,updated_at)
          VALUES(?,?,?,?,?,'active',?,?,?)`,
       ).bind(randomHex(16), orderId, item.product.id, item.variant?.id ?? null, item.quantity, expiresAt, now, now)),

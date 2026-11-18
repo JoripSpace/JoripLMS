@@ -1,3 +1,4 @@
+import { grantDigitalAccessForOrder, revokeDigitalOrderAccess } from './digital.ts';
 import { processOutboxBatch } from '../../platform/outbox.ts';
 import { randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
@@ -8,6 +9,7 @@ export async function processCommerceAccessOutbox(env: AppEnv['Bindings']) {
   return processOutboxBatch(env.DB, {
     'order.paid': async (event) => {
       await grantCourseEnrollmentsForOrder(env.DB, event.aggregateId, event.id);
+      await grantDigitalAccessForOrder(env.DB,event.aggregateId);
       const { results } = await env.DB.prepare(
         `SELECT o.user_id,COALESCE((SELECT MAX(p.paid_at) FROM payments p WHERE p.order_id=o.id AND p.status='paid'),o.updated_at) paid_at,
            oi.id order_item_id,iba.board_slug,iba.duration_days
@@ -30,6 +32,7 @@ export async function processCommerceAccessOutbox(env: AppEnv['Bindings']) {
     'order.refunded': async (event) => {
       if (event.payload.full !== true) return;
       await revokeOrderAccess(env.DB,event.aggregateId,event.id);
+      await revokeDigitalOrderAccess(env.DB,event.aggregateId);
       const now = Date.now();
       await env.DB.prepare(
         `UPDATE board_entitlements SET status='revoked',revoked_at=?,updated_at=?

@@ -79,6 +79,7 @@
       "src/modules/lms/grants.ts",
       "src/modules/lms/sales.ts",
       "src/modules/shop/admin-orders.ts",
+      "src/modules/shop/digital.ts",
       "src/modules/shop/commerce-admin.ts",
       "src/modules/shop/entitlements.ts",
       "src/modules/lms/assessment.ts",

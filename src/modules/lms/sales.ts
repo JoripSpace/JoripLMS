@@ -11,13 +11,14 @@ export async function courseSalePlan(db:D1Database,input:CourseSale,data:Record<
   if(editingSale&&(price===null||!['draft','active','archived'].includes(status)))return {error:'판매 가격과 판매 상태를 확인해 주세요.'};
   let productId=input.productId;
   if(productId){
-    const product=await db.prepare("SELECT id FROM products WHERE id=? AND product_type!='physical'").bind(productId).first();
+    const product=await db.prepare("SELECT id FROM products WHERE id=? AND catalog_type!='physical'").bind(productId).first();
     if(!product)return {error:'배송 없는 판매 상품을 선택해 주세요.'};
     if(editingSale)statements.push(db.prepare('UPDATE products SET price=?,status=?,updated_at=? WHERE id=?').bind(price,status,Date.now(),productId));
   }else{
     if(price===null)return {error:'유료 강좌는 판매 가격을 입력해 주세요.'};
     productId=randomHex(16);const now=Date.now();
-    statements.push(db.prepare(`INSERT INTO products(id,slug,name,description,price,stock_quantity,status,image_key,product_type,requires_shipping,created_at,updated_at) VALUES(?,?,?,?,?,1000000,?,?,'digital',0,?,?)`).bind(productId,'vod-'+productId,input.title,input.description,price,status,input.imageKey||null,now,now));
+    statements.push(db.prepare(`INSERT INTO products(id,slug,name,description,price,stock_quantity,status,image_key,catalog_type,created_at,updated_at) VALUES(?,?,?,?,?,0,?,?,'vod',?,?)`).bind(productId,'vod-'+productId,input.title,input.description,price,status,input.imageKey||null,now,now));
+    statements.push(db.prepare("UPDATE products SET catalog_type='vod' WHERE id=?").bind(productId));
   }
   return {productId,statements};
 }

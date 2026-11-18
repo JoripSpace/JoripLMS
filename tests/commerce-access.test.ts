@@ -15,7 +15,7 @@ import type { AppEnv } from '../src/types.ts';
 const user='a'.repeat(32),product='b'.repeat(32),course='c'.repeat(32);
 function fixture(sqlite:ReturnType<typeof memoryD1>['sqlite']){
   sqlite.exec(`INSERT INTO users(id,email,name,created_at,updated_at) VALUES('${user}','member@example.test','회원',1,1);
-    INSERT INTO products(id,slug,name,price,stock_quantity,product_type,requires_shipping,created_at,updated_at) VALUES('${product}','vod','VOD',100,0,'digital',0,1,1);
+    INSERT INTO products(id,slug,name,price,stock_quantity,catalog_type,created_at,updated_at) VALUES('${product}','vod','VOD',100,0,'digital',1,1);
     INSERT INTO courses(id,slug,title,status,duration_days,created_at,updated_at) VALUES('${course}','course','강좌','published',30,1,1);
     INSERT INTO course_products(course_id,product_id,created_at) VALUES('${course}','${product}',1);
     INSERT INTO lessons(id,course_id,title,status,created_at,updated_at) VALUES('lesson','${course}','차시','published',1,1);`);
@@ -81,7 +81,7 @@ test('paid course sale plan creates a shared parent and a VOD child atomically',
     fixture(sqlite);
     const plan=await courseSalePlan(db,{title:'새 강좌',description:'설명',imageKey:'',productId:'',accessType:'paid'},{sale_price:'20000',sale_status:'active'});
     assert.ok(!plan.error);await db.batch([...plan.statements!,db.prepare('INSERT INTO course_products(course_id,product_id,created_at) VALUES(?,?,?)').bind(course,plan.productId!,1)]);
-    const p=sqlite.prepare('SELECT price,catalog_type,requires_shipping FROM products WHERE id=?').get(plan.productId!)!;
+    const p=sqlite.prepare('SELECT price,catalog_type,requires_shipping FROM product_catalog WHERE id=?').get(plan.productId!)!;
     assert.equal(p.price,20000);assert.equal(p.catalog_type,'vod');assert.equal(p.requires_shipping,0);
     assert.equal(sqlite.prepare('SELECT count(*) n FROM product_vod_details WHERE product_id=?').get(plan.productId!)!.n,1);
     assert.equal(adminOrderInput({...order(),requestId:'bad',starts_at:0,expires_at:1}),null);
