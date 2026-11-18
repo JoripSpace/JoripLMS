@@ -8,6 +8,7 @@ import type { AppEnv } from '../src/types.ts';
 
 test('one catalog includes VOD, free courses and physical goods without duplicate linked courses',async()=>{
   const {db,sqlite,close}=memoryD1();try{
+    const baseline=Number(sqlite.prepare('SELECT (SELECT count(*) FROM products)+(SELECT count(*) FROM courses c WHERE NOT EXISTS(SELECT 1 FROM course_products cp WHERE cp.course_id=c.id)) n').get()!.n);
     sqlite.exec(`INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules','["dashboard","users","media","shop","lms"]',1) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value;
       INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,status,setup_completed) VALUES('admin','fixture','fixture',1,'super_admin','active',1);
       INSERT INTO products(id,slug,name,price,product_type,requires_shipping,created_at,updated_at) VALUES('p','physical-item','배송 검증',500,'physical',1,1,1),('v','vod-item','VOD 검증',1000,'digital',0,2,2);
@@ -21,7 +22,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const get=(path:string)=>worker.fetch(new Request('https://example.test'+path,{headers:{cookie}}),env,ctx);
     const all=await get('/admin/shop');assert.equal(all.status,200);const allHtml=await all.text();
     assert.ok(allHtml.includes('VOD 검증'));assert.ok(allHtml.includes('배송 검증'));assert.ok(allHtml.includes('무료 강좌'));
-    assert.match(allHtml,/<span class="admin-count">3<\/span>/);
+    assert.ok(allHtml.includes('<span class="admin-count">'+(baseline+3)+'</span>'));
     assert.ok(allHtml.includes('/admin/lms/courses/c'));assert.ok(allHtml.includes('/admin/lms/courses/f'));
     const vod=await (await get('/admin/shop?type=vod')).text();assert.ok(vod.includes('VOD 검증'));assert.ok(vod.includes('무료 강좌'));assert.ok(!vod.includes('배송 검증'));
     const search=await (await get('/admin/shop?type=vod&q=무료')).text();assert.ok(search.includes('무료 강좌'));assert.ok(!search.includes('VOD 검증'));
