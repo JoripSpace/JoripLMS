@@ -70,6 +70,7 @@ test('digital files use paid immutable snapshots, member checks, expiry and sour
   const grant=sqlite.prepare('SELECT * FROM digital_access_grants WHERE order_item_id=?').get(item)!;assert.equal(grant.file_id,original);assert.equal(grant.expires_at,now+3*86400000);
   const path='/account/downloads/'+item;
   assert.equal((await request(path)).status,401);assert.equal((await request(path,{headers:{cookie:stranger}})).status,404);
+  const ordersPage=await request('/account/orders',{headers:{cookie:buyer}});assert.ok((await ordersPage.text()).includes('/account/downloads'));
   const file=await request(path,{headers:{cookie:buyer}});assert.equal(file.status,200);assert.equal(await file.text(),'%PDF-1.7 guide');assert.equal(file.headers.get('cache-control'),'private, no-store');
   const privateKey=[...objects.keys()][0];assert.equal((await request('/media/'+privateKey)).status,404);
   sqlite.prepare('UPDATE digital_access_grants SET starts_at=?,expires_at=? WHERE order_item_id=?').run(now-1000,now-1,item);assert.equal((await request(path,{headers:{cookie:buyer}})).status,404);

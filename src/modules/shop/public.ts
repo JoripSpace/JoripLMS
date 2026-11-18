@@ -303,7 +303,7 @@ function ordersPage(items: OrderListRow[]) {
     html`<div class="section-heading">
         <div>
           <p class="eyebrow">구매 내역</p>
-          <h1>주문 내역</h1>
+          <h1>주문 내역</h1><p class="account-links"><a href="/account/downloads">구매한 파일</a></p>
         </div>
         <a class="button ghost small" href="/shop">상품 보기</a>
       </div>
@@ -381,7 +381,7 @@ function orderDetailPage(
       : request?.request_type === "exchange" ? "교환" : "요청";
   return shopShell(
     "주문 상세",
-    html`<p class="account-links"><a href="/account/orders">주문 내역</a></p>
+    html`<p class="account-links"><a href="/account/orders">주문 내역</a><a href="/account/downloads">구매한 파일</a></p>
       ${notice ? html`<p class="notice">${notice}</p>` : ""}
       ${bankPending
         ? html`<section class="panel">
