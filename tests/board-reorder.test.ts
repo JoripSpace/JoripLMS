@@ -29,5 +29,21 @@ test('board reorder requires permission and changes public order', async()=>{
   const after=await (await request('/api/cms/v1/boards/reorder-test/posts')).json() as any;
   assert.equal(after.data.at(-2).id,last);
   assert.equal(sql.prepare("SELECT default_sort FROM boards WHERE slug='reorder-test'").get()?.default_sort,'display_asc');
+
+  assert.equal((await request(path,'POST',{position:0},cookie)).status,400);
+  assert.equal((await request(path,'POST',{position:99},cookie)).status,400);
+  assert.equal((await request(path,'POST',{targetId:99999,placement:'before'},cookie)).status,400);
+  assert.equal((await request(path,'POST',{position:1},cookie)).status,200);
+  let publicList=await (await request('/api/cms/v1/boards/reorder-test/posts?pageSize=1&page=1')).json() as any;
+  assert.equal(publicList.data[0].id,ids[0]);
+  assert.equal((await request('/api/admin/boards/reorder-test/posts/'+ids[2]+'/move','POST',{position:3},cookie)).status,200);
+  assert.equal((await request(path,'POST',{targetId:ids[2],placement:'after'},cookie)).status,200);
+  publicList=await (await request('/api/cms/v1/boards/reorder-test/posts?pageSize=1&page=3')).json() as any;
+  assert.equal(publicList.data[0].id,ids[0]);
+  const adminHtml=await (await request('/admin/boards/reorder-test','GET',undefined,cookie)).text();
+  assert.match(adminHtml,/data-post-order-toggle/);
+  assert.match(adminHtml,/draggable="true"/);
+  assert.match(adminHtml,/data-post-position-save/);
+
  } finally {sql.close()}
 });

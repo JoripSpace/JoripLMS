@@ -1808,16 +1808,29 @@ app.post('/api/admin/boards/:slug/posts/:id/move', async (c) => {
   if (!board || board.slug === 'activity') return c.json({ error: 'not_found' }, 404);
   const id = Number(c.req.param('id'));
   const data = await jsonBody(c);
-  if (!Number.isSafeInteger(id) || id < 1 || !['up', 'down'].includes(String(data.direction))) return c.json({ error: 'invalid_input' }, 400);
+  if (!Number.isSafeInteger(id) || id < 1 || !(['up', 'down'].includes(String(data.direction)) || (Number.isSafeInteger(data.position) && Number(data.position) > 0) || (Number.isSafeInteger(data.targetId) && Number(data.targetId) > 0 && ['before', 'after'].includes(String(data.placement))))) return c.json({ error: 'invalid_input' }, 400);
   const result = await c.env.DB.prepare(`SELECT id FROM posts WHERE board=? AND deleted_at IS NULL ORDER BY ${boardPostOrder(board)}`).bind(board.slug).all<{id:number}>();
   const ids = result.results.map(row => row.id);
   const at = ids.indexOf(id);
   if (at < 0) return c.json({ error: 'not_found' }, 404);
-  const other = at + (data.direction === 'up' ? -1 : 1);
-  if (other < 0 || other >= ids.length) return c.json({ ok: true });
-  [ids[at], ids[other]] = [ids[other], ids[at]];
+  let other: number;
+  if (data.direction === 'up' || data.direction === 'down') {
+    other = at + (data.direction === 'up' ? -1 : 1);
+    if (other < 0 || other >= ids.length) return c.json({ ok: true });
+  } else if (Number.isSafeInteger(data.position)) {
+    other = Number(data.position) - 1;
+    if (other < 0 || other >= ids.length) return c.json({ error: 'invalid_position' }, 400);
+  } else {
+    const target = ids.indexOf(Number(data.targetId));
+    if (target < 0) return c.json({ error: 'invalid_target' }, 400);
+    if (target === at) return c.json({ ok: true });
+    other = target + (data.placement === 'after' ? 1 : 0) - (at < target ? 1 : 0);
+  }
+  if (other === at) return c.json({ ok: true });
+  ids.splice(at, 1);
+  ids.splice(other, 0, id);
   const now = Date.now();
-  await c.env.DB.batch([...ids.map((postId, index) => c.env.DB.prepare('UPDATE posts SET display_order=? WHERE id=? AND board=? AND deleted_at IS NULL').bind(index, postId, board.slug)), c.env.DB.prepare("UPDATE boards SET default_sort='display_asc',updated_at=? WHERE slug=?").bind(now, board.slug), auditFor(c, 'board.post.reorder', 'board', board.slug, { id, direction: data.direction })]);
+  await c.env.DB.batch([...ids.map((postId, index) => c.env.DB.prepare('UPDATE posts SET display_order=? WHERE id=? AND board=? AND deleted_at IS NULL').bind(index, postId, board.slug)), c.env.DB.prepare("UPDATE boards SET default_sort='display_asc',updated_at=? WHERE slug=?").bind(now, board.slug), auditFor(c, 'board.post.reorder', 'board', board.slug, { id, direction: data.direction, position: data.position, targetId: data.targetId, placement: data.placement })]);
   return c.json({ ok: true });
 });
 app.get('/api/admin/boards/:slug/posts', async (c) => {
