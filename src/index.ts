@@ -1801,6 +1801,25 @@ app.post('/api/admin/boards/:slug/fields/reorder', async (c) => {
   await auditFor(c, 'board.field.reorder', 'board', board.slug, { ids }).run();
   return c.json({ ok: true });
 });
+app.post('/api/admin/boards/:slug/posts/:id/move', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board || board.slug === 'activity') return c.json({ error: 'not_found' }, 404);
+  const id = Number(c.req.param('id'));
+  const data = await jsonBody(c);
+  if (!Number.isSafeInteger(id) || id < 1 || !['up', 'down'].includes(String(data.direction))) return c.json({ error: 'invalid_input' }, 400);
+  const result = await c.env.DB.prepare(`SELECT id FROM posts WHERE board=? AND deleted_at IS NULL ORDER BY ${boardPostOrder(board)}`).bind(board.slug).all<{id:number}>();
+  const ids = result.results.map(row => row.id);
+  const at = ids.indexOf(id);
+  if (at < 0) return c.json({ error: 'not_found' }, 404);
+  const other = at + (data.direction === 'up' ? -1 : 1);
+  if (other < 0 || other >= ids.length) return c.json({ ok: true });
+  [ids[at], ids[other]] = [ids[other], ids[at]];
+  const now = Date.now();
+  await c.env.DB.batch([...ids.map((postId, index) => c.env.DB.prepare('UPDATE posts SET display_order=? WHERE id=? AND board=? AND deleted_at IS NULL').bind(index, postId, board.slug)), c.env.DB.prepare("UPDATE boards SET default_sort='display_asc',updated_at=? WHERE slug=?").bind(now, board.slug), auditFor(c, 'board.post.reorder', 'board', board.slug, { id, direction: data.direction })]);
+  return c.json({ ok: true });
+});
 app.get('/api/admin/boards/:slug/posts', async (c) => {
   const denied = requireApiPermission(c, 'content.read');
   if (denied) return denied;
