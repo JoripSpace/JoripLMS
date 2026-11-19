@@ -139,6 +139,40 @@ test('forms admin enforces authentication, role and same-origin checks',async()=
     assert.equal((await worker.fetch(new Request('https://example.test/admin/forms',{headers:{Cookie:editor}}),env,ctx)).status,403);
     const page=await worker.fetch(new Request('https://example.test/admin/forms',{headers:{Cookie:admin}}),env,ctx);assert.equal(page.status,200);assert.ok((await page.text()).includes('행사 신청'));
     const mutation=await worker.fetch(new Request('https://example.test/api/admin/forms/form-a',{method:'PATCH',headers:{Cookie:admin,Origin:'https://untrusted.test','Content-Type':'application/json'},body:'{}'}),env,ctx);assert.equal(mutation.status,403);
+
+    const getEditor = async (path: string) => {
+      const response = await worker.fetch(new Request('https://example.test' + path, { headers: { Cookie: admin } }), env, ctx);
+      assert.equal(response.status, 200);
+      return (await response.text()).split('<template data-definition-template>')[0];
+    };
+    const existing = await getEditor('/admin/forms/form-a/edit');
+    assert.match(existing, /<h2>행사 신청<\/h2>/);
+    assert.match(existing, /양식 기본 정보/);
+    assert.match(existing, /신청자가 입력할 항목/);
+    assert.match(existing, /href=\/admin\/forms\/form-a\/submissions/);
+    assert.equal((existing.match(/data-definition-field>/g) ?? []).length, 2);
+    assert.match(existing, /name="field_key" value="email"/);
+    const newForm = await getEditor('/admin/forms/new');
+    assert.doesNotMatch(newForm, /data-definition-field>/);
+    assert.match(newForm, /data-definition-empty>/);
+
+    const change = await worker.fetch(new Request('https://example.test/api/admin/forms/form-a', {
+      method: 'PATCH',
+      headers: { Cookie: admin, Origin: 'https://example.test', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: '새 설명회', slug: 'neutral-event', kind: 'event', enabled: true, version: 1, consent_text: '동의 안내', capacity: '25',
+        fields: [
+          { key: 'email', label: '답변 받을 이메일', type: 'email', required: true, options: [] },
+          { key: 'field_1', label: '참여 유형', type: 'select', required: true, options: ['학생', '학부모'] },
+        ],
+      }),
+    }), env, ctx);
+    assert.equal(change.status, 200);
+    const updated = await getEditor('/admin/forms/form-a/edit');
+    assert.match(updated, /<h2>새 설명회<\/h2>/);
+    assert.match(updated, /name="field_key" value="email"/);
+    assert.match(updated, /학생\s+학부모/);
+    assert.equal(sqlite.prepare("SELECT capacity FROM forms WHERE id='form-a'").get()?.capacity, 25);
   }finally{close()}
 });
 test('one product can grant a package without duplicate course mappings',()=>{

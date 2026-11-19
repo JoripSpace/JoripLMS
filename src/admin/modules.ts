@@ -163,7 +163,7 @@ export const adminNavigation: AdminNavigationItem[] = [
     match: "/admin",
     moduleId: "dashboard",
   },
-  {id:"forms",label:"신청 양식·접수",href:"/admin/forms",match:"/admin/forms",moduleId:"forms"},
+  {id:"forms",label:"신청 접수",href:"/admin/forms",match:"/admin/forms",moduleId:"forms"},
   {
     id: "boards",
     label: "게시판",
@@ -225,7 +225,7 @@ export const adminNavigation: AdminNavigationItem[] = [
   },
   {
     id: "inquiries",
-    label: "문의",
+    label: "고객 문의",
     href: "/admin/inquiries",
     match: "/admin/inquiries",
     moduleId: "inquiries",
@@ -547,7 +547,7 @@ const moduleDependencies: Record<string, readonly string[]> = {
 };
 
 const moduleCatalog: Array<Omit<AdminModule, "enabled">> = [
-  {id:"forms",label:"신청 양식·접수",description:"상담·행사 양식, 신청자와 처리 이력",group:"customers",adminHref:"/admin/forms"},
+  {id:"forms",label:"신청 접수",description:"상담·행사 양식, 신청자와 처리 이력",group:"customers",adminHref:"/admin/forms"},
   {
     id: "dashboard",
     label: "대시보드",
