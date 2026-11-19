@@ -72,7 +72,7 @@ import {
   verifyPassword,
 } from './security.ts';
 import { auditFor, auditStatement } from './admin/audit.ts';
-import { requireApiPermission, requireModulePage, requirePagePermission } from './admin/access.ts';
+import { adminAuthHref, adminReturnTo, redirectToAdminAuth, requireApiPermission, requireModulePage, requirePagePermission } from './admin/access.ts';
 import { hasPermission, isSuperAdmin, permissionForModule, type AdminPermission, type AdminRole } from './admin/permissions.ts';
 import { adminNavigation, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage, normalizeModuleIds } from './admin/modules.ts';
 import { mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
@@ -321,8 +321,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-12';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-12';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-13';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-13';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -1028,8 +1028,8 @@ async function requireAdminPage(
   permission: AdminPermission,
 ) {
   const actor = c.get('adminActor') || await readAdminSession(c);
-  if (!actor) return c.redirect('/admin/login');
-  if (actor.setupCompleted !== 1) return c.redirect('/admin/onboarding');
+  if (!actor) return redirectToAdminAuth(c);
+  if (actor.setupCompleted !== 1) return redirectToAdminAuth(c, '/admin/onboarding');
   c.set('adminActor', actor);
   if (!hasPermission(actor.role, permission)) {
     return c.text('이 기능을 사용할 권한이 없습니다.', 403);
@@ -1039,11 +1039,13 @@ async function requireAdminPage(
 
 app.get('/admin/', (c) => c.redirect('/admin', 301));
 app.get('/admin/login', async (c) => {
-  if (c.get('adminActor') || await readAdminSession(c)) return c.redirect('/admin');
+  const returnTo = adminReturnTo(c.req.query('returnTo'));
+  const actor = c.get('adminActor') || await readAdminSession(c);
+  if (actor) return c.redirect(actor.setupCompleted === 1 ? returnTo : adminAuthHref('/admin/onboarding', returnTo));
   const configured = Boolean(
     await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first(),
   );
-  return c.html(adminLoginPage(configured));
+  return c.html(adminLoginPage(configured, returnTo));
 });
 app.get('/admin/setup', async (c) => {
   const configured = Boolean(await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first());
@@ -1051,11 +1053,12 @@ app.get('/admin/setup', async (c) => {
 });
 app.get('/admin/onboarding', async (c) => {
   const actor = c.get('adminActor') || await readAdminSession(c);
-  if (!actor) return c.redirect('/admin/login');
+  const returnTo = adminReturnTo(c.req.query('returnTo'));
+  if (!actor) return c.redirect(adminAuthHref('/admin/login', returnTo));
   const account = await c.env.DB.prepare('SELECT display_name FROM admin_accounts WHERE username=?')
     .bind(actor.username).first<{ display_name: string }>();
-  if (!account || actor.setupCompleted) return c.redirect('/admin');
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminOnboardingPage(c.get('enabledModuleIds'), account.display_name, isSuperAdmin(actor.role))));
+  if (!account || actor.setupCompleted) return c.redirect(returnTo);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminOnboardingPage(c.get('enabledModuleIds'), account.display_name, isSuperAdmin(actor.role), returnTo)));
 });
 app.get('/admin', async (c) => {
   const denied = await requireAdminPage(c, 'dashboard.read');
@@ -1484,7 +1487,10 @@ app.post('/api/admin/login', async (c) => {
   }
   await c.env.DB.prepare('UPDATE admin_accounts SET last_login_at=? WHERE username=?').bind(Date.now(), account.username).run();
   await issueAdminSession(c, account.username);
-  return c.json({ ok: true, onboardingRequired: account.setup_completed !== 1 });
+  const onboardingRequired = account.setup_completed !== 1;
+  const returnTo = adminReturnTo(data.returnTo);
+  const redirectTo = onboardingRequired ? adminAuthHref('/admin/onboarding', returnTo) : returnTo;
+  return c.json({ ok: true, onboardingRequired, redirectTo });
 });
 
 app.post('/api/admin/setup', async (c) => {
@@ -1670,7 +1676,7 @@ app.post('/api/admin/onboarding', async (c) => {
     ...(isSuperAdmin(actor.role) ? [c.env.DB.prepare("INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(JSON.stringify(selected), Date.now())] : []),
     auditFor(c, 'admin.onboarding.complete', 'admin', actor.username, { modules: selected }),
   ]);
-  return c.json({ ok: true });
+  return c.json({ ok: true, redirectTo: adminReturnTo(data.returnTo) });
 });
 app.post('/api/admin/boards', async (c) => {
   const denied = requireApiPermission(c, 'content.manage');

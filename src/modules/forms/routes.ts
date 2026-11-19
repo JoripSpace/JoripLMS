@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { html } from 'hono/html';
 import { bodyLimit } from 'hono/body-limit';
 import { adminLayout, adminListHeading, adminListFilters, adminSearchField, pagination, formatDate } from '../../admin/ui.ts';
-import { requireEnabledModule, requireModulePage, requireApiPermission } from '../../admin/access.ts';
+import { redirectToAdminAuth, requireEnabledModule, requireModulePage, requireApiPermission } from '../../admin/access.ts';
 import { auditFor } from '../../admin/audit.ts';
 import { requireAdmin, consumeRateLimit, rateLimitKey, isSameOrigin, decryptJson, randomHex } from '../../security.ts';
 import { readJson } from '../../lib/validation.ts';
@@ -63,7 +63,7 @@ export function registerApplicationForms(app:Hono<AppEnv>){
   app.use('/api/admin/forms*',bodyLimit({maxSize:64000}));
   app.use('/api/admin/forms*',requireAdmin);
   app.use('/api/admin/forms*',async(c,next)=>{const denied=requireEnabledModule(c,'forms');if(denied)return denied;if(!c.get('adminActor').setupCompleted)return c.json({error:'onboarding_required'},403);await next();});
-  app.use('/admin/forms*',async(c,next)=>{const denied=await requireModulePage(c,'forms');if(denied)return denied;if(!c.get('adminActor').setupCompleted)return c.redirect('/admin/onboarding');await next();});
+  app.use('/admin/forms*',async(c,next)=>{const denied=await requireModulePage(c,'forms');if(denied)return denied;if(!c.get('adminActor').setupCompleted)return redirectToAdminAuth(c, '/admin/onboarding');await next();});
   app.get('/admin/forms',async c=>{
     const denied=await requireModulePage(c,'forms');if(denied)return denied;
     const q=(c.req.query('q')||'').trim().slice(0,100),page=Math.max(1,parseInt(c.req.query('page')||'1',10)||1),size=30;
