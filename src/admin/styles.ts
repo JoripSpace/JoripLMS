@@ -201,17 +201,17 @@ export const ADMIN_THEME = String.raw`
 /* 표는 식별 정보 → 판단 정보 → 다음 행동 순서. */
 .admin-body .admin-table-wrap{width:100%;max-width:100%;min-width:0;overflow-x:auto;border:1px solid var(--admin-line);border-radius:10px;background:#fff;overscroll-behavior-inline:contain}
 .admin-body .admin-table{width:100%;min-width:720px;border-collapse:collapse;table-layout:auto}
-.admin-body .admin-table th,.admin-body .admin-table td{min-width:0;padding:14px 16px;border-bottom:1px solid var(--admin-line-soft);text-align:left;vertical-align:middle;overflow-wrap:anywhere}
+.admin-body .admin-table th,.admin-body .admin-table td{min-width:0;padding:14px 16px;border-bottom:1px solid var(--admin-line-soft);text-align:center;vertical-align:middle;overflow-wrap:anywhere}
 .admin-body .admin-table th{background:#fbfcfd;color:#697584;font-size:13px;font-weight:700;line-height:20px;white-space:nowrap}
 .admin-body .admin-table td{color:#4f5d6c;font-size:14px;line-height:21px}
 .admin-body .admin-table tbody tr:last-child td{border-bottom:0}
 .admin-body .admin-table tbody tr:hover{background:#fbfdff}
-.admin-body .admin-table .table-title{display:grid;gap:4px;min-width:0;max-width:520px}
+.admin-body .admin-table .table-title{display:grid;gap:4px;min-width:0;max-width:520px;margin-inline:auto}
 .admin-body .admin-table .table-title strong{min-width:0;color:var(--admin-ink);font-size:15px;font-weight:700;line-height:21px;overflow-wrap:anywhere}
 .admin-body .admin-table .table-title small,.admin-body .admin-table .code-small{min-width:0;color:var(--admin-muted);font-size:13px;line-height:19px;overflow-wrap:anywhere}
 .admin-body .admin-table .table-action{display:inline-flex;align-items:center;justify-content:center;min-height:32px;color:#52606d;font-size:14px;font-weight:650;line-height:20px;white-space:nowrap}
 .admin-body .admin-table .table-action:hover{text-decoration:underline;text-underline-offset:3px}
-.admin-body .admin-table .table-row-actions{display:inline-flex;align-items:center;justify-content:flex-start;gap:10px;min-width:max-content;flex-wrap:nowrap;white-space:nowrap}
+.admin-body .admin-table .table-row-actions{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-width:max-content;flex-wrap:nowrap;white-space:nowrap}
 .admin-body .admin-table .table-row-actions>*{flex:0 0 auto}
 .admin-body .admin-members-table th:last-child,.admin-body .admin-members-table td:last-child{width:160px;min-width:160px}
 .admin-body .admin-table .admin-row-check{width:16px;height:16px;accent-color:var(--admin-accent)}
@@ -623,7 +623,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .history-list span,.admin-body .history-list small{color:var(--admin-muted);font-size:13px;line-height:19px;overflow-wrap:anywhere}
 .admin-body .inline-admin-form{display:flex;align-items:center;gap:8px}
 .admin-body .inline-admin-form select{height:36px;padding:0 30px 0 10px;border:1px solid var(--admin-line);border-radius:7px;background:#fff}
-.admin-body .admin-post-status-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.admin-body .admin-post-status-controls{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
 .admin-body .admin-post-status-form{margin:0;gap:6px}
 .admin-body .admin-post-status-form select{height:32px;min-height:32px;min-width:104px;padding-right:26px}
 .admin-body .admin-post-status-form .button{height:32px;min-height:32px}
@@ -921,15 +921,15 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-table .table-title strong{color:#101828;font-size:var(--admin-type-body);font-weight:750}
 .admin-body .admin-table .table-action{color:#52606d;font-weight:650}
 .admin-body .admin-table .table-action:hover{color:var(--admin-accent);text-decoration:none}
-.admin-body .admin-table button.table-action{padding:0;border:0;background:none;font:inherit;font-size:14px;font-weight:650;cursor:pointer}
+.admin-body .admin-table button.table-action{font:inherit;font-size:14px;font-weight:650;cursor:pointer}
 .admin-body .admin-table .table-action.danger{color:var(--admin-danger)}
 .admin-body .admin-table .table-action.danger:hover{color:var(--admin-danger);text-decoration:underline;text-underline-offset:3px}
 .admin-body .admin-board-table{table-layout:fixed}
 .admin-body .admin-board-table th:nth-child(1),.admin-body .admin-board-table td:nth-child(1){width:auto}
-.admin-body .admin-board-table th:nth-child(2),.admin-body .admin-board-table td:nth-child(2){width:140px;text-align:right}
-.admin-body .admin-board-table th:nth-child(3),.admin-body .admin-board-table td:nth-child(3){width:96px;text-align:right}
+.admin-body .admin-board-table th:nth-child(2),.admin-body .admin-board-table td:nth-child(2){width:140px}
+.admin-body .admin-board-table th:nth-child(3),.admin-body .admin-board-table td:nth-child(3){width:96px}
 .admin-body .admin-board-table .table-title{max-width:none;gap:6px}
-.admin-body .board-title-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.admin-body .board-title-line{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;min-width:0}
 .admin-body .admin-board-table .board-slug{padding:2px 7px;border-radius:6px;background:#f1f3f6;color:#778190;font-family:inherit;font-size:12px;font-weight:650;line-height:18px}
 .admin-body .admin-board-table .board-description{display:block;overflow:hidden;color:var(--admin-muted);font-size:13px;line-height:20px;text-overflow:ellipsis;white-space:nowrap}
 .admin-body .board-disabled-state{display:inline-flex;align-items:center;min-height:22px;padding:0 7px;border-radius:6px;background:#f0f2f4;color:#66717d;font-size:12px;font-weight:700;line-height:18px}

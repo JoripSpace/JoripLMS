@@ -35,13 +35,16 @@ export const CMS_THEME = String.raw`
 .admin-body .admin-table th{background:#f3f6f5;color:#47616a;font-weight:650}
 .admin-body .admin-table td{padding-top:12px;padding-bottom:12px}
 .admin-body .admin-table tbody tr:hover{background:#f8fbf9}
-.admin-body .admin-table .admin-number{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.admin-body .admin-table .admin-number{font-variant-numeric:tabular-nums;white-space:nowrap}
 .admin-body .admin-catalog-table .table-title small{overflow-wrap:anywhere}
 .admin-body .admin-catalog-sku{margin-inline-start:8px}
 .admin-body .admin-catalog-table th:first-child{width:51%}
-.admin-body .admin-table .table-row-actions .table-action{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:0 8px;border-radius:5px}
-.admin-body .admin-table .table-row-actions .table-action:hover,.admin-body .admin-table .table-row-actions .table-action:focus-visible{background:var(--admin-accent-soft)}
-.admin-body .admin-table .table-row-actions .table-action.danger:hover,.admin-body .admin-table .table-row-actions .table-action.danger:focus-visible{background:#fbeeee}
+.admin-body .admin-table .table-action{min-width:44px;min-height:34px;padding:0 10px;border:1px solid var(--admin-line);border-radius:6px;color:var(--admin-accent-strong)}
+.admin-body .admin-table :is(.table-action,.button.ghost){background:var(--admin-accent-soft)}
+.admin-body .admin-table :is(.table-action,.button.ghost):not(:disabled):hover{background:#deebe6;text-decoration:none}
+.admin-body .admin-table :is(.table-action.danger,.button.danger-text){border-color:#efd2d1;background:var(--admin-danger-soft);color:var(--admin-danger)}
+.admin-body .admin-table :is(.table-action.danger,.button.danger-text):not(:disabled):hover{background:#f6e0df;color:var(--admin-danger)}
+.admin-body .admin-table :is(.table-action,.button):focus-visible{outline:2px solid var(--admin-accent);outline-offset:2px}
 .admin-body .admin-list-panel>.admin-content-tabs{margin-bottom:0}
 .admin-body .admin-catalog-tabs{gap:20px;padding-inline:16px}
 .admin-body .admin-catalog-tabs .content-tab{min-height:44px;padding-inline:0;border-bottom-width:3px}
@@ -59,7 +62,7 @@ export const CMS_THEME = String.raw`
 .admin-body .post-order-controls input{width:68px;min-height:32px;padding:4px 7px;border:1px solid var(--admin-line);border-radius:5px;font-variant-numeric:tabular-nums}
 .admin-body :is(.admin-order-toggle,.post-order-controls input,.post-order-controls button):focus-visible{outline:2px solid var(--admin-accent);outline-offset:2px}
 @media(min-width:1000px){
- .admin-body .admin-order-title:has(.post-order-controls:not([hidden])){display:flex;align-items:center;gap:12px}
+ .admin-body .admin-order-title:has(.post-order-controls:not([hidden])){display:flex;align-items:center;justify-content:center;gap:12px}
  .admin-body .admin-order-title .post-order-controls:not([hidden]){flex:0 0 auto;margin:0}
  .admin-body .admin-order-title .table-title{min-width:0}
 }
@@ -122,7 +125,7 @@ export const CMS_THEME = String.raw`
  .admin-body .admin-list-panel>.panel-heading{padding-inline:12px}
  .admin-body .admin-catalog-tabs{gap:16px;padding-inline:12px}
  .admin-body .admin-list-panel .admin-catalog-table tr{padding-inline:12px}
- .admin-body .admin-table .table-row-actions .table-action{min-height:44px}
+ .admin-body .admin-table :is(.table-action,.button.small){min-height:44px}
  .admin-body .admin-list-filters :is(input,select,.button.small,.admin-filter-reset),.admin-body .post-order-controls input{min-height:44px}
  .admin-body .post-order-controls button{min-width:44px;min-height:44px}
 }
