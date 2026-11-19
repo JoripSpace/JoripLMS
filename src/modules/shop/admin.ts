@@ -98,6 +98,8 @@ type OrderRow = {
   total_amount: number;
   created_at: number;
   item_count: number;
+  item_preview?: string;
+  requires_shipping?: number;
   user_email?: string | null;
   provider: string;
   payment_status: string;
@@ -245,6 +247,7 @@ type ShopFilters = {
   catalogType?: string;
   learningEnabled?: boolean;
   canManageShop?: boolean;
+  canFulfillOrders?: boolean;
   canManageCourses?: boolean;
   search?: string;
   status?: string;
@@ -304,6 +307,31 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
   </div>`;
 }
 
+const orderSearchClause = `(instr(o.order_number,?)>0 OR instr(COALESCE(u.email,''),?)>0
+  OR EXISTS (SELECT 1 FROM order_items searched WHERE searched.order_id=o.id AND instr(searched.product_name,?)>0))`;
+
+function orderListStatus(item: OrderRow) {
+  if (item.refund_pending_amount > 0) return { label: '환불 처리 중', tone: 'pending' };
+  if (item.workflow_status === 'pending_payment' && item.provider === 'manual' && item.payment_status === 'requested') {
+    return { label: '입금 대기', tone: 'pending' };
+  }
+  const tone = ['paid', 'preparing', 'ready_to_ship', 'shipped', 'delivered', 'completed'].includes(item.workflow_status) ? 'on' : 'off';
+  return { label: orderStatusLabels[item.workflow_status], tone };
+}
+
+function orderListAction(item: OrderRow, href: string) {
+  if (!item.requires_shipping) return '';
+  if (item.workflow_status === 'preparing' || item.workflow_status === 'ready_to_ship') {
+    return html`<a class="table-action" href=${href + '#order-fulfillment'}>운송장 등록</a>`;
+  }
+  const action = item.workflow_status === 'paid' ? { status: 'preparing', label: '상품 준비 시작' }
+    : item.workflow_status === 'shipped' ? { status: 'completed', label: '배송 완료' } : null;
+  return action ? html`<form data-order-transition data-id="${item.id}">
+    <input type="hidden" name="status" value=${action.status} />
+    <button class="table-action" type="submit" aria-label="${item.order_number + ' ' + action.label}">${action.label}</button>
+  </form>` : '';
+}
+
 function orderListUrl(filters: Pick<ShopFilters, "status" | "group">) {
   const query = new URLSearchParams();
   if (filters.group) query.set("group", filters.group);
@@ -356,7 +384,7 @@ export function shopPage(
   const statusOptions = filters.group
     ? orderStatusGroups[filters.group]
     : [];
-  const orderFilters = adminListFilters('/admin/shop/orders', adminSearchField('shop-order-search', filters.search ?? '', '주문번호 또는 구매자 이메일', '주문 검색'), html`
+  const orderFilters = adminListFilters('/admin/shop/orders', adminSearchField('shop-order-search', filters.search ?? '', '상품명, 주문번호 또는 구매자 이메일', '주문 검색'), html`
     ${filters.group ? html`<input type="hidden" name="group" value=${filters.group} />` : ""}
     <select name="status" aria-label="주문 상태">
       <option value="">${filters.group ? "묶음 전체" : "전체 상태"}</option>
@@ -436,56 +464,37 @@ export function shopPage(
   </form>`;
   const orderTable = orders.length
     ? html`<div class="admin-table-wrap">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>
-                <input
-                  class="admin-row-check"
-                  type="checkbox"
-                  data-admin-select-all
-                  aria-label="전체 선택"
-                />
-              </th>
-              <th>주문번호</th>
-              <th>구매자</th>
-              <th>상태</th>
-              <th>상품 수</th>
-              <th>결제 금액</th>
-              <th>주문일</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${orders.map(
-              (item) =>
-                html`<tr>
-                  <td data-label="선택">
-                    <input
-                      class="admin-row-check"
-                      type="checkbox"
-                      value="${item.id}"
-                      data-admin-row-select
-                      aria-label="주문 선택"
-                    />
-                  </td>
-                  <td data-label="주문번호">
-                    <a
-                      class="table-title"
-                      href="${`/admin/shop/orders/${item.id}`}"
-                      ><strong>${item.order_number}</strong></a
-                    >
-                  </td>
-                  <td data-label="구매자">${item.user_email ?? "탈퇴 회원"}</td>
-                  <td data-label="상태">
-                    <span class="publish-state ${["paid", "preparing", "shipped", "completed"].includes(item.workflow_status) ? "on" : "off"}">${orderStatusLabels[item.workflow_status]}</span>
-                    <small>${paymentStatusLabel(item.provider, item.payment_status, item.refund_pending_amount)}</small>
-                  </td>
-                  <td data-label="상품 수">${item.item_count}</td>
-                  <td data-label="결제 금액">${won(item.total_amount)}</td>
-                  <td data-label="주문일">${formatDate(item.created_at)}</td>
-                </tr>`,
-            )}
-          </tbody>
+        <table class="admin-table admin-orders-table">
+          <thead><tr>
+            ${filters.canFulfillOrders ? html`<th><input class="admin-row-check" type="checkbox" data-admin-select-all aria-label="전체 선택" /></th>` : ''}
+            <th>주문 상품</th><th>구매자</th><th>주문 상태</th><th>결제 금액</th><th>주문일</th>
+          </tr></thead>
+          <tbody>${orders.map(item => {
+            const href = '/admin/shop/orders/' + encodeURIComponent(item.id);
+            const items = JSON.parse(item.item_preview ?? '[]') as Pick<OrderItemRow, 'product_name' | 'quantity'>[];
+            const remaining = item.item_count - items.length;
+            const status = orderListStatus(item);
+            return html`<tr>
+              ${filters.canFulfillOrders ? html`<td data-label="선택"><input class="admin-row-check" type="checkbox" value="${item.id}" data-admin-row-select aria-label="${item.order_number + ' 선택'}" /></td>` : ''}
+              <td data-label="주문 상품">
+                <a class="table-title" href="${href}">
+                  ${items.length ? items.map(product => html`<strong>${product.product_name} <span class="muted">× ${product.quantity}</span></strong>`)
+                    : html`<strong>상품 정보 없음</strong>`}
+                  ${remaining > 0 ? html`<small>외 ${remaining}개 상품</small>` : ''}
+                  <small class="order-list-number">${item.order_number}</small>
+                </a>
+              </td>
+              <td data-label="구매자">${item.user_email ?? "탈퇴 회원"}</td>
+              <td data-label="주문 상태">
+                <div class="order-list-state">
+                  <span class="publish-state ${status.tone}">${status.label}</span>
+                  ${filters.canFulfillOrders ? orderListAction(item, href) : ''}
+                </div>
+              </td>
+              <td data-label="결제 금액" class="admin-number">${won(item.total_amount)}</td>
+              <td data-label="주문일">${formatDate(item.created_at)}</td>
+            </tr>`;
+          })}</tbody>
         </table>
       </div>`
     : html`<div class="empty admin-empty">
@@ -509,7 +518,7 @@ export function shopPage(
         ${canReorder ? html`data-admin-order-scope=${catalogListUrl}` : ''}
       >
         ${selected === "orders"
-          ? html`${orderGroupFilterTabs(filters)}${orderFilters}${orderBulk}`
+          ? html`${orderGroupFilterTabs(filters)}${orderFilters}${filters.canFulfillOrders ? orderBulk : ''}`
           : html`${catalogControls(filters,canReorder?adminOrderToggle():'')}
             ${canReorder ? adminOrderHelp('관리자 상품 목록에 적용됩니다.') : ''}`}${selected === "products"
           ? productTable
@@ -930,7 +939,7 @@ function orderDetailPage(
 ) {
   const needsShipping=items.some(row=>row.requires_shipping!==0);
   const canPrepare = needsShipping && item.workflow_status === "paid";
-  const canShip = needsShipping && item.workflow_status === "preparing";
+  const canShip = needsShipping && ["preparing", "ready_to_ship"].includes(item.workflow_status);
   const canComplete = needsShipping && item.workflow_status === "shipped";
   const canCancel = item.workflow_status === "pending_payment";
   const refundable =
@@ -1118,7 +1127,7 @@ function orderDetailPage(
                 </form>
               </section>`
             : ""}
-          <section class="panel">
+          <section class="panel" id="order-fulfillment">
             <div class="panel-heading"><h3>${needsShipping?'배송 처리':'수강 권한'}</h3></div>
             ${canPrepare
               ? html`<form data-order-transition data-id="${item.id}">
@@ -1508,10 +1517,8 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       const clauses: string[] = [],
         values: Array<string | number> = [];
       if (search) {
-        clauses.push(
-          "(instr(o.order_number,?)>0 OR instr(COALESCE(u.email,''),?)>0)",
-        );
-        values.push(search, search);
+        clauses.push(orderSearchClause);
+        values.push(search, search, search);
       }
       if (selectedStatuses.length) {
         clauses.push(`o.workflow_status IN (${selectedStatuses.map(() => '?').join(',')})`);
@@ -1528,11 +1535,15 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
       const [items, count] = await Promise.all([
         c.env.DB.prepare(
-          `SELECT o.id,o.order_number,o.workflow_status,o.total_amount,o.created_at,u.email user_email,COUNT(i.id) item_count,
+          `SELECT o.id,o.order_number,o.workflow_status,o.total_amount,o.created_at,u.email user_email,
+            (SELECT COUNT(*) FROM order_items i WHERE i.order_id=o.id) item_count,
+            (SELECT json_group_array(json_object('product_name',summary.product_name,'quantity',summary.quantity))
+              FROM (SELECT product_name,quantity FROM order_items WHERE order_id=o.id ORDER BY rowid LIMIT 3) summary) item_preview,
+            EXISTS(SELECT 1 FROM order_items i WHERE i.order_id=o.id AND i.requires_shipping=1) requires_shipping,
             (SELECT p.provider FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) provider,
             (SELECT p.status FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) payment_status,
             (SELECT p.refund_pending_amount FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) refund_pending_amount
-           FROM orders o LEFT JOIN users u ON u.id=o.user_id LEFT JOIN order_items i ON i.order_id=o.id${where} GROUP BY o.id ORDER BY o.created_at DESC LIMIT ? OFFSET ?`,
+           FROM orders o LEFT JOIN users u ON u.id=o.user_id ${where} ORDER BY o.created_at DESC,o.id DESC LIMIT ? OFFSET ?`,
         )
           .bind(...values, pageSize, offset)
           .all<OrderRow>(),
@@ -1551,7 +1562,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
           Number(count?.count || 0),
           pageSize,
           false,
-          { search, status, group, from, to },
+          { search, status, group, from, to, canFulfillOrders: hasPermission(c.get("adminActor").role, "orders.fulfill") },
         ),
       );
     }
@@ -1632,10 +1643,8 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       values: Array<string | number> = [];
     const selectedStatuses = resolveOrderStatusFilter(requestedStatus, requestedGroup).statuses;
     if (search) {
-      clauses.push(
-        "(instr(o.order_number,?)>0 OR instr(COALESCE(u.email,''),?)>0)",
-      );
-      values.push(search, search);
+      clauses.push(orderSearchClause);
+      values.push(search, search, search);
     }
     if (selectedStatuses.length) {
       clauses.push(`o.workflow_status IN (${selectedStatuses.map(() => '?').join(',')})`);

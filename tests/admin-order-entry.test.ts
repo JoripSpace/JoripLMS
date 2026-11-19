@@ -88,5 +88,39 @@ test('manual order page renders steps, member APIs, and preserves input on failu
     const selectedPage=await (await request(`/admin/shop/orders/new?userId=${user}`,{headers:{cookie:admin}})).text();
     assert.ok(selectedPage.includes('이용 중인 수강권 1건'));
     assert.ok(selectedPage.includes(`data-course-id="${course}"`));
+
+    const shippingOrder = 'f'.repeat(32);
+    sqlite.prepare(`INSERT INTO orders(id,order_number,user_id,workflow_status,status,total_amount,created_at,updated_at)
+      VALUES(?,'ORD-SHIP',?,'paid','paid',25000,2,2)`).run(shippingOrder, user);
+    const addItem = sqlite.prepare(`INSERT INTO order_items(id,order_id,product_name,unit_price,quantity,requires_shipping)
+      VALUES(?,?,?,100,?,1)`);
+    for (const [index, title] of ['수학 워크북', '기출 해설집', '모의고사', '추가 상품'].entries()) {
+      addItem.run('shipping-' + index, shippingOrder, title, index + 1);
+    }
+    const searchOrder = async (query: string, session = admin) => {
+      const response = await request('/admin/shop/orders?q=' + encodeURIComponent(query), { headers: { cookie: session } });
+      assert.equal(response.status, 200);
+      return response.text();
+    };
+    const digitalOrder = sqlite.prepare("SELECT order_number FROM orders WHERE id<>?").get(shippingOrder)?.order_number;
+    const digitalOrderHtml = await searchOrder('영어 VOD');
+    assert.match(digitalOrderHtml, /<strong>영어 VOD <span class="muted">× 1<\/span><\/strong>/);
+    assert.ok(digitalOrderHtml.includes(`<small class="order-list-number">${digitalOrder}</small>`));
+    assert.equal((digitalOrderHtml.match(/>결제 완료<\/span>/g) ?? []).length, 1);
+    assert.doesNotMatch(digitalOrderHtml, /data-order-transition/);
+
+    const shippingHtml = await searchOrder('추가 상품');
+    assert.match(shippingHtml, /수학 워크북 <span class="muted">× 1/);
+    assert.match(shippingHtml, /기출 해설집 <span class="muted">× 2/);
+    assert.match(shippingHtml, /외 1개 상품/);
+    assert.match(shippingHtml, /data-order-transition[^]*?name="status" value=preparing/);
+    assert.doesNotMatch(await searchOrder('수학 워크북', viewer), /data-order-transition|data-admin-select-all/);
+
+    const moved = await request('/api/admin/shop/orders/' + shippingOrder + '/transition', {
+      method: 'POST', headers: { cookie: admin, origin: 'https://example.test', 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'preparing' }),
+    });
+    assert.equal(moved.status, 200, await moved.clone().text());
+    assert.match(await searchOrder('수학 워크북'), /#order-fulfillment>운송장 등록/);
   }finally{close();}
 });

@@ -1778,4 +1778,9 @@ export const ADMIN_THEME = String.raw`
   .admin-body .board-order-actions{grid-column:3;flex-wrap:wrap}
   .admin-body .board-order-actions>.button{min-height:40px}
 }
+
+.admin-body .admin-orders-table .table-title strong>span{font-size:13px;font-weight:600;white-space:nowrap}
+.admin-body .admin-orders-table .order-list-number{margin-top:2px;font-size:12px}
+.admin-body .admin-orders-table .order-list-state{display:inline-flex;align-items:center;flex-direction:column;gap:5px}
+.admin-body #order-fulfillment{scroll-margin-block-start:24px}
 `;
