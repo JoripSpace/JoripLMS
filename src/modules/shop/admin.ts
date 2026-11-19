@@ -467,7 +467,7 @@ export function shopPage(
         <table class="admin-table admin-orders-table">
           <thead><tr>
             ${filters.canFulfillOrders ? html`<th><input class="admin-row-check" type="checkbox" data-admin-select-all aria-label="전체 선택" /></th>` : ''}
-            <th>주문 상품</th><th>구매자</th><th>주문 상태</th><th>결제 금액</th><th>주문일</th>
+            <th class="order-list-product">주문 상품</th><th>구매자</th><th>주문 상태</th><th class="order-list-amount">결제 금액</th><th>주문일</th>
           </tr></thead>
           <tbody>${orders.map(item => {
             const href = '/admin/shop/orders/' + encodeURIComponent(item.id);
@@ -476,7 +476,7 @@ export function shopPage(
             const status = orderListStatus(item);
             return html`<tr>
               ${filters.canFulfillOrders ? html`<td data-label="선택"><input class="admin-row-check" type="checkbox" value="${item.id}" data-admin-row-select aria-label="${item.order_number + ' 선택'}" /></td>` : ''}
-              <td data-label="주문 상품">
+              <td data-label="주문 상품" class="order-list-product">
                 <a class="table-title" href="${href}">
                   ${items.length ? items.map(product => html`<strong>${product.product_name} <span class="muted">× ${product.quantity}</span></strong>`)
                     : html`<strong>상품 정보 없음</strong>`}
@@ -491,7 +491,7 @@ export function shopPage(
                   ${filters.canFulfillOrders ? orderListAction(item, href) : ''}
                 </div>
               </td>
-              <td data-label="결제 금액" class="admin-number">${won(item.total_amount)}</td>
+              <td data-label="결제 금액" class="admin-number order-list-amount">${won(item.total_amount)}</td>
               <td data-label="주문일">${formatDate(item.created_at)}</td>
             </tr>`;
           })}</tbody>
