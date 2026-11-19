@@ -1040,7 +1040,7 @@ export function adminModulesPage(enabledIds: ReadonlySet<string> = new Set(admin
           ${moduleConfigRow('modules', module.id, module.label, enabledIds.has(module.id), module.description, module.adminHref)}
           ${module.id === 'shop' ? configurableProductMenus.map(kind => moduleConfigRow(
             'productMenuTypes', kind.key, kind.label, productMenuTypes.includes(kind.key),
-            undefined, enabledIds.has('shop') ? productCatalogHref(kind.key) : undefined,
+            kind.description, enabledIds.has('shop') ? productCatalogHref(kind.key) : undefined,
           )) : ''}
         `)}
       </div>

@@ -177,6 +177,13 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const shop = rows.indexOf('shop');
     assert.ok(shop >= 0);
     assert.deepEqual(rows.slice(shop, shop + 5), ['shop', 'physical', 'digital', 'service', 'lms']);
+    for (const [label, description] of [
+      ['배송 상품', '배송이 필요한 상품'],
+      ['다운로드 상품', '구매 후 내려받는 파일'],
+      ['서비스', '배송 없이 제공하는 서비스'],
+    ]) {
+      assert.match(configurationForm, new RegExp(`<strong>${label}</strong>\\s*<small>[^<]*${description}</small>`));
+    }
     assert.match(preferences, /name="productMenuTypes" value="digital" checked/);
     assert.doesNotMatch(preferences, /name="productMenuTypes" value="physical" checked/);
     assert.equal((await post('/api/admin/modules', { modules: visibleModules, productMenuTypes: ['unknown'] })).status, 400);
