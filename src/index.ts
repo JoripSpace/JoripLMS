@@ -1,4 +1,5 @@
 import { postSlugValue } from './lib/validation.ts';
+import { accountCaptchaModes, accountCaptchaStrengths } from './modules/users/captcha-settings.ts';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
@@ -89,7 +90,7 @@ import {
   testInquirySmtpConnection,
 } from './platform/email.ts';
 import { registerUserAdminApi, registerUserAdminPages } from './modules/users/admin.ts';
-import { registerUserPublicRoutes } from './modules/users/public.ts';
+import { accountCaptchaStyleHash, registerUserPublicRoutes } from './modules/users/public.ts';
 import { registerShopAdminApi, registerShopAdminCmsPages, registerShopAdminPages } from './modules/shop/admin.ts';
 import { registerShopOperationsApi, registerShopOperationsPages } from './modules/shop/operations-admin.ts';
 import { registerShopPublicRoutes } from './modules/shop/public.ts';
@@ -296,15 +297,15 @@ app.use('*', async (c, next) => {
   c.header('X-Frame-Options', 'DENY');
   const fontSources = path.startsWith('/admin') ? "'self' https://cdn.jsdelivr.net" : "'self'";
   const tossCheckout = path.startsWith('/shop/payments/toss/');
-  const altchaRegistrationPage = path === '/account/register';
+  const altchaAccountPage = path === '/account/login' || path === '/account/register';
   const scriptSources = [
     "'self'",
-    altchaRegistrationPage ? 'https://cdn.jsdelivr.net' : '',
+    altchaAccountPage ? 'https://cdn.jsdelivr.net' : '',
     tossCheckout ? 'https://js.tosspayments.com' : '',
   ].filter(Boolean).join(' ');
   c.header(
     'Content-Security-Policy',
-    `default-src 'self'; img-src 'self' data:; font-src ${fontSources}; style-src 'self' 'nonce-${adminStyleNonce}'; script-src ${scriptSources}; ${altchaRegistrationPage ? "worker-src 'self' blob:; " : ''}connect-src 'self'${tossCheckout ? ' https://api.tosspayments.com https://*.tosspayments.com' : ''}; frame-src ${tossCheckout ? 'https://*.tosspayments.com' : "'none'"}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
+    `default-src 'self'; img-src 'self' data:; font-src ${fontSources}; style-src 'self' 'nonce-${adminStyleNonce}'${altchaAccountPage ? ` '${accountCaptchaStyleHash}'` : ''}; script-src ${scriptSources}; ${altchaAccountPage ? "worker-src 'self' blob:; " : ''}connect-src 'self'${tossCheckout ? ' https://api.tosspayments.com https://*.tosspayments.com' : ''}; frame-src ${tossCheckout ? 'https://*.tosspayments.com' : "'none'"}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
   );
   if (path.startsWith('/admin') || path.startsWith('/api/admin') || path.startsWith('/api/inquiries')) {
     c.header('Cache-Control', 'private, no-store');
@@ -1436,12 +1437,14 @@ app.get('/admin/settings/:section?', async (c) => {
   const section = adminSettingsSections.find(section => section.id === (sectionId || 'general'));
   if (!section || (sectionId && section.id === 'general')) return c.notFound();
   if (section.id === 'media' && !c.get('enabledModuleIds').has('media')) return c.notFound();
+  if (section.id === 'captcha' && !c.get('enabledModuleIds').has('users')) return c.notFound();
   const currentSettings = await settings(c.env.DB, [
     'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
     'registration_enabled', 'registration_message', 'registration_email_verification_required', 'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',
     'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif',
     'media_duplicate_policy',
+    'account_captcha_mode', 'account_captcha_strength',
   ]);
   return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminSettingsPage(currentSettings, section)));
 });
@@ -2999,11 +3002,20 @@ app.post('/api/admin/settings', async (c) => {
     'privacy_title', 'privacy_version', 'privacy_content',
     'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif',
     'media_duplicate_policy',
+    'account_captcha_mode', 'account_captcha_strength',
   ];
   const fields = allowed.filter((key) => Object.prototype.hasOwnProperty.call(data, key));
   if (!fields.length) return c.json({ ok: true });
   const current = await settings(c.env.DB, allowed);
   const values: Record<string, string> = {};
+  for (const [key, options] of Object.entries({ account_captcha_mode: accountCaptchaModes, account_captcha_strength: accountCaptchaStrengths })) {
+    if (!fields.includes(key)) continue;
+    const value = data[key];
+    if (typeof value !== 'string' || !Object.hasOwn(options, value)) {
+      return c.json({ error: 'invalid_input', message: 'ALTCHA 검증 방식과 강도를 확인해 주세요.' }, 400);
+    }
+    values[key] = value;
+  }
   const email = fields.includes('email') ? optionalText(data.email, 254) : '';
   if (email === null || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
     return c.json({ error: 'invalid_email', message: '이메일 형식을 확인해 주세요.' }, 400);

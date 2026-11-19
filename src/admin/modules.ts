@@ -81,6 +81,7 @@ export const adminSettingsSections = [
   { id: "general", label: "기본 설정", href: "/admin/settings", description: "연락처와 상담 운영 정보" },
   { id: "contact", label: "상담 채널", href: "/admin/settings/contact", description: "카카오톡과 방문 안내" },
   { id: "media", label: "미디어 설정", href: "/admin/settings/media", description: "업로드 형식, 최적화와 파일 제한" },
+  { id: "captcha", label: "봇 방지", href: "/admin/settings/captcha", description: "회원 로그인과 회원가입의 ALTCHA 검증을 설정합니다." },
 ] as const;
 
 export type AdminNavigationItem = {
@@ -537,7 +538,7 @@ export const adminNavigation: AdminNavigationItem[] = [
         label,
         href,
         match: href,
-        moduleId: id === "media" ? "media" : "settings",
+        moduleId: id === "media" ? "media" : id === "captcha" ? "users" : "settings",
         exact: true,
       })),
       { label: "운영 상태", href: "/admin/operations", match: "/admin/operations", moduleId: "operations" },

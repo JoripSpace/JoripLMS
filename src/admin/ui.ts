@@ -1,6 +1,7 @@
 import { html, raw } from 'hono/html';
 import { adminModules, adminNavigation, adminSettingsSections, configurableProductMenus, defaultProductMenuTypes, productCatalogHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
 import { siteConfig } from '../site-config.ts';
+import { accountCaptchaModes, accountCaptchaSettings, accountCaptchaStrengths } from '../modules/users/captcha-settings.ts';
 import { sanitizeRichText } from '../modules/posts/rich-text.ts';
 import type { ActivityRow, AuditLogRow, InquiryListRow, InquiryRow, InquiryStatus, MediaAssetRow } from '../types.ts';
 import type { BoardRow } from '../modules/posts/boards.ts';
@@ -998,6 +999,25 @@ function legacyContentForm() {
 }
 
 function adminSettingsForm(settings: Record<string, string>, tab: string) {
+  if (tab === 'captcha') {
+    const { mode, strength } = accountCaptchaSettings(settings);
+    return html`<form data-admin-settings>
+      <section class="settings-section settings-fields-section">
+        <div class="settings-section-heading"><div><h3>ALTCHA</h3><p>회원 로그인과 회원가입에 항상 적용됩니다.</p></div></div>
+        <div class="field-grid admin-settings-grid">
+          <div class="field"><label for="account_captcha_mode">검증 방식</label>
+            <select id="account_captcha_mode" name="account_captcha_mode">${Object.entries(accountCaptchaModes).map(([value, label]) => html`<option value="${value}"${mode === value ? html` selected` : ''}>${label}</option>`)}</select>
+            <small>백그라운드 검증은 화면이 열리면 시작하고, 제출 검증은 제출 버튼을 누르면 시작합니다.</small>
+          </div>
+          <div class="field"><label for="account_captcha_strength">작업증명 강도</label>
+            <select id="account_captcha_strength" name="account_captcha_strength">${Object.entries(accountCaptchaStrengths).map(([value, option]) => html`<option value="${value}"${strength === value ? html` selected` : ''}>${option.label}</option>`)}</select>
+            <small>강도가 높을수록 검증 시간이 길어집니다. 걸리는 시간은 기기에 따라 달라집니다.</small>
+          </div>
+        </div>
+      </section>
+      <div class="form-actions"><button class="button" type="submit">변경사항 저장</button></div>
+    </form>`;
+  }
   if (tab === 'media') {
     const policy = mediaPolicyFromSettings(settings);
     const options = mediaPolicyOptions();

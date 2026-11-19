@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { solveAccountChallenge } from './support/altcha.ts';
 import { Hono } from 'hono';
 import worker from '../src/index.ts';
 import { hashPassword, issueAdminSession } from '../src/security.ts';
@@ -33,7 +34,7 @@ test('member details edit the profile without unlinking records or keeping old l
       VALUES('token-fixture','member','old-token','reset_password',9999999999999,1);
     `);
 
-    const env = { DB: db, SESSION_HASH_SALT: 'test', DATA_ENCRYPTION_KEY: 'test' } as AppEnv['Bindings'];
+    const env = { DB: db, SESSION_HASH_SALT: 'test', DATA_ENCRYPTION_KEY: 'test', ALTCHA_SECRET: 'fixture-altcha-secret' } as AppEnv['Bindings'];
     const ctx = { waitUntil() {}, passThroughOnException() {} } as ExecutionContext;
     const login = new Hono<AppEnv>();
     login.get('/:username', async c => {
@@ -86,8 +87,8 @@ test('member details edit the profile without unlinking records or keeping old l
     assert.equal(sqlite.prepare("SELECT user_id FROM orders WHERE id='order-fixture'").get()!.user_id, 'member');
     assert.match(await (await get('member', adminCookie)).text(), /after@example\.test/);
 
-    const memberLogin = (email: string, credential = password) => worker.fetch(new Request('https://example.test/account/login', {
-      method: 'POST', headers: { origin: 'https://example.test' }, body: new URLSearchParams({ email, password: credential }),
+    const memberLogin = async (email: string, credential = password) => worker.fetch(new Request('https://example.test/account/login', {
+      method: 'POST', headers: { origin: 'https://example.test' }, body: new URLSearchParams({ email, password: credential, altcha: await solveAccountChallenge(env) }),
     }), env, ctx);
     assert.equal((await memberLogin('before@example.test')).status, 401);
     const loggedIn = await memberLogin('after@example.test');
