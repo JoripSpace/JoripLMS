@@ -86,7 +86,7 @@ export function translateAdminMarkup(markup: string, translate: (message: string
   for (const tag of markup.matchAll(/<!--[\s\S]*?-->|<\/?[a-zA-Z](?:[^"'<>]|"[^"]*"|'[^']*')*>/g)) {
     result += text(markup.slice(cursor, tag.index));
     result += tag[0].startsWith('<!--') ? tag[0] : tag[0].replace(
-      /(\s)(aria-label|aria-description|placeholder|title|alt|data-label)=(?:"([^"]*)"|'([^']*)')/g,
+      /(\s)(aria-label|aria-description|placeholder|title|alt|data-copy-success|data-label)=(?:"([^"]*)"|'([^']*)')/g,
       (_match, space: string, name: string, double: string | undefined, single: string | undefined) => {
         const original = double ?? single ?? '';
         const quote = double === undefined ? "'" : '"';

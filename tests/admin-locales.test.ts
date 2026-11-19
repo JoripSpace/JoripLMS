@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Script } from 'node:vm';
 import worker from '../src/index.ts';
+import { siteConfig } from '../src/site-config.ts';
 import { adminHtml, withAdminLocale } from '../src/admin/locale.ts';
 import { localizedAdminClient } from '../src/admin/client-locale.ts';
 import { memoryD1 } from './support/sqlite.ts';
@@ -44,7 +45,7 @@ test('admin locale controls language, preserves stored text, and survives a new 
     assert.equal(onboarding.status, 200);
     const board = await json('/api/admin/boards', { slug: 'locale-board', name: '게시판 관리' }, session);
     assert.equal(board.status, 201);
-    sqlite.prepare(`INSERT INTO posts(slug,title,body,published,created_at,updated_at,board,status,type)
+    const post = sqlite.prepare(`INSERT INTO posts(slug,title,body,published,created_at,updated_at,board,status,type)
       VALUES(?,?,?,0,1,1,'locale-board','draft','post')`).run('stored-title','게시글 관리','한국어로 저장한 본문입니다.');
 
     assert.equal((await setLanguage('zz', '/admin', session)).status, 400);
@@ -69,10 +70,10 @@ test('admin locale controls language, preserves stored text, and survives a new 
     const pages = [
       '/admin', '/admin/inquiries', '/admin/inquiries/settings', '/admin/boards',
       '/admin/boards/locale-board/settings', '/admin/boards/locale-board/new',
-      '/admin/boards/locale-board/order', '/admin/boards/locale-board/1', '/admin/posts',
+      '/admin/boards/locale-board/order', '/admin/boards/locale-board/' + post.lastInsertRowid, '/admin/posts',
       '/admin/comments', '/admin/settings', '/admin/settings/contact', '/admin/settings/media',
       '/admin/settings/captcha', '/admin/media', '/admin/modules', '/admin/forms',
-      '/admin/lms', '/admin/lms/courses/new', '/admin/lms/video-settings', '/admin/lms/learning',
+      '/admin/lms', '/admin/lms/courses/new', '/admin/lms/learning',
       '/admin/operations', '/admin/shop', '/admin/shop/orders',
       '/admin/shop/products/new?type=physical', '/admin/shop/products/new?type=digital',
       '/admin/shop/products/new?type=service', '/admin/shop/categories', '/admin/shop/refunds',
@@ -80,6 +81,19 @@ test('admin locale controls language, preserves stored text, and survives a new 
       '/admin/shop/variants', '/admin/shop/shipping', '/admin/shop/returns', '/admin/shop/taxes',
       '/admin/lms/access', '/admin/users/settings', '/admin/users/settings?tab=legal', '/admin/users',
     ];
+    const videoProviders = (siteConfig as { lmsVideoProviders?: readonly string[] }).lmsVideoProviders;
+    if (videoProviders?.includes('cloudflare-stream')) pages.push('/admin/lms/video-settings');
+    const storedText = [
+      'SELECT name,description FROM boards',
+      'SELECT field_label,description FROM board_fields',
+      'SELECT title,body,excerpt FROM posts',
+      'SELECT title,description FROM courses',
+      'SELECT name,description FROM products',
+      'SELECT title,description FROM forms',
+      'SELECT display_name FROM admin_accounts',
+    ].flatMap(sql => sqlite.prepare(sql).all().flatMap(row => Object.values(row)))
+      .filter((value): value is string => typeof value === 'string' && /[가-힣]/.test(value))
+      .sort((a, b) => b.length - a.length);
     for (const page of pages) {
       const response = await get(page, session);
       assert.equal(response.status, 200, page);
@@ -88,7 +102,11 @@ test('admin locale controls language, preserves stored text, and survives a new 
       assert.match(html, /<html lang="en">/, page);
       const unexpectedText = [...html.matchAll(/>([^<>]+)</g)]
         .map(match => match[1].trim())
-        .filter(text => /[가-힣]/.test(text) && !/한국어|게시글 관리|게시판 관리|한국어로 저장한 본문입니다/.test(text) && text !== '관리자');
+        .filter(text => /[가-힣]/.test(text) && text !== '한국어')
+        .filter(text => {
+          const decoded = text.replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+          return /[가-힣]/.test(storedText.reduce((value, stored) => value.replaceAll(stored, ''), decoded));
+        });
       assert.deepEqual([...new Set(unexpectedText)], [], page);
     }
     const signIn = await json('/api/admin/login', credentials);
