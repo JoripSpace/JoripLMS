@@ -17,7 +17,6 @@ export const siteConfig = {
     'settings',
     // 'shop',
     // 'lms',
-    // 'shop-lms',
   ],
 } as const;
 

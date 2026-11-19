@@ -26,7 +26,6 @@
     "media",
     "shop",
     "lms",
-    "shop-lms",
     "operations",
     "forms"
   ],
@@ -35,11 +34,6 @@
       "media"
     ],
     "lms": [
-      "users"
-    ],
-    "shop-lms": [
-      "shop",
-      "lms",
       "users"
     ]
   },

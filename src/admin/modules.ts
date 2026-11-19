@@ -490,12 +490,11 @@ export const adminNavigation: AdminNavigationItem[] = [
 ];
 
 // 사이트별 템플릿에서는 enabled만 바꿔 같은 관리자 셸을 재사용한다.
-const enabledModuleIds = new Set<string>(siteConfig.modules);
+const enabledModuleIds = new Set(normalizeModuleIds(siteConfig.modules));
 
 const moduleDependencies: Record<string, readonly string[]> = {
   shop: ["media"],
   lms: ["users"],
-  "shop-lms": ["shop", "lms", "users"],
 };
 
 const moduleCatalog: Array<Omit<AdminModule, "enabled">> = [
@@ -557,13 +556,6 @@ const moduleCatalog: Array<Omit<AdminModule, "enabled">> = [
     adminHref: "/admin/lms",
   },
   {
-    id: "shop-lms",
-    label: "구매 강의 자동 등록",
-    description: "결제 완료 시 상품에 연결된 강좌의 수강권 자동 지급 (쇼핑몰·강좌·회원 필요)",
-    group: "learning",
-    adminHref: "/admin/lms",
-  },
-  {
     id: "media",
     label: "미디어",
     description: "이미지와 첨부파일 보관함",
@@ -618,12 +610,17 @@ export function moduleConfigurationMessage(errors: string[]) {
   }).join(' ');
 }
 
+export function normalizeModuleIds(ids: readonly string[]) {
+  // Old configurations can still contain the retired purchase enrollment switch.
+  return ids.filter(id => id !== 'shop-lms');
+}
+
 export function validateModuleConfiguration(moduleIds: readonly string[]) {
-  const selected = new Set(moduleIds);
+  const selected = new Set(normalizeModuleIds(moduleIds));
   const known = new Set([...moduleCatalog.map((module) => module.id), "audit"]);
   const errors: string[] = [];
   for (const id of selected) {
-    if (!known.has(id) && id !== "shop-lms")
+    if (!known.has(id))
       errors.push(`unknown_module:${id}`);
     for (const dependency of moduleRequirements(id)) {
       if (!selected.has(dependency))
@@ -651,27 +648,27 @@ export function moduleIsEnabled(id: string) {
 }
 
 export async function readEnabledModuleIds(db?: D1Database) {
-  if (!db) return new Set<string>(siteConfig.modules);
+  if (!db) return new Set(enabledModuleIds);
   const row = await db
     .prepare(
       "SELECT setting_value FROM site_settings WHERE setting_key='enabled_modules'",
     )
     .first<{ setting_value: string }>();
-  if (!row) return new Set<string>(siteConfig.modules);
+  if (!row) return new Set(enabledModuleIds);
   try {
     const value = JSON.parse(row.setting_value);
     if (
       !Array.isArray(value) ||
       value.some((item) => typeof item !== "string")
     ) {
-      return new Set<string>(siteConfig.modules);
+      return new Set(enabledModuleIds);
     }
-    const selected = value as string[];
+    const selected = normalizeModuleIds(value);
     return validateModuleConfiguration(selected).length
-      ? new Set<string>(siteConfig.modules)
+      ? new Set(enabledModuleIds)
       : new Set<string>(selected);
   } catch {
-    return new Set<string>(siteConfig.modules);
+    return new Set(enabledModuleIds);
   }
 }
 

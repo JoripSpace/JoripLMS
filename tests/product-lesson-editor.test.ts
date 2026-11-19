@@ -52,12 +52,12 @@ test('lesson rich text preserves existing images while document editor keeps its
   assert.ok(sync>begin && sync<ADMIN_CLIENT_JS.indexOf('new FormData(form)',begin));
 });
 
-test('paid course integration is visible and validates its module dependencies', () => {
-  assert.ok(adminModules.some(module=>module.id==='shop-lms'));
-  const selected=new Set(['users','media','shop','lms','shop-lms']);
-  assert.ok(String(adminModulesPage(selected)).includes('value="shop-lms" checked'));
-  assert.deepEqual(validateModuleConfiguration([...selected]),[]);
-  assert.ok(validateModuleConfiguration(['shop-lms']).length>0);
+test('course purchase enrollment has no separate switch and legacy module ids remain valid', () => {
+  assert.ok(!adminModules.some(module => module.id === 'shop-lms'));
+  const selected = new Set(['users', 'media', 'shop', 'lms', 'shop-lms']);
+  assert.doesNotMatch(String(adminModulesPage(selected)), /value="shop-lms"/);
+  assert.deepEqual(validateModuleConfiguration([...selected]), []);
+  assert.deepEqual(validateModuleConfiguration(['shop-lms', 'users', 'lms']), []);
 });
 
 test('course editing exposes separate refreshable tabs and keeps every settings field in its form', () => {

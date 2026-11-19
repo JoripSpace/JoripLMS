@@ -107,17 +107,23 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const freeOnlyEditor=await (await get('/admin/lms/courses/new')).text();
     assert.match(freeOnlyEditor,/<option value="free" selected>/);assert.doesNotMatch(freeOnlyEditor,/<option value="paid"/);
     assert.equal((await get('/admin/shop')).status,404);
-    sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","modules","settings","cases"]' WHERE setting_key='enabled_modules'`);
+    sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","modules","settings","cases","shop-lms"]' WHERE setting_key='enabled_modules'`);
+    const legacyConfig = await (await get('/api/admin/modules')).json() as { modules: string[] };
+    assert.deepEqual(legacyConfig.modules, ['dashboard', 'modules', 'settings', 'cases']);
     const savedModules = await post('/api/admin/modules', { modules: ['media', 'shop', 'users', 'lms', 'shop-lms'] });
     assert.equal(savedModules.status, 200);
     const settingsPage = await (await get('/admin/modules')).text();
-    assert.match(settingsPage, /data-module-requires="shop lms users"[^>]+value="shop-lms" checked/);
+    assert.doesNotMatch(settingsPage, /value="shop-lms"/);
     const invalidModules = await post('/api/admin/modules', { modules: ['shop'] });
     assert.equal(invalidModules.status, 400);
     const invalidResponse = await invalidModules.json() as { error: string; message: string };
     assert.equal(invalidResponse.error, 'invalid_module_configuration');
     assert.match(invalidResponse.message, /쇼핑몰.*미디어.*필요/);
     const storedModules = sqlite.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'enabled_modules'").get()?.setting_value;
-    assert.deepEqual(JSON.parse(String(storedModules)), ['dashboard', 'modules', 'settings', 'cases', 'media', 'shop', 'users', 'lms', 'shop-lms']);
+    assert.deepEqual(JSON.parse(String(storedModules)), ['dashboard', 'modules', 'settings', 'cases', 'media', 'shop', 'users', 'lms']);
+    const disableLms = await post('/api/admin/modules', { modules: ['media', 'shop', 'users'] });
+    assert.equal(disableLms.status, 200);
+    assert.equal((await get('/admin/lms')).status, 404);
+    assert.equal((await get('/admin/shop')).status, 200);
   }finally{close();}
 });

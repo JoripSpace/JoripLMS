@@ -73,7 +73,7 @@ import {
 import { auditFor, auditStatement } from './admin/audit.ts';
 import { requireApiPermission, requireModulePage, requirePagePermission } from './admin/access.ts';
 import { hasPermission, isSuperAdmin, permissionForModule, type AdminPermission, type AdminRole } from './admin/permissions.ts';
-import { adminNavigation, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage } from './admin/modules.ts';
+import { adminNavigation, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage, normalizeModuleIds } from './admin/modules.ts';
 import { mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
 import { ApiError } from './lib/errors.ts';
 import { sanitizeRichText } from './modules/posts/rich-text.ts';
@@ -1650,7 +1650,7 @@ app.post('/api/admin/onboarding', async (c) => {
   const modules = Array.isArray(data.modules) ? data.modules.filter((value): value is string => typeof value === 'string') : [];
   if (!isSuperAdmin(actor.role) && modules.length) return c.json({ error:'permission_denied' },403);
   const selected = isSuperAdmin(actor.role)
-    ? [...new Set(['dashboard','modules','settings',...modules])]
+    ? [...new Set(['dashboard','modules','settings',...normalizeModuleIds(modules)])]
     : [...await readEnabledModuleIds(c.env.DB)];
   if (!displayName || validateModuleConfiguration(selected).length) {
     return c.json({ error: 'invalid_input', message: '관리자 이름과 기능 구성을 확인해 주세요.' }, 400);
@@ -2254,7 +2254,7 @@ app.post('/api/admin/modules', async (c) => {
   const modules = Array.isArray(data.modules) ? data.modules.filter((value): value is string => typeof value === 'string') : [];
   const current = await readEnabledModuleIds(c.env.DB);
   const retained = retainedAdminModules.filter(id => current.has(id));
-  const selected = [...new Set([...fixedAdminModules, ...retained, ...modules])];
+  const selected = [...new Set([...fixedAdminModules, ...retained, ...normalizeModuleIds(modules)])];
   const errors = validateModuleConfiguration(selected);
   if (errors.length) return c.json({ error: 'invalid_module_configuration', message: moduleConfigurationMessage(errors), details: errors }, 400);
   await c.env.DB.batch([

@@ -16,7 +16,6 @@ export const cmsConfig = {
     'forms',
     'shop',
     'lms',
-    'shop-lms',
     'media',
     'audit',
     'operations',
