@@ -128,6 +128,8 @@ test('new admin flows enforce login, roles and same-origin writes',async()=>{
     assert.equal(initialAccess.status,200);
     const initialAccessHtml = await initialAccess.text();
     assert.match(initialAccessHtml,/회원 찾기/);
+    assert.match(initialAccessHtml,/class="commerce-member-toolbar"/);
+    assert.match(initialAccessHtml,/type="search" name="q"/);
     assert.doesNotMatch(initialAccessHtml,/commerce-grant-title|name="courseId"/);
     const selectedAccess = await request('/admin/lms/access?userId='+user+'&q='+encodeURIComponent('member@example.test'),{headers:{cookie:admin}});
     assert.equal(selectedAccess.status,200);

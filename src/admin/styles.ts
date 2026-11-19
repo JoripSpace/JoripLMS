@@ -1574,16 +1574,19 @@ export const ADMIN_THEME = String.raw`
 .admin-body .catalog-type-option span{color:var(--admin-muted);line-height:1.7}
 @media(max-width:600px){.admin-body .catalog-type-picker{grid-template-columns:minmax(0,1fr)}}
 .admin-body .commerce-workspace{display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);align-items:start;gap:24px;margin-bottom:24px}
-.admin-body .commerce-workspace.is-selecting{display:block;max-width:560px}
+.admin-body .commerce-workspace.is-selecting{display:block;max-width:780px}
 .admin-body .commerce-member-picker,.admin-body .commerce-entry-panel,.admin-body .commerce-grants{padding:24px;margin-bottom:0;min-width:0}
 .admin-body .commerce-workspace .panel-heading{display:block}
 .admin-body .commerce-workspace .panel-heading p{margin:4px 0 0;color:var(--admin-muted)}
 .admin-body .commerce-entry-empty{margin:0}
-.admin-body .commerce-member-search{display:grid;gap:8px}
-.admin-body .commerce-member-search .upload-row{display:flex;gap:8px}
-.admin-body .commerce-member-search label{font-size:14px;font-weight:650}
-.admin-body .commerce-member-search .button{flex-shrink:0}
-.admin-body .commerce-member-search input{min-width:0;flex:1;width:100%;height:44px;padding:10px 12px;border:1px solid var(--admin-line);border-radius:8px;background:#fff;font:inherit;color:inherit}
+.admin-body .commerce-member-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+.admin-body .commerce-member-picker .admin-list-filters{flex:1 1 270px;padding:0;border:0}
+.admin-body .commerce-member-picker .admin-search-field{flex:1 1 140px;max-width:none}
+.admin-body .commerce-member-links{display:flex;flex-wrap:wrap;gap:4px 16px}
+.admin-body .commerce-member-links a{display:inline-flex;align-items:center;min-height:36px;font-size:13px;font-weight:650;color:var(--admin-accent);text-underline-offset:3px}
+.admin-body .commerce-member-links a:hover{text-decoration:underline}
+.admin-body .commerce-member-links a:focus-visible{outline:2px solid var(--admin-accent);outline-offset:2px}
+@media(max-width:760px){.admin-body .commerce-member-links a{min-height:44px}}
 .admin-body .commerce-selected-member{display:grid;gap:6px;border-left:3px solid var(--admin-accent);padding:14px 16px;background:var(--admin-accent-soft);margin-top:20px}
 .admin-body .commerce-selected-member span,.admin-body .commerce-member-results span{font-size:13px;overflow-wrap:anywhere}
 .admin-body .commerce-member-results{display:grid;margin-top:16px;max-height:440px;overflow:auto}

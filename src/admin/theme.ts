@@ -43,6 +43,10 @@ export const CMS_THEME = String.raw`
 .admin-body .admin-table .table-row-actions .table-action:hover,.admin-body .admin-table .table-row-actions .table-action:focus-visible{background:var(--admin-accent-soft)}
 .admin-body .admin-table .table-row-actions .table-action.danger:hover,.admin-body .admin-table .table-row-actions .table-action.danger:focus-visible{background:#fbeeee}
 .admin-body .admin-list-panel>.admin-content-tabs{margin-bottom:0}
+.admin-body .admin-catalog-tabs{gap:20px;padding-inline:16px}
+.admin-body .admin-catalog-tabs .content-tab{min-height:44px;padding-inline:0;border-bottom-width:3px}
+.admin-body .admin-catalog-tabs .content-tab.active{color:var(--admin-accent-strong)}
+.admin-body .admin-catalog-tabs .content-tab:focus-visible{outline:2px solid var(--admin-accent);outline-offset:-2px}
 .admin-body .admin-list-panel>.panel-heading{gap:8px;margin:0;padding:12px 16px;border-bottom:1px solid var(--admin-line)}
 .admin-body .admin-list-filters .admin-filter-submit{display:inline-flex;align-items:center;justify-content:center}
 .admin-body .admin-filter-reset{display:inline-flex;align-items:center;min-height:36px;padding-inline:4px;margin:0}
@@ -116,6 +120,8 @@ export const CMS_THEME = String.raw`
  .admin-body :is(.admin-page-heading,.admin-editor-heading,.admin-detail-heading) h2{font-size:25px;line-height:1.3}
  .admin-body .admin-table td{padding-block:6px}
  .admin-body .admin-list-panel>.panel-heading{padding-inline:12px}
+ .admin-body .admin-catalog-tabs{gap:16px;padding-inline:12px}
+ .admin-body .admin-list-panel .admin-catalog-table tr{padding-inline:12px}
  .admin-body .admin-table .table-row-actions .table-action{min-height:44px}
  .admin-body .admin-list-filters :is(input,select,.button.small,.admin-filter-reset),.admin-body .post-order-controls input{min-height:44px}
  .admin-body .post-order-controls button{min-width:44px;min-height:44px}

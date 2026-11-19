@@ -447,9 +447,9 @@ export function shopPage(
       >
         ${selected === "orders"
           ? html`${orderGroupFilterTabs(filters)}${orderFilters}${orderBulk}`
-          : html`<nav class="admin-content-tabs" aria-label="상품 유형">${[['', '전체'], ...Object.entries(catalogTypes)].filter(([type]) => type !== 'vod' || filters.learningEnabled !== false).map(([type, label]) => {
+          : html`<nav class="admin-content-tabs admin-catalog-tabs" aria-label="상품 유형">${[['', '전체'], ...Object.entries(catalogTypes)].filter(([type]) => type !== 'vod' || filters.learningEnabled !== false).map(([type, label]) => {
               const active = (filters.catalogType ?? '') === type;
-              return html`<a class="content-tab ${active ? 'active' : ''}" href=${type ? '/admin/shop?type=' + type : '/admin/shop'} aria-current=${active ? 'page' : 'false'}>${label}</a>`;
+              return html`<a class="content-tab ${active ? 'active' : ''}" href=${type ? '/admin/shop?type=' + type : '/admin/shop'} aria-current=${active ? 'page' : undefined}>${label}</a>`;
             })}</nav>
             ${adminListFilters('/admin/shop', html`${adminSearchField('catalog-search', filters.search ?? '', '상품명 또는 주소', '상품 검색')}${filters.catalogType ? html`<input type="hidden" name="type" value=${filters.catalogType}/>` : ''}`, filters.search ? catalogListUrl : '', canReorder ? adminOrderToggle() : '')}
             ${canReorder ? adminOrderHelp('관리자 상품 목록에 적용됩니다.') : ''}`}${selected === "products"
