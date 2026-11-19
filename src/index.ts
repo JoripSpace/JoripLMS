@@ -250,10 +250,12 @@ app.use('*', async (c, next) => {
     const restrictedSelectors = actor && !isSuperAdmin(actor.role)
       ? '[data-admin-nav-group][data-module-id="modules"],[data-module-id="modules"]'
       : '';
-    const hiddenSelectors = [disabledSelectors, restrictedSelectors].filter(Boolean).join(',');
     const enabledAttribute = ` data-enabled-modules='${JSON.stringify([...enabledModules])}'`;
     const useProductCatalogForCourses = actor && enabledModules.has('shop') && enabledModules.has('lms')
       && hasPermission(actor.role, 'shop.read') && hasPermission(actor.role, 'lms.read');
+    const hiddenSelectors = [disabledSelectors, restrictedSelectors,
+      useProductCatalogForCourses ? '[data-admin-catalog-duplicate]' : '',
+    ].filter(Boolean).join(',');
     const shopNavCounts = await shopNavCountsPromise;
     let rewrittenBody = htmlBody
       .replace('<!-- admin-board-post-links -->', boardPostLinks)
