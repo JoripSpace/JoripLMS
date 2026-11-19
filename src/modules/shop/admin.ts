@@ -76,7 +76,6 @@ type ProductRow = {
   catalog_type?: string;
   digital_file_name?:string;
   digital_duration_days?:number|null;
-  course_id?:string;
   course_only?:number;
   lesson_count?: number;
   course_access_type?:string;
@@ -132,13 +131,16 @@ const catalogOrderKey = 'admin_catalog_order';
 const catalogRowKey = (item: Pick<ProductRow, 'id' | 'course_only'>) => (item.course_only ? 'course:' : 'product:') + item.id;
 const catalogSql = (learningEnabled: boolean) => `
   SELECT p.id,p.sku,p.slug,p.name,p.description,p.price,p.stock_quantity,p.reserved_quantity,p.status,p.image_key,p.created_at,p.updated_at,p.catalog_type,
-    ${learningEnabled ? '(SELECT min(cp.course_id) FROM course_products cp WHERE cp.product_id=p.id)' : 'NULL'} course_id,0 course_only,NULL course_access_type,0 lesson_count,'product:'||p.id row_key FROM products p
-  ${learningEnabled ? `UNION ALL SELECT c.id,NULL,c.slug,c.title,c.description,0,0,0,CASE c.status WHEN 'published' THEN 'active' WHEN 'archived' THEN 'archived' ELSE 'draft' END,c.image_key,c.created_at,c.updated_at,'vod',c.id,1,c.access_type,
+    0 course_only,NULL course_access_type,0 lesson_count,'product:'||p.id row_key FROM products p
+  ${learningEnabled ? `UNION ALL SELECT c.id,NULL,c.slug,c.title,c.description,0,0,0,CASE c.status WHEN 'published' THEN 'active' WHEN 'archived' THEN 'archived' ELSE 'draft' END,c.image_key,c.created_at,c.updated_at,'vod',1,c.access_type,
     (SELECT count(*) FROM lessons l WHERE l.course_id=c.id),'course:'||c.id FROM courses c WHERE NOT EXISTS(SELECT 1 FROM course_products cp WHERE cp.course_id=c.id)` : ''}`;
 const catalogOrderJoin = `LEFT JOIN json_each(?) AS positions ON positions.value=catalog.row_key`;
 const catalogOrderBy = 'ORDER BY positions.key IS NULL,positions.key,catalog.created_at DESC,catalog.id,catalog.row_key';
 const readCatalogOrder = (db: D1Database) => db.prepare('SELECT setting_value FROM site_settings WHERE setting_key=?').bind(catalogOrderKey).first<string>('setting_value');
-const productEditHref = (item:ProductRow) => item.catalog_type==='vod'&&item.course_id ? courseCatalogEditorHref(item.course_id) : `/admin/shop/products/${item.id}?type=${item.catalog_type || 'physical'}`;
+type ProductCourseLink = { id: string; title: string; product_count: number };
+const productEditHref = (item: ProductRow) => item.course_only
+  ? courseCatalogEditorHref(item.id)
+  : `/admin/shop/products/${encodeURIComponent(item.id)}?type=${item.catalog_type || 'physical'}`;
 const productStatusLabels = {
   draft: "판매 준비",
   active: "판매 중",
@@ -532,25 +534,28 @@ export function productEditorPage(
   categories: CategoryRow[] = [],
   selectedCategoryIds: string[] = [],
   initialType = 'physical',
+  linkedCourses?: ProductCourseLink[],
 ) {
   const editing = Boolean(item);
   const productType = item?.product_type ?? initialType;
+  const vod = item?.catalog_type === 'vod';
+  const catalogHref = vod ? productCatalogHref('vod') : '/admin/shop';
   const formId = "product-editor-form";
   return adminLayout(
     editing ? "상품 편집" : "상품 등록",
     html`<div class="admin-breadcrumb">
-        <a href="/admin/shop">상품</a><span>/</span
+        <a href=${catalogHref}>${vod ? "VOD 강좌 목록" : "상품"}</a><span>/</span
         ><span>${editing ? item?.name : "새 상품"}</span>
       </div>
       <div class="admin-editor-heading">
         <div>
           <h2>${editing ? "상품 편집" : "새 상품 등록"}</h2>
           <p class="muted">
-            ${productType==='digital'?'디지털 파일은 재고 제한 없이 판매합니다. 저장 후 아래에서 다운로드 파일을 연결하세요.':'가격은 원 단위 정수로, 재고는 실제 판매 가능 수량으로 입력합니다.'}
+            ${vod ? '이 수강 상품의 판매가와 판매 상태를 관리합니다.' : productType==='digital'?'디지털 파일은 재고 제한 없이 판매합니다. 저장 후 아래에서 다운로드 파일을 연결하세요.':'가격은 원 단위 정수로, 재고는 실제 판매 가능 수량으로 입력합니다.'}
           </p>
         </div>
         <div class="admin-editor-heading-actions">
-          <a class="button ghost small" href="/admin/shop">목록으로</a
+          <a class="button ghost small" href=${catalogHref}>목록으로</a
           ><button class="button" type="submit" form="${formId}">
             ${editing ? "변경사항 저장" : "상품 등록"}
           </button>
@@ -597,6 +602,7 @@ ${item?.description ?? ""}</textarea
                 <div class="panel-heading"><h3>${productType==='physical'?'판매·배송 정보':'판매 정보'}</h3></div>
                 <div class="field-grid">
                   <div class="field">
+                    ${vod ? html`<label for="vod-product-kind">상품 유형</label><input id="vod-product-kind" value="VOD 수강 상품" readonly /><input type="hidden" name="product_type" value="digital" />` : html`
                     <label>상품 유형</label
                     ><select name="product_type">
                       <option
@@ -623,7 +629,7 @@ ${item?.description ?? ""}</textarea
                       >
                         디지털 상품
                       </option>
-                    </select>
+                    </select>`}
                   </div>
                   <div class="field">
                     <label>정상가</label
@@ -865,8 +871,13 @@ ${item?.seo_description ?? ""}</textarea
             </aside>
           </div>
         </form>
-      </section>${item?digitalFilePanel(item):''}`,
-    "/admin/shop",
+      </section>${vod && linkedCourses ? html`<section class="panel">
+        <div class="panel-heading"><h3>연결 강좌</h3></div>
+        ${linkedCourses.length ? html`<ul>${linkedCourses.map(course => html`<li><a href=${courseCatalogEditorHref(course.id) + '&tab=lessons'}>${course.title}</a></li>`)}</ul>`
+          : html`<p class="muted">연결된 강좌가 없습니다.</p>`}
+      </section>` : ''}
+      ${item && !vod ? digitalFilePanel(item) : ''}`,
+    catalogHref,
   );
 }
 
@@ -1701,9 +1712,16 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         .bind(c.req.param("id"))
         .all<{ category_id: string }>(),
     ]);
-    if(item?.catalog_type==='vod'&&c.get('enabledModuleIds')?.has('lms')){
-      const linked=await c.env.DB.prepare('SELECT course_id FROM course_products WHERE product_id=? ORDER BY course_id LIMIT 1').bind(item.id).first<{course_id:string}>();
-      if(linked)return c.redirect(courseCatalogEditorHref(linked.course_id),302);
+    let linkedCourses: ProductCourseLink[] | undefined;
+    if (item?.catalog_type === 'vod' && c.get('enabledModuleIds').has('lms') && hasPermission(c.get('adminActor').role, 'lms.read')) {
+      const { results } = await c.env.DB.prepare(`SELECT course.id,course.title,
+        (SELECT COUNT(*) FROM course_products other WHERE other.course_id=course.id) AS product_count
+        FROM course_products link JOIN courses course ON course.id=link.course_id
+        WHERE link.product_id=? ORDER BY course.title,course.id`).bind(item.id).all<ProductCourseLink>();
+      linkedCourses = results;
+      if (results.length === 1 && results[0].product_count === 1) {
+        return c.redirect(courseCatalogEditorHref(results[0].id),302);
+      }
     }
     return item
       ? c.html(
@@ -1711,6 +1729,8 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
             item,
             categoryResult.results,
             assignmentResult.results.map((row) => row.category_id),
+            undefined,
+            linkedCourses,
           ),
         )
       : c.notFound();
@@ -2066,10 +2086,10 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     if (!(await categoryIdsExist(c.env.DB, input.categoryIds)))
       return c.json({ error: "invalid_categories" }, 400);
     const current = await c.env.DB.prepare(
-      "SELECT stock_quantity,reserved_quantity FROM products WHERE id=?",
+      "SELECT stock_quantity,reserved_quantity,catalog_type FROM products WHERE id=?",
     )
       .bind(c.req.param("id"))
-      .first<{ stock_quantity: number; reserved_quantity: number }>();
+      .first<{ stock_quantity: number; reserved_quantity: number; catalog_type: string }>();
     if (!current) return c.json({ error: "not_found" }, 404);
     if (input.stock < current.reserved_quantity)
       return c.json(
@@ -2080,7 +2100,8 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
         409,
       );
     const linkedCourse=await c.env.DB.prepare('SELECT 1 FROM course_products WHERE product_id=? LIMIT 1').bind(c.req.param("id")).first();
-    if(linkedCourse&&(input.productType==='physical'||input.requiresShipping))return c.json({error:'vod_requires_digital_type',message:'강좌가 연결된 상품은 배송 상품으로 변경할 수 없습니다. 강좌 관리에서 판매 조건을 편집하세요.'},409);
+    const vod = current.catalog_type === 'vod' || Boolean(linkedCourse);
+    if (vod && input.productType === 'physical') return c.json({error:'vod_requires_digital_type',message:'VOD 수강 상품은 배송 상품으로 변경할 수 없습니다.'},409);
     const delta = input.stock - current.stock_quantity,
       now = Date.now();
     const statements = [
@@ -2096,7 +2117,7 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
         input.stock,
         input.status,
         input.imageKey || null,
-        linkedCourse?'vod':inputCatalogType(input),
+        vod ? 'vod' : inputCatalogType(input),
         input.seoTitle,
         input.seoDescription,
         input.tagsJson,
