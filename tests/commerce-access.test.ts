@@ -124,7 +124,17 @@ test('new admin flows enforce login, roles and same-origin writes',async()=>{
     assert.equal((await request('/api/admin/shop/admin-orders',{method:'POST',headers:{origin:'https://example.test','content-type':'application/json'},body:JSON.stringify(order())})).status,401);
     assert.equal((await request('/admin/lms/access',{headers:{cookie:viewer}})).status,403);
     assert.equal((await request('/admin/shop/orders/new',{headers:{cookie:admin}})).status,200);
-    assert.equal((await request('/admin/lms/access?userId='+user,{headers:{cookie:admin}})).status,200);
+    const initialAccess = await request('/admin/lms/access',{headers:{cookie:admin}});
+    assert.equal(initialAccess.status,200);
+    const initialAccessHtml = await initialAccess.text();
+    assert.match(initialAccessHtml,/회원 찾기/);
+    assert.doesNotMatch(initialAccessHtml,/commerce-grant-title|name="courseId"/);
+    const selectedAccess = await request('/admin/lms/access?userId='+user+'&q='+encodeURIComponent('member@example.test'),{headers:{cookie:admin}});
+    assert.equal(selectedAccess.status,200);
+    const selectedAccessHtml = await selectedAccess.text();
+    assert.match(selectedAccessHtml,/commerce-grant-title/);
+    assert.match(selectedAccessHtml,/name="courseId"/);
+    assert.match(selectedAccessHtml,/aria-current=true/);
     assert.equal((await request('/admin/lms/access',{method:'POST',headers:{cookie:admin,origin:'https://evil.test'},body:new URLSearchParams({action:'grant'})})).status,403);
     assert.equal((await request('/api/admin/shop/admin-orders',{method:'POST',headers:{cookie:viewer,origin:'https://example.test','content-type':'application/json'},body:JSON.stringify(order())})).status,403);
     assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get()!.n,0);

@@ -1574,11 +1574,11 @@ export const ADMIN_THEME = String.raw`
 .admin-body .catalog-type-option span{color:var(--admin-muted);line-height:1.7}
 @media(max-width:600px){.admin-body .catalog-type-picker{grid-template-columns:minmax(0,1fr)}}
 .admin-body .commerce-workspace{display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);align-items:start;gap:24px;margin-bottom:24px}
+.admin-body .commerce-workspace.is-selecting{display:block;max-width:560px}
 .admin-body .commerce-member-picker,.admin-body .commerce-entry-panel,.admin-body .commerce-grants{padding:24px;margin-bottom:0;min-width:0}
-.admin-body .commerce-entry-panel>.muted{margin:0 0 24px;max-width:60ch}
-.admin-body .commerce-workspace .empty{display:grid;align-content:center;min-height:140px;padding:24px 0;border-top:1px solid var(--admin-line-soft);color:var(--admin-muted)}
-.admin-body .commerce-workspace .empty strong{color:var(--admin-ink);font-size:16px}
-.admin-body .commerce-workspace .empty p{margin:8px 0 0;line-height:1.7}
+.admin-body .commerce-workspace .panel-heading{display:block}
+.admin-body .commerce-workspace .panel-heading p{margin:4px 0 0;color:var(--admin-muted)}
+.admin-body .commerce-entry-empty{margin:0}
 .admin-body .commerce-member-search{display:grid;gap:8px}
 .admin-body .commerce-member-search .upload-row{display:flex;gap:8px}
 .admin-body .commerce-member-search label{font-size:14px;font-weight:650}
@@ -1589,7 +1589,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .commerce-member-results{display:grid;margin-top:16px;max-height:440px;overflow:auto}
 .admin-body .commerce-member-results a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:14px 8px;border-bottom:1px solid var(--admin-line-soft);color:inherit;text-decoration:none}
 .admin-body .commerce-member-results span{grid-column:1}.admin-body .commerce-member-results small{grid-column:2;grid-row:1/3;align-self:center;color:var(--admin-accent)}
-.admin-body .commerce-member-results a:hover,.admin-body .commerce-member-results a.is-selected{background:var(--admin-accent-soft)}
+.admin-body .commerce-member-results a:hover,.admin-body .commerce-member-results a[aria-current=true]{background:var(--admin-accent-soft)}
+.admin-body .commerce-member-results a:focus-visible{outline:2px solid var(--admin-accent);outline-offset:-2px}
+.admin-body .commerce-member-results>p{margin:0}
 .admin-body .commerce-entry-panel form,.admin-body .commerce-grant form{display:grid;gap:24px}
 .admin-body .commerce-entry-panel .field,.admin-body .commerce-grant .field{margin:0;min-width:0}
 .admin-body .commerce-entry-panel .field>label,.admin-body .commerce-grant .field>label{display:grid;gap:8px;min-width:0}
@@ -1605,7 +1607,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-sale-summary{display:flex;gap:16px;flex-wrap:wrap;padding:16px 20px;background:var(--admin-accent-soft);border-left:3px solid var(--admin-accent);margin-bottom:18px}
 .admin-body .course-sale-fields{margin-bottom:20px}.admin-body .course-sale-fields details{margin-top:16px}
 @media(max-width:900px){.admin-body .commerce-workspace{grid-template-columns:minmax(0,1fr)}.admin-body .commerce-member-results{max-height:260px}}
-@media(max-width:600px){.admin-body .commerce-member-picker,.admin-body .commerce-entry-panel,.admin-body .commerce-grants{padding:18px}.admin-body .commerce-grant-heading{align-items:start}}
+@media(max-width:600px){.admin-body .commerce-member-picker,.admin-body .commerce-entry-panel,.admin-body .commerce-grants{padding:18px}.admin-body .commerce-grant-heading{align-items:start}.admin-body .commerce-workspace{gap:16px}.admin-body .commerce-entry-panel .field-grid,.admin-body .commerce-grant .field-grid{grid-template-columns:minmax(0,1fr);row-gap:16px}}
 .admin-body .order-entry-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .admin-body .order-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);align-items:start;gap:24px;margin-bottom:24px}
 .admin-body .order-entry-steps,.admin-body .order-entry-form{display:grid;gap:16px;min-width:0}
