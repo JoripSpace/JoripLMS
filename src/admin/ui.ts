@@ -241,7 +241,7 @@ function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNa
   const remaining = adminNavigation
     .filter(item => !['dashboard', 'shop', 'lms', ...customerIds].includes(item.id))
     .map(item => item.id === 'boards' ? { ...item, children: [...(item.children ?? []), ...boardLinks] } : item);
-  const groups = [[...dashboard, orderMenu], [...products, ...learning], [shopSettings], customerMenus, remaining]
+  const groups = [dashboard, [...products, ...learning], [orderMenu, shopSettings], customerMenus, remaining]
     .map(items => items.filter(item => enabledIds.has(item.moduleId)))
     .filter(items => items.length);
   return groups.flatMap((items, groupIndex) =>

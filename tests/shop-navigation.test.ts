@@ -30,7 +30,7 @@ test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한
   }
 });
 
-test('주문을 먼저 표시하고 상품 유형별 대메뉴와 주문 상태를 선택한다', () => {
+test('주문 관리와 결제 설정을 묶고 상품 유형별 메뉴와 주문 상태 선택을 유지한다', () => {
   const output = String(renderAdminNavigation('/admin/shop/orders?group=return&status=return_requested', new Set(['dashboard','shop','lms','users','media']), { boards: [] }));
   assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>배송 상품<\/span>/);
   assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>주문 관리<\/span>/);
@@ -38,6 +38,13 @@ test('주문을 먼저 표시하고 상품 유형별 대메뉴와 주문 상태�
   assert.match(output, /id=admin-subnav-shop-physical/);
   assert.match(output, /id=admin-subnav-shop-orders/);
   assert.match(output, /id=admin-subnav-shop-settings/);
+  assert.ok(output.indexOf('id=admin-subnav-lms-operations') < output.indexOf('id=admin-subnav-shop-orders'));
+  const parents = [...output.matchAll(/<div class="admin-nav-group ([^"]*)" data-admin-nav-group[^>]*><button[^>]*aria-controls=admin-subnav-([^> ]+)/g)];
+  const order = parents.findIndex(([, , id]) => id === 'shop-orders');
+  assert.ok(order >= 0);
+  assert.match(parents[order][1], /divider-before/);
+  assert.equal(parents[order + 1]?.[2], 'shop-settings');
+  assert.doesNotMatch(parents[order + 1][1], /divider-before/);
   assert.doesNotMatch(output, /<span>쇼핑몰<\/span><span class="admin-nav-chevron-wrap"/);
   assert.doesNotMatch(output, /<span>쇼핑몰 홈<\/span>/);
   assert.doesNotMatch(output, /admin-subnav-section|admin-subnav-subsection|처리 필요|배송 진행|취소·반품·교환/);
