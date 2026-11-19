@@ -1,6 +1,8 @@
 import { html } from 'hono/html';
 import { adminLayout } from '../../admin/ui.ts';
 
+export const vodCreateHref = '/admin/lms/courses/new?from=shop';
+
 export const productKinds = [
   { key: 'physical', label: '배송 상품', description: '구매자에게 실물 상품을 발송합니다.', example: '교재, 굿즈, 문제집' },
   { key: 'digital', label: '다운로드 상품', description: '구매자가 파일을 내려받습니다.', example: 'PDF 교재, 음원, 자료집' },
@@ -21,7 +23,7 @@ export function productTypePage(showVod: boolean) {
     <section class="panel product-kind-list" aria-labelledby="product-kind-title">
       <h3 id="product-kind-title">어떤 상품을 등록하나요?</h3>
       ${productKinds.filter(kind=>kind.key!=='vod'||showVod).map(kind=>html`
-        <a href="${kind.key==='vod'?'/admin/lms/courses/new':'/admin/shop/products/new?type='+kind.key}">
+        <a href="${kind.key==='vod'?vodCreateHref:'/admin/shop/products/new?type='+kind.key}">
           <div><strong>${kind.label}</strong><span>${kind.description}</span></div>
           <small>${kind.example}</small><span aria-hidden="true">›</span>
         </a>`)}
