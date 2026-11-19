@@ -185,7 +185,7 @@ function adminSubnav(children: AdminNavigationChild[], selectedChild?: AdminNavi
   }).join(''));
 }
 
-function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNavigationChild[], permissions?: { manageShop?: boolean; manageCourses?: boolean; addOrder?: boolean }) {
+function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNavigationChild[], enabledIds: ReadonlySet<string>, permissions?: { manageShop?: boolean; manageCourses?: boolean; addOrder?: boolean }) {
   const shop = adminNavigation.find(item => item.id === 'shop');
   const lms = adminNavigation.find(item => item.id === 'lms');
   const grouped: Record<'products' | 'orders' | 'settings', AdminNavigationChild[]> = { products: [], orders: [], settings: [] };
@@ -200,10 +200,10 @@ function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNa
   const orderMenu: AdminNavigationItem = {
     id: 'shop-orders', label: '주문 관리', href: '/admin/shop/orders', match: '/admin/shop/orders', moduleId: 'shop', children: grouped.orders,
   };
-  const products: AdminNavigationItem[] = adminProductKinds.filter(kind => kind.key !== 'vod' || useCourseCatalog).map(kind => {
+  const products: AdminNavigationItem[] = adminProductKinds.filter(kind => kind.key !== 'vod').map(kind => {
     const list = productCatalogHref(kind.key);
     const create = productRegistrationHref(kind.key);
-    const canCreate = permissions?.manageShop !== false && (kind.key !== 'vod' || permissions?.manageCourses !== false);
+    const canCreate = permissions?.manageShop !== false;
     const children: AdminNavigationChild[] = [
       { label: kind.label + ' 목록', href: list, match: '/admin/shop', moduleId: 'shop', catalogType: kind.key },
       ...(canCreate ? [{ label: kind.label + ' 등록', href: create, match: new URL(create, 'https://admin.local').pathname, moduleId: 'shop', catalogType: kind.key }] : []),
@@ -214,26 +214,37 @@ function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNa
   const learning: AdminNavigationItem[] = lms ? [{
     ...lms, id: 'lms-operations', label: '강의 관리', href: '/admin/lms/learning', match: '/admin/lms/learning', dividerBefore: false,
     children: [
-      { label: '수강생 관리', href: '/admin/lms/learning', match: '/admin/lms/learning', moduleId: 'lms' },
+      ...(useCourseCatalog ? [
+        { label: 'VOD 강좌 목록', href: productCatalogHref('vod'), match: '/admin/shop', moduleId: 'lms', catalogType: 'vod' },
+        ...(permissions?.manageShop !== false && permissions?.manageCourses !== false ? [
+          { label: 'VOD 강좌 등록', href: productRegistrationHref('vod'), match: '/admin/lms/courses/new', moduleId: 'lms', catalogType: 'vod' },
+        ] : []),
+      ] : []),
       ...(!useCourseCatalog ? [
         { label: '강좌 목록', href: '/admin/lms', match: '/admin/lms', moduleId: 'lms' },
         ...(permissions?.manageCourses === false ? [] : [{ label: '강좌 등록', href: '/admin/lms/courses/new', match: '/admin/lms/courses/new', moduleId: 'lms' }]),
       ] : []),
+      { label: '수강생 관리', href: '/admin/lms/learning', match: '/admin/lms/learning', moduleId: 'lms' },
     ],
   }] : [];
   const shopSettings: AdminNavigationItem = {
-    id: 'shop-settings', label: '쇼핑몰 설정', href: '/admin/shop/settings', match: '/admin/shop/settings', moduleId: 'shop',
+    id: 'shop-settings', label: '결제 설정', href: '/admin/shop/payments', match: '/admin/shop/payments', moduleId: 'shop',
     children: [
       { label: '전체 상품', href: '/admin/shop', match: '/admin/shop', moduleId: 'shop', catalogType: '' },
       ...grouped.products.filter(child => child.href === '/admin/shop/categories'),
       ...grouped.settings.map(child => child.label === '쇼핑몰 설정' ? { ...child, label: '기본 설정' } : child),
     ],
   };
-  return [orderMenu, ...products, ...learning, shopSettings, ...adminNavigation.flatMap(item => {
-    if (item.id === 'shop' || item.id === 'lms') return [];
-    if (item.id === 'boards' && boardLinks.length) return [{ ...item, children: [...(item.children ?? []), ...boardLinks] }];
-    return [item];
-  })];
+  const customerIds = ['users', 'forms', 'inquiries'];
+  const customerMenus = customerIds.flatMap(id => adminNavigation.filter(item => item.id === id));
+  const remaining = adminNavigation
+    .filter(item => !['shop', 'lms', ...customerIds].includes(item.id))
+    .map(item => item.id === 'boards' ? { ...item, children: [...(item.children ?? []), ...boardLinks] } : item);
+  const groups = [[orderMenu], [...products, ...learning], [shopSettings], customerMenus, remaining]
+    .map(items => items.filter(item => enabledIds.has(item.moduleId)))
+    .filter(items => items.length);
+  return groups.flatMap((items, groupIndex) =>
+    items.map((item, index) => ({ ...item, dividerBefore: groupIndex > 0 && index === 0 })));
 }
 
 
@@ -319,7 +330,7 @@ export function renderAdminNavigation(active: string, enabledIds: ReadonlySet<st
     if (id === 'boards' && (activePath === '/admin/cases' || activePath.startsWith('/admin/content') || activePath.startsWith('/admin/posts') || activePath.startsWith('/admin/comments'))) return true;
     return activePath === match || activePath.startsWith(`${match}/`);
   };
-  return html`<nav class="admin-nav" aria-label="관리자 메뉴"${request ? html` data-admin-server-navigation` : ''}>${adminNavigationMarkup(adminNavigationForRender(useCourseCatalog, boardLinks, request), activePath, activeUrl.searchParams, enabledIds, isActive)}</nav>`;
+  return html`<nav class="admin-nav" aria-label="관리자 메뉴"${request ? html` data-admin-server-navigation` : ''}>${adminNavigationMarkup(adminNavigationForRender(useCourseCatalog, boardLinks, enabledIds, request), activePath, activeUrl.searchParams, enabledIds, isActive)}</nav>`;
 }
 
 function unifiedAdminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string>) {

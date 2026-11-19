@@ -34,7 +34,7 @@ test('주문을 먼저 표시하고 상품 유형별 대메뉴와 주문 상태�
   const output = String(renderAdminNavigation('/admin/shop/orders?group=return&status=return_requested', new Set(['dashboard','shop','lms','users','media']), { boards: [] }));
   assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>배송 상품<\/span>/);
   assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>주문 관리<\/span>/);
-  assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>쇼핑몰 설정<\/span>/);
+  assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>결제 설정<\/span>/);
   assert.match(output, /id=admin-subnav-shop-physical/);
   assert.match(output, /id=admin-subnav-shop-orders/);
   assert.match(output, /id=admin-subnav-shop-settings/);

@@ -77,9 +77,10 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const oldEditor=await get('/admin/shop/products/v');assert.equal(oldEditor.headers.get('location'),'/admin/lms/courses/c?from=shop');
     const picker = await get('/admin/shop/products/new');
     assert.equal(picker.headers.get('location'), '/admin/shop');
-    for (const type of ['physical','digital','service','vod']) {
+    for (const type of ['physical','digital','service']) {
       assert.ok(allHtml.includes('id=admin-subnav-shop-' + type));
     }
+    assert.doesNotMatch(allHtml, /id=admin-subnav-shop-vod/);
     assert.ok(allHtml.indexOf('id=admin-subnav-shop-orders') < allHtml.indexOf('id=admin-subnav-shop-physical'));
     assert.ok((await (await get('/admin/lms/learning')).text()).includes('수강생 관리'));
     assert.equal((await get('/admin/lms/enrollments')).headers.get('location'), '/admin/lms/learning');
