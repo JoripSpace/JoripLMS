@@ -237,10 +237,11 @@ function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNa
   };
   const customerIds = ['users', 'forms', 'inquiries'];
   const customerMenus = customerIds.flatMap(id => adminNavigation.filter(item => item.id === id));
+  const dashboard = adminNavigation.filter(item => item.id === 'dashboard');
   const remaining = adminNavigation
-    .filter(item => !['shop', 'lms', ...customerIds].includes(item.id))
+    .filter(item => !['dashboard', 'shop', 'lms', ...customerIds].includes(item.id))
     .map(item => item.id === 'boards' ? { ...item, children: [...(item.children ?? []), ...boardLinks] } : item);
-  const groups = [[orderMenu], [...products, ...learning], [shopSettings], customerMenus, remaining]
+  const groups = [[...dashboard, orderMenu], [...products, ...learning], [shopSettings], customerMenus, remaining]
     .map(items => items.filter(item => enabledIds.has(item.moduleId)))
     .filter(items => items.length);
   return groups.flatMap((items, groupIndex) =>

@@ -99,6 +99,7 @@ test('the live sidebar chooses one course destination from permitted modules', (
   assert.doesNotMatch(catalog, /id=admin-subnav-shop-vod/);
   const customers = String(renderAdminNavigation('/admin/inquiries', new Set([...modules, 'forms']), { boards: [] }));
   const positions = [...customers.matchAll(/data-admin-nav-group data-module-id=([^\s>]+)/g)].map(match => match[1]);
+  assert.deepEqual(positions.slice(0, 2), ['dashboard', 'shop']);
   assert.equal(positions.indexOf('forms') + 1, positions.indexOf('inquiries'));
   assert.match(customers, /admin-nav-group divider-before [^"]*" data-admin-nav-group/);
 
