@@ -123,10 +123,12 @@ test('저장 후 다른 페이지로 이동하는 관리자 폼은 이동 전에
     ['productForm', "location.href='/admin/shop?product='+encodeURIComponent(result.id)"],
     ['boardForm', "location.href=editing?location.href:"],
     ['adminCreateForm', "const url=new URL(location.href);url.searchParams.delete('drawer')"],
-    ['form', "location.href='/admin/users?drawer=edit&entity=admin"],
   ]) {
     const at = ADMIN_CLIENT_JS.indexOf(navigation);
     assert.ok(at > 0, navigation);
     assert.ok(ADMIN_CLIENT_JS.slice(at - 80, at).includes(`setAdminDirty(${form},false);`), form);
   }
+  assert.match(ADMIN_CLIENT_JS, /showAdminSaveModal=\(form,text,onClose,[^\n]*setAdminDirty\(form,false\)[^\n]*onClose\?\.\(\)/);
+  assert.ok(ADMIN_CLIENT_JS.includes("showAdminSaveModal(form,'관리자 정보를 저장했습니다.',()=>location.assign(url))"));
+  assert.ok(ADMIN_CLIENT_JS.includes("showAdminSaveModal(form,'회원 정보를 저장했습니다.',()=>location.reload())"));
 });
