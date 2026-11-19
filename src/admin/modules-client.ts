@@ -39,6 +39,10 @@ if (modulesForm) {
     });
   }
 
+  for (const input of all('[name="productMenuTypes"]', modulesForm)) {
+    input.addEventListener('change', () => updateRow(input));
+  }
+
   modulesForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (submit.disabled) return;

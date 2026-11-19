@@ -1165,10 +1165,6 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-inspector .image-upload-control .image-file-name{flex:1 1 0}
 .admin-body .rich-editor-surface:not(:has(>.ql-editor)){padding:18px 20px}
 /* 기능 구성: 기능별 카드 대신 한 장의 목록으로 묶고, 토글과 겹치는 상태 배지는 숨긴다. */
-.admin-body .module-menu-options{border:0;border-bottom:1px solid var(--admin-line);margin:0 0 18px;padding:0 0 18px;min-width:0}
-.admin-body .module-menu-options legend{padding:0;font-size:16px;font-weight:700}
-.admin-body .module-menu-options p{margin:6px 0 12px}
-.admin-body .module-menu-options .admin-toggle-label>small:empty{display:none}
 .admin-body .module-config-panel .module-grid{gap:0;overflow:hidden;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:#fff}
 .admin-body .module-config-panel .module-card{min-height:0;padding:14px 20px;border:0;border-bottom:1px solid var(--admin-line-soft);border-radius:0}
 .admin-body .module-config-panel .module-card:last-child{border-bottom:0}

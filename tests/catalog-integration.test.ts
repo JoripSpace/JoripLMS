@@ -171,6 +171,12 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.doesNotMatch(scopedMenus, /id=admin-subnav-shop-(physical|service)/);
     assert.match(scopedMenus, /id=admin-subnav-lms-operations/);
     const preferences = await (await get('/admin/modules')).text();
+    const configurationForm = preferences.match(/<form data-admin-modules>([\s\S]*?)<\/form>/)?.[1] ?? '';
+    assert.equal((configurationForm.match(/class="module-grid"/g) ?? []).length, 1);
+    const rows = [...configurationForm.matchAll(/<input[^>]*name="(?:modules|productMenuTypes)" value="([^"]+)"/g)].map(match => match[1]);
+    const shop = rows.indexOf('shop');
+    assert.ok(shop >= 0);
+    assert.deepEqual(rows.slice(shop, shop + 5), ['shop', 'physical', 'digital', 'service', 'lms']);
     assert.match(preferences, /name="productMenuTypes" value="digital" checked/);
     assert.doesNotMatch(preferences, /name="productMenuTypes" value="physical" checked/);
     assert.equal((await post('/api/admin/modules', { modules: visibleModules, productMenuTypes: ['unknown'] })).status, 400);

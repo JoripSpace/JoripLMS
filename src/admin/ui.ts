@@ -345,8 +345,8 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
     .replace(/<a class="admin-site-link"[^>]*>[\s\S]*?<\/a>/, '')
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
-    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-18')
-    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-18');
+    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-19')
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-19');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -366,7 +366,7 @@ export function adminDrawer(id: string, title: string, body: ReturnType<typeof h
 }
 
 function adminAuthPage(title: string, description: string, form: ReturnType<typeof html>) {
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-18"/><script src="/assets/admin.js?v=20261119-18" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-19"/><script src="/assets/admin.js?v=20261119-19" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
 }
 
 export function adminLoginPage(configured: boolean, returnTo = '/admin') {
@@ -996,17 +996,57 @@ export function adminSettingsPage(settings: Record<string, string>, section: typ
   </div>`, href);
 }
 
-export function adminModulesPage(enabledIds: ReadonlySet<string> = new Set(adminModules.filter((module) => module.enabled).map((module) => module.id)), productMenuTypes: readonly string[] = defaultProductMenuTypes) {
+function moduleConfigRow(
+  name: 'modules' | 'productMenuTypes',
+  id: string,
+  label: string,
+  enabled: boolean,
+  description?: string,
+  adminHref?: string,
+) {
+  const isModule = name === 'modules';
+  const dependencies = isModule ? moduleRequirements(id) : [];
+  const inputAttributes = isModule ? html` data-module-toggle="true" data-module-label="${label}" data-module-requires="${dependencies.join(' ')}"` : '';
+  return html`<div class="module-card module-toggle module-toggle-row ${enabled ? 'enabled' : 'disabled'}" data-module-row="true">
+    <label class="module-toggle-label">
+      <span class="module-toggle-copy">
+        <strong>${label}</strong>
+        ${description ? html`<small>${description}</small>` : ''}
+        ${dependencies.length ? html`<small>필요한 기능 ${dependencies.map(moduleLabel).join(' · ')}</small>` : ''}
+      </span>
+      <span class="module-toggle-control">
+        <input${inputAttributes} aria-label="${label + (isModule ? ' 기능 사용' : ' 메뉴 표시')}" type="checkbox" name="${name}" value="${id}"${enabled ? html` checked` : ''}/>
+        <span class="module-state" data-module-state="true" data-state=${enabled ? 'enabled' : 'disabled'}>
+          <span class="module-state-label module-state-on">${isModule ? '사용 중' : '표시 중'}</span>
+          <span class="module-state-label module-state-off">${isModule ? '사용 안 함' : '숨김'}</span>
+        </span>
+        <span class="module-switch-track" aria-hidden="true"><span class="module-switch-thumb"></span></span>
+      </span>
+    </label>
+    <div class="module-row-action">
+      ${enabled && adminHref ? html`<a class="button ghost small" href=${adminHref}>관리</a>` : isModule ? html`<span class="module-ready">비활성화됨</span>` : ''}
+    </div>
+  </div>`;
+}
+
+export function adminModulesPage(enabledIds: ReadonlySet<string> = new Set(adminModules.filter(module => module.enabled).map(module => module.id)), productMenuTypes: readonly string[] = defaultProductMenuTypes) {
   const hidden = new Set<string>([...fixedAdminModules, ...retainedAdminModules]);
   const modules = adminModules.filter(module => !hidden.has(module.id));
-  return adminLayout('기능 구성', html`<div class="admin-page admin-modules-page"><div class="admin-page-heading"><div><p class="eyebrow">기능 구성</p><h2>기능 구성</h2><p class="muted">사용하지 않는 기능은 끌 수 있습니다. 끈 기능은 공개 화면과 관리자 API에서 함께 비활성화됩니다.</p></div></div><section class="panel editor-panel module-config-panel"><form data-admin-modules>
-    <fieldset class="module-menu-options">
-      <legend>상품 메뉴</legend>
-      <p class="muted">쇼핑몰을 사용할 때 관리자 사이드바에 표시할 상품 유형을 선택하세요.</p>
-      <div class="module-grid">${configurableProductMenus.map(kind =>
-        adminModuleToggle('productMenuTypes', productMenuTypes.includes(kind.key), kind.label, '', kind.key))}</div>
-    </fieldset>
-    <div class="module-grid">${modules.map(module => { const enabled = enabledIds.has(module.id); const dependencies = moduleRequirements(module.id); return html`<div class="${`module-card module-toggle module-toggle-row ${enabled ? 'enabled' : 'disabled'}`}" data-module-row="true"><label class="module-toggle-label"><span class="module-toggle-copy"><strong>${module.label}</strong><small>${module.description}</small>${dependencies.length ? html`<small>필요한 기능 ${dependencies.map(moduleLabel).join(' · ')}</small>` : ''}</span><span class="module-toggle-control"><input data-module-toggle="true" data-module-label="${module.label}" data-module-requires="${dependencies.join(' ')}" aria-label="${`${module.label} 기능 사용`}" type="checkbox" name="modules" value="${module.id}"${enabled ? html` checked` : ''}/><span class="module-state" data-module-state="true" data-state=${enabled ? 'enabled' : 'disabled'}><span class="module-state-label module-state-on">사용 중</span><span class="module-state-label module-state-off">사용 안 함</span></span><span class="module-switch-track" aria-hidden="true"><span class="module-switch-thumb"></span></span></span></label><div class="module-row-action">${enabled && module.adminHref ? html`<a class="button ghost small" href=${module.adminHref}>관리</a>` : html`<span class="module-ready">비활성화됨</span>`}</div></div>`; })}</div><div class="form-actions"><button class="button" type="submit">기능 구성 저장</button></div></form></section></div>`,'/admin/modules');
+  return adminLayout('기능 구성', html`<div class="admin-page admin-modules-page">
+    <div class="admin-page-heading"><div><h2>기능 구성</h2><p class="muted">기능을 끄면 공개 화면과 관리자 API가 함께 비활성화됩니다. 배송 상품·다운로드 상품·서비스 스위치는 관리자 메뉴 표시를 설정합니다.</p></div></div>
+    <section class="panel editor-panel module-config-panel"><form data-admin-modules>
+      <div class="module-grid">
+        ${modules.map(module => html`
+          ${moduleConfigRow('modules', module.id, module.label, enabledIds.has(module.id), module.description, module.adminHref)}
+          ${module.id === 'shop' ? configurableProductMenus.map(kind => moduleConfigRow(
+            'productMenuTypes', kind.key, kind.label, productMenuTypes.includes(kind.key),
+            undefined, enabledIds.has('shop') ? productCatalogHref(kind.key) : undefined,
+          )) : ''}
+        `)}
+      </div>
+      <div class="form-actions"><button class="button" type="submit">기능 구성 저장</button></div>
+    </form></section>
+  </div>`, '/admin/modules');
 }
 
 function formatBytes(bytes: number) {
