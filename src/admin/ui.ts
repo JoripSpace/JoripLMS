@@ -148,7 +148,7 @@ function adminNavCount(key: string | undefined, tone = 'neutral') {
 function adminChildIsActive(itemId: string, child: AdminNavigationChild, activePath: string, activeSearch: URLSearchParams) {
   if (child.kind === 'section' || child.kind === 'subsection') return false;
   if (child.group !== undefined) return activePath === child.match && (activeSearch.get('group') ?? '') === child.group;
-  if (child.boardPost) return activePath === child.match || (activePath.startsWith(child.match + '/') && /^\/admin\/boards\/[^/]+\/\d+$/.test(activePath));
+  if (child.boardPost) return activePath === child.match || (activePath.startsWith(child.match + '/') && /^\/admin\/boards\/[^/]+\/(?:\d+|order)$/.test(activePath));
   if (child.status !== undefined) return activePath === child.match && (activeSearch.get('status') ?? '') === child.status;
   if (child.catalogType !== undefined) {
     const type = activeSearch.get('type') ?? '';
@@ -345,8 +345,8 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
     .replace(/<a class="admin-site-link"[^>]*>[\s\S]*?<\/a>/, '')
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
-    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-19')
-    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-19');
+    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-20')
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-20');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -366,7 +366,7 @@ export function adminDrawer(id: string, title: string, body: ReturnType<typeof h
 }
 
 function adminAuthPage(title: string, description: string, form: ReturnType<typeof html>) {
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-19"/><script src="/assets/admin.js?v=20261119-19" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-20"/><script src="/assets/admin.js?v=20261119-20" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
 }
 
 export function adminLoginPage(configured: boolean, returnTo = '/admin') {
@@ -591,27 +591,64 @@ export function adminBoardPostsPage(board: BoardRow, items: Array<Record<string,
   const activity = board.slug === 'activity';
   const hasCategory = activity || (Boolean(board.categories_enabled) && items.some((item) => String(item.category ?? '').trim() !== ''));
   const canManagePosts = options.canManagePosts ?? false;
-  const canReorder = Boolean(options.boardSettings && !activity && !search && !filter && total > 1);
+  const canReorder = Boolean(options.boardSettings && !activity && total > 1);
   const boardPath = '/admin/boards/' + encodeURIComponent(board.slug);
   const settingsDrawer = options.boardSettings ? boardSettingsDrawer(board, options.boardSettings.fields, options.boardSettings.tab, options.boardSettings.open) : '';
   return adminLayout(board.name, html`
     <div class="admin-breadcrumb"><a href="/admin/boards">게시판</a><span>/</span><span>${board.name}</span></div>
-    ${adminListHeading(board.name, board.description || '게시판 게시물을 관리합니다.', total, html`<a class="button ghost" href=${boardPath + '?drawer=settings&tab=basic'} data-admin-drawer-open=${options.boardSettings ? 'board-settings-' + board.slug : undefined} data-drawer-query=${options.boardSettings ? 'settings' : undefined} data-drawer-board=${options.boardSettings ? board.slug : undefined} data-drawer-tab=${options.boardSettings ? 'basic' : undefined} aria-haspopup=${options.boardSettings ? 'dialog' : undefined}>게시판 설정</a><a class="button" href=${boardPath + '/new'}>글 작성</a>`)}
-    <section class="panel admin-list-panel" data-admin-list ${canReorder ? html`data-admin-order-scope=${boardPath}` : ''}>
-      ${adminListFilters(boardPath, adminSearchField('board-post-search', search, '제목·내용·슬러그 검색', '게시물 검색'), html`<select name="status" aria-label="게시 상태"><option value=""${!filter ? html` selected` : ''}>전체 상태</option><option value="draft"${filter === 'draft' ? html` selected` : ''}>임시저장</option><option value="scheduled"${filter === 'scheduled' ? html` selected` : ''}>예약</option><option value="published"${filter === 'published' ? html` selected` : ''}>공개</option><option value="archived"${filter === 'archived' ? html` selected` : ''}>보관</option></select>`, search || filter ? boardPath : '', canReorder ? adminOrderToggle() : '')}
-      ${canReorder ? adminOrderHelp() : ''}
+    ${adminListHeading(board.name, board.description || '게시판 게시물을 관리합니다.', total, html`<a class="button ghost" href=${boardPath + '?drawer=settings&tab=basic'} data-admin-drawer-open=${options.boardSettings ? 'board-settings-' + board.slug : undefined} data-drawer-query=${options.boardSettings ? 'settings' : undefined} data-drawer-board=${options.boardSettings ? board.slug : undefined} data-drawer-tab=${options.boardSettings ? 'basic' : undefined} aria-haspopup=${options.boardSettings ? 'dialog' : undefined}>게시판 설정</a>${canReorder ? html`<a class="button ghost" href=${boardPath + '/order'}>순서 편집</a>` : ''}<a class="button" href=${boardPath + '/new'}>글 작성</a>`)}
+    <section class="panel admin-list-panel" data-admin-list>
+      ${adminListFilters(boardPath, adminSearchField('board-post-search', search, '제목·내용·슬러그 검색', '게시물 검색'), html`<select name="status" aria-label="게시 상태"><option value=""${!filter ? html` selected` : ''}>전체 상태</option><option value="draft"${filter === 'draft' ? html` selected` : ''}>임시저장</option><option value="scheduled"${filter === 'scheduled' ? html` selected` : ''}>예약</option><option value="published"${filter === 'published' ? html` selected` : ''}>공개</option><option value="archived"${filter === 'archived' ? html` selected` : ''}>보관</option></select>`, search || filter ? boardPath : '')}
       ${canManagePosts ? html`<form class="admin-bulk-bar" data-admin-bulk data-endpoint=${'/api/admin/boards/' + board.slug + '/posts/bulk'} hidden><span class="admin-bulk-summary" role="status" aria-live="polite"><strong data-admin-selected-count>0</strong>개 게시물 선택됨</span><select name="action" aria-label="선택한 게시물 작업"><option value="">선택 작업</option><option value="published">공개</option><option value="draft">비공개</option><option value="archived">보관</option><option value="delete">삭제</option></select><button class="button ghost small" type="submit">일괄 적용</button></form>` : ''}
-      ${items.length ? html`<div class="admin-table-wrap"><table class="admin-table admin-board-posts-table ${hasCategory ? 'has-category' : 'without-category'}"><thead><tr>${canManagePosts ? html`<th><input class="admin-row-check" type="checkbox" data-admin-select-all aria-label="전체 선택"/></th>` : ''}<th>게시물</th>${hasCategory ? html`<th>분류</th>` : ''}<th>상태</th><th>작성일</th>${options.boardSettings ? html`<th>동작</th>` : ''}</tr></thead><tbody>${items.map((item, itemIndex) => {
+      ${items.length ? html`<div class="admin-table-wrap"><table class="admin-table admin-board-posts-table ${hasCategory ? 'has-category' : 'without-category'}"><thead><tr>${canManagePosts ? html`<th><input class="admin-row-check" type="checkbox" data-admin-select-all aria-label="전체 선택"/></th>` : ''}<th>게시물</th>${hasCategory ? html`<th>분류</th>` : ''}<th>상태</th><th>작성일</th>${options.boardSettings ? html`<th>동작</th>` : ''}</tr></thead><tbody>${items.map(item => {
         const id = String(item.id);
         const title = String(item.title);
         const status = String(item.status);
         const statusLabel = item.approval_status === 'pending' ? '승인 대기' : ({ draft: '임시저장', scheduled: '예약', published: '공개', archived: '보관' } as Record<string,string>)[status] ?? status;
         const statusClass = status === 'published' ? 'on' : item.approval_status === 'pending' ? 'pending' : 'off';
-        return html`<tr data-post-row=${id} data-admin-order-id="${id}">${canManagePosts ? html`<td data-label="선택"><input class="admin-row-check" type="checkbox" value=${id} data-admin-row-select aria-label=${title + ' 선택'}/></td>` : ''}<td data-label="게시물"><div class="admin-order-title">${canReorder ? adminOrderControls('/api/admin/boards/' + encodeURIComponent(board.slug) + '/posts/' + encodeURIComponent(id) + '/move', title, (page - 1) * pageSize + itemIndex + 1, total) : ''}<a class="table-title" href=${boardPath + '/' + id}><strong>${title}</strong><small class="post-slug">/${String(item.slug)}</small>${String(item.excerpt ?? '').trim() ? html`<small class="post-excerpt">${String(item.excerpt)}</small>` : ''}</a></div></td>${hasCategory ? html`<td data-label="분류">${activity ? adminActivityCategoryLabel(item.activity_category ?? item.category) : String(item.category ?? '')}</td>` : ''}<td data-label="상태"><div class="admin-post-status-controls"><span class=${'publish-state ' + statusClass}>${statusLabel}</span>${canManagePosts ? html`<form class="inline-admin-form admin-post-status-form" data-board-post-status-form data-id=${id} data-board=${board.slug} data-current-status=${status}><select name="status" aria-label=${title + ' 게시글 상태'}><option value="draft"${status === 'draft' ? html` selected` : ''}>임시저장</option><option value="published"${status === 'published' ? html` selected` : ''}>공개</option><option value="archived"${status === 'archived' ? html` selected` : ''}>보관</option>${status === 'scheduled' ? html`<option value="scheduled" selected disabled>예약</option>` : ''}</select><button class="button ghost small" type="submit" disabled>저장</button></form>` : ''}</div></td><td data-label="작성일">${adminDateFrom(item.updated_at, item.created_at)}</td>${options.boardSettings ? html`<td data-label="동작"><div class="table-row-actions"><button class="table-action" type="button" data-board-post-copy data-board=${board.slug} data-id=${id} aria-label="${title + ' 게시글 복사'}">복사</button><button class="table-action danger" type="button" data-board-post-delete data-board=${board.slug} data-id=${id} aria-label="${title + ' 게시글 삭제'}">삭제</button></div></td>` : ''}</tr>`;
+        return html`<tr data-post-row=${id}>${canManagePosts ? html`<td data-label="선택"><input class="admin-row-check" type="checkbox" value=${id} data-admin-row-select aria-label=${title + ' 선택'}/></td>` : ''}<td data-label="게시물"><a class="table-title" href=${boardPath + '/' + id}><strong>${title}</strong><small class="post-slug">/${String(item.slug)}</small>${String(item.excerpt ?? '').trim() ? html`<small class="post-excerpt">${String(item.excerpt)}</small>` : ''}</a></td>${hasCategory ? html`<td data-label="분류">${activity ? adminActivityCategoryLabel(item.activity_category ?? item.category) : String(item.category ?? '')}</td>` : ''}<td data-label="상태"><div class="admin-post-status-controls"><span class=${'publish-state ' + statusClass}>${statusLabel}</span>${canManagePosts ? html`<form class="inline-admin-form admin-post-status-form" data-board-post-status-form data-id=${id} data-board=${board.slug} data-current-status=${status}><select name="status" aria-label=${title + ' 게시글 상태'}><option value="draft"${status === 'draft' ? html` selected` : ''}>임시저장</option><option value="published"${status === 'published' ? html` selected` : ''}>공개</option><option value="archived"${status === 'archived' ? html` selected` : ''}>보관</option>${status === 'scheduled' ? html`<option value="scheduled" selected disabled>예약</option>` : ''}</select><button class="button ghost small" type="submit" disabled>저장</button></form>` : ''}</div></td><td data-label="작성일">${adminDateFrom(item.updated_at, item.created_at)}</td>${options.boardSettings ? html`<td data-label="동작"><div class="table-row-actions"><button class="table-action" type="button" data-board-post-copy data-board=${board.slug} data-id=${id} aria-label="${title + ' 게시글 복사'}">복사</button><button class="table-action danger" type="button" data-board-post-delete data-board=${board.slug} data-id=${id} aria-label="${title + ' 게시글 삭제'}">삭제</button></div></td>` : ''}</tr>`;
       })}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>${activity ? '등록된 대외활동이 없습니다.' : '등록된 게시물이 없습니다.'}</strong><p>${activity ? '대외활동 자료를 등록하면 이 목록에서 관리할 수 있습니다.' : '첫 게시물을 작성하면 이 목록에서 관리할 수 있습니다.'}</p></div>`}
       ${pagination(boardPath, { page, total, pageSize, q: search, status: filter })}
     </section>${settingsDrawer}`,'/admin/boards');
 }
+export function adminBoardOrderPage(board: BoardRow, posts: Array<{ id: number; title: string }>) {
+  const path = '/admin/boards/' + encodeURIComponent(board.slug);
+  return adminLayout('순서 편집', html`<div class="admin-page board-order-page">
+    <div class="admin-breadcrumb"><a href=${path}>${board.name}</a><span>/</span><span>게시물</span></div>
+    <div class="admin-page-heading"><div><h2>순서 편집</h2><p class="muted">끌어서 순서를 바꾼 뒤 저장하세요.</p></div></div>
+    <form data-board-order-form data-endpoint=${'/api' + path + '/posts/reorder'} data-return=${path}>
+      <ol class="panel board-order-list" data-board-order-list aria-label="게시물 순서">
+        ${posts.map((post, index) => html`<li class="board-order-row" data-board-order-id=${post.id}>
+          <button class="board-order-handle" type="button" draggable="true" data-board-order-handle
+            aria-label="${post.title + ' 순서 선택'}" aria-describedby="board-order-keyboard">
+            <svg width="16" height="20" viewBox="0 0 16 20" aria-hidden="true" fill="currentColor">
+              <circle cx="5" cy="4" r="1.6"/><circle cx="11" cy="4" r="1.6"/>
+              <circle cx="5" cy="10" r="1.6"/><circle cx="11" cy="10" r="1.6"/>
+              <circle cx="5" cy="16" r="1.6"/><circle cx="11" cy="16" r="1.6"/>
+            </svg>
+          </button>
+          <span class="board-order-position" data-board-order-position>${index + 1}</span>
+          <strong>${post.title}</strong>
+          <div class="board-order-actions" data-board-order-actions hidden>
+            <button class="button ghost small" type="button" data-board-order-move="up" aria-label="${post.title + ' 위로 이동'}">위로</button>
+            <button class="button ghost small" type="button" data-board-order-move="down" aria-label="${post.title + ' 아래로 이동'}">아래로</button>
+          </div>
+        </li>`)}
+      </ol>
+      ${posts.length < 2 ? html`<p class="muted">게시물이 두 개 이상일 때 순서를 바꿀 수 있습니다.</p>` : ''}
+      <p class="skip" id="board-order-keyboard">손잡이를 선택한 뒤 위아래 화살표 키로 이동할 수 있습니다.</p>
+      <span class="skip" role="status" data-board-order-announcement></span>
+      <div class="panel board-order-footer">
+        <span class="muted" data-admin-dirty-state hidden>저장되지 않은 변경사항</span>
+        <div class="board-order-footer-actions">
+          <button class="button ghost" type="button" data-board-order-cancel>취소</button>
+          <button class="button" type="submit" disabled>순서 저장</button>
+        </div>
+      </div>
+    </form>
+  </div>`, path + '/order');
+}
+
 export function adminCommentsPage(items: Array<Record<string, unknown>>, options: ListOptions = {}) {
   const page = options.page ?? 1;
   const total = options.total ?? items.length;

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import vm from 'node:vm';
+import { ADMIN_ORDER_JS } from '../src/admin/order-client.ts';
 import { readFileSync,readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
@@ -43,10 +45,30 @@ test('board reorder requires permission and changes public order', async()=>{
   publicList=await (await request('/api/cms/v1/boards/reorder-test/posts?pageSize=1&page=3')).json() as any;
   assert.equal(publicList.data[0].id,ids[0]);
   const adminHtml=await (await request('/admin/boards/reorder-test','GET',undefined,cookie)).text();
-  assert.match(adminHtml,/data-admin-order-toggle aria-pressed="false">순서 편집/);
-  assert.match(adminHtml,/data-admin-order-status role="status"/);
-  assert.match(adminHtml,/draggable="true"/);
-  assert.match(adminHtml,/data-admin-order-save/);
+  assert.match(adminHtml, /href=\/admin\/boards\/reorder-test\/order>순서 편집/);
+  assert.doesNotMatch(adminHtml, /data-admin-order-position|draggable="true"/);
+  const orderPage = '/admin/boards/reorder-test/order';
+  assert.equal((await request(orderPage)).status, 302);
+  const orderResponse = await request(orderPage, 'GET', undefined, cookie);
+  assert.equal(orderResponse.status, 200);
+  const orderHtml = await orderResponse.text();
+  assert.match(orderHtml, /data-board-order-form/);
+  assert.match(orderHtml, /data-board-order-handle/);
+  assert.match(orderHtml, /type="submit" disabled>순서 저장/);
+  assert.doesNotMatch(orderHtml, /type="number"/);
+  const previousIds = [...orderHtml.matchAll(/data-board-order-id=(\d+)/g)].map(match => Number(match[1]));
+  assert.equal(previousIds.length, 3);
+  assert.deepEqual((await (await request('/api/cms/v1/boards/reorder-test/posts')).json() as any).data.map((post: { id: number }) => post.id), previousIds);
+  const targetIds = [...previousIds].reverse();
+  const otherOrder = [previousIds[1], previousIds[2], previousIds[0]];
+  const reorder = '/api/admin/boards/reorder-test/posts/reorder';
+  assert.equal((await request(reorder, 'POST', { ids: targetIds, previousIds })).status, 401);
+  assert.equal((await request(reorder, 'POST', { ids: [previousIds[0], previousIds[0], previousIds[1]], previousIds }, cookie)).status, 400);
+  const saved = await request(reorder, 'POST', { ids: targetIds, previousIds }, cookie);
+  assert.equal(saved.status, 200, await saved.clone().text());
+  assert.equal((await request(reorder, 'POST', { ids: targetIds, previousIds }, cookie)).status, 200);
+  assert.equal((await request(reorder, 'POST', { ids: otherOrder, previousIds }, cookie)).status, 409);
+  assert.deepEqual((await (await request('/api/cms/v1/boards/reorder-test/posts')).json() as any).data.map((post: { id: number }) => post.id), targetIds);
   assert.match(adminHtml,/data-board-post-copy/);
   assert.match(adminHtml,/data-board-post-delete/);
   sql.prepare("INSERT INTO board_fields(id,board_slug,field_key,field_label,field_type,created_at,updated_at) VALUES('field-copy','reorder-test','year','연도','number',1,1)").run();
@@ -70,4 +92,66 @@ test('board reorder requires permission and changes public order', async()=>{
   assert.equal(sql.prepare('SELECT deleted_at FROM posts WHERE id=?').get(ids[0])?.deleted_at,null);
 
  } finally {sql.close()}
+});
+
+test('moving rows changes the draft and saves the ordered IDs only on submit', async () => {
+  type Handler = (event: any) => void | Promise<void>;
+  const handlers = new Map<string, Handler>();
+  const calls: Array<{ ids: number[]; previousIds: number[] }> = [];
+  const status = { textContent: '' };
+  const save = { disabled: true };
+  const cancel = { disabled: false, addEventListener() {} };
+  const form = {
+    dataset: { endpoint: '/reorder', return: '/board' },
+    addEventListener(name: string, callback: Handler) { handlers.set('form:' + name, callback); },
+  };
+  const list = {
+    addEventListener(name: string, callback: Handler) { handlers.set('list:' + name, callback); },
+  };
+  const ordered: any[] = [];
+  for (const id of [1, 2, 3]) {
+    const up = { disabled: false };
+    const down = { disabled: false };
+    const position = { textContent: '' };
+    const actions = { hidden: true };
+    const row = {
+      dataset: { boardOrderId: String(id) },
+      classList: { add() {}, remove() {} },
+      get previousElementSibling() { return ordered[ordered.indexOf(row) - 1]; },
+      get nextElementSibling() { return ordered[ordered.indexOf(row) + 1]; },
+      before(item: unknown) {
+        ordered.splice(ordered.indexOf(item), 1);
+        ordered.splice(ordered.indexOf(row), 0, item);
+      },
+      after(item: unknown) {
+        ordered.splice(ordered.indexOf(item), 1);
+        ordered.splice(ordered.indexOf(row) + 1, 0, item);
+      },
+      children: {} as Record<string, unknown>,
+    };
+    const handle = { closest: (selector: string) => selector === '[data-board-order-id]' ? row : handle, focus() {}, isConnected: true };
+    row.children = { '[data-board-order-handle]': handle, '[data-board-order-position]': position,
+      '[data-board-order-actions]': actions, '[data-board-order-move="up"]': up, '[data-board-order-move="down"]': down,
+      strong: { textContent: 'Post ' + id } };
+    ordered.push(row);
+  }
+  const formChildren: Record<string, unknown> = {
+    '[data-board-order-list]': list, 'button[type="submit"]': save,
+    '[data-board-order-cancel]': cancel, '[data-board-order-announcement]': status,
+  };
+  vm.runInNewContext(ADMIN_ORDER_JS, {
+    one: (selector: string, root?: any) => root === form ? formChildren[selector] : root?.children?.[selector] ?? form,
+    all: (selector: string) => selector === '[data-board-order-id]' ? ordered.slice() : [],
+    setAdminDirty() {}, message() {}, showAdminSaveModal() {},
+    request: async (_: string, options: { body: string }) => { calls.push(JSON.parse(options.body)); },
+  });
+  const handle = ordered[2].children['[data-board-order-handle]'];
+  const event = { target: handle, key: 'ArrowUp', preventDefault() {} };
+  await handlers.get('list:keydown')!(event);
+  await handlers.get('list:keydown')!(event);
+  assert.deepEqual(ordered.map(row => row.dataset.boardOrderId), ['3', '1', '2']);
+  assert.equal(save.disabled, false);
+  assert.deepEqual(calls, []);
+  await handlers.get('form:submit')!({ preventDefault() {} });
+  assert.deepEqual(calls, [{ previousIds: [1, 2, 3], ids: [3, 1, 2] }]);
 });

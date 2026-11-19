@@ -96,4 +96,146 @@ all('[data-admin-order-scope]').forEach(scope => {
     });
   });
 });
+
+const boardOrderForm = one('[data-board-order-form]');
+if (boardOrderForm) {
+  const list = one('[data-board-order-list]', boardOrderForm);
+  const save = one('button[type="submit"]', boardOrderForm);
+  const cancel = one('[data-board-order-cancel]', boardOrderForm);
+  const announcement = one('[data-board-order-announcement]', boardOrderForm);
+  const rows = () => all('[data-board-order-id]', list);
+  const ids = () => rows().map(row => Number(row.dataset.boardOrderId));
+  const previousIds = ids();
+  let selected = null;
+  let dragged = null;
+  let pending = false;
+  let saved = false;
+
+  function sync() {
+    const ordered = rows();
+    const dirty = ordered.some((row, index) => Number(row.dataset.boardOrderId) !== previousIds[index]);
+    ordered.forEach((row, index) => {
+      one('[data-board-order-position]', row).textContent = index + 1;
+      one('[data-board-order-move="up"]', row).disabled = pending || saved || index === 0;
+      one('[data-board-order-move="down"]', row).disabled = pending || saved || index === ordered.length - 1;
+    });
+    save.disabled = pending || saved || !dirty;
+    cancel.disabled = pending || saved;
+    setAdminDirty(boardOrderForm, dirty && !saved);
+    return dirty;
+  }
+
+  function select(row) {
+    if (!row || row === selected) return;
+    if (selected) {
+      selected.classList.remove('is-selected');
+      one('[data-board-order-actions]', selected).hidden = true;
+    }
+    selected = row;
+    selected.classList.add('is-selected');
+    one('[data-board-order-actions]', selected).hidden = false;
+  }
+
+  function moved(row, focusTarget) {
+    select(row);
+    sync();
+    (focusTarget?.isConnected && !focusTarget.disabled ? focusTarget : one('[data-board-order-handle]', row)).focus();
+    announcement.textContent = one('strong', row).textContent + ' 게시물 ' + (rows().indexOf(row) + 1) + '번째';
+  }
+
+  function move(row, direction, focusTarget) {
+    if (pending || saved) return;
+    const target = direction === 'up' ? row.previousElementSibling : row.nextElementSibling;
+    if (!target) return;
+    if (direction === 'up') target.before(row);
+    else target.after(row);
+    moved(row, focusTarget);
+  }
+
+  function clearDrag() {
+    rows().forEach(row => row.classList.remove('is-dragging', 'drop-before', 'drop-after'));
+    dragged = null;
+  }
+
+  list.addEventListener('focusin', event => select(event.target.closest('[data-board-order-id]')));
+  list.addEventListener('click', event => {
+    const row = event.target.closest('[data-board-order-id]');
+    if (!row) return;
+    select(row);
+    const button = event.target.closest('[data-board-order-move]');
+    if (button) move(row, button.dataset.boardOrderMove, button);
+  });
+  list.addEventListener('keydown', event => {
+    const handle = event.target.closest('[data-board-order-handle]');
+    if (!handle || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    move(handle.closest('[data-board-order-id]'), event.key === 'ArrowUp' ? 'up' : 'down', handle);
+  });
+  list.addEventListener('dragstart', event => {
+    const handle = event.target.closest('[data-board-order-handle]');
+    if (!handle || pending || saved) { event.preventDefault(); return; }
+    dragged = handle.closest('[data-board-order-id]');
+    select(dragged);
+    dragged.classList.add('is-dragging');
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', dragged.dataset.boardOrderId);
+  });
+  list.addEventListener('dragend', clearDrag);
+  const aboveMiddle = (row, event) => {
+    const bounds = row.getBoundingClientRect();
+    return event.clientY < bounds.top + bounds.height / 2;
+  };
+  list.addEventListener('dragover', event => {
+    const row = event.target.closest('[data-board-order-id]');
+    if (!dragged || !row || row === dragged) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    const before = aboveMiddle(row, event);
+    row.classList.toggle('drop-before', before);
+    row.classList.toggle('drop-after', !before);
+  });
+  list.addEventListener('dragleave', event => {
+    const row = event.target.closest('[data-board-order-id]');
+    if (row && !row.contains(event.relatedTarget)) row.classList.remove('drop-before', 'drop-after');
+  });
+  list.addEventListener('drop', event => {
+    const row = event.target.closest('[data-board-order-id]');
+    if (!dragged || !row || row === dragged) return;
+    event.preventDefault();
+    const item = dragged;
+    if (aboveMiddle(row, event)) row.before(item);
+    else row.after(item);
+    clearDrag();
+    moved(item);
+  });
+
+  cancel.addEventListener('click', async () => {
+    if (pending || saved) return;
+    if (sync() && !await confirmAdminDelete('순서 편집을 취소할까요?', '저장하지 않은 변경사항은 사라집니다.', undefined, '편집 취소')) return;
+    setAdminDirty(boardOrderForm, false);
+    location.assign(boardOrderForm.dataset.return);
+  });
+
+  boardOrderForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (pending || saved || !sync()) return;
+    pending = true;
+    sync();
+    message(boardOrderForm, '순서를 저장하고 있습니다.');
+    try {
+      await request(boardOrderForm.dataset.endpoint, {
+        method: 'POST',
+        body: JSON.stringify({ ids: ids(), previousIds }),
+      });
+      saved = true;
+      showAdminSaveModal(boardOrderForm, '게시물 순서를 저장했습니다.', () => location.assign(boardOrderForm.dataset.return));
+    } catch (error) {
+      message(boardOrderForm, error.message, 'error');
+    } finally {
+      pending = false;
+      sync();
+    }
+  });
+  sync();
+}
 `;

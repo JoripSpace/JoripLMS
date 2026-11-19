@@ -12,6 +12,7 @@ import {
   adminBoardsPage,
   adminBoardEditorPage,
   adminBoardPostsPage,
+  adminBoardOrderPage,
   adminCommentsPage,
   adminContentPage,
   adminContentEditorPage,
@@ -330,8 +331,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-19';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-19';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-20';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-20';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -1285,6 +1286,15 @@ app.get('/admin/boards/:slug/new', async (c) => {
   const fields = await listBoardFields(c.env.DB, board.slug, false);
   return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminContentEditorPage('post', undefined, [], board.slug, fields, {}, board.name)));
 });
+app.get('/admin/boards/:slug/order', async (c) => {
+  const denied = await requireAdminPage(c, 'content.manage');
+  if (denied) return denied;
+  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
+  if (!board || board.slug === 'activity') return c.html(notFoundPage(), 404);
+  const posts = await c.env.DB.prepare(`SELECT id,title FROM posts WHERE board=? AND deleted_at IS NULL ORDER BY ${boardPostOrder(board)}`)
+    .bind(board.slug).all<{ id: number; title: string }>();
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardOrderPage(board, posts.results)));
+});
 app.get('/admin/boards/:slug/:id', async (c) => {
   const denied = await requireAdminPage(c, 'content.manage');
   if (denied) return denied;
@@ -1836,6 +1846,46 @@ app.post('/api/admin/boards/:slug/fields/reorder', async (c) => {
   if (!ids.length || ids.length !== new Set(ids).size || ids.some((id) => !allowed.has(id))) return c.json({ error: 'invalid_order' }, 400);
   await c.env.DB.batch(ids.map((id, index) => c.env.DB.prepare('UPDATE board_fields SET sort_order=?,updated_at=? WHERE id=? AND board_slug=?').bind(index, Date.now(), id, board.slug)));
   await auditFor(c, 'board.field.reorder', 'board', board.slug, { ids }).run();
+  return c.json({ ok: true });
+});
+app.post('/api/admin/boards/:slug/posts/reorder', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const db = c.env.DB;
+  const board = await getBoard(db, c.req.param('slug'), true);
+  if (!board || board.slug === 'activity') return c.json({ error: 'not_found' }, 404);
+  const { ids, previousIds } = await jsonBody(c);
+  const validIds = (value: unknown): value is number[] => Array.isArray(value)
+    && value.every(id => Number.isSafeInteger(id) && id > 0) && new Set(value).size === value.length;
+  if (!validIds(ids) || !validIds(previousIds) || ids.length !== previousIds.length || ids.length < 2) {
+    return c.json({ error: 'invalid_order', message: '게시물 순서를 다시 확인해 주세요.' }, 400);
+  }
+  const previous = new Set(previousIds);
+  if (!ids.every(id => previous.has(id))) return c.json({ error: 'invalid_order', message: '게시물 순서를 다시 확인해 주세요.' }, 400);
+  const orderedPosts = `SELECT id FROM posts WHERE board=? AND deleted_at IS NULL ORDER BY ${boardPostOrder(board)}`;
+  const target = JSON.stringify(ids);
+  const original = JSON.stringify(previousIds);
+  const snapshot = `SELECT json_group_array(id) AS ids FROM (${orderedPosts})`;
+  const [updated] = await db.batch([
+    db.prepare(`WITH snapshot AS MATERIALIZED (${snapshot})
+      UPDATE posts SET display_order=position.key FROM json_each(?) AS position
+      WHERE posts.id=position.value AND posts.board=? AND posts.deleted_at IS NULL
+        AND (SELECT ids FROM snapshot)=?
+        AND EXISTS (SELECT 1 FROM boards WHERE slug=? AND default_sort=?)`)
+      .bind(board.slug, target, board.slug, original, board.slug, board.default_sort),
+    db.prepare("UPDATE boards SET default_sort='display_asc',updated_at=? WHERE slug=? AND changes()=?")
+      .bind(Date.now(), board.slug, ids.length),
+  ]);
+  if (updated.meta.changes !== ids.length) {
+    const latestBoard = await getBoard(db, board.slug, true);
+    if (!latestBoard) return c.json({ error: 'not_found' }, 404);
+    const latest = await db.prepare(`SELECT json_group_array(id) AS ids FROM (
+      SELECT id FROM posts WHERE board=? AND deleted_at IS NULL ORDER BY ${boardPostOrder(latestBoard)}
+    )`).bind(board.slug).first<{ ids: string }>();
+    if (latest?.ids === target) return c.json({ ok: true });
+    return c.json({ error: 'order_conflict', message: '게시물이나 순서가 다른 곳에서 변경됐습니다. 화면을 새로고침한 뒤 다시 편집해 주세요.' }, 409);
+  }
+  await auditFor(c, 'board.post.reorder', 'board', board.slug, { count: ids.length }).run();
   return c.json({ ok: true });
 });
 app.post('/api/admin/boards/:slug/posts/:id/move', async (c) => {
