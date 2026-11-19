@@ -2,6 +2,10 @@
 
 <!-- Add the instructions you want the AI to follow below. JoripSpace preserves this section when updating its managed instructions. Do not include passwords, API keys, or other secrets. -->
 
+## 관리자 알림 모달
+
+- 관리자 화면에서 사용자 조작으로 발생하는 안내, 차단 사유, 확인 요청, 저장·등록 결과, 오류 메시지는 공통 관리자 모달로 표시한다. 본문·폼 하단 인라인 메시지나 토스트로 표시하지 않는다. 상시 도움말과 입력 필드의 설명은 해당 요소 곁에 둔다.
+
 <!-- joripcms:start -->
 
 # JoripCMS 템플릿 경계
