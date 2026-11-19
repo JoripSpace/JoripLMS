@@ -15,10 +15,11 @@ test('강좌 목록의 등록 버튼은 옆 패널 대신 전체 화면 등록 �
 
 test('새 강좌 등록 화면은 주소를 선택 입력으로 두고 영상은 차시에서 입력한다고 안내한다', () => {
   const page = String(courseEditorPage());
-  assert.match(page, /<h2>새 강좌 등록<\/h2>/);
+  assert.match(page, /<h2>강좌 등록<\/h2>/);
   assert.match(page, /<input id="course-slug" name="slug" value="" pattern="\[a-z0-9-\]\+" placeholder="[^"]+"\/>/);
   assert.ok(page.includes('비워 두면 강좌명으로 자동 생성합니다'));
-  assert.ok(page.includes('영상 주소는 강좌를 등록한 뒤 <strong>차시 구성</strong> 탭에서 차시마다 입력합니다'));
+  assert.ok(page.includes('저장하고 차시 추가'));
+  assert.doesNotMatch(page, /role="tablist"/);
   const editing = String(courseEditorPage({ id: 'c'.repeat(32), slug: 'course', title: '강좌', description: '', status: 'draft', access_type: 'free', image_key: null, created_at: 1, updated_at: 1 }));
   assert.match(editing, /<input id="course-slug" name="slug" value="course" pattern="\[a-z0-9-\]\+" placeholder="[^"]+" required\/>/);
   assert.ok(!editing.includes('비워 두면 강좌명으로 자동 생성합니다'));
@@ -97,10 +98,18 @@ test('강좌를 새로 등록하면 이동하기 전에 저장 전 변경 표시
   const end = ADMIN_CLIENT_JS.indexOf("\nall('[data-lesson-form]')", start);
   const calls: string[] = [];
   let submit: ((event: { preventDefault(): void }) => Promise<void>) | undefined;
-  const form = { dataset: { id: '' }, addEventListener(_: string, handler: typeof submit) { submit = handler; } };
+  const attributes = new Map<string, string>();
+  const form = {
+    dataset: { id: '' },
+    addEventListener(_: string, handler: typeof submit) { submit = handler; },
+    getAttribute(name: string) { return attributes.get(name); },
+    setAttribute(name: string, value: string) { attributes.set(name, value); },
+    removeAttribute(name: string) { attributes.delete(name); },
+  };
   const location = { set href(value: string) { calls.push('navigate:' + value); } };
   const context = {
-    one: () => form, FormData: class { constructor() { return [['title', '강좌']]; } }, Object, JSON, location,
+    one: (selector: string) => selector === '[data-course-form]' ? form : null,
+    FormData: class { constructor() { return [['title', '강좌']]; } }, Object, JSON, location,
     request: async () => ({ id: 'abc' }), setAdminDirty: (_: unknown, dirty: boolean) => calls.push('dirty:' + dirty),
     message: () => calls.push('message'), notify: () => calls.push('notify'),
   };

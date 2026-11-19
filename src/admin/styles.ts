@@ -1488,7 +1488,15 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-editor-panel>.field-grid{column-gap:24px;row-gap:20px}
 .admin-body .course-editor-panel>.field-grid>.field{margin:0}
 .admin-body .course-editor-panel .image-preview-box{max-width:480px;margin-bottom:24px}
+.admin-body .course-create-shell{max-width:880px}
+.admin-body .course-create-shell .course-settings-form{display:grid;gap:16px}
+.admin-body .course-create-shell .course-editor-panel>.panel-heading{margin-bottom:16px}
+.admin-body .course-create-optional summary{color:var(--admin-ink);font-weight:700;cursor:pointer}
+.admin-body .course-create-optional>div{margin-top:12px}
+.admin-body .course-create-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
+.admin-body .course-create-actions .form-message{margin:0;color:var(--admin-danger)}
 @media(max-width:600px){.admin-body .course-editor-tabs{gap:6px}.admin-body .course-editor-tabs button{padding:9px 12px;font-size:13px}}
+@media(max-width:600px){.admin-body .course-create-shell .field-grid{grid-template-columns:minmax(0,1fr);row-gap:16px}}
 
 .admin-body .lesson-video-settings{min-width:0;margin:0;padding:0;border:0}
 .admin-body .lesson-video-settings>legend{margin-bottom:10px;color:var(--admin-ink);font-size:14px;font-weight:700}
@@ -1572,6 +1580,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .catalog-type-option:hover,.admin-body .catalog-type-option:focus-visible{border-color:var(--admin-accent);background:var(--admin-accent-soft)}
 .admin-body .catalog-type-option strong{font-size:18px}
 .admin-body .catalog-type-option span{color:var(--admin-muted);line-height:1.7}
+.admin-body .catalog-type-option.panel{align-content:start;margin:0}
+.admin-body .catalog-course-link{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:20px;padding:16px 0;border-top:1px solid var(--admin-line)}
+.admin-body .catalog-course-link p{margin:4px 0 0;color:var(--admin-muted);font-size:14px}
 @media(max-width:600px){.admin-body .catalog-type-picker{grid-template-columns:minmax(0,1fr)}}
 .admin-body .commerce-workspace{display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);align-items:start;gap:24px;margin-bottom:24px}
 .admin-body .commerce-workspace.is-selecting{display:block;max-width:780px}
@@ -1607,8 +1618,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .commerce-grant-heading>div{display:grid;gap:6px}.admin-body .commerce-grant-heading small{color:var(--admin-muted)}
 .admin-body .commerce-grant details summary{cursor:pointer;font-weight:600}.admin-body .commerce-grant details form{margin-top:18px}
 .admin-body .commerce-grant .button,.admin-body .commerce-entry-panel .button{justify-self:start}
-.admin-body .course-sale-summary{display:flex;gap:16px;flex-wrap:wrap;padding:16px 20px;background:var(--admin-accent-soft);border-left:3px solid var(--admin-accent);margin-bottom:18px}
 .admin-body .course-sale-fields{margin-bottom:20px}.admin-body .course-sale-fields details{margin-top:16px}
+.admin-body .course-sale-fields[hidden]{display:none}
 @media(max-width:900px){.admin-body .commerce-workspace{grid-template-columns:minmax(0,1fr)}.admin-body .commerce-member-results{max-height:260px}}
 @media(max-width:600px){.admin-body .commerce-member-picker,.admin-body .commerce-entry-panel,.admin-body .commerce-grants{padding:18px}.admin-body .commerce-grant-heading{align-items:start}.admin-body .commerce-workspace{gap:16px}.admin-body .commerce-entry-panel .field-grid,.admin-body .commerce-grant .field-grid{grid-template-columns:minmax(0,1fr);row-gap:16px}}
 .admin-body .order-entry-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}

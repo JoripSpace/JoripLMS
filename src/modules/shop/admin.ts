@@ -122,7 +122,7 @@ type OrderNoteRow = {
   author_id: string;
   created_at: number;
 };
-const catalogTypes: Record<string,string> = {vod:'VOD 강좌',physical:'배송 상품',digital:'디지털 콘텐츠',service:'서비스'};
+const catalogTypes: Record<string,string> = {vod:'VOD 강좌',physical:'배송 상품',digital:'다운로드 상품',service:'서비스'};
 const catalogOrderKey = 'admin_catalog_order';
 const catalogRowKey = (item: Pick<ProductRow, 'id' | 'course_only'>) => (item.course_only ? 'course:' : 'product:') + item.id;
 const catalogSql = (learningEnabled: boolean) => `
@@ -284,7 +284,7 @@ export function shopPage(
   const showType = !filters.catalogType;
   const showStock = showType || filters.catalogType === 'physical';
   const catalogListUrl = filters.catalogType ? '/admin/shop?type=' + filters.catalogType : '/admin/shop';
-  const productCreateUrl = '/admin/shop/products/new' + (filters.catalogType ? '?type=' + filters.catalogType : '');
+  const productCreateUrl = filters.catalogType === 'vod' ? '/admin/lms/courses/new' : '/admin/shop/products/new' + (filters.catalogType ? '?type=' + filters.catalogType : '');
   const exportQuery = new URLSearchParams({
     q: filters.search ?? "",
     status: filters.status ?? "",
@@ -437,7 +437,7 @@ export function shopPage(
         selected === "orders" ? "상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다." : "",
         total,
         selected === "products"
-          ? filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? 'VOD 강좌 등록' : '상품 등록'}</a>` : ''
+          ? filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? '강좌 등록' : '상품 등록'}</a>` : ''
           : html`<a class="button" href="/admin/shop/orders/new">수동 주문 등록</a>`,
       )}
       <section
@@ -1645,7 +1645,19 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     }
     if(['physical','digital','service'].includes(type))return c.html(productEditorPage(undefined,[],[],type==='service'?'no_shipping':type));
     const learningEnabled=c.get('enabledModuleIds')?.has('lms')??false;
-    return c.html(adminLayout('상품 등록',html`<div class="admin-breadcrumb"><a href="/admin/shop">상품 관리</a><span>/</span><span>상품 등록</span></div><div class="admin-page-heading"><div><h2>상품 등록</h2><p class="muted">등록할 상품 유형을 선택하세요.</p></div><a class="button ghost" href="/admin/shop">목록으로</a></div><section class="panel catalog-type-picker">${Object.entries(catalogTypes).filter(([type])=>type!=='vod'||learningEnabled).map(([type,label])=>html`<a href="${`/admin/shop/products/new?type=${type}`}" class="catalog-type-option"><strong>${label}</strong><span>${({vod:'영상·차시, 판매 가격과 수강기간을 함께 등록합니다.',physical:'배송, 옵션과 재고를 관리하는 상품입니다.',digital:'배송 없이 제공하는 파일·디지털 콘텐츠입니다.',service:'배송 없이 제공하는 상담·서비스 상품입니다.'} as Record<string,string>)[type]}</span></a>`)}</section>`,'/admin/shop/products/new'));
+    const types=[
+      {id:'physical', title:'배송 상품', description:'구매자에게 실물 상품을 배송합니다. 재고와 배송 정보를 입력할 수 있습니다.'},
+      {id:'digital', title:'다운로드 상품', description:'결제 후 구매자가 파일을 내려받을 수 있습니다.'},
+      {id:'service', title:'서비스', description:'상담이나 예약처럼 배송하지 않는 상품을 판매합니다.'},
+    ];
+    return c.html(adminLayout('상품 등록',html`
+      <div class="admin-breadcrumb"><a href="/admin/shop">상품 목록</a><span>/</span><span>상품 등록</span></div>
+      <div class="admin-page-heading"><div><h2>상품 등록</h2><p>구매자에게 제공할 상품의 유형을 선택하세요.</p></div></div>
+      <section class="catalog-type-picker" aria-label="상품 유형">
+        ${types.map(type=>html`<a href=${'/admin/shop/products/new?type='+type.id} class="panel catalog-type-option"><strong>${type.title}</strong><span>${type.description}</span></a>`)}
+      </section>
+      ${learningEnabled?html`<div class="catalog-course-link"><div><strong>영상 강좌를 판매하시나요?</strong><p>강좌 등록에서 영상·차시와 판매 가격을 함께 설정합니다.</p></div><a class="button ghost" href="/admin/lms/courses/new">강좌 등록</a></div>`:''}
+    `,'/admin/shop/products/new'));
   });
   app.get("/admin/shop/orders/export.csv", async (c) => {
     const denied =

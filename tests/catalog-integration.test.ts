@@ -51,15 +51,24 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.equal((await post('/api/admin/shop/products/v/archive',{})).status,200);
     assert.equal(sqlite.prepare("SELECT status FROM products WHERE id='v'").get()?.status,'archived');
     assert.ok(sqlite.prepare("SELECT 1 FROM course_products WHERE course_id='c' AND product_id='v'").get());
-    const oldList=await get('/admin/lms');assert.equal(oldList.status,302);assert.equal(oldList.headers.get('location'),'/admin/shop?type=vod');
+    const courseList=await get('/admin/lms');assert.equal(courseList.status,200);
+    const courseListHtml=await courseList.text();assert.match(courseListHtml,/강좌 관리/);assert.match(courseListHtml,/유료 강좌/);assert.match(courseListHtml,/무료 강좌/);
+    const filteredCourses=await (await get('/admin/lms?access=free&q='+encodeURIComponent('무료'))).text();
+    assert.match(filteredCourses,/무료 강좌/);assert.doesNotMatch(filteredCourses,/유료 강좌/);
     const oldEditor=await get('/admin/shop/products/v');assert.equal(oldEditor.headers.get('location'),'/admin/lms/courses/c');
-    const picker=await (await get('/admin/shop/products/new')).text();for(const type of ['vod','physical','digital','service'])assert.ok(picker.includes('/admin/shop/products/new?type='+type));
+    const picker=await (await get('/admin/shop/products/new')).text();for(const type of ['physical','digital','service'])assert.ok(picker.includes('/admin/shop/products/new?type='+type));
+    assert.match(picker,/영상 강좌를 판매하시나요/);assert.match(picker,/href="\/admin\/lms\/courses\/new">강좌 등록/);
     const newVod=await get('/admin/shop/products/new?type=vod');assert.equal(newVod.headers.get('location'),'/admin/lms/courses/new');
-    const editor=await (await get('/admin/lms/courses/new')).text();assert.ok(editor.includes('VOD 상품 등록'));assert.ok(editor.includes('/admin/shop?type=vod'));assert.match(editor,/<option value="paid" selected>/);
+    const editor=await (await get('/admin/lms/courses/new')).text();
+    assert.match(editor,/<h2>강좌 등록<\/h2>/);assert.match(editor,/href="\/admin\/lms">강좌 목록/);
+    assert.match(editor,/<option value="" selected disabled>수강 방식 선택/);assert.match(editor,/저장하고 차시 추가/);
+    assert.doesNotMatch(editor,/role="tablist"/);
     const digital=await (await get('/admin/shop/products/new?type=digital')).text();assert.match(digital,/value="digital"\s+selected/);
     const service=await (await get('/admin/shop/products/new?type=service')).text();assert.match(service,/value="no_shipping"\s+selected/);
     sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","users","lms"]' WHERE setting_key='enabled_modules'`);
     assert.equal((await get('/admin/lms')).status,200);
+    const freeOnlyEditor=await (await get('/admin/lms/courses/new')).text();
+    assert.match(freeOnlyEditor,/<option value="free" selected>/);assert.doesNotMatch(freeOnlyEditor,/<option value="paid"/);
     assert.equal((await get('/admin/shop')).status,404);
   }finally{close();}
 });

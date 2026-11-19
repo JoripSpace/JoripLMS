@@ -109,6 +109,7 @@ const adminNavIconPaths: Record<string, string> = {
   'shop-operations': '<circle cx="10" cy="10" r="6.5"/><path d="M10 6.5v3.8l2.5 1.5"/>',
   'shop-settings': '<path d="M8.7 3.3h2.6l.5 2a5.8 5.8 0 0 1 1.3.8l1.9-.7 1.3 2.2-1.5 1.4a5.5 5.5 0 0 1 0 1.6l1.5 1.4-1.3 2.2-1.9-.7a5.8 5.8 0 0 1-1.3.8l-.5 2H8.7l-.5-2a5.8 5.8 0 0 1-1.3-.8l-1.9.7-1.3-2.2 1.5-1.4a5.5 5.5 0 0 1 0-1.6L3.7 7.6 5 5.4l1.9.7a5.8 5.8 0 0 1 1.3-.8l.5-2Z"/><circle cx="10" cy="10" r="2.3"/>',
   lms: '<path d="m3.5 6 6.5-2.7L16.5 6 10 8.7 3.5 6Z"/><path d="M5.5 8v4.5c2.5 1.8 6.5 1.8 9 0V8"/>',
+  'lms-operations': '<path d="M4 15.5h12M6 12V8M10 12V5M14 12V7"/>',
   audit: '<rect x="5" y="3.5" width="10" height="13" rx="1.5"/><path d="M7.5 7.5h5M7.5 10.5h5M7.5 13.5h3"/>',
   operations: '<path d="M4 6h12M4 10h12M4 14h8"/>',
   modules: '<circle cx="10" cy="10" r="6.5"/><path d="M10 6.5v7M6.5 10h7"/>',
@@ -146,10 +147,10 @@ function adminChildIsActive(itemId: string, child: AdminNavigationChild, activeP
   if (child.group !== undefined) return activePath === child.match && (activeSearch.get('group') ?? '') === child.group;
   if (child.status !== undefined) return activePath === child.match && (activeSearch.get('status') ?? '') === child.status;
   if ((itemId === 'shop' || itemId === 'shop-products') && child.match === '/admin/shop') {
-    return activePath === '/admin/shop' || activePath.startsWith('/admin/shop/products/') || activePath === '/admin/lms' || activePath.startsWith('/admin/lms/courses/') || activePath === '/admin/lms/video-settings';
+    return activePath === '/admin/shop' || activePath.startsWith('/admin/shop/products/');
   }
   if (itemId === 'lms' && child.match === '/admin/lms') {
-    return activePath === '/admin/lms' || activePath.startsWith('/admin/lms/courses/');
+    return activePath === '/admin/lms' || activePath.startsWith('/admin/lms/courses/') || activePath === '/admin/lms/video-settings';
   }
   if (child.exact) return activePath === child.match && !activeSearch.get('status') && !activeSearch.get('group');
   if (itemId !== 'boards') return activePath === child.match || activePath.startsWith(`${child.match}/`);
@@ -175,7 +176,7 @@ function adminSubnav(children: AdminNavigationChild[], selectedChild?: AdminNavi
   }).join(''));
 }
 
-function adminNavigationForRender(enabledIds: ReadonlySet<string>) {
+function adminNavigationForRender() {
   const shop = adminNavigation.find((item) => item.id === 'shop');
   if (!shop) return adminNavigation;
 
@@ -228,7 +229,14 @@ function adminNavigationForRender(enabledIds: ReadonlySet<string>) {
   ];
   return adminNavigation.flatMap((item) => {
     if (item.id === 'shop') return shopItems;
-    if (item.id === 'lms' && enabledIds.has('shop')) return [{ ...item, label: '수강 운영', children: item.children?.filter(child => child.match !== '/admin/lms') }];
+    if (item.id === 'lms') return [
+      { ...item, children: [
+        { label: '강좌 목록', href: '/admin/lms', match: '/admin/lms', moduleId: 'lms' },
+        { label: '강좌 등록', href: '/admin/lms/courses/new', match: '/admin/lms/courses/new', moduleId: 'lms' },
+      ] },
+      { ...item, id: 'lms-operations', label: '수강 운영', href: '/admin/lms/enrollments', match: '/admin/lms/enrollments',
+        dividerBefore: false, children: item.children?.filter(child => child.match !== '/admin/lms') },
+    ];
     return [item];
   });
 }
@@ -308,7 +316,7 @@ function unifiedAdminLayout(title: string, body: ReturnType<typeof html>, active
     if (id === 'boards' && (activePath === '/admin/cases' || activePath.startsWith('/admin/content') || activePath.startsWith('/admin/posts') || activePath.startsWith('/admin/comments'))) return true;
     return activePath === match || activePath.startsWith(`${match}/`);
   };
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260922-20"/>${needsRichEditor ? html`<script src="/assets/quill.js?v=2.0.3" defer></script>` : ''}<script src="/assets/site.js?v=20260924-3" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" id="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${`${siteConfig.adminTitle} 홈`}">${adminBrand()}</a><div class="admin-side-head-actions"><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigationMarkup(adminNavigationForRender(enabledIds), activePath, activeUrl.searchParams, enabledIds, isActive)}</nav><div class="admin-side-footer"><button class="admin-side-logout" type="button" data-admin-logout>로그아웃</button></div></aside><main class="admin-main" id="admin-main" tabindex="-1"><button class="admin-menu-button admin-mobile-menu-button" type="button" data-admin-nav-open aria-expanded="false" aria-controls="admin-side" aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><div class="admin-content-frame">${body}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260922-20"/>${needsRichEditor ? html`<script src="/assets/quill.js?v=2.0.3" defer></script>` : ''}<script src="/assets/site.js?v=20260924-3" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" id="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${`${siteConfig.adminTitle} 홈`}">${adminBrand()}</a><div class="admin-side-head-actions"><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigationMarkup(adminNavigationForRender(), activePath, activeUrl.searchParams, enabledIds, isActive)}</nav><div class="admin-side-footer"><button class="admin-side-logout" type="button" data-admin-logout>로그아웃</button></div></aside><main class="admin-main" id="admin-main" tabindex="-1"><button class="admin-menu-button admin-mobile-menu-button" type="button" data-admin-nav-open aria-expanded="false" aria-controls="admin-side" aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><div class="admin-content-frame">${body}</div></main></div></body></html>`;
 }
 
 export function adminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
@@ -316,8 +324,8 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
     .replace(/<a class="admin-site-link"[^>]*>[\s\S]*?<\/a>/, '')
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
-    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-2')
-    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-2');
+    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-3')
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-3');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -337,7 +345,7 @@ export function adminDrawer(id: string, title: string, body: ReturnType<typeof h
 }
 
 function adminAuthPage(title: string, description: string, form: ReturnType<typeof html>) {
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-2"/><script src="/assets/admin.js?v=20261119-2" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-3"/><script src="/assets/admin.js?v=20261119-3" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
 }
 
 export function adminLoginPage(configured: boolean, returnTo = '/admin') {

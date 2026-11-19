@@ -54,7 +54,7 @@ export function registerCommerceAdminPages(app:Hono<AppEnv>){
       c.env.DB.prepare(ENTRY_PRODUCTS_SQL).all<EntryProduct>(),
       member.selected?c.env.DB.prepare(ENTRY_GRANTS_SQL).bind(member.selected.id,Date.now()).all<EntryGrant>():Promise.resolve({results:[] as EntryGrant[]}),
     ]);
-    return c.html(adminLayout('수동 주문 등록',html`${commerceHeading('수동 주문 등록','외부에서 결제받았거나 무료로 제공한 수강권을 주문으로 기록하고 바로 지급합니다.',html`<a class="button ghost" href="/admin/shop/orders">주문 목록</a>`)}${orderEntryBody({...member,grants:grants.results,products:products.results,values,errors,requestId})}`,'/admin/shop/orders/new'),status);
+    return c.html(adminLayout('수동 주문 등록',html`${commerceHeading('수동 주문 등록','외부에서 결제받았거나 무료로 제공한 수강권을 주문으로 기록하고 바로 지급합니다.',html`<a class="button ghost" href="/admin/shop/orders">주문 목록</a><a class="button ghost" href="/admin/lms/access">주문 없이 수강권 부여</a>`)}${orderEntryBody({...member,grants:grants.results,products:products.results,values,errors,requestId})}`,'/admin/shop/orders/new'),status);
   };
   app.get('/admin/shop/orders/new',async c=>{
     const denied=await orderEntryDenied(c);if(denied)return denied;

@@ -58,8 +58,9 @@ test('the mobile menu exposes its target and restores focus on Escape', () => {
 
 test('each nested admin page selects one specific destination',()=>{
   const cases = new Map([
-    ['/admin/lms','/admin/shop'],
-    ['/admin/lms/courses/example?tab=access','/admin/shop'],
+    ['/admin/lms','/admin/lms'],
+    ['/admin/lms/courses/example?tab=access','/admin/lms'],
+    ['/admin/lms/courses/new','/admin/lms/courses/new'],
     ['/admin/lms/access?userId=example','/admin/lms/access'],
     ['/admin/lms/enrollments?page=2','/admin/lms/enrollments'],
     ['/admin/lms/learning?state=expired','/admin/lms/learning'],
@@ -80,7 +81,7 @@ test('each nested admin page selects one specific destination',()=>{
 test('manual orders belong to orders, and disabled learning destinations are absent',()=>{
   const {nav}=selection('/admin/shop/orders/new');
   const orders=nav.match(/id=admin-subnav-shop-orders[^>]*>([\s\S]*?)<\/div>/)![1];
-  const learning=nav.match(/id=admin-subnav-lms[^>]*>([\s\S]*?)<\/div>/)![1];
+  const learning=nav.match(/id=admin-subnav-lms-operations[^>]*>([\s\S]*?)<\/div>/)![1];
   assert.match(orders,/수동 주문 등록/);
   assert.doesNotMatch(learning,/수동 주문 등록/);
   const disabled=String(adminLayout('주문','본문' as never,'/admin/shop/orders',new Set(['shop','users','dashboard'])));
@@ -88,20 +89,20 @@ test('manual orders belong to orders, and disabled learning destinations are abs
 });
 
 // Execute the real browser selection pass: it must not undo the server selection.
-test('browser navigation keeps VOD editing under products and selects only one group',()=>{
+test('browser navigation keeps course registration under courses and selects only one group',()=>{
   const start=ADMIN_CLIENT_JS.indexOf("if(one('.admin-body')){\n  const normalizePath=");
   const end=ADMIN_CLIENT_JS.indexOf("\ndocument.addEventListener('click',event=>{const target=event.target;if(!(target instanceof Element)||!target.closest('[data-admin-drawer-close]'))",start);
   assert.ok(start>=0&&end>start);
   function classes(){const values=new Set<string>();return {values,add:(v:string)=>values.add(v),remove:(v:string)=>values.delete(v),toggle:(v:string,on:boolean)=>on?values.add(v):values.delete(v)}}
   for(const path of ['/admin/lms/courses/new','/admin/shop/orders/new']){
-    const groups=['products','orders','learning'].map(id=>({id,hidden:false,classList:classes(),parent:{classList:classes(),setAttribute(){}},links:[] as any[]}));
-    const links=[['/admin/shop',0],['/admin/shop/orders',1],['/admin/shop/orders/new',1],['/admin/lms/access',2]].map(([href,index])=>{
+    const groups=['products','orders','courses','learning'].map(id=>({id,hidden:false,classList:classes(),parent:{classList:classes(),setAttribute(){}},links:[] as any[]}));
+    const links=[['/admin/shop',0],['/admin/shop/orders',1],['/admin/shop/orders/new',1],['/admin/lms',2],['/admin/lms/courses/new',2],['/admin/lms/access',3]].map(([href,index])=>{
       const group=groups[Number(index)];const link={href:'https://example.test'+href,dataset:{},hidden:false,classList:classes(),setAttribute(){},removeAttribute(){},closest:()=>group};group.links.push(link);return link;
     });
     const one=(selector:string,group?:any)=>selector==='.admin-body'?{}:selector==='[data-admin-nav-toggle]'||selector==='.admin-nav-parent'?group?.parent:null;
     const all=(selector:string,group?:any)=>selector==='[data-admin-nav-group]'?groups:selector==='[data-admin-nav-link]'?(group?.links??links):[];
     vm.runInNewContext(ADMIN_CLIENT_JS.slice(start,end),{one,all,URL,URLSearchParams,location:{pathname:path,search:'',origin:'https://example.test'}});
-    assert.deepEqual(links.filter(link=>link.classList.values.has('is-active')).map(link=>new URL(link.href).pathname),[path.startsWith('/admin/lms')?'/admin/shop':'/admin/shop/orders/new']);
+    assert.deepEqual(links.filter(link=>link.classList.values.has('is-active')).map(link=>new URL(link.href).pathname),[path]);
     assert.equal(groups.filter(group=>group.parent.classList.values.has('is-active')).length,1);
   }
 });

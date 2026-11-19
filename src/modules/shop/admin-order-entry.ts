@@ -81,7 +81,7 @@ function memberStep(state:EntryState){
 function productStep(state:EntryState){
   const {products,values,errors}=state;
   return html`<section class="panel order-entry-step" aria-labelledby="order-entry-product-title">
-    ${stepHead(2,'order-entry-product-title','상품','강좌가 연결된 VOD 상품만 지급할 수 있습니다.')}
+    ${stepHead(2,'order-entry-product-title','지급할 수강권','강좌 또는 여러 강좌가 포함된 패키지를 선택하세요.')}
     ${products.length>8?html`<input type="search" class="order-entry-filter" placeholder="상품명으로 찾기" aria-label="상품명으로 찾기" data-product-filter/>`:''}
     <div class="order-entry-products" role="radiogroup" aria-labelledby="order-entry-product-title"${errors.product?html` aria-describedby="order-entry-product-error"`:''}>
       ${products.length?products.map(p=>html`<label class="order-entry-product" data-product-option data-search="${p.name.toLowerCase()}">
@@ -89,7 +89,7 @@ function productStep(state:EntryState){
         <span class="order-entry-product-name">${p.name}${p.status==='draft'?html`<em>판매 대기</em>`:''}</span>
         <span class="order-entry-product-meta">${p.course_count}개 강좌 · ${durationLabel(p)}</span>
         <span class="order-entry-product-price">${won(p.price)}</span>
-      </label>`):html`<p class="order-entry-empty">지급할 수 있는 VOD 상품이 없습니다. <a href="/admin/shop?type=vod">상품 관리</a>에서 강좌를 연결하세요.</p>`}
+      </label>`):html`<p class="order-entry-empty">지급할 수 있는 수강권이 없습니다. <a href="/admin/lms">강좌 관리</a>에서 판매 설정을 확인하세요.</p>`}
       <p class="order-entry-empty" data-product-empty hidden>검색어와 일치하는 상품이 없습니다.</p>
     </div>
     ${fieldError('order-entry-product-error',errors.product)}
