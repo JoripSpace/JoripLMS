@@ -1,5 +1,5 @@
 import { html, raw } from 'hono/html';
-import { adminModules, adminNavigation, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
+import { adminModules, adminNavigation, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
 import { siteConfig } from '../site-config.ts';
 import { sanitizeRichText } from '../modules/posts/rich-text.ts';
 import type { ActivityRow, AuditLogRow, InquiryListRow, InquiryRow, InquiryStatus, MediaAssetRow } from '../types.ts';
@@ -324,8 +324,8 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
     .replace(/<a class="admin-site-link"[^>]*>[\s\S]*?<\/a>/, '')
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
-    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-6')
-    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-6');
+    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-7')
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-7');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -345,7 +345,7 @@ export function adminDrawer(id: string, title: string, body: ReturnType<typeof h
 }
 
 function adminAuthPage(title: string, description: string, form: ReturnType<typeof html>) {
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-6"/><script src="/assets/admin.js?v=20261119-6" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-7"/><script src="/assets/admin.js?v=20261119-7" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
 }
 
 export function adminLoginPage(configured: boolean, returnTo = '/admin') {
@@ -991,8 +991,9 @@ export function adminSettingsPage(settings: Record<string, string>, section = 'g
 }
 
 export function adminModulesPage(enabledIds: ReadonlySet<string> = new Set(adminModules.filter((module) => module.enabled).map((module) => module.id))) {
-  const modules = adminModules.filter(module => !['dashboard', 'modules', 'cases', 'faqs'].includes(module.id));
-  return adminLayout('기능 구성', html`<div class="admin-page admin-modules-page"><div class="admin-page-heading"><div><p class="eyebrow">기능 구성</p><h2>기능 구성</h2><p class="muted">사용하지 않는 기능은 끌 수 있습니다. 끈 기능은 공개 화면과 관리자 API에서 함께 비활성화됩니다.</p></div></div><section class="panel editor-panel module-config-panel"><form data-admin-modules><div class="module-grid">${modules.map(module => { const enabled = enabledIds.has(module.id); return html`<div class="${`module-card module-toggle module-toggle-row ${enabled ? 'enabled' : 'disabled'}`}" data-module-row="true"><label class="module-toggle-label"><span class="module-toggle-copy"><strong>${module.label}</strong><small>${module.description}</small></span><span class="module-toggle-control"><input data-module-toggle="true" aria-label="${`${module.label} 기능 사용`}" type="checkbox" name="modules" value="${module.id}"${enabled ? html` checked` : ''}/><span class="module-state" data-module-state="true" data-state=${enabled ? 'enabled' : 'disabled'}><span class="module-state-label module-state-on">사용 중</span><span class="module-state-label module-state-off">사용 안 함</span></span><span class="module-switch-track" aria-hidden="true"><span class="module-switch-thumb"></span></span></span></label><div class="module-row-action">${enabled && module.adminHref ? html`<a class="button ghost small" href=${module.adminHref}>관리</a>` : html`<span class="module-ready">비활성화됨</span>`}</div></div>`; })}</div><div class="form-actions"><button class="button" type="submit">기능 구성 저장</button><div class="form-message" data-form-message></div></div></form></section></div>`,'/admin/modules');
+  const hidden = new Set<string>([...fixedAdminModules, ...retainedAdminModules]);
+  const modules = adminModules.filter(module => !hidden.has(module.id));
+  return adminLayout('기능 구성', html`<div class="admin-page admin-modules-page"><div class="admin-page-heading"><div><p class="eyebrow">기능 구성</p><h2>기능 구성</h2><p class="muted">사용하지 않는 기능은 끌 수 있습니다. 끈 기능은 공개 화면과 관리자 API에서 함께 비활성화됩니다.</p></div></div><section class="panel editor-panel module-config-panel"><form data-admin-modules><div class="module-grid">${modules.map(module => { const enabled = enabledIds.has(module.id); const dependencies = moduleRequirements(module.id); return html`<div class="${`module-card module-toggle module-toggle-row ${enabled ? 'enabled' : 'disabled'}`}" data-module-row="true"><label class="module-toggle-label"><span class="module-toggle-copy"><strong>${module.label}</strong><small>${module.description}</small>${dependencies.length ? html`<small>필요한 기능 ${dependencies.map(moduleLabel).join(' · ')}</small>` : ''}</span><span class="module-toggle-control"><input data-module-toggle="true" data-module-label="${module.label}" data-module-requires="${dependencies.join(' ')}" aria-label="${`${module.label} 기능 사용`}" type="checkbox" name="modules" value="${module.id}"${enabled ? html` checked` : ''}/><span class="module-state" data-module-state="true" data-state=${enabled ? 'enabled' : 'disabled'}><span class="module-state-label module-state-on">사용 중</span><span class="module-state-label module-state-off">사용 안 함</span></span><span class="module-switch-track" aria-hidden="true"><span class="module-switch-thumb"></span></span></span></label><div class="module-row-action">${enabled && module.adminHref ? html`<a class="button ghost small" href=${module.adminHref}>관리</a>` : html`<span class="module-ready">비활성화됨</span>`}</div></div>`; })}</div><div class="form-actions"><button class="button" type="submit">기능 구성 저장</button><p class="muted" data-module-feedback role="status"></p></div></form></section></div>`,'/admin/modules');
 }
 
 function formatBytes(bytes: number) {

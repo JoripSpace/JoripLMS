@@ -73,7 +73,7 @@ import {
 import { auditFor, auditStatement } from './admin/audit.ts';
 import { requireApiPermission, requireModulePage, requirePagePermission } from './admin/access.ts';
 import { hasPermission, isSuperAdmin, permissionForModule, type AdminPermission, type AdminRole } from './admin/permissions.ts';
-import { adminNavigation, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration } from './admin/modules.ts';
+import { adminNavigation, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage } from './admin/modules.ts';
 import { mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
 import { ApiError } from './lib/errors.ts';
 import { sanitizeRichText } from './modules/posts/rich-text.ts';
@@ -311,8 +311,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-6';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-6';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-7';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-7';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -2252,9 +2252,11 @@ app.post('/api/admin/modules', async (c) => {
   if (!isSuperAdmin(actor.role)) return c.json({ error: 'permission_denied' }, 403);
   const data = await jsonBody(c);
   const modules = Array.isArray(data.modules) ? data.modules.filter((value): value is string => typeof value === 'string') : [];
-  const selected = [...new Set(['dashboard', 'modules', 'settings', ...modules])];
+  const current = await readEnabledModuleIds(c.env.DB);
+  const retained = retainedAdminModules.filter(id => current.has(id));
+  const selected = [...new Set([...fixedAdminModules, ...retained, ...modules])];
   const errors = validateModuleConfiguration(selected);
-  if (errors.length) return c.json({ error: 'invalid_module_configuration', details: errors }, 400);
+  if (errors.length) return c.json({ error: 'invalid_module_configuration', message: moduleConfigurationMessage(errors), details: errors }, 400);
   await c.env.DB.batch([
     c.env.DB.prepare("INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(JSON.stringify(selected), Date.now()),
     auditFor(c, 'modules.update', 'settings', 'enabled_modules', { modules: selected }),

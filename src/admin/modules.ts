@@ -598,6 +598,26 @@ export const adminModules: AdminModule[] = moduleCatalog.map((module) => ({
   enabled: enabledModuleIds.has(module.id),
 }));
 
+export const fixedAdminModules = ['dashboard', 'modules', 'settings'] as const;
+export const retainedAdminModules = ['cases', 'faqs', 'audit'] as const;
+
+export function moduleRequirements(id: string) {
+  return Object.hasOwn(moduleDependencies, id) ? moduleDependencies[id] : [];
+}
+
+export function moduleLabel(id: string) {
+  return adminModules.find(module => module.id === id)?.label ?? id;
+}
+
+export function moduleConfigurationMessage(errors: string[]) {
+  const missing = errors.filter(error => error.startsWith('missing_dependency:'));
+  if (!missing.length) return '기능 목록이 변경되었습니다. 페이지를 새로고침한 뒤 다시 저장해 주세요.';
+  return missing.map(error => {
+    const [, id, dependency] = error.split(':');
+    return `‘${moduleLabel(id)}’에 ‘${moduleLabel(dependency)}’ 기능이 필요합니다.`;
+  }).join(' ');
+}
+
 export function validateModuleConfiguration(moduleIds: readonly string[]) {
   const selected = new Set(moduleIds);
   const known = new Set([...moduleCatalog.map((module) => module.id), "audit"]);
@@ -605,7 +625,7 @@ export function validateModuleConfiguration(moduleIds: readonly string[]) {
   for (const id of selected) {
     if (!known.has(id) && id !== "shop-lms")
       errors.push(`unknown_module:${id}`);
-    for (const dependency of moduleDependencies[id] ?? []) {
+    for (const dependency of moduleRequirements(id)) {
       if (!selected.has(dependency))
         errors.push(`missing_dependency:${id}:${dependency}`);
     }

@@ -107,5 +107,17 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const freeOnlyEditor=await (await get('/admin/lms/courses/new')).text();
     assert.match(freeOnlyEditor,/<option value="free" selected>/);assert.doesNotMatch(freeOnlyEditor,/<option value="paid"/);
     assert.equal((await get('/admin/shop')).status,404);
+    sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","modules","settings","cases"]' WHERE setting_key='enabled_modules'`);
+    const savedModules = await post('/api/admin/modules', { modules: ['media', 'shop', 'users', 'lms', 'shop-lms'] });
+    assert.equal(savedModules.status, 200);
+    const settingsPage = await (await get('/admin/modules')).text();
+    assert.match(settingsPage, /data-module-requires="shop lms users"[^>]+value="shop-lms" checked/);
+    const invalidModules = await post('/api/admin/modules', { modules: ['shop'] });
+    assert.equal(invalidModules.status, 400);
+    const invalidResponse = await invalidModules.json() as { error: string; message: string };
+    assert.equal(invalidResponse.error, 'invalid_module_configuration');
+    assert.match(invalidResponse.message, /쇼핑몰.*미디어.*필요/);
+    const storedModules = sqlite.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'enabled_modules'").get()?.setting_value;
+    assert.deepEqual(JSON.parse(String(storedModules)), ['dashboard', 'modules', 'settings', 'cases', 'media', 'shop', 'users', 'lms', 'shop-lms']);
   }finally{close();}
 });
