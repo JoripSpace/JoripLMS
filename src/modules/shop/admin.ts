@@ -5,7 +5,7 @@ import { Hono, type Context } from "hono";
 import { html } from "hono/html";
 import { bodyLimit } from 'hono/body-limit';
 import { productCreatePage } from './product-create.ts';
-import { adminProductKinds, courseCatalogCreateHref, courseCatalogEditorHref, freeCourseCatalogCreateHref, productRegistrationHref } from '../../admin/modules.ts';
+import { adminProductKinds, courseCatalogCreateHref, courseCatalogEditorHref, freeCourseCatalogCreateHref, productCatalogHref, productRegistrationHref } from '../../admin/modules.ts';
 import { auditFor } from "../../admin/audit.ts";
 import {
   requireApiPermission,
@@ -267,13 +267,15 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
     <select name="${key}" aria-label="${label}"><option value="">${label} · ${key==='sort'?'목록 순서':'전체'}</option>
       ${items.map(([value,name])=>html`<option value="${value}"${value===queries[key]?html` selected`:''}>${name}</option>`)}
     </select>`;
-  const selected = Object.entries(queries).filter(([,value])=>value);
+  const selected = Object.entries(queries).filter(([key,value])=>value && key !== 'type');
+  const resetHref = filters.catalogType ? productCatalogHref(filters.catalogType) : '/admin/shop';
   return html`<div class="catalog-controls">
     <form class="admin-list-filters catalog-filter-form" method="get" action="/admin/shop" data-admin-filters>
+      ${filters.catalogType ? html`<input type="hidden" name="type" value="${filters.catalogType}"/>` : ''}
       ${queries.product?html`<input type="hidden" name="product" value="${queries.product}"/>`:''}
       <div class="catalog-filter-row">
         ${adminSearchControls(adminSearchField('catalog-search',queries.q??'','상품명, SKU 또는 주소','상품 검색'))}
-        ${choices.slice(0,4).map(([key,label,items])=>select(key,label,items))}
+        ${choices.slice(filters.catalogType ? 1 : 0,4).map(([key,label,items])=>select(key,label,items))}
       </div>
       <div class="catalog-filter-row">
         <div class="catalog-price-range" role="group" aria-label="가격 범위">
@@ -283,7 +285,7 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
           <input name="max" type="number" min="0" max="1000000000" aria-label="최대 가격" placeholder="최대" value="${queries.max??''}"/>
           <button class="button ghost small" type="submit">가격 적용</button>
         </div>
-        ${select(...choices[4])}
+        ${!filters.catalogType || filters.catalogType === 'physical' ? select(...choices[4]) : ''}
         ${reorder?html`<div class="admin-list-tools">${reorder}</div>`:''}
       </div>
     </form>
@@ -294,7 +296,7 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
         const name=key==='product'?'방금 등록한 상품':key==='min'?won(Number(value))+' 이상':key==='max'?won(Number(value))+' 이하':choices.find(option=>option[0]===key)?.[2].find(option=>option[0]===value)?.[1]??value;
         return html`<a href="${'/admin/shop'+(next.size?'?'+next:'')}" aria-label="${name} 필터 지우기">${name} <span aria-hidden="true">×</span></a>`;
       })}
-      <a class="catalog-clear" href="/admin/shop">초기화</a>
+      <a class="catalog-clear" href="${resetHref}">초기화</a>
     </div>`:''}
   </div>`;
 }
