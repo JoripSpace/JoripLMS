@@ -86,7 +86,8 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const freeEditor = await (await get('/admin/lms/courses/new?from=shop&access=free')).text();
     assert.match(freeEditor, /<h2>무료 강좌 등록<\/h2>/);
     assert.match(freeEditor, /name="access_type" value="free"/);
-    assert.match(freeEditor, /data-admin-standalone-courses data-admin-catalog-duplicate hidden/);
+    assert.match(freeEditor, /data-admin-server-navigation/);
+    assert.doesNotMatch(freeEditor, /id=admin-subnav-lms(?: |>|&gt;)/);
     const editor=await (await get('/admin/lms/courses/new')).text();
     assert.match(editor,/<h2>강좌 등록<\/h2>/);assert.match(editor,/href="\/admin\/lms">강좌 목록/);
     assert.match(editor,/<option value="" selected disabled>수강 방식 선택/);assert.match(editor,/저장하고 차시 추가/);
@@ -115,8 +116,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","users","lms"]' WHERE setting_key='enabled_modules'`);
     assert.equal((await get('/admin/lms')).status,200);
     const freeOnlyEditor=await (await get('/admin/lms/courses/new')).text();
-    assert.match(freeOnlyEditor, /data-admin-standalone-courses/);
-    assert.doesNotMatch(freeOnlyEditor, /data-admin-catalog-duplicate/);
+    assert.match(freeOnlyEditor, /id=admin-subnav-lms(?: |>|&gt;)/);
     assert.match(freeOnlyEditor,/<option value="free" selected>/);assert.doesNotMatch(freeOnlyEditor,/<option value="paid"/);
     assert.equal((await get('/admin/shop')).status,404);
     sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","modules","settings","cases","shop-lms"]' WHERE setting_key='enabled_modules'`);

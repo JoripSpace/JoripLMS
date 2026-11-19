@@ -3,7 +3,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { ADMIN_CLIENT_JS } from '../src/admin/client.ts';
 import { ADMIN_NAVIGATION_JS } from '../src/admin/navigation-client.ts';
-import { adminLayout, adminListFilters } from '../src/admin/ui.ts';
+import { adminLayout, adminListFilters, renderAdminNavigation } from '../src/admin/ui.ts';
 
 const modules = new Set(['dashboard','users','posts','media','shop','lms','inquiries','operations','modules','settings']);
 function selection(path:string) {
@@ -88,9 +88,26 @@ test('manual orders belong to orders, and disabled learning destinations are abs
   assert.doesNotMatch(disabled,/수동 주문 등록|admin-subnav-lms/);
 });
 
+test('the live sidebar chooses one course destination from permitted modules', () => {
+  const catalog = String(renderAdminNavigation('/admin/lms/courses/new?from=shop', modules, { boards: [] }));
+  assert.doesNotMatch(catalog, /id=admin-subnav-lms(?: |>|&gt;)/);
+  assert.match(catalog, /href=\/admin\/shop aria-current=page/);
+  assert.match(catalog, /id=admin-subnav-lms-operations/);
+
+  const instructorModules = new Set([...modules].filter(module => module !== 'shop'));
+  const standalone = String(renderAdminNavigation('/admin/lms/courses/new', instructorModules, { boards: [] }));
+  assert.match(standalone, /href=\/admin\/lms\/courses\/new aria-current=page/);
+  assert.doesNotMatch(standalone, /id=admin-subnav-shop-products/);
+  assert.equal([...standalone.matchAll(/aria-current=page/g)].length, 1);
+
+  const board = String(renderAdminNavigation('/admin/boards/notice', modules, { boards: [{ slug: 'notice', name: '공지' }] }));
+  assert.match(board, /href=\/admin\/boards\/notice aria-current=page/);
+  assert.equal([...board.matchAll(/aria-current=page/g)].length, 1);
+});
+
 // Execute the real browser selection pass: it must not undo the server selection.
 test('browser navigation keeps course registration under courses and selects only one group',()=>{
-  const start=ADMIN_CLIENT_JS.indexOf("if(one('.admin-body')){\n  const normalizePath=");
+  const start=ADMIN_CLIENT_JS.indexOf("if(one('.admin-body')&&!one('[data-admin-server-navigation]')){\n  const normalizePath=");
   const end=ADMIN_CLIENT_JS.indexOf("\ndocument.addEventListener('click',event=>{const target=event.target;if(!(target instanceof Element)||!target.closest('[data-admin-drawer-close]'))",start);
   assert.ok(start>=0&&end>start);
   function classes(){const values=new Set<string>();return {values,add:(v:string)=>values.add(v),remove:(v:string)=>values.delete(v),toggle:(v:string,on:boolean)=>on?values.add(v):values.delete(v)}}

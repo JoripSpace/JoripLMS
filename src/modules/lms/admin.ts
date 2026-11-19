@@ -5,6 +5,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { auditFor } from '../../admin/audit.ts';
 import { requireEnabledModule, requireModulePage, requireApiPermission, requirePagePermission } from '../../admin/access.ts';
 import { cloudflareStreamSignedEmbed, validateCloudflareStreamSigningKey, videoEmbed, videoProviderFor, type CloudflareStreamSigningKey, type VideoProvider } from '../../cms/video.ts';
+import { courseCatalogHref } from '../../admin/modules.ts';
 import { hasPermission } from '../../admin/permissions.ts';
 import { syncMediaUsage } from '../../admin/media.ts';
 import { registerLmsAssessmentAdminPages } from './assessment-admin.ts';
@@ -73,7 +74,7 @@ function cloudflareStreamSettingsPage(settings:CloudflareStreamSigningKey|null,s
 
 export function courseEditorPage(item?:CourseRow,lessons:LessonRow[]=[],products:Array<{id:string;name:string}>=[],linkedProductId='',requestedTab='basic',created=false,canSell=false,fromShop=false,freeFromShop=false){
   const editing=Boolean(item),formId='course-editor-form';
-  const listHref=fromShop?'/admin/shop?type=vod':'/admin/lms';
+  const listHref=fromShop?courseCatalogHref:'/admin/lms';
   const listLabel=fromShop?'상품 목록':'강좌 목록';
   const newCourseFromShop=fromShop&&!editing;
   const newVod=newCourseFromShop&&!freeFromShop;

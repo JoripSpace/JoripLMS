@@ -1,5 +1,14 @@
 import { siteConfig } from "../site-config.ts";
 
+export const courseCatalogHref = '/admin/shop?type=vod';
+
+export function courseCatalogEditorHref(courseId: string) {
+  return '/admin/lms/courses/' + encodeURIComponent(courseId) + '?from=shop';
+}
+
+export const courseCatalogCreateHref = courseCatalogEditorHref('new');
+export const freeCourseCatalogCreateHref = courseCatalogCreateHref + '&access=free';
+
 export type AdminModuleGroup =
   | "overview"
   | "customers"
@@ -24,6 +33,7 @@ export type AdminNavigationChild = {
   moduleId: string;
   kind?: "link" | "section" | "subsection";
   nested?: boolean;
+  boardPost?: boolean;
   exact?: boolean;
   status?: string;
   group?: string;

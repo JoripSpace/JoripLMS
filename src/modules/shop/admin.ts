@@ -4,7 +4,8 @@ import { registerCommerceAdminPages, registerCommerceAdminApi } from './commerce
 import { Hono, type Context } from "hono";
 import { html } from "hono/html";
 import { bodyLimit } from 'hono/body-limit';
-import { productCreatePage, productKinds, productTypePage, vodCreateHref } from './product-create.ts';
+import { productCreatePage, productKinds, productTypePage } from './product-create.ts';
+import { courseCatalogCreateHref, courseCatalogEditorHref, freeCourseCatalogCreateHref } from '../../admin/modules.ts';
 import { auditFor } from "../../admin/audit.ts";
 import {
   requireApiPermission,
@@ -137,7 +138,7 @@ const catalogSql = (learningEnabled: boolean) => `
 const catalogOrderJoin = `LEFT JOIN json_each(?) AS positions ON positions.value=catalog.row_key`;
 const catalogOrderBy = 'ORDER BY positions.key IS NULL,positions.key,catalog.created_at DESC,catalog.id,catalog.row_key';
 const readCatalogOrder = (db: D1Database) => db.prepare('SELECT setting_value FROM site_settings WHERE setting_key=?').bind(catalogOrderKey).first<string>('setting_value');
-const productEditHref = (item:ProductRow) => item.catalog_type==='vod'&&item.course_id ? `/admin/lms/courses/${item.course_id}?from=shop` : `/admin/shop/products/${item.id}`;
+const productEditHref = (item:ProductRow) => item.catalog_type==='vod'&&item.course_id ? courseCatalogEditorHref(item.course_id) : `/admin/shop/products/${item.id}`;
 const productStatusLabels = {
   draft: "판매 준비",
   active: "판매 중",
@@ -337,7 +338,7 @@ export function shopPage(
   const showType = !filters.catalogType;
   const showStock = showType || filters.catalogType === 'physical';
   const catalogListUrl = filters.catalogType ? '/admin/shop?type=' + filters.catalogType : '/admin/shop';
-  const productCreateUrl = filters.catalogType === 'vod' ? vodCreateHref : '/admin/shop/products/new' + (filters.catalogType ? '?type=' + filters.catalogType : '');
+  const productCreateUrl = filters.catalogType === 'vod' ? courseCatalogCreateHref : '/admin/shop/products/new' + (filters.catalogType ? '?type=' + filters.catalogType : '');
   const exportQuery = new URLSearchParams({
     q: filters.search ?? "",
     status: filters.status ?? "",
@@ -493,7 +494,7 @@ export function shopPage(
         total,
         selected === "products"
           ? html`${filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? '유료 VOD 등록' : '상품 등록'}</a>` : ''}
-              ${filters.catalogType === 'vod' && filters.canManageCourses ? html`<a class="button ghost" href="/admin/lms/courses/new?from=shop&amp;access=free">무료 강좌 등록</a>` : ''}`
+              ${filters.catalogType === 'vod' && filters.canManageCourses ? html`<a class="button ghost" href="${freeCourseCatalogCreateHref}">무료 강좌 등록</a>` : ''}`
           : html`<a class="button" href="/admin/shop/orders/new">수동 주문 등록</a>`,
       )}
       <section
@@ -1592,7 +1593,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const type=c.req.query('type')??'';
     if(type==='vod'){
       const denied=await requireModulePage(c,'lms');if(denied)return denied;
-      return c.redirect(vodCreateHref,302);
+      return c.redirect(courseCatalogCreateHref,302);
     }
     const kind=productKinds.find(item=>item.key===type);
     if(kind && kind.key!=='vod'){
@@ -1700,7 +1701,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     ]);
     if(item?.catalog_type==='vod'&&c.get('enabledModuleIds')?.has('lms')){
       const linked=await c.env.DB.prepare('SELECT course_id FROM course_products WHERE product_id=? ORDER BY course_id LIMIT 1').bind(item.id).first<{course_id:string}>();
-      if(linked)return c.redirect('/admin/lms/courses/'+linked.course_id+'?from=shop',302);
+      if(linked)return c.redirect(courseCatalogEditorHref(linked.course_id),302);
     }
     return item
       ? c.html(
