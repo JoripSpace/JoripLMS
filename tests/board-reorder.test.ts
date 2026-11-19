@@ -43,9 +43,10 @@ test('board reorder requires permission and changes public order', async()=>{
   publicList=await (await request('/api/cms/v1/boards/reorder-test/posts?pageSize=1&page=3')).json() as any;
   assert.equal(publicList.data[0].id,ids[0]);
   const adminHtml=await (await request('/admin/boards/reorder-test','GET',undefined,cookie)).text();
-  assert.match(adminHtml,/data-post-order-toggle/);
+  assert.match(adminHtml,/data-admin-order-toggle aria-pressed="false">순서 편집/);
+  assert.match(adminHtml,/data-admin-order-status role="status"/);
   assert.match(adminHtml,/draggable="true"/);
-  assert.match(adminHtml,/data-post-position-save/);
+  assert.match(adminHtml,/data-admin-order-save/);
   assert.match(adminHtml,/data-board-post-copy/);
   assert.match(adminHtml,/data-board-post-delete/);
   sql.prepare("INSERT INTO board_fields(id,board_slug,field_key,field_label,field_type,created_at,updated_at) VALUES('field-copy','reorder-test','year','연도','number',1,1)").run();
