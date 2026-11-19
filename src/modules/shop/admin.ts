@@ -266,15 +266,27 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
     </select>`;
   const selected = Object.entries(queries).filter(([,value])=>value);
   return html`<div class="catalog-controls">
-    ${adminListFilters('/admin/shop',html`
-      ${adminSearchField('catalog-search',queries.q??'','상품명, SKU 또는 주소','상품 검색')}
-      ${choices.slice(0,4).map(([key,label,items])=>select(key,label,items))}
+    <form class="admin-list-filters catalog-filter-form" method="get" action="/admin/shop" data-admin-filters>
       ${queries.product?html`<input type="hidden" name="product" value="${queries.product}"/>`:''}
-      <details class="catalog-more-filters"${queries.min||queries.max||queries.stock?html` open`:''}><summary>추가 필터</summary><div>
-        <label>최소 가격 <input name="min" type="number" min="0" max="1000000000" value="${queries.min??''}"/></label>
-        <label>최대 가격 <input name="max" type="number" min="0" max="1000000000" value="${queries.max??''}"/></label>
+      <div class="catalog-filter-row">
+        <div class="catalog-search-group">
+          ${adminSearchField('catalog-search',queries.q??'','상품명, SKU 또는 주소','상품 검색')}
+          <button class="button ghost small admin-filter-submit" type="submit">검색</button>
+        </div>
+        ${choices.slice(0,4).map(([key,label,items])=>select(key,label,items))}
+      </div>
+      <div class="catalog-filter-row">
+        <div class="catalog-price-range" role="group" aria-label="가격 범위">
+          <span>가격 (원)</span>
+          <input name="min" type="number" min="0" max="1000000000" aria-label="최소 가격" placeholder="최소" value="${queries.min??''}"/>
+          <span class="catalog-range-separator" aria-hidden="true">–</span>
+          <input name="max" type="number" min="0" max="1000000000" aria-label="최대 가격" placeholder="최대" value="${queries.max??''}"/>
+          <button class="button ghost small" type="submit">가격 적용</button>
+        </div>
         ${select(...choices[4])}
-      </div></details>`, '', reorder)}
+        ${reorder?html`<div class="admin-list-tools">${reorder}</div>`:''}
+      </div>
+    </form>
     ${selected.length?html`<div class="catalog-applied" aria-label="적용된 필터">
       ${selected.map(([key,value])=>{
         const next=new URLSearchParams(queries);

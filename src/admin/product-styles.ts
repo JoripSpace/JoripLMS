@@ -4,12 +4,13 @@ export const PRODUCT_ADMIN_STYLES = String.raw`
 .admin-body .admin-content-frame:has(.catalog-controls,.product-create-steps) .button:not(.ghost):not(.secondary):not(.danger):hover{background:var(--admin-accent-strong)}
 .admin-body .admin-catalog-table th:first-child{width:32%}
 .admin-body .catalog-controls{border-bottom:1px solid var(--admin-line)}
-.admin-body .catalog-controls .admin-list-filters{border-bottom:0}
-.admin-body .catalog-more-filters summary{cursor:pointer;font-weight:650;color:var(--admin-accent)}
-.admin-body .catalog-more-filters[open]{flex-basis:100%}
-.admin-body .catalog-more-filters>div{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-top:8px}
-.admin-body .catalog-more-filters label{display:flex;align-items:center;gap:6px;font-size:13px}
-.admin-body .catalog-more-filters input{width:100px;min-height:36px;padding:6px 8px;border:1px solid var(--admin-line);border-radius:6px}
+.admin-body .catalog-filter-form{display:grid;gap:8px;border-bottom:0}
+.admin-body .catalog-filter-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.admin-body .catalog-search-group{display:flex;align-items:center;gap:6px;flex:1 1 270px;max-width:405px;min-width:0}
+.admin-body .catalog-search-group .admin-search-field{flex:1 1 0;max-width:none}
+.admin-body .catalog-price-range{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:13px;color:var(--admin-muted)}
+.admin-body .catalog-price-range input{width:86px;min-height:36px;padding:6px 8px;border:1px solid var(--admin-line);border-radius:6px}
+.admin-body .catalog-range-separator{color:var(--admin-muted)}
 .admin-body .catalog-applied{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0 16px 12px}
 .admin-body .catalog-applied a{padding:4px 8px;border-radius:4px;color:var(--admin-accent-strong);background:var(--admin-accent-soft);font-size:13px;font-weight:650}
 .admin-body .catalog-applied .catalog-clear{background:none;color:var(--admin-muted);text-decoration:underline}
@@ -43,6 +44,10 @@ export const PRODUCT_ADMIN_STYLES = String.raw`
 .admin-body .product-publish-choice small{color:var(--admin-muted)}
 .admin-body [data-product-submit]{width:100%}
 @media(max-width:760px){
+ .admin-body .catalog-search-group{flex-basis:100%;max-width:none}
+ .admin-body .catalog-filter-row select{flex:1 1 126px;max-width:100%}
+ .admin-body .catalog-price-range input{width:68px}
+ .admin-body .catalog-price-range .button.small{padding-inline:6px}
  .admin-body .product-create-grid{grid-template-columns:minmax(0,1fr)}
  .admin-body .product-create-summary{grid-row:1}
  .admin-body [data-product-publish]{grid-row:auto}

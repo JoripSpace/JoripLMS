@@ -26,6 +26,9 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
       method:'POST',headers:{cookie:session,origin:'https://example.test','content-type':'application/json'},body:JSON.stringify(body),
     }),env,ctx);
     const all=await get('/admin/shop');assert.equal(all.status,200);const allHtml=await all.text();
+    assert.match(allHtml,/class="catalog-search-group"[\s\S]*?type="submit">검색<\/button>/);
+    assert.match(allHtml,/aria-label="가격 범위"[\s\S]*?type="submit">가격 적용<\/button>/);
+    assert.doesNotMatch(allHtml,/catalog-more-filters|추가 필터/);
     assert.ok(allHtml.includes('VOD 검증'));assert.ok(allHtml.includes('배송 검증'));assert.ok(allHtml.includes('무료 강좌'));
     assert.ok(allHtml.includes('<span class="admin-count">'+(baseline+3)+'</span>'));
     assert.ok(allHtml.includes('/admin/lms/courses/c'));assert.ok(allHtml.includes('/admin/lms/courses/f'));
