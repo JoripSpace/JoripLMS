@@ -48,15 +48,20 @@ test('member details edit the profile without unlinking records or keeping old l
     const get = (id: string, cookie: string) => worker.fetch(
       new Request('https://example.test/admin/users?drawer=edit&entity=member&id=' + id, { headers: { cookie } }), env, ctx,
     );
-    const patch = (id: string, body: unknown, cookie = adminCookie) => worker.fetch(
-      new Request('https://example.test/api/admin/users/' + id, {
-        method: 'PATCH',
+    const adminRequest = (path: string, body: unknown, cookie = adminCookie, method = 'PATCH') => worker.fetch(
+      new Request('https://example.test/api/admin/' + path, {
+        method,
         headers: { cookie, origin: 'https://example.test', 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }), env, ctx,
     );
+    const patch = (id: string, body: unknown, cookie = adminCookie) => adminRequest('users/' + id, body, cookie);
     const adminPage = await (await get('member', adminCookie)).text();
     assert.match(adminPage, /data-member-profile/);
+    assert.match(adminPage, /data-member-security/);
+    assert.match(adminPage, /name="verified"/);
+    assert.match(adminPage, /일반 회원/);
+    assert.doesNotMatch(adminPage, /id="admin-edit-role"/);
     assert.match(adminPage, /로그인 아이디 \(이메일\)/);
     assert.match(adminPage, /class="drawer-section-actions"><button[^>]*data-user-revoke-sessions/);
     assert.match(await (await get('member', supportCookie)).text(), /id="member-edit-email"[^>]*readonly/);
@@ -81,13 +86,52 @@ test('member details edit the profile without unlinking records or keeping old l
     assert.equal(sqlite.prepare("SELECT user_id FROM orders WHERE id='order-fixture'").get()!.user_id, 'member');
     assert.match(await (await get('member', adminCookie)).text(), /after@example\.test/);
 
-    const memberLogin = (email: string) => worker.fetch(new Request('https://example.test/account/login', {
-      method: 'POST', headers: { origin: 'https://example.test' }, body: new URLSearchParams({ email, password }),
+    const memberLogin = (email: string, credential = password) => worker.fetch(new Request('https://example.test/account/login', {
+      method: 'POST', headers: { origin: 'https://example.test' }, body: new URLSearchParams({ email, password: credential }),
     }), env, ctx);
     assert.equal((await memberLogin('before@example.test')).status, 401);
     const loggedIn = await memberLogin('after@example.test');
     assert.equal(loggedIn.status, 303);
     assert.ok(loggedIn.headers.get('set-cookie'));
+
+    const newPassword = 'new-test-password-456';
+    const changeSecurity = (data: object, cookie = adminCookie) => patch('member/security', { email: 'after@example.test', ...data }, cookie);
+    assert.equal((await changeSecurity({ verified: false }, supportCookie)).status, 403);
+    assert.equal((await changeSecurity({ verified: 'false' })).status, 400);
+    assert.equal((await changeSecurity({ email: 'before@example.test', verified: false })).status, 409);
+    assert.equal((await changeSecurity({ newPassword, passwordConfirm: 'mismatched-12345' })).status, 400);
+    assert.equal((await patch('withdrawn/security', { email: 'withdrawn@example.test', verified: true })).status, 409);
+    assert.equal((await changeSecurity({ verified: false })).status, 200);
+    assert.equal(sqlite.prepare("SELECT 1 FROM user_sessions WHERE user_id='member'").get(), undefined);
+    assert.equal((await memberLogin('after@example.test')).status, 403);
+    assert.equal((await changeSecurity({ newPassword, passwordConfirm: newPassword })).status, 200);
+    assert.equal((await memberLogin('after@example.test', newPassword)).status, 403);
+    assert.equal((await changeSecurity({ verified: true })).status, 200);
+    assert.equal((await memberLogin('after@example.test')).status, 401);
+    assert.equal((await memberLogin('after@example.test', newPassword)).status, 303);
+
+    const adminDrawer = async (username: string) => (await worker.fetch(
+      new Request('https://example.test/admin/users?drawer=edit&entity=admin&username=' + username, { headers: { cookie: adminCookie } }),
+      env, ctx,
+    )).text();
+    assert.match(await adminDrawer('admin'), /data-own-password/);
+    assert.match(await adminDrawer('support'), /name="role"/);
+    assert.doesNotMatch(await adminDrawer('support'), /name="currentPassword"/);
+    const credentials = { newPassword, passwordConfirm: newPassword };
+    assert.equal((await adminRequest('admins/support/password', credentials, supportCookie)).status, 403);
+    assert.equal((await adminRequest('admins/admin/password', credentials)).status, 400);
+    assert.equal((await adminRequest('admins/support/password', credentials)).status, 200);
+    assert.equal(sqlite.prepare("SELECT 1 FROM admin_sessions WHERE admin_username='support'").get(), undefined);
+    assert.equal((await adminRequest('admins/support', { username: 'support', displayName: '운영 관리자', role: 'manager' })).status, 200);
+    assert.equal(sqlite.prepare("SELECT role FROM admin_accounts WHERE username='support'").get()!.role, 'manager');
+    assert.equal((await adminRequest('admins/admin', { username: 'admin', displayName: '관리자', role: 'manager' })).status, 409);
+    assert.equal((await adminRequest('login', { username: 'support', password: newPassword }, '', 'POST')).status, 200);
+
+    sqlite.prepare("UPDATE admin_accounts SET password_salt=?,password_hash=? WHERE username='admin'").run(salt, hash);
+    assert.equal((await adminRequest('password', { ...credentials, currentPassword: 'incorrect' }, adminCookie, 'POST')).status, 401);
+    assert.equal((await adminRequest('password', { ...credentials, currentPassword: password }, adminCookie, 'POST')).status, 200);
+    assert.equal(sqlite.prepare("SELECT 1 FROM admin_sessions WHERE admin_username='admin'").get(), undefined);
+    assert.equal((await adminRequest('login', { username: 'admin', password: newPassword }, '', 'POST')).status, 200);
   } finally {
     close();
   }

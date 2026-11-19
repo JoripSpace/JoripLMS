@@ -330,8 +330,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-16';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-16';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-17';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-17';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -1506,8 +1506,8 @@ app.post('/api/admin/login', async (c) => {
   if (!(await verifyPassword(String(data.password || ''), account.password_salt, account.password_hash))) {
     return c.json({ error: 'login_failed' }, 401);
   }
+  if (!(await issueAdminSession(c, account.username, account.password_hash))) return c.json({ error: 'login_failed' }, 401);
   await c.env.DB.prepare('UPDATE admin_accounts SET last_login_at=? WHERE username=?').bind(Date.now(), account.username).run();
-  await issueAdminSession(c, account.username);
   const onboardingRequired = account.setup_completed !== 1;
   const returnTo = adminReturnTo(data.returnTo);
   const redirectTo = onboardingRequired ? adminAuthHref('/admin/onboarding', returnTo) : returnTo;
@@ -3069,15 +3069,17 @@ app.post('/api/admin/password', async (c) => {
   const actor = c.get('adminActor');
   const data = await jsonBody(c);
   const currentPassword = String(data.currentPassword || '');
-  const newPassword = text(data.newPassword, 12, 72);
-  if (!newPassword) return c.json({ error: 'invalid_password' }, 400);
+  const newPassword = typeof data.newPassword === 'string' ? data.newPassword : '';
+  if (newPassword.length < 12 || newPassword.length > 72 || (data.passwordConfirm !== undefined && data.passwordConfirm !== newPassword)) {
+    return c.json({ error: 'invalid_password', message: '새 비밀번호와 확인값을 확인해 주세요. 12자 이상 입력해야 합니다.' }, 400);
+  }
   const account = await c.env.DB.prepare(
     'SELECT password_salt,password_hash FROM admin_accounts WHERE username=?',
   )
     .bind(actor.username)
     .first<{ password_salt: string; password_hash: string }>();
   if (!account || !(await verifyPassword(currentPassword, account.password_salt, account.password_hash))) {
-    return c.json({ error: 'password_mismatch' }, 401);
+    return c.json({ error: 'password_mismatch', message: '현재 비밀번호가 일치하지 않습니다.' }, 401);
   }
   const next = await hashPassword(newPassword);
   await c.env.DB.batch([

@@ -142,16 +142,18 @@ export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
-export async function issueAdminSession(c: Context<AppEnv>, username: string) {
+export async function issueAdminSession(c: Context<AppEnv>, username: string, passwordHash?: string) {
   const token = randomHex(32);
   const sessionHash = await hmac(token, c.env.SESSION_HASH_SALT);
   const now = Date.now();
   const maxAge = 60 * 60 * 8;
-  await c.env.DB.prepare(
-    'INSERT INTO admin_sessions(session_hash,expires_at,created_at,admin_username) VALUES(?,?,?,?)',
-  )
-    .bind(sessionHash, now + maxAge * 1000, now, username)
-    .run();
+  const insert = 'INSERT INTO admin_sessions(session_hash,expires_at,created_at,admin_username)';
+  const values = [sessionHash, now + maxAge * 1000, now, username] as const;
+  const result = await (passwordHash === undefined
+    ? c.env.DB.prepare(`${insert} VALUES(?,?,?,?)`).bind(...values)
+    : c.env.DB.prepare(`${insert} SELECT ?,?,?,? FROM admin_accounts WHERE username=? AND password_hash=? AND status='active'`)
+      .bind(...values, username, passwordHash)).run();
+  if (!result.meta.changes) return false;
   setCookie(c, sessionCookieName(c.req.url), token, {
     httpOnly: true,
     secure: new URL(c.req.url).protocol === 'https:',
@@ -159,6 +161,7 @@ export async function issueAdminSession(c: Context<AppEnv>, username: string) {
     path: '/',
     maxAge,
   });
+  return true;
 }
 
 export async function clearAdminSession(c: Context<AppEnv>) {

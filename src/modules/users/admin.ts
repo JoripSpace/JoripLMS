@@ -238,6 +238,18 @@ function memberEditHref(search: string, status: string, kind: string, page: numb
   return `/admin/users?${params.toString()}`;
 }
 
+function newPasswordFields(prefix: string, required = false) {
+  return html`<div class="field-grid">
+    <div class="field"><label for="${prefix}-password">새 비밀번호</label><input id="${prefix}-password" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="72"${required ? html` required` : ''} /><small>${required ? '12자 이상 입력하세요.' : '변경할 때만 12자 이상 입력하세요.'}</small></div>
+    <div class="field"><label for="${prefix}-password-confirm">새 비밀번호 확인</label><input id="${prefix}-password-confirm" name="passwordConfirm" type="password" autocomplete="new-password" minlength="12" maxlength="72"${required ? html` required` : ''} /></div>
+  </div>`;
+}
+
+function passwordInput(data: Record<string, unknown>) {
+  const value = data.newPassword;
+  return typeof value === 'string' && value.length >= 12 && value.length <= 72 && value === data.passwordConfirm ? value : null;
+}
+
 function memberEditDrawer(
   item: UserRow,
   consents: Array<{ consent_type: string; consent_version: string; agreed_at: number; withdrawn_at: number | null }>,
@@ -246,7 +258,7 @@ function memberEditDrawer(
   metaValues: Array<{ field_key: string; value: string }>,
   open: boolean,
   canManage: boolean,
-  canChangeEmail: boolean,
+  canManageAccess: boolean,
 ) {
   const values = metaValueMap(metaValues);
   const canEditProfile = canManage && item.status !== 'withdrawn';
@@ -257,14 +269,23 @@ function memberEditDrawer(
       <form data-member-profile data-id=${item.id} autocomplete="off">
         <div class="field-grid">
           <div class="field"><label for="member-edit-name">이름</label><input id="member-edit-name" name="name" value="${item.name}" minlength="2" maxlength="80" required /></div>
-          <div class="field"><label for="member-edit-email">로그인 아이디 (이메일)</label><input id="member-edit-email" name="email" type="email" value="${item.email}" maxlength="254" required${canChangeEmail ? '' : html` readonly`} /></div>
+          <div class="field"><label for="member-edit-email">로그인 아이디 (이메일)</label><input id="member-edit-email" name="email" type="email" value="${item.email}" maxlength="254" required${canManageAccess ? '' : html` readonly`} /></div>
         </div>
         <div class="drawer-section-actions"><button class="button small" type="submit">회원 정보 저장</button></div>
+      </form>
+    </section>` : ''}
+    ${canEditProfile && canManageAccess ? html`<section class="drawer-section">
+      <div class="panel-heading"><h4>로그인 및 인증</h4></div>
+      <form data-account-security data-member-security data-email="${item.email}" data-initial-verified=${Boolean(item.email_verified_at)} data-url=${'/api/admin/users/' + encodeURIComponent(item.id) + '/security'}>
+        <div class="field"><label for="member-edit-verification">이메일 인증 상태</label><select id="member-edit-verification" name="verified"><option value="true"${item.email_verified_at ? html` selected` : ''}>인증 완료</option><option value="false"${!item.email_verified_at ? html` selected` : ''}>미인증</option></select><small>미인증 상태에서는 로그인할 수 없습니다.</small></div>
+        ${newPasswordFields('member-edit')}
+        <div class="drawer-section-actions"><button class="button small" type="submit">로그인 및 인증 저장</button></div>
       </form>
     </section>` : ''}
     <section class="drawer-section admin-account-info">
       <div class="panel-heading"><h4>가입 및 이용 현황</h4></div>
       <dl class="contact-list">
+        <div><dt>계정 구분</dt><dd>일반 회원</dd></div>
         <div><dt>이메일 인증</dt><dd>${item.email_verified_at ? formatDate(item.email_verified_at) : '미인증'}</dd></div>
         <div><dt>가입일</dt><dd>${formatDate(item.created_at)}</dd></div>
         <div><dt>최근 로그인</dt><dd>${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</dd></div>
@@ -282,9 +303,18 @@ function memberEditDrawer(
 
 function adminEditDrawer(item: AdminDetailRow, fields: UserMetaField[], values: Array<{ field_key: string; value: string }>, open: boolean, actorUsername: string) {
   const editRoles = adminRoles.filter((role) => role !== 'owner');
+  const self = item.username === actorUsername;
   return adminDrawer('user-edit', `${item.display_name} 관리자 편집`, html`
     <div class="drawer-profile"><div><strong>${item.display_name}</strong><span>아이디 · ${item.username}</span></div><span class="${`publish-state ${item.status === 'active' ? 'on' : 'off'}`}">${adminStatusLabels[item.status]}</span></div>
     <section class="drawer-section admin-account-info"><div class="panel-heading"><div><h4>관리자 정보</h4><p class="muted">로그인 아이디, 표시 이름과 역할을 변경합니다.</p></div></div><form data-admin-account-edit data-username="${item.username}" autocomplete="off"><div class="field"><label for="admin-edit-username">아이디</label><input id="admin-edit-username" name="accountUsername" value="${item.username}" autocomplete="off" pattern="[a-zA-Z0-9._-]{3,40}" readonly required /></div><div class="field"><label for="admin-edit-display-name">표시 이름</label><input id="admin-edit-display-name" name="displayName" value="${item.display_name}" autocomplete="off" maxlength="80" required /></div><div class="field"><label for="admin-edit-role">역할</label><select id="admin-edit-role" name="role">${editRoles.map((role) => html`<option value="${role}"${item.role === role ? html` selected` : ''}>${adminRoleLabels[role]}</option>`)}</select><small>마지막 최고 관리자는 다른 역할로 변경할 수 없습니다.</small></div><div class="drawer-section-actions"><button class="button small" type="submit">관리자 정보 저장</button></div></form><dl class="contact-list admin-account-history"><div><dt>첫 설정</dt><dd>${item.setup_completed ? '완료' : '미완료'}</dd></div><div><dt>최근 로그인</dt><dd>${item.last_login_at ? formatDate(item.last_login_at) : '기록 없음'}</dd></div><div><dt>생성일</dt><dd>${formatDate(item.created_at)}</dd></div></dl></section>
+    <section class="drawer-section">
+      <div class="panel-heading"><h4>비밀번호 변경</h4></div>
+      <form data-account-security data-url=${self ? '/api/admin/password' : '/api/admin/admins/' + encodeURIComponent(item.username) + '/password'}${self ? html` data-own-password` : ''}>
+        ${self ? html`<div class="field"><label for="admin-edit-current-password">현재 비밀번호</label><input id="admin-edit-current-password" type="password" name="currentPassword" autocomplete="current-password" required /></div>` : ''}
+        ${newPasswordFields('admin-edit', true)}
+        <div class="drawer-section-actions"><button class="button small" type="submit">비밀번호 저장</button></div>
+      </form>
+    </section>
     <section class="drawer-section admin-extra-info"><div class="panel-heading"><div><h4>추가 정보</h4><p class="muted">관리자 계정에 연결된 확장 정보를 관리합니다.</p></div></div>${userMetaValueForm('admin', item.username, fields, values)}</section>
     <section class="drawer-section"><div class="panel-heading"><div><h4>계정 상태</h4></div></div><p class="muted">${item.username === actorUsername ? '현재 로그인한 계정입니다.' : '관리자 계정의 사용 상태를 변경합니다.'}</p>${item.username === actorUsername ? '' : html`<button class="button ghost small" type="button" data-admin-account-status data-username=${item.username} data-status=${item.status === 'active' ? 'disabled' : 'active'}>${item.status === 'active' ? '계정 중지' : '계정 활성화'}</button>`}</section>
     ${item.username === actorUsername ? '' : html`<section class="drawer-section account-danger-zone"><div class="panel-heading"><div><h4>계정 삭제</h4><p class="muted">관리자 로그인 세션과 확장정보를 포함해 계정을 영구 삭제합니다.</p></div></div><button class="button danger small" type="button" data-admin-account-delete data-username=${item.username} data-name=${item.display_name}>관리자 계정 삭제</button></section>`}
@@ -765,6 +795,27 @@ export function registerUserAdminApi(app: Hono<AppEnv>) {
     return c.json({ ok: true, username });
   });
 
+  app.patch('/api/admin/admins/:username/password', async (c) => {
+    const actor = c.get('adminActor');
+    if (!isSuperAdmin(actor.role)) return c.json({ error: 'permission_denied', message: '최고 관리자만 변경할 수 있습니다.' }, 403);
+    const username = c.req.param('username');
+    if (username === actor.username) return c.json({ error: 'current_password_required', message: '내 계정은 현재 비밀번호를 확인한 뒤 변경할 수 있습니다.' }, 400);
+    const password = passwordInput(await readJson(c.req));
+    if (!password) return c.json({ error: 'invalid_password', message: '새 비밀번호와 확인값을 확인해 주세요. 12자 이상 입력해야 합니다.' }, 400);
+    const db = c.env.DB;
+    const account = await db.prepare('SELECT username FROM admin_accounts WHERE username=?').bind(username).first();
+    if (!account) return c.json({ error: 'not_found', message: '관리자 계정을 찾을 수 없습니다.' }, 404);
+    const { salt, hash } = await hashPassword(password);
+    const [updated] = await db.batch([
+      db.prepare('UPDATE admin_accounts SET password_salt=?,password_hash=?,updated_at=? WHERE username=?')
+        .bind(salt, hash, Date.now(), username),
+      db.prepare('DELETE FROM admin_sessions WHERE admin_username=?').bind(username),
+      auditFor(c, 'admin.password.update', 'admin', username),
+    ]);
+    if (!updated.meta.changes) return c.json({ error: 'not_found', message: '관리자 계정을 찾을 수 없습니다.' }, 404);
+    return c.json({ ok: true });
+  });
+
   app.patch('/api/admin/admins/:username/status', async (c) => {
     const actor = c.get('adminActor');
     if (!isSuperAdmin(actor.role)) return c.json({ error: 'permission_denied' }, 403);
@@ -848,6 +899,47 @@ export function registerUserAdminApi(app: Hono<AppEnv>) {
       throw error;
     }
     return c.json({ ok: true, emailChanged: newEmail !== null });
+  });
+
+  app.patch('/api/admin/users/:id/security', async (c) => {
+    const denied = requireEnabledModule(c, 'users') ?? requireApiPermission(c, 'admins.manage');
+    if (denied) return denied;
+    const data = await readJson(c.req);
+    const changingPassword = data.newPassword !== undefined || data.passwordConfirm !== undefined;
+    const password = changingPassword ? passwordInput(data) : null;
+    if (changingPassword && !password) {
+      return c.json({ error: 'invalid_password', message: '새 비밀번호와 확인값을 확인해 주세요. 12자 이상 입력해야 합니다.' }, 400);
+    }
+    if ((data.verified !== undefined && typeof data.verified !== 'boolean') || typeof data.email !== 'string') {
+      return c.json({ error: 'invalid_input', message: '이메일과 인증 상태를 확인해 주세요.' }, 400);
+    }
+    const id = c.req.param('id');
+    const db = c.env.DB;
+    const member = await db.prepare('SELECT email,status,email_verified_at FROM users WHERE id=?').bind(id)
+      .first<Pick<UserRow, 'email' | 'status' | 'email_verified_at'>>();
+    if (!member) return c.json({ error: 'not_found', message: '회원을 찾을 수 없습니다.' }, 404);
+    if (member.status === 'withdrawn') return c.json({ error: 'account_withdrawn', message: '탈퇴한 회원의 정보는 변경할 수 없습니다.' }, 409);
+    if (member.email !== data.email) return c.json({ error: 'email_changed', message: '로그인 이메일이 변경됐습니다. 화면을 새로고침해 주세요.' }, 409);
+    const verificationChanged = typeof data.verified === 'boolean' && data.verified !== Boolean(member.email_verified_at);
+    if (!verificationChanged && !password) return c.json({ ok: true });
+    const next = password ? await hashPassword(password) : null;
+    const now = Date.now();
+    const [updated] = await db.batch([
+      db.prepare(
+        `UPDATE users SET email_verified_at=CASE WHEN ? THEN ? ELSE email_verified_at END,
+         password_salt=COALESCE(?,password_salt),password_hash=COALESCE(?,password_hash),updated_at=?
+         WHERE id=? AND email=? AND status<>'withdrawn'`,
+      ).bind(verificationChanged ? 1 : 0, data.verified ? now : null, next?.salt ?? null, next?.hash ?? null, now, id, member.email),
+      db.prepare('DELETE FROM user_sessions WHERE user_id=? AND EXISTS (SELECT 1 FROM users WHERE id=? AND email=?)')
+        .bind(id, id, member.email),
+      db.prepare(
+        `DELETE FROM user_auth_tokens WHERE user_id=? AND (purpose='reset_password' OR ?)
+         AND EXISTS (SELECT 1 FROM users WHERE id=? AND email=?)`,
+      ).bind(id, verificationChanged ? 1 : 0, id, member.email),
+      auditFor(c, 'user.account.security', 'user', id, { passwordChanged: Boolean(next), ...(verificationChanged ? { verified: data.verified } : {}) }),
+    ]);
+    if (!updated.meta.changes) return c.json({ error: 'account_changed', message: '회원 정보가 변경됐습니다. 화면을 새로고침해 주세요.' }, 409);
+    return c.json({ ok: true });
   });
 
   app.delete('/api/admin/users/:id', async (c) => {

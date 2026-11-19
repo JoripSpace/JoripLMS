@@ -188,7 +188,7 @@ async function tokenData(c: Parameters<typeof rateLimitKey>[0], token: string, p
     `SELECT t.id,t.user_id FROM user_auth_tokens t
      JOIN users u ON u.id=t.user_id
      WHERE t.token_hash=? AND t.purpose=? AND t.consumed_at IS NULL
-       AND t.expires_at>? AND u.status='active'`,
+       AND t.expires_at>? AND u.status='active' AND (t.purpose='verify_email' OR u.email_verified_at IS NOT NULL)`,
   ).bind(await hashOpaqueToken(token, c.env.SESSION_HASH_SALT), purpose, Date.now())
     .first<{ id: string; user_id: string }>();
 }
@@ -228,11 +228,11 @@ async function actionTokenStatements(
     c.env.DB.prepare(
       `UPDATE user_auth_tokens SET consumed_at=?
        WHERE user_id=? AND purpose=? AND consumed_at IS NULL
-         AND EXISTS (SELECT 1 FROM users WHERE id=? AND email=? AND status='active')`,
-    ).bind(now, userId, purpose, userId, email),
+         AND EXISTS (SELECT 1 FROM users WHERE id=? AND email=? AND status='active' AND (? OR email_verified_at IS NOT NULL))`,
+    ).bind(now, userId, purpose, userId, email, purpose === 'verify_email' ? 1 : 0),
     c.env.DB.prepare(
       `INSERT INTO user_auth_tokens(id,user_id,token_hash,purpose,expires_at,created_at)
-       SELECT ?,?,?,?,?,? FROM users WHERE id=? AND email=? AND status='active'`,
+       SELECT ?,?,?,?,?,? FROM users WHERE id=? AND email=? AND status='active' AND (? OR email_verified_at IS NOT NULL)`,
     ).bind(
       randomHex(16),
       userId,
@@ -242,6 +242,7 @@ async function actionTokenStatements(
       now,
       userId,
       email,
+      purpose === 'verify_email' ? 1 : 0,
     ),
   ];
   if (c.env.EMAIL_DELIVERY_MODE === 'webhook') {
