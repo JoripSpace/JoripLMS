@@ -141,9 +141,26 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.match(invalidResponse.message, /쇼핑몰.*미디어.*필요/);
     const storedModules = sqlite.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'enabled_modules'").get()?.setting_value;
     assert.deepEqual(JSON.parse(String(storedModules)), ['dashboard', 'modules', 'settings', 'cases', 'media', 'shop', 'users', 'lms']);
+    const visibleModules = ['media', 'shop', 'users', 'lms'];
+    assert.equal((await post('/api/admin/modules', { modules: visibleModules, productMenuTypes: ['digital'] })).status, 200);
+    const scopedMenus = await (await get('/admin/shop')).text();
+    assert.match(scopedMenus, /id=admin-subnav-shop-digital/);
+    assert.doesNotMatch(scopedMenus, /id=admin-subnav-shop-(physical|service)/);
+    assert.match(scopedMenus, /id=admin-subnav-lms-operations/);
+    const preferences = await (await get('/admin/modules')).text();
+    assert.match(preferences, /name="productMenuTypes" value="digital" checked/);
+    assert.doesNotMatch(preferences, /name="productMenuTypes" value="physical" checked/);
+    assert.equal((await post('/api/admin/modules', { modules: visibleModules, productMenuTypes: ['unknown'] })).status, 400);
     const disableLms = await post('/api/admin/modules', { modules: ['media', 'shop', 'users'] });
     assert.equal(disableLms.status, 200);
     assert.equal((await get('/admin/lms')).status, 404);
     assert.equal((await get('/admin/shop')).status, 200);
+    const shopOnly = await (await get('/admin/shop')).text();
+    assert.match(shopOnly, /id=admin-subnav-shop-digital/);
+    assert.doesNotMatch(shopOnly, /id=admin-subnav-(lms-operations|shop-physical|shop-service)/);
+    assert.equal((await post('/api/admin/modules', { modules: ['media', 'shop', 'users'], productMenuTypes: [] })).status, 200);
+    const noTypeMenus = await (await get('/admin/shop')).text();
+    assert.doesNotMatch(noTypeMenus, /id=admin-subnav-shop-(physical|digital|service)/);
+    assert.match(noTypeMenus, /id=admin-subnav-shop-orders/);
   }finally{close();}
 });

@@ -74,7 +74,7 @@ import {
 import { auditFor, auditStatement } from './admin/audit.ts';
 import { adminAuthHref, adminReturnTo, redirectToAdminAuth, requireApiPermission, requireModulePage, requirePagePermission } from './admin/access.ts';
 import { hasPermission, isSuperAdmin, permissionForModule, type AdminPermission, type AdminRole } from './admin/permissions.ts';
-import { adminNavigation, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage, normalizeModuleIds } from './admin/modules.ts';
+import { adminNavigation, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage, normalizeModuleIds, parseProductMenuTypes, productMenuSettingKey, readProductMenuTypes } from './admin/modules.ts';
 import { mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
 import { ApiError } from './lib/errors.ts';
 import { sanitizeRichText } from './modules/posts/rich-text.ts';
@@ -261,10 +261,14 @@ app.use('*', async (c, next) => {
       if (id === 'modules' && actor && !isSuperAdmin(actor.role)) return false;
       return !actor || !permission || hasPermission(actor.role, permission);
     }));
-    const shopNavCounts = await shopNavCountsPromise;
+    const [shopNavCounts, productMenuTypes] = await Promise.all([
+      shopNavCountsPromise,
+      usesUnifiedNavigation && visibleModules.has('shop') ? readProductMenuTypes(c.env.DB) : undefined,
+    ]);
     let rewrittenBody = htmlBody
       .replace(/<!-- admin-navigation:start -->[\s\S]*?<!-- admin-navigation:end -->/, () => String(renderAdminNavigation(c.req.url, visibleModules, {
         boards,
+        productMenuTypes,
         manageShop: Boolean(actor && hasPermission(actor.role, 'shop.manage')),
         manageCourses: Boolean(actor && hasPermission(actor.role, 'lms.manage')),
         addOrder: Boolean(actor && hasPermission(actor.role, 'payments.manage') && hasPermission(actor.role, 'enrollments.manage')),
@@ -326,8 +330,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-14';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-14';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-15';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-15';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -1460,7 +1464,8 @@ app.get('/admin/modules', async (c) => {
   const denied = await requireAdminPage(c, 'modules.read');
   if (denied) return denied;
   if (!isSuperAdmin(c.get('adminActor').role)) return c.text('최고 관리자만 기능 구성을 변경할 수 있습니다.', 403);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminModulesPage(c.get('enabledModuleIds'))));
+  const productMenuTypes = await readProductMenuTypes(c.env.DB);
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminModulesPage(c.get('enabledModuleIds'), productMenuTypes)));
 });
 registerUserAdminPages(app);
 registerShopOperationsPages(app);
@@ -2273,6 +2278,8 @@ app.post('/api/admin/modules', async (c) => {
   if (!isSuperAdmin(actor.role)) return c.json({ error: 'permission_denied' }, 403);
   const data = await jsonBody(c);
   const modules = Array.isArray(data.modules) ? data.modules.filter((value): value is string => typeof value === 'string') : [];
+  const productMenuTypes = data.productMenuTypes === undefined ? undefined : parseProductMenuTypes(data.productMenuTypes);
+  if (productMenuTypes === null) return c.json({ error: 'invalid_product_menu', message: '상품 메뉴 선택을 확인해 주세요.' }, 400);
   const current = await readEnabledModuleIds(c.env.DB);
   const retained = retainedAdminModules.filter(id => current.has(id));
   const selected = [...new Set([...fixedAdminModules, ...retained, ...normalizeModuleIds(modules)])];
@@ -2280,7 +2287,11 @@ app.post('/api/admin/modules', async (c) => {
   if (errors.length) return c.json({ error: 'invalid_module_configuration', message: moduleConfigurationMessage(errors), details: errors }, 400);
   await c.env.DB.batch([
     c.env.DB.prepare("INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at").bind(JSON.stringify(selected), Date.now()),
-    auditFor(c, 'modules.update', 'settings', 'enabled_modules', { modules: selected }),
+    ...(productMenuTypes === undefined ? [] : [
+      c.env.DB.prepare("INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at")
+        .bind(productMenuSettingKey, JSON.stringify(productMenuTypes), Date.now()),
+    ]),
+    auditFor(c, 'modules.update', 'settings', 'enabled_modules', { modules: selected, productMenuTypes }),
   ]);
   return c.json({ ok: true });
 });

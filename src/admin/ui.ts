@@ -1,5 +1,5 @@
 import { html, raw } from 'hono/html';
-import { adminModules, adminNavigation, adminProductKinds, productCatalogHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
+import { adminModules, adminNavigation, configurableProductMenus, defaultProductMenuTypes, productCatalogHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
 import { siteConfig } from '../site-config.ts';
 import { sanitizeRichText } from '../modules/posts/rich-text.ts';
 import type { ActivityRow, AuditLogRow, InquiryListRow, InquiryRow, InquiryStatus, MediaAssetRow } from '../types.ts';
@@ -185,7 +185,7 @@ function adminSubnav(children: AdminNavigationChild[], selectedChild?: AdminNavi
   }).join(''));
 }
 
-function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNavigationChild[], enabledIds: ReadonlySet<string>, permissions?: { manageShop?: boolean; manageCourses?: boolean; addOrder?: boolean }) {
+function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNavigationChild[], enabledIds: ReadonlySet<string>, permissions?: { manageShop?: boolean; manageCourses?: boolean; addOrder?: boolean; productMenuTypes?: readonly string[] }) {
   const shop = adminNavigation.find(item => item.id === 'shop');
   const lms = adminNavigation.find(item => item.id === 'lms');
   const grouped: Record<'products' | 'orders' | 'settings', AdminNavigationChild[]> = { products: [], orders: [], settings: [] };
@@ -200,7 +200,7 @@ function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNa
   const orderMenu: AdminNavigationItem = {
     id: 'shop-orders', label: '주문 관리', href: '/admin/shop/orders', match: '/admin/shop/orders', moduleId: 'shop', children: grouped.orders,
   };
-  const products: AdminNavigationItem[] = adminProductKinds.filter(kind => kind.key !== 'vod').map(kind => {
+  const products: AdminNavigationItem[] = configurableProductMenus.filter(kind => (permissions?.productMenuTypes ?? defaultProductMenuTypes).includes(kind.key)).map(kind => {
     const list = productCatalogHref(kind.key);
     const create = productRegistrationHref(kind.key);
     const canCreate = permissions?.manageShop !== false;
@@ -313,7 +313,7 @@ function legacyAdminLayout(title: string, body: ReturnType<typeof html>, active:
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260921-6"/><script src="/assets/site.js?v=20260921-6" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${`${siteConfig.adminTitle} 홈`}">${adminBrand()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigation.filter(visible).map(item => { const activeItem = isActive(item.id, item.match); const open = Boolean(item.children?.length && activeItem); const submenuId = `admin-subnav-${item.id}`; const childActive = (child: { match: string }) => (child.match === '/admin/boards' ? activePath === child.match : activePath === child.match || activePath.startsWith(`${child.match}/`)) || (item.id === 'boards' && (activePath === '/admin/cases' || activePath.startsWith('/admin/content'))); return html`<div class="admin-nav-group ${item.dividerBefore ? 'divider-before' : ''} ${open ? 'is-open' : ''}" data-admin-nav-group data-module-id=${item.moduleId}>${item.children?.length ? html`<button class="admin-nav-parent admin-nav-toggle ${activeItem ? 'is-active' : ''}" type="button" data-admin-nav-toggle data-module-id=${item.moduleId} aria-expanded=${open ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(item.id)}<span>${item.label}</span><span class="admin-nav-chevron-wrap">${adminChevron()}</span></button>` : html`<a class="admin-nav-parent ${activeItem ? 'is-active' : ''}" data-admin-nav-link data-module-id=${item.moduleId} href=${item.href} aria-current=${activeItem ? 'page' : undefined}>${adminNavIcon(item.id)}<span>${item.label}</span></a>`}${item.children?.length ? html`<div class="admin-subnav" id=${submenuId} data-admin-subnav>${item.children.map(child => html`<a data-admin-nav-link data-module-id=${child.moduleId} class="admin-subnav-link ${childActive(child) ? 'is-active' : ''}" href=${child.href} aria-current=${childActive(child) ? 'page' : undefined}>${child.label}</a>`)}</div>` : ''}</div>`; })}</nav><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a></aside><main class="admin-main" id="admin-main"><div class="admin-top"><div class="admin-top-title"><button class="admin-menu-button" type="button" data-admin-nav-open aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><span class="admin-top-context">${siteConfig.adminTitle}</span></div><div class="admin-top-actions"><a class="button ghost small" href="/" target="_blank" rel="noopener">사이트 보기</a><button class="button ghost small" type="button" data-admin-logout>로그아웃</button></div></div>${body}</main></div></body></html>`;
 }
 
-export function renderAdminNavigation(active: string, enabledIds: ReadonlySet<string>, request?: { boards: ReadonlyArray<{ slug: string; name: string }>; manageShop?: boolean; manageCourses?: boolean; addOrder?: boolean }) {
+export function renderAdminNavigation(active: string, enabledIds: ReadonlySet<string>, request?: { boards: ReadonlyArray<{ slug: string; name: string }>; manageShop?: boolean; manageCourses?: boolean; addOrder?: boolean; productMenuTypes?: readonly string[] }) {
   const useCourseCatalog = enabledIds.has('shop') && enabledIds.has('lms');
   const boardLinks = (request?.boards ?? []).map(board => {
     const href = '/admin/boards/' + encodeURIComponent(board.slug);
@@ -344,8 +344,8 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
     .replace(/<a class="admin-site-link"[^>]*>[\s\S]*?<\/a>/, '')
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
-    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-14')
-    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-14');
+    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-15')
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-15');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -365,7 +365,7 @@ export function adminDrawer(id: string, title: string, body: ReturnType<typeof h
 }
 
 function adminAuthPage(title: string, description: string, form: ReturnType<typeof html>) {
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-14"/><script src="/assets/admin.js?v=20261119-14" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-15"/><script src="/assets/admin.js?v=20261119-15" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
 }
 
 export function adminLoginPage(configured: boolean, returnTo = '/admin') {
@@ -1010,10 +1010,17 @@ export function adminSettingsPage(settings: Record<string, string>, section = 'g
   return adminLayout(tab[1], html`<div class="admin-page admin-settings-page"><div class="admin-page-heading"><div><p class="eyebrow">운영 설정</p><h2>설정</h2><p class="muted">기능별 탭에서 홈페이지 운영에 필요한 값을 관리합니다.</p></div></div>${adminSettingsTabNav(selected)}<div class="settings-content">${panels}</div></div>`, '/admin/settings');
 }
 
-export function adminModulesPage(enabledIds: ReadonlySet<string> = new Set(adminModules.filter((module) => module.enabled).map((module) => module.id))) {
+export function adminModulesPage(enabledIds: ReadonlySet<string> = new Set(adminModules.filter((module) => module.enabled).map((module) => module.id)), productMenuTypes: readonly string[] = defaultProductMenuTypes) {
   const hidden = new Set<string>([...fixedAdminModules, ...retainedAdminModules]);
   const modules = adminModules.filter(module => !hidden.has(module.id));
-  return adminLayout('기능 구성', html`<div class="admin-page admin-modules-page"><div class="admin-page-heading"><div><p class="eyebrow">기능 구성</p><h2>기능 구성</h2><p class="muted">사용하지 않는 기능은 끌 수 있습니다. 끈 기능은 공개 화면과 관리자 API에서 함께 비활성화됩니다.</p></div></div><section class="panel editor-panel module-config-panel"><form data-admin-modules><div class="module-grid">${modules.map(module => { const enabled = enabledIds.has(module.id); const dependencies = moduleRequirements(module.id); return html`<div class="${`module-card module-toggle module-toggle-row ${enabled ? 'enabled' : 'disabled'}`}" data-module-row="true"><label class="module-toggle-label"><span class="module-toggle-copy"><strong>${module.label}</strong><small>${module.description}</small>${dependencies.length ? html`<small>필요한 기능 ${dependencies.map(moduleLabel).join(' · ')}</small>` : ''}</span><span class="module-toggle-control"><input data-module-toggle="true" data-module-label="${module.label}" data-module-requires="${dependencies.join(' ')}" aria-label="${`${module.label} 기능 사용`}" type="checkbox" name="modules" value="${module.id}"${enabled ? html` checked` : ''}/><span class="module-state" data-module-state="true" data-state=${enabled ? 'enabled' : 'disabled'}><span class="module-state-label module-state-on">사용 중</span><span class="module-state-label module-state-off">사용 안 함</span></span><span class="module-switch-track" aria-hidden="true"><span class="module-switch-thumb"></span></span></span></label><div class="module-row-action">${enabled && module.adminHref ? html`<a class="button ghost small" href=${module.adminHref}>관리</a>` : html`<span class="module-ready">비활성화됨</span>`}</div></div>`; })}</div><div class="form-actions"><button class="button" type="submit">기능 구성 저장</button></div></form></section></div>`,'/admin/modules');
+  return adminLayout('기능 구성', html`<div class="admin-page admin-modules-page"><div class="admin-page-heading"><div><p class="eyebrow">기능 구성</p><h2>기능 구성</h2><p class="muted">사용하지 않는 기능은 끌 수 있습니다. 끈 기능은 공개 화면과 관리자 API에서 함께 비활성화됩니다.</p></div></div><section class="panel editor-panel module-config-panel"><form data-admin-modules>
+    <fieldset class="module-menu-options">
+      <legend>상품 메뉴</legend>
+      <p class="muted">쇼핑몰을 사용할 때 관리자 사이드바에 표시할 상품 유형을 선택하세요.</p>
+      <div class="module-grid">${configurableProductMenus.map(kind =>
+        adminModuleToggle('productMenuTypes', productMenuTypes.includes(kind.key), kind.label, '', kind.key))}</div>
+    </fieldset>
+    <div class="module-grid">${modules.map(module => { const enabled = enabledIds.has(module.id); const dependencies = moduleRequirements(module.id); return html`<div class="${`module-card module-toggle module-toggle-row ${enabled ? 'enabled' : 'disabled'}`}" data-module-row="true"><label class="module-toggle-label"><span class="module-toggle-copy"><strong>${module.label}</strong><small>${module.description}</small>${dependencies.length ? html`<small>필요한 기능 ${dependencies.map(moduleLabel).join(' · ')}</small>` : ''}</span><span class="module-toggle-control"><input data-module-toggle="true" data-module-label="${module.label}" data-module-requires="${dependencies.join(' ')}" aria-label="${`${module.label} 기능 사용`}" type="checkbox" name="modules" value="${module.id}"${enabled ? html` checked` : ''}/><span class="module-state" data-module-state="true" data-state=${enabled ? 'enabled' : 'disabled'}><span class="module-state-label module-state-on">사용 중</span><span class="module-state-label module-state-off">사용 안 함</span></span><span class="module-switch-track" aria-hidden="true"><span class="module-switch-thumb"></span></span></span></label><div class="module-row-action">${enabled && module.adminHref ? html`<a class="button ghost small" href=${module.adminHref}>관리</a>` : html`<span class="module-ready">비활성화됨</span>`}</div></div>`; })}</div><div class="form-actions"><button class="button" type="submit">기능 구성 저장</button></div></form></section></div>`,'/admin/modules');
 }
 
 function formatBytes(bytes: number) {

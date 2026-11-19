@@ -7,6 +7,26 @@ export const adminProductKinds = [
   { key: 'vod', label: 'VOD 강좌' },
 ] as const;
 
+export const configurableProductMenus = adminProductKinds.filter(kind => kind.key !== 'vod');
+export const defaultProductMenuTypes = configurableProductMenus.map(kind => kind.key);
+export const productMenuSettingKey = 'admin_product_menu_types';
+
+export function parseProductMenuTypes(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.some(type => !configurableProductMenus.some(kind => kind.key === type))) return null;
+  return defaultProductMenuTypes.filter(type => value.includes(type));
+}
+
+export async function readProductMenuTypes(db: D1Database): Promise<readonly string[]> {
+  const row = await db.prepare('SELECT setting_value FROM site_settings WHERE setting_key=?')
+    .bind(productMenuSettingKey).first<{ setting_value: string }>();
+  if (!row) return defaultProductMenuTypes;
+  try {
+    return parseProductMenuTypes(JSON.parse(row.setting_value)) ?? defaultProductMenuTypes;
+  } catch {
+    return defaultProductMenuTypes;
+  }
+}
+
 export function productCatalogHref(type: string) {
   return '/admin/shop?type=' + encodeURIComponent(type);
 }
@@ -576,7 +596,7 @@ const moduleCatalog: Array<Omit<AdminModule, "enabled">> = [
   },
   {
     id: "lms",
-    label: "강좌·수강",
+    label: "강의 관리",
     description: "강좌, 차시, 수강과 진도",
     group: "learning",
     adminHref: "/admin/lms",

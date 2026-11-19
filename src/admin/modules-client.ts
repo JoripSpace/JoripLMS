@@ -45,13 +45,15 @@ if (modulesForm) {
     submit.disabled = true;
     message(modulesForm, '기능 구성을 저장하고 있습니다.');
     const modules = [...switches.values()].filter(input => input.checked).map(input => input.value);
-    for (const input of switches.values()) input.disabled = true;
+    const productMenuTypes = new FormData(modulesForm).getAll('productMenuTypes');
+    const controls = all('input[type=checkbox]', modulesForm);
+    for (const input of controls) input.disabled = true;
     try {
-      await request('/api/admin/modules', { method: 'POST', body: JSON.stringify({ modules }) });
+      await request('/api/admin/modules', { method: 'POST', body: JSON.stringify({ modules, productMenuTypes }) });
       showAdminSaveModal(modulesForm, '기능 구성을 저장했습니다.', () => location.reload());
     } catch (error) {
       submit.disabled = false;
-      for (const input of switches.values()) input.disabled = false;
+      for (const input of controls) input.disabled = false;
       message(modulesForm, error.message, 'error');
     }
   });
