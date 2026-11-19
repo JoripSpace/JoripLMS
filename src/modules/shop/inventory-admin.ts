@@ -56,12 +56,12 @@ function adjustmentDialog() {
 
 function inventoryTable(items: InventoryItem[], canAdjust: boolean) {
   return html`<div class="admin-table-wrap"><table class="admin-table inventory-table">
-    <thead><tr><th>상품</th><th>재고 상태</th><th class="admin-number">판매 가능</th><th class="admin-number">예약</th><th class="admin-number">총 재고</th>${canAdjust ? html`<th><span class="skip">관리</span></th>` : ''}</tr></thead>
+    <thead><tr><th class="admin-title-cell">상품</th><th>재고 상태</th><th class="admin-number">판매 가능</th><th class="admin-number">예약</th><th class="admin-number">총 재고</th>${canAdjust ? html`<th><span class="skip">관리</span></th>` : ''}</tr></thead>
     <tbody>${items.map(item => {
       const available = item.stock_quantity - item.reserved_quantity;
       const state = available <= 0 ? '품절' : available <= item.low_stock_threshold ? '부족' : '정상';
       return html`<tr>
-        <td data-label="상품"><a class="table-title" href=${'/admin/shop/products/' + encodeURIComponent(item.id)}><strong>${item.name}</strong>${item.sku ? html`<small>SKU ${item.sku}</small>` : ''}</a></td>
+        <td data-label="상품" class="admin-title-cell"><a class="table-title" href=${'/admin/shop/products/' + encodeURIComponent(item.id)}><strong>${item.name}</strong>${item.sku ? html`<small>SKU ${item.sku}</small>` : ''}</a></td>
         <td data-label="재고 상태"><span class=${`inventory-status ${available <= 0 ? 'out' : available <= item.low_stock_threshold ? 'low' : ''}`}>${state}</span></td>
         <td data-label="판매 가능" class="admin-number"><strong>${available}</strong></td>
         <td data-label="예약" class="admin-number">${item.reserved_quantity}</td>
@@ -75,8 +75,8 @@ function inventoryTable(items: InventoryItem[], canAdjust: boolean) {
 function movementTable(movements: InventoryMovement[]) {
   if (!movements.length) return html`<div class="empty admin-empty"><strong>재고 이력이 없습니다.</strong><p>재고가 변경되면 이 화면에서 변경 수량과 사유를 확인할 수 있습니다.</p></div>`;
   return html`<div class="admin-table-wrap"><table class="admin-table inventory-table">
-    <thead><tr><th>상품</th><th class="admin-number">증감</th><th>사유</th><th>처리일</th></tr></thead>
-    <tbody>${movements.map(row => html`<tr><td data-label="상품"><strong>${row.product_name}</strong></td><td data-label="증감" class="admin-number">${row.quantity_delta > 0 ? '+' : ''}${row.quantity_delta}</td><td data-label="사유">${row.reason}</td><td data-label="처리일">${formatDate(row.created_at)}</td></tr>`)}</tbody>
+    <thead><tr><th class="admin-title-cell">상품</th><th class="admin-number">증감</th><th>사유</th><th>처리일</th></tr></thead>
+    <tbody>${movements.map(row => html`<tr><td data-label="상품" class="admin-title-cell"><strong>${row.product_name}</strong></td><td data-label="증감" class="admin-number">${row.quantity_delta > 0 ? '+' : ''}${row.quantity_delta}</td><td data-label="사유">${row.reason}</td><td data-label="처리일">${formatDate(row.created_at)}</td></tr>`)}</tbody>
   </table></div>`;
 }
 

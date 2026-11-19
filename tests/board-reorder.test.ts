@@ -32,12 +32,16 @@ test('board reorder requires permission and changes public order', async()=>{
   assert.match(allPosts, /<strong>Other post<\/strong>/);
   assert.match(allPosts, /<strong>First<\/strong>/);
   assert.match(allPosts, /data-board=other-board/);
+  assert.match(allPosts, /<th class="admin-title-cell">게시물<\/th>/);
+  assert.match(allPosts, /<td data-label="게시물" class="admin-title-cell"><a class="table-title"/);
   assert.match(allPosts, /data-label="게시판"/);
   const filtered = await (await request('/admin/posts?board=reorder-test&status=published&pageSize=1','GET',undefined,cookie)).text();
   assert.match(filtered, /<option value=reorder-test selected>/);
   assert.match(filtered, /board=reorder-test&amp;status=published/);
   assert.doesNotMatch(filtered, /<strong>Other post<\/strong>/);
   const boards = await (await request('/admin/boards','GET',undefined,cookie)).text();
+  assert.match(boards, /<th class="admin-title-cell">게시판<\/th><th>게시물<\/th>/);
+  assert.match(boards, /<td data-label="게시판" class="admin-title-cell"><a class="table-title"/);
   assert.match(boards, /class="board-post-count" href="\/admin\/posts\?board=reorder-test"/);
 
   const path='/api/admin/boards/reorder-test/posts/'+ids[0]+'/move';

@@ -135,9 +135,9 @@ export function registerApplicationForms(app:Hono<AppEnv>){
       <section class="panel admin-list-panel">
         ${adminListFilters('/admin/forms', adminSearchField('form-search', q, '양식명 검색', '양식 검색'), '', q ? '/admin/forms' : '')}
         ${rows.results.length ? html`<div class="admin-table-wrap"><table class="admin-table">
-          <thead><tr><th>양식</th><th>종류</th><th>상태</th><th>신청</th><th>관리</th></tr></thead>
+          <thead><tr><th class="admin-title-cell">양식</th><th>종류</th><th>상태</th><th>신청</th><th>관리</th></tr></thead>
           <tbody>${rows.results.map(row => html`<tr>
-            <td data-label="양식"><div class="table-title"><strong>${row.title}</strong><small>/${row.slug}</small></div></td>
+            <td data-label="양식" class="admin-title-cell"><div class="table-title"><strong>${row.title}</strong><small>/${row.slug}</small></div></td>
             <td data-label="종류">${row.kind === 'event' ? '행사' : '상담'}</td>
             <td data-label="상태"><span class="publish-state ${row.enabled ? 'on' : 'off'}">${row.enabled ? '활성' : '준비 중'}</span></td>
             <td data-label="신청"><a class="table-action" href="/admin/forms/${row.id}/submissions">${row.submission_count}건 보기</a></td>

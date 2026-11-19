@@ -401,7 +401,7 @@ export function shopPage(
         <table class="admin-table admin-catalog-table">
           <thead>
             <tr>
-              <th>상품</th>
+              <th class="admin-title-cell">상품</th>
               ${showType ? html`<th>유형</th>` : ''}
               <th class="admin-number">판매가</th>
               ${showStock ? html`<th class="admin-number">가용 / 전체 재고</th>` : ''}
@@ -414,7 +414,7 @@ export function shopPage(
             ${products.map(
               (item, index) =>
                 html`<tr data-admin-order-id="${JSON.stringify(catalogRowKey(item))}"${filters.created&&filters.catalogQuery?.product===item.id&&!item.course_only?html` data-product-created`:''}>
-                  <td data-label="상품"><div class="admin-order-title">
+                  <td data-label="상품" class="admin-title-cell"><div class="admin-order-title">
                     ${canReorder ? adminOrderControls('/api/admin/shop/catalog/order/' + encodeURIComponent(catalogRowKey(item)) + (filters.catalogType ? '?type=' + filters.catalogType : ''), item.name, (page - 1) * pageSize + index + 1, total) : ''}
                     <a
                       class="table-title"
@@ -467,7 +467,7 @@ export function shopPage(
         <table class="admin-table admin-orders-table">
           <thead><tr>
             ${filters.canFulfillOrders ? html`<th><input class="admin-row-check" type="checkbox" data-admin-select-all aria-label="전체 선택" /></th>` : ''}
-            <th class="order-list-product">주문 상품</th><th>구매자</th><th>주문 상태</th><th class="order-list-amount">결제 금액</th><th>주문일</th>
+            <th class="admin-title-cell">주문 상품</th><th>구매자</th><th>주문 상태</th><th class="order-list-amount">결제 금액</th><th>주문일</th>
           </tr></thead>
           <tbody>${orders.map(item => {
             const href = '/admin/shop/orders/' + encodeURIComponent(item.id);
@@ -476,7 +476,7 @@ export function shopPage(
             const status = orderListStatus(item);
             return html`<tr>
               ${filters.canFulfillOrders ? html`<td data-label="선택"><input class="admin-row-check" type="checkbox" value="${item.id}" data-admin-row-select aria-label="${item.order_number + ' 선택'}" /></td>` : ''}
-              <td data-label="주문 상품" class="order-list-product">
+              <td data-label="주문 상품" class="admin-title-cell">
                 <a class="table-title" href="${href}">
                   ${items.length ? items.map(product => html`<strong>${product.product_name} <span class="muted">× ${product.quantity}</span></strong>`)
                     : html`<strong>상품 정보 없음</strong>`}
@@ -1283,7 +1283,7 @@ function categoriesPage(items: CategoryRow[]) {
               <table class="admin-table">
                 <thead>
                   <tr>
-                    <th>이름</th>
+                    <th class="admin-title-cell">이름</th>
                     <th>슬러그</th>
                     <th>상품</th>
                     <th>상태</th>
@@ -1294,7 +1294,7 @@ function categoriesPage(items: CategoryRow[]) {
                   ${items.map(
                     (item) =>
                       html`<tr>
-                        <td data-label="이름">
+                        <td data-label="이름" class="admin-title-cell">
                           <strong>${item.name}</strong
                           ><small>${item.description}</small>
                         </td>
@@ -1349,7 +1349,7 @@ function refundsPage(
               <table class="admin-table">
                 <thead>
                   <tr>
-                    <th>주문번호</th>
+                    <th class="admin-title-cell">주문번호</th>
                     <th>금액</th>
                     <th>결제수단·상태</th>
                     <th>사유</th>
@@ -1361,7 +1361,7 @@ function refundsPage(
                   ${items.map(
                     (item) =>
                       html`<tr>
-                        <td data-label="주문번호">
+                        <td data-label="주문번호" class="admin-title-cell">
                           <a
                             class="table-title"
                             href="${`/admin/shop/orders/${item.order_id}`}"

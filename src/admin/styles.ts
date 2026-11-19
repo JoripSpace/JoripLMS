@@ -206,7 +206,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-table td{color:#4f5d6c;font-size:14px;line-height:21px}
 .admin-body .admin-table tbody tr:last-child td{border-bottom:0}
 .admin-body .admin-table tbody tr:hover{background:#fbfdff}
+.admin-body .admin-table :is(th,td).admin-title-cell{text-align:left}
 .admin-body .admin-table .table-title{display:grid;gap:4px;min-width:0;max-width:520px;margin-inline:auto}
+.admin-body .admin-table .admin-title-cell .table-title{margin-inline:0}
 .admin-body .admin-table .table-title strong{min-width:0;color:var(--admin-ink);font-size:15px;font-weight:700;line-height:21px;overflow-wrap:anywhere}
 .admin-body .admin-table .table-title small,.admin-body .admin-table .code-small{min-width:0;color:var(--admin-muted);font-size:13px;line-height:19px;overflow-wrap:anywhere}
 .admin-body .admin-table .table-action{display:inline-flex;align-items:center;justify-content:center;min-height:32px;color:#52606d;font-size:14px;font-weight:650;line-height:20px;white-space:nowrap}
@@ -693,7 +695,7 @@ export const ADMIN_THEME = String.raw`
   .admin-body .admin-table tr{margin:0 0 8px;padding:12px;border:1px solid var(--admin-line);border-radius:9px;background:#fff}
   .admin-body .admin-table td{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:6px 0;border:0;text-align:right}
   .admin-body .admin-table td:before{content:attr(data-label);display:block;flex:0 0 auto;color:var(--admin-muted);font-size:13px;line-height:19px;font-weight:700;text-align:left;white-space:nowrap}
-  .admin-body .admin-table td:first-child{display:block;text-align:left}
+  .admin-body .admin-table td:first-child,.admin-body .admin-table td.admin-title-cell{display:block;text-align:left}
   .admin-body .admin-table td:first-child:before{display:none}
   .admin-body .admin-table td[data-label="문의"],.admin-body .admin-table td[data-label="콘텐츠"],.admin-body .admin-table td[data-label="사례"],.admin-body .admin-table td[data-label="회원"],.admin-body .admin-table td[data-label="강좌"],.admin-body .admin-table td[data-label="게시물"]{display:block;text-align:left}
   .admin-body .admin-table td[data-label="문의"]:before,.admin-body .admin-table td[data-label="콘텐츠"]:before,.admin-body .admin-table td[data-label="사례"]:before,.admin-body .admin-table td[data-label="회원"]:before,.admin-body .admin-table td[data-label="강좌"]:before,.admin-body .admin-table td[data-label="게시물"]:before{display:none}
@@ -929,7 +931,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-board-table th:nth-child(2),.admin-body .admin-board-table td:nth-child(2){width:140px}
 .admin-body .admin-board-table th:nth-child(3),.admin-body .admin-board-table td:nth-child(3){width:96px}
 .admin-body .admin-board-table .table-title{max-width:none;gap:6px}
-.admin-body .board-title-line{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;min-width:0}
+.admin-body .board-title-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
 .admin-body .admin-board-table .board-slug{padding:2px 7px;border-radius:6px;background:#f1f3f6;color:#778190;font-family:inherit;font-size:12px;font-weight:650;line-height:18px}
 .admin-body .admin-board-table .board-description{display:block;overflow:hidden;color:var(--admin-muted);font-size:13px;line-height:20px;text-overflow:ellipsis;white-space:nowrap}
 .admin-body .board-disabled-state{display:inline-flex;align-items:center;min-height:22px;padding:0 7px;border-radius:6px;background:#f0f2f4;color:#66717d;font-size:12px;font-weight:700;line-height:18px}
@@ -1779,9 +1781,7 @@ export const ADMIN_THEME = String.raw`
   .admin-body .board-order-actions>.button{min-height:40px}
 }
 
-.admin-body .admin-orders-table :is(th,td).order-list-product{text-align:left}
 .admin-body .admin-orders-table :is(th,td).order-list-amount{text-align:right}
-.admin-body .admin-orders-table .order-list-product .table-title{margin-inline:0}
 .admin-body .admin-orders-table .table-title strong>span{font-size:13px;font-weight:600;white-space:nowrap}
 .admin-body .admin-orders-table .order-list-number{margin-top:2px;font-size:12px}
 .admin-body .admin-orders-table .order-list-state{display:inline-flex;align-items:center;flex-direction:column;gap:5px}

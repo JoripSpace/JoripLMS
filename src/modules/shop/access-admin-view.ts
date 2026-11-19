@@ -78,10 +78,10 @@ function accessDialog(member: AccessMember, courses: { id: string; title: string
 function grantsTable(grants: AccessGrant[]) {
   const now = Date.now();
   return html`<div class="admin-table-wrap"><table class="admin-table access-table">
-    <thead><tr><th>강좌</th><th>수강 기간</th><th>상태</th><th><span class="skip">관리</span></th></tr></thead>
+    <thead><tr><th class="admin-title-cell">강좌</th><th>수강 기간</th><th>상태</th><th><span class="skip">관리</span></th></tr></thead>
     <tbody>${grants.map(grant => {
       const state = grantStatus(grant, now);
-      return html`<tr><td data-label="강좌"><div class="access-course"><strong>${grant.title}</strong><small>${sources[grant.source_type] ?? grant.source_type}${grant.order_number ? ' · ' + grant.order_number : ''}</small></div></td>
+      return html`<tr><td data-label="강좌" class="admin-title-cell"><div class="access-course"><strong>${grant.title}</strong><small>${sources[grant.source_type] ?? grant.source_type}${grant.order_number ? ' · ' + grant.order_number : ''}</small></div></td>
         <td data-label="수강 기간"><div class="access-period"><span>${grant.starts_at === null ? '즉시 시작' : formatDate(grant.starts_at)}</span><span>${grant.expires_at === null ? '종료일 없음' : '~ ' + formatDate(grant.expires_at)}</span></div></td>
         <td data-label="상태"><span class="publish-state ${state.tone}">${state.label}</span></td>
         <td data-label="관리"><button class="button ghost small" type="button" data-access-open="edit" aria-haspopup="dialog" aria-label="${grant.title} 수강권 변경" data-grant-id="${grant.id}" data-grant-title="${grant.title}" data-starts-at="${localValue(grant.starts_at)}" data-expires-at="${localValue(grant.expires_at)}" data-grant-status="${grant.status}">변경</button></td></tr>`;

@@ -104,8 +104,8 @@ test('manual order page renders steps, member APIs, and preserves input on failu
     };
     const digitalOrder = sqlite.prepare("SELECT order_number FROM orders WHERE id<>?").get(shippingOrder)?.order_number;
     const digitalOrderHtml = await searchOrder('영어 VOD');
-    assert.match(digitalOrderHtml, /<th class="order-list-product">주문 상품<\/th>/);
-    assert.match(digitalOrderHtml, /<td data-label="주문 상품" class="order-list-product">/);
+    assert.match(digitalOrderHtml, /<th class="admin-title-cell">주문 상품<\/th>/);
+    assert.match(digitalOrderHtml, /<td data-label="주문 상품" class="admin-title-cell">/);
     assert.match(digitalOrderHtml, /<th class="order-list-amount">결제 금액<\/th>/);
     assert.match(digitalOrderHtml, /<td data-label="결제 금액" class="admin-number order-list-amount">/);
     assert.match(digitalOrderHtml, /<strong>영어 VOD <span class="muted">× 1<\/span><\/strong>/);
