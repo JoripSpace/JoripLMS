@@ -308,7 +308,7 @@ function unifiedAdminLayout(title: string, body: ReturnType<typeof html>, active
     if (id === 'boards' && (activePath === '/admin/cases' || activePath.startsWith('/admin/content') || activePath.startsWith('/admin/posts') || activePath.startsWith('/admin/comments'))) return true;
     return activePath === match || activePath.startsWith(`${match}/`);
   };
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260922-20"/>${needsRichEditor ? html`<script src="/assets/quill.js?v=2.0.3" defer></script>` : ''}<script src="/assets/site.js?v=20260924-3" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${`${siteConfig.adminTitle} 홈`}">${adminBrand()}</a><div class="admin-side-head-actions"><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigationMarkup(adminNavigationForRender(enabledIds), activePath, activeUrl.searchParams, enabledIds, isActive)}</nav><div class="admin-side-footer"><button class="admin-side-logout" type="button" data-admin-logout>로그아웃</button></div></aside><main class="admin-main" id="admin-main"><button class="admin-menu-button admin-mobile-menu-button" type="button" data-admin-nav-open aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><div class="admin-content-frame">${body}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260922-20"/>${needsRichEditor ? html`<script src="/assets/quill.js?v=2.0.3" defer></script>` : ''}<script src="/assets/site.js?v=20260924-3" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" id="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${`${siteConfig.adminTitle} 홈`}">${adminBrand()}</a><div class="admin-side-head-actions"><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigationMarkup(adminNavigationForRender(enabledIds), activePath, activeUrl.searchParams, enabledIds, isActive)}</nav><div class="admin-side-footer"><button class="admin-side-logout" type="button" data-admin-logout>로그아웃</button></div></aside><main class="admin-main" id="admin-main" tabindex="-1"><button class="admin-menu-button admin-mobile-menu-button" type="button" data-admin-nav-open aria-expanded="false" aria-controls="admin-side" aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><div class="admin-content-frame">${body}</div></main></div></body></html>`;
 }
 
 export function adminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
@@ -316,8 +316,8 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
     .replace(/<a class="admin-site-link"[^>]*>[\s\S]*?<\/a>/, '')
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
-    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261118-1')
-    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261118-1');
+    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-1')
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-1');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -337,7 +337,7 @@ export function adminDrawer(id: string, title: string, body: ReturnType<typeof h
 }
 
 function adminAuthPage(title: string, description: string, form: ReturnType<typeof html>) {
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261118-1"/><script src="/assets/admin.js?v=20261118-1" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-1"/><script src="/assets/admin.js?v=20261119-1" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
 }
 
 export function adminLoginPage(configured: boolean, returnTo = '/admin') {
@@ -742,7 +742,7 @@ export function adminSearchField(id: string, value: string, placeholder: string,
   return html`<label class="admin-search-field" for="${id}"><span class="skip">${label}</span>${adminSearchIcon}<input id="${id}" type="search" name="${name}" value="${value}" maxlength="100" placeholder="${placeholder}"/></label>`;
 }
 export function adminListFilters(action: string, fields: unknown, resetHref = '', actions: unknown = '') {
-  return html`<form class="admin-list-filters" method="get" action="${action}" data-admin-filters>${fields}<button class="skip" type="submit">검색</button>${resetHref ? html`<a class="admin-filter-reset" href="${resetHref}">필터 초기화</a>` : ''}${actions ? html`<div class="admin-list-tools">${actions}</div>` : ''}</form>`;
+  return html`<form class="admin-list-filters" method="get" action="${action}" data-admin-filters>${fields}<button class="button ghost small admin-filter-submit" type="submit">검색</button>${resetHref ? html`<a class="admin-filter-reset" href="${resetHref}">필터 초기화</a>` : ''}${actions ? html`<div class="admin-list-tools">${actions}</div>` : ''}</form>`;
 }
 
 export function pagination(path: string, options: { page: number; total: number; pageSize: number; [key: string]: string | number }) {

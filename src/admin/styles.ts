@@ -971,14 +971,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-list-filters .button.small{height:36px;min-height:36px}
 .admin-body .admin-filter-reset{margin-left:4px;color:var(--admin-muted);font-size:13px;font-weight:650;white-space:nowrap}
 .admin-body .admin-filter-reset:hover{color:var(--admin-ink);text-decoration:underline;text-underline-offset:3px}
-.admin-body .admin-list-panel>.filter-chips{margin:0;padding:0 8px;border-bottom:1px solid var(--admin-line)}
+.admin-body .admin-list-panel>.filter-chips{margin:0;padding:0 16px;border-bottom:1px solid var(--admin-line)}
 .admin-body .admin-list-panel>.filter-chips .filter-chip{min-height:48px}
-/* 상태 탭이 있는 목록은 탭과 검색을 한 줄의 카드 머리로 묶는다. */
-.admin-body .admin-list-panel:has(>.filter-chips){display:grid;grid-template-columns:minmax(0,1fr) auto}
-.admin-body .admin-list-panel:has(>.filter-chips)>*{grid-column:1/-1}
-.admin-body .admin-list-panel:has(>.filter-chips)>.filter-chips{grid-column:1;grid-row:1}
-.admin-body .admin-list-panel:has(>.filter-chips)>.admin-list-filters{grid-column:2;grid-row:1;flex-wrap:nowrap;padding:0 12px 0 0}
-.admin-body .admin-list-panel:has(>.filter-chips)>.admin-list-filters .admin-search-field{flex:0 1 300px}
 .admin-body .admin-list-panel>.pagination{margin:0;padding:10px 16px;border-top:1px solid var(--admin-line-soft)}
 .admin-body .admin-list-panel .admin-empty{padding:48px 16px;border-top:0!important;text-align:center}
 .admin-body .admin-list-panel .admin-empty p{margin-inline:auto}
@@ -1015,7 +1009,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-settings-tabs,.admin-body .board-settings-tabs{gap:0;margin-bottom:24px;padding:0;border-bottom-color:var(--admin-line)}
 .admin-body .admin-settings-tab,.admin-body .board-settings-tab{min-height:40px;padding:0 12px;border-bottom:2px solid transparent;border-radius:0;color:#667085}
 .admin-body .admin-settings-tab:hover,.admin-body .board-settings-tab:hover{background:transparent;color:#111827}
-.admin-body .admin-settings-tab.is-active,.admin-body .board-settings-tab.is-active{border-bottom-color:#176bff;background:transparent;color:#111827;font-weight:800}
+.admin-body .admin-settings-tab.is-active,.admin-body .board-settings-tab.is-active{border-bottom-color:var(--admin-accent);background:transparent;color:var(--admin-ink);font-weight:800}
 .admin-body .settings-panel,.admin-body .inquiry-settings-panel{max-width:920px;padding:var(--admin-panel-pad);border-radius:var(--admin-radius)}
 .admin-body .admin-settings-page .settings-panel{max-width:none}
 .admin-body .settings-section-heading{margin-bottom:16px}
@@ -1304,9 +1298,7 @@ export const ADMIN_THEME = String.raw`
   .admin-body .admin-bulk-bar .button{flex:0 0 auto}
   .admin-body .admin-search-field{flex-basis:100%;max-width:none}
   .admin-body .admin-list-filters select{flex:1 1 140px}
-  .admin-body .admin-list-panel:has(>.filter-chips){display:block}
-  .admin-body .admin-list-panel:has(>.filter-chips)>.admin-list-filters{padding:12px}
-  .admin-body .admin-list-panel:has(>.filter-chips)>.admin-list-filters .admin-search-field{flex-basis:100%}
+  .admin-body .admin-list-panel>.filter-chips{padding-inline:12px}
   .admin-body .admin-board-table td[data-label="관리"]:before{display:none}
   .admin-body .admin-list-panel .admin-table tr{margin:0;padding:12px 16px;border:0;border-bottom:1px solid var(--admin-line-soft);border-radius:0;background:transparent}
   .admin-body .admin-list-panel .admin-table tbody tr:last-child{border-bottom:0}
@@ -1387,7 +1379,6 @@ export const ADMIN_THEME = String.raw`
 .admin-body .rich-editor-surface .ql-editor li.ql-direction-rtl{padding-right:1.5em}
 .admin-body .rich-editor-surface .ql-editor li.ql-direction-rtl>.ql-ui:before{margin-left:.3em;margin-right:-1.5em;text-align:left}
 /* Payment settings: show the active method first and keep connector forms on demand. */
-.admin-body .payment-config-page .admin-page-heading{margin-bottom:18px}
 .admin-body .payment-current-method{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;margin:0 0 28px;padding:0;border:0;border-radius:0;background:transparent}
 .admin-body .payment-current-copy{display:grid;gap:3px;min-width:0}
 .admin-body .payment-current-copy>span{color:var(--admin-muted);font-size:12px;font-weight:700}
@@ -1519,7 +1510,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-lms-video-settings .admin-instruction-list{display:grid;gap:10px;margin:16px 0;padding-left:22px;line-height:1.65}
 .admin-body .admin-lms-video-settings .admin-instruction-list code{font-size:.92em}
 @media(max-width:600px){.admin-body .lesson-video-options{gap:6px}.admin-body .lesson-video-option{min-height:40px;padding:8px 10px}}
-.admin-body .lms-learning-report{display:grid;gap:20px;min-width:0}
+.admin-body .lms-learning-report{display:grid;gap:24px;min-width:0}
 .admin-body .lms-learning-report .admin-page-heading{margin-bottom:0}
 .admin-body .lms-report-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:0;border:1px solid var(--admin-line);border-radius:10px;background:#fff}
 .admin-body .lms-report-summary>div{display:grid;align-content:start;gap:6px;min-width:0;padding:18px 20px;border-right:1px solid var(--admin-line-soft)}
@@ -1532,6 +1523,10 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lms-report-filters .field{min-width:0;margin:0}
 .admin-body .lms-report-result-count{margin:0 0 12px;color:var(--admin-muted);font-size:13px;font-weight:650}
 .admin-body .lms-report-table-panel .admin-table{min-width:940px}
+@media(max-width:760px){
+ .admin-body .lms-learning-report{gap:20px}
+ .admin-body .lms-report-table-panel .admin-table{min-width:0}
+}
 .admin-body .lms-report-table-panel .admin-table td[data-label="수강기간"] span,.admin-body .lms-report-table-panel .admin-table td[data-label="수강기간"] small{display:block}
 .admin-body .lms-assessment-page{display:grid;gap:20px;min-width:0}
 .admin-body .lms-assessment-page .admin-page-heading{margin-bottom:0}

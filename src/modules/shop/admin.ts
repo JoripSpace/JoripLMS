@@ -1213,6 +1213,7 @@ function inventoryPage(
                               <input
                                 name="quantityDelta"
                                 type="number"
+                                aria-label="증감 수량"
                                 min=${String(
                                   -item.stock_quantity + item.reserved_quantity,
                                 )}
@@ -1222,6 +1223,7 @@ function inventoryPage(
                               /><input
                                 name="reason"
                                 maxlength="200"
+                                aria-label="조정 사유"
                                 placeholder="조정 사유"
                                 required
                               /><button
@@ -1263,14 +1265,14 @@ function inventoryPage(
                   ${movements.map(
                     (row) =>
                       html`<tr>
-                        <td>${row.product_name}</td>
-                        <td>
+                        <td data-label="상품">${row.product_name}</td>
+                        <td data-label="증감" class="admin-number">
                           ${row.quantity_delta > 0
                             ? "+"
                             : ""}${row.quantity_delta}
                         </td>
-                        <td>${row.reason}</td>
-                        <td>${formatDate(row.created_at)}</td>
+                        <td data-label="사유">${row.reason}</td>
+                        <td data-label="처리일">${formatDate(row.created_at)}</td>
                       </tr>`,
                   )}
                 </tbody>
@@ -1296,15 +1298,16 @@ function categoriesPage(items: CategoryRow[]) {
         <form data-shop-category>
           <div class="field-grid">
             <div class="field">
-              <label>이름</label><input name="name" maxlength="100" required />
+              <label for="category-name">이름</label><input id="category-name" name="name" maxlength="100" required />
             </div>
             <div class="field">
-              <label>슬러그</label
-              ><input name="slug" pattern="[a-z0-9-]+" required />
+              <label for="category-slug">슬러그</label
+              ><input id="category-slug" name="slug" pattern="[a-z0-9-]+" required />
             </div>
             <div class="field">
-              <label>정렬 순서</label
+              <label for="category-sort">정렬 순서</label
               ><input
+                id="category-sort"
                 name="sortOrder"
                 type="number"
                 min="0"
@@ -1315,8 +1318,8 @@ function categoriesPage(items: CategoryRow[]) {
             </div>
           </div>
           <div class="field">
-            <label>설명</label
-            ><textarea name="description" maxlength="1000"></textarea>
+            <label for="category-description">설명</label
+            ><textarea id="category-description" name="description" maxlength="1000"></textarea>
           </div>
           <button class="button" type="submit">카테고리 추가</button>
           <div class="form-message" data-form-message></div>
@@ -1339,14 +1342,14 @@ function categoriesPage(items: CategoryRow[]) {
                   ${items.map(
                     (item) =>
                       html`<tr>
-                        <td>
+                        <td data-label="이름">
                           <strong>${item.name}</strong
                           ><small>${item.description}</small>
                         </td>
-                        <td>${item.slug}</td>
-                        <td>${item.product_count ?? 0}</td>
-                        <td>${item.enabled ? "사용" : "숨김"}</td>
-                        <td>${item.sort_order}</td>
+                        <td data-label="슬러그">${item.slug}</td>
+                        <td data-label="상품" class="admin-number">${item.product_count ?? 0}</td>
+                        <td data-label="상태">${item.enabled ? "사용" : "숨김"}</td>
+                        <td data-label="정렬" class="admin-number">${item.sort_order}</td>
                       </tr>`,
                   )}
                 </tbody>

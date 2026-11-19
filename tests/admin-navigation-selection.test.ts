@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { ADMIN_CLIENT_JS } from '../src/admin/client.ts';
-import { adminLayout } from '../src/admin/ui.ts';
+import { ADMIN_NAVIGATION_JS } from '../src/admin/navigation-client.ts';
+import { adminLayout, adminListFilters } from '../src/admin/ui.ts';
 
 const modules = new Set(['dashboard','users','posts','media','shop','lms','inquiries','operations','modules','settings']);
 function selection(path:string) {
@@ -11,6 +12,49 @@ function selection(path:string) {
   const current = [...nav.matchAll(/<a\b[^>]*aria-current=(?:"page"|page)[^>]*>[\s\S]*?<\/a>/g)];
   return {output, nav, current:current.map(([tag])=>tag.match(/href=(?:"([^"]+)"|([^ >]+))/)!.slice(1).find(Boolean))};
 }
+
+test('the mobile menu exposes its target and restores focus on Escape', () => {
+  const {output} = selection('/admin/shop');
+  assert.match(output, /<aside class="admin-side" id="admin-side"/);
+  assert.match(output, /aria-expanded="false" aria-controls="admin-side"/);
+  assert.match(output, /id="admin-main" tabindex="-1"/);
+  assert.match(String(adminListFilters('/admin/shop', '')), /class="button ghost small admin-filter-submit" type="submit">검색/);
+
+  const listeners = new Map<string, Function>();
+  let focused = '';
+  let expanded = 'false';
+  const menu = {
+    setAttribute(name: string, value: string) { if (name === 'aria-expanded') expanded = value; },
+    getAttribute() { return expanded; },
+    addEventListener(event: string, listener: Function) { listeners.set(event, listener); },
+    focus() { focused = 'menu'; },
+  };
+  const main = {inert: false};
+  const skip = {inert: false};
+  const classList = {toggle() {}};
+  const viewport = {matches: true, addEventListener() {}};
+  const nodes: Record<string, unknown> = {
+    '[data-admin-side]': {classList},
+    '[data-admin-nav-open]': menu,
+    '[data-admin-nav-close]': {addEventListener() {}, focus() { focused = 'close'; }},
+    '#admin-main': main,
+    'a[href="#admin-main"]': skip,
+  };
+  vm.runInNewContext(ADMIN_NAVIGATION_JS, {
+    one: (selector: string) => nodes[selector],
+    all: () => [],
+    window: {matchMedia: (query: string) => { assert.equal(query, '(max-width: 1080px)'); return viewport; }},
+    document: {
+      body: {classList},
+      addEventListener(event: string, listener: Function) { listeners.set(event, listener); },
+    },
+  });
+
+  listeners.get('click')!();
+  assert.deepEqual([expanded, main.inert, skip.inert, focused], ['true', true, true, 'close']);
+  listeners.get('keydown')!({key: 'Escape', preventDefault() {}});
+  assert.deepEqual([expanded, main.inert, skip.inert, focused], ['false', false, false, 'menu']);
+});
 
 test('each nested admin page selects one specific destination',()=>{
   const cases = new Map([
