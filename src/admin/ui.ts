@@ -349,8 +349,8 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
     .replace(/<a class="admin-site-link"[^>]*>[\s\S]*?<\/a>/, '')
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
-    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-25')
-    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-22');
+    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-26')
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-23');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -370,7 +370,7 @@ export function adminDrawer(id: string, title: string, body: ReturnType<typeof h
 }
 
 function adminAuthPage(title: string, description: string, form: ReturnType<typeof html>) {
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-25"/><script src="/assets/admin.js?v=20261119-22" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-26"/><script src="/assets/admin.js?v=20261119-23" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
 }
 
 export function adminLoginPage(configured: boolean, returnTo = '/admin') {
@@ -626,31 +626,34 @@ export function adminBoardOrderPage(board: BoardRow, posts: Array<{ id: number; 
   const path = '/admin/boards/' + encodeURIComponent(board.slug);
   const listPath = '/admin/posts?board=' + encodeURIComponent(board.slug);
   return adminLayout('순서 편집', html`<div class="admin-page board-order-page">
-    <div class="admin-breadcrumb"><a href="${listPath}">${board.name}</a><span>/</span><span>순서 편집</span></div>
-    <div class="admin-page-heading"><div><h2>순서 편집</h2><p class="muted">끌어서 순서를 바꾼 뒤 저장하세요.</p></div></div>
+    <div class="admin-breadcrumb"><a href="/admin/posts">게시글 관리</a><span>/</span><a href="${listPath}">${board.name}</a></div>
+    <div class="admin-page-heading"><div><h2>게시글 순서 편집</h2><p class="muted">끌거나 화살표로 순서를 바꾼 뒤 저장하세요.</p></div></div>
     <form data-board-order-form data-endpoint=${'/api' + path + '/posts/reorder'} data-return="${listPath}">
-      <ol class="panel board-order-list" data-board-order-list aria-label="게시물 순서">
-        ${posts.map((post, index) => html`<li class="board-order-row" data-board-order-id=${post.id}>
-          <button class="board-order-handle" type="button" draggable="true" data-board-order-handle
-            aria-label="${post.title + ' 순서 선택'}" aria-describedby="board-order-keyboard">
-            <svg width="16" height="20" viewBox="0 0 16 20" aria-hidden="true" fill="currentColor">
-              <circle cx="5" cy="4" r="1.6"/><circle cx="11" cy="4" r="1.6"/>
-              <circle cx="5" cy="10" r="1.6"/><circle cx="11" cy="10" r="1.6"/>
-              <circle cx="5" cy="16" r="1.6"/><circle cx="11" cy="16" r="1.6"/>
-            </svg>
-          </button>
-          <span class="board-order-position" data-board-order-position>${index + 1}</span>
-          <strong>${post.title}</strong>
-          <div class="board-order-actions" data-board-order-actions hidden>
-            <button class="button ghost small" type="button" data-board-order-move="up" aria-label="${post.title + ' 위로 이동'}">위로</button>
-            <button class="button ghost small" type="button" data-board-order-move="down" aria-label="${post.title + ' 아래로 이동'}">아래로</button>
-          </div>
-        </li>`)}
-      </ol>
+      <div class="board-order-grid">
+        <div class="board-order-columns" aria-hidden="true"><span></span><span>순서</span><span>게시글 제목</span><span>이동</span></div>
+        <ol class="board-order-list" data-board-order-list aria-label="게시글 순서">
+          ${posts.map((post, index) => html`<li class="board-order-row" data-board-order-id=${post.id}>
+            <button class="board-order-handle" type="button" draggable="true" data-board-order-handle
+              aria-label="${post.title + ' 순서 이동'}" aria-describedby="board-order-keyboard">
+              <svg width="16" height="20" viewBox="0 0 16 20" aria-hidden="true" fill="currentColor">
+                <circle cx="5" cy="4" r="1.6"/><circle cx="11" cy="4" r="1.6"/>
+                <circle cx="5" cy="10" r="1.6"/><circle cx="11" cy="10" r="1.6"/>
+                <circle cx="5" cy="16" r="1.6"/><circle cx="11" cy="16" r="1.6"/>
+              </svg>
+            </button>
+            <span class="board-order-position" data-board-order-position>${index + 1}</span>
+            <strong>${post.title}</strong>
+            <div class="board-order-actions">
+              <button class="board-order-arrow" type="button" data-board-order-move="up"${index === 0 ? html` disabled` : ''} aria-label="${post.title + ' 위로 이동'}"><span aria-hidden="true"></span></button>
+              <button class="board-order-arrow" type="button" data-board-order-move="down"${index === posts.length - 1 ? html` disabled` : ''} aria-label="${post.title + ' 아래로 이동'}"><span aria-hidden="true"></span></button>
+            </div>
+          </li>`)}
+        </ol>
+      </div>
       ${posts.length < 2 ? html`<p class="muted">게시물이 두 개 이상일 때 순서를 바꿀 수 있습니다.</p>` : ''}
       <p class="skip" id="board-order-keyboard">손잡이를 선택한 뒤 위아래 화살표 키로 이동할 수 있습니다.</p>
       <span class="skip" role="status" data-board-order-announcement></span>
-      <div class="panel board-order-footer">
+      <div class="board-order-footer">
         <span class="muted" data-admin-dirty-state hidden>저장되지 않은 변경사항</span>
         <div class="board-order-footer-actions">
           <button class="button ghost" type="button" data-board-order-cancel>취소</button>

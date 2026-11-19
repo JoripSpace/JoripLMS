@@ -105,35 +105,30 @@ if (boardOrderForm) {
   const announcement = one('[data-board-order-announcement]', boardOrderForm);
   const rows = () => all('[data-board-order-id]', list);
   const ids = () => rows().map(row => Number(row.dataset.boardOrderId));
-  const previousIds = ids();
+  let previousIds = ids();
   let selected = null;
   let dragged = null;
   let pending = false;
-  let saved = false;
 
   function sync() {
     const ordered = rows();
     const dirty = ordered.some((row, index) => Number(row.dataset.boardOrderId) !== previousIds[index]);
     ordered.forEach((row, index) => {
       one('[data-board-order-position]', row).textContent = index + 1;
-      one('[data-board-order-move="up"]', row).disabled = pending || saved || index === 0;
-      one('[data-board-order-move="down"]', row).disabled = pending || saved || index === ordered.length - 1;
+      one('[data-board-order-move="up"]', row).disabled = pending || index === 0;
+      one('[data-board-order-move="down"]', row).disabled = pending || index === ordered.length - 1;
     });
-    save.disabled = pending || saved || !dirty;
-    cancel.disabled = pending || saved;
-    setAdminDirty(boardOrderForm, dirty && !saved);
+    save.disabled = pending || !dirty;
+    cancel.disabled = pending;
+    setAdminDirty(boardOrderForm, dirty);
     return dirty;
   }
 
   function select(row) {
     if (!row || row === selected) return;
-    if (selected) {
-      selected.classList.remove('is-selected');
-      one('[data-board-order-actions]', selected).hidden = true;
-    }
+    selected?.classList.remove('is-selected');
     selected = row;
     selected.classList.add('is-selected');
-    one('[data-board-order-actions]', selected).hidden = false;
   }
 
   function moved(row, focusTarget) {
@@ -144,7 +139,7 @@ if (boardOrderForm) {
   }
 
   function move(row, direction, focusTarget) {
-    if (pending || saved) return;
+    if (pending) return;
     const target = direction === 'up' ? row.previousElementSibling : row.nextElementSibling;
     if (!target) return;
     if (direction === 'up') target.before(row);
@@ -173,7 +168,7 @@ if (boardOrderForm) {
   });
   list.addEventListener('dragstart', event => {
     const handle = event.target.closest('[data-board-order-handle]');
-    if (!handle || pending || saved) { event.preventDefault(); return; }
+    if (!handle || pending) { event.preventDefault(); return; }
     dragged = handle.closest('[data-board-order-id]');
     select(dragged);
     dragged.classList.add('is-dragging');
@@ -210,7 +205,7 @@ if (boardOrderForm) {
   });
 
   cancel.addEventListener('click', async () => {
-    if (pending || saved) return;
+    if (pending) return;
     if (sync() && !await confirmAdminDelete('순서 편집을 취소할까요?', '저장하지 않은 변경사항은 사라집니다.', undefined, '편집 취소')) return;
     setAdminDirty(boardOrderForm, false);
     location.assign(boardOrderForm.dataset.return);
@@ -218,17 +213,21 @@ if (boardOrderForm) {
 
   boardOrderForm.addEventListener('submit', async event => {
     event.preventDefault();
-    if (pending || saved || !sync()) return;
+    if (pending || !sync()) return;
+    const nextIds = ids();
     pending = true;
+    clearDrag();
     sync();
     message(boardOrderForm, '순서를 저장하고 있습니다.');
     try {
       await request(boardOrderForm.dataset.endpoint, {
         method: 'POST',
-        body: JSON.stringify({ ids: ids(), previousIds }),
+        body: JSON.stringify({ ids: nextIds, previousIds }),
       });
-      saved = true;
-      showAdminSaveModal(boardOrderForm, '게시물 순서를 저장했습니다.', () => location.assign(boardOrderForm.dataset.return));
+      previousIds = nextIds;
+      showAdminSaveModal(boardOrderForm, '게시물 순서를 저장했습니다.', () => {
+        if (selected) one('[data-board-order-handle]', selected).focus({ preventScroll: true });
+      });
     } catch (error) {
       message(boardOrderForm, error.message, 'error');
     } finally {

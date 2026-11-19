@@ -74,6 +74,8 @@ test('board reorder requires permission and changes public order', async()=>{
   const orderHtml = await orderResponse.text();
   assert.match(orderHtml, /data-board-order-form/);
   assert.match(orderHtml, /data-board-order-handle/);
+  assert.match(orderHtml, /<span>게시글 제목<\/span><span>이동<\/span>/);
+  assert.doesNotMatch(orderHtml, /class="board-order-actions"[^>]* hidden/);
   assert.match(orderHtml, /type="submit" disabled>순서 저장/);
   assert.doesNotMatch(orderHtml, /type="number"/);
   const previousIds = [...orderHtml.matchAll(/data-board-order-id=(\d+)/g)].map(match => Number(match[1]));
@@ -119,6 +121,8 @@ test('moving rows changes the draft and saves the ordered IDs only on submit', a
   const handlers = new Map<string, Handler>();
   const calls: Array<{ ids: number[]; previousIds: number[] }> = [];
   const status = { textContent: '' };
+  const navigation: string[] = [];
+  let dismissSaved: (() => void) | undefined;
   const save = { disabled: true };
   const cancel = { disabled: false, addEventListener() {} };
   const form = {
@@ -133,7 +137,6 @@ test('moving rows changes the draft and saves the ordered IDs only on submit', a
     const up = { disabled: false };
     const down = { disabled: false };
     const position = { textContent: '' };
-    const actions = { hidden: true };
     const row = {
       dataset: { boardOrderId: String(id) },
       classList: { add() {}, remove() {} },
@@ -151,7 +154,7 @@ test('moving rows changes the draft and saves the ordered IDs only on submit', a
     };
     const handle = { closest: (selector: string) => selector === '[data-board-order-id]' ? row : handle, focus() {}, isConnected: true };
     row.children = { '[data-board-order-handle]': handle, '[data-board-order-position]': position,
-      '[data-board-order-actions]': actions, '[data-board-order-move="up"]': up, '[data-board-order-move="down"]': down,
+      '[data-board-order-move="up"]': up, '[data-board-order-move="down"]': down,
       strong: { textContent: 'Post ' + id } };
     ordered.push(row);
   }
@@ -162,7 +165,9 @@ test('moving rows changes the draft and saves the ordered IDs only on submit', a
   vm.runInNewContext(ADMIN_ORDER_JS, {
     one: (selector: string, root?: any) => root === form ? formChildren[selector] : root?.children?.[selector] ?? form,
     all: (selector: string) => selector === '[data-board-order-id]' ? ordered.slice() : [],
-    setAdminDirty() {}, message() {}, showAdminSaveModal() {},
+    setAdminDirty() {}, message() {},
+    showAdminSaveModal(_: unknown, __: string, close: () => void) { dismissSaved = close; },
+    location: { assign(path: string) { navigation.push(path); } },
     request: async (_: string, options: { body: string }) => { calls.push(JSON.parse(options.body)); },
   });
   const handle = ordered[2].children['[data-board-order-handle]'];
@@ -174,4 +179,15 @@ test('moving rows changes the draft and saves the ordered IDs only on submit', a
   assert.deepEqual(calls, []);
   await handlers.get('form:submit')!({ preventDefault() {} });
   assert.deepEqual(calls, [{ previousIds: [1, 2, 3], ids: [3, 1, 2] }]);
+  assert.equal(save.disabled, true);
+  assert.equal(typeof dismissSaved, 'function');
+  dismissSaved!();
+  assert.deepEqual(navigation, []);
+
+  await handlers.get('list:keydown')!({ ...event, key: 'ArrowDown' });
+  assert.deepEqual(ordered.map(row => row.dataset.boardOrderId), ['1', '3', '2']);
+  assert.equal(save.disabled, false);
+  await handlers.get('form:submit')!({ preventDefault() {} });
+  assert.deepEqual(calls[1], { previousIds: [3, 1, 2], ids: [1, 3, 2] });
+  assert.equal(save.disabled, true);
 });
