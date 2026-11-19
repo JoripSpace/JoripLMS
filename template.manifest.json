@@ -76,6 +76,7 @@
       "src/modules/shop/admin-orders.ts",
       "src/modules/shop/digital.ts",
       "src/modules/shop/commerce-admin.ts",
+      "src/modules/shop/access-admin-view.ts",
       "src/modules/shop/admin-order-entry.ts",
       "src/modules/shop/admin-order-entry-client.ts",
       "src/modules/shop/entitlements.ts",
