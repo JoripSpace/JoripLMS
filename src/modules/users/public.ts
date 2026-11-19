@@ -227,11 +227,12 @@ async function actionTokenStatements(
   const statements = [
     c.env.DB.prepare(
       `UPDATE user_auth_tokens SET consumed_at=?
-       WHERE user_id=? AND purpose=? AND consumed_at IS NULL`,
-    ).bind(now, userId, purpose),
+       WHERE user_id=? AND purpose=? AND consumed_at IS NULL
+         AND EXISTS (SELECT 1 FROM users WHERE id=? AND email=? AND status='active')`,
+    ).bind(now, userId, purpose, userId, email),
     c.env.DB.prepare(
       `INSERT INTO user_auth_tokens(id,user_id,token_hash,purpose,expires_at,created_at)
-       VALUES(?,?,?,?,?,?)`,
+       SELECT ?,?,?,?,?,? FROM users WHERE id=? AND email=? AND status='active'`,
     ).bind(
       randomHex(16),
       userId,
@@ -239,6 +240,8 @@ async function actionTokenStatements(
       purpose,
       now + (purpose === 'verify_email' ? 24 * 60 * 60_000 : 60 * 60_000),
       now,
+      userId,
+      email,
     ),
   ];
   if (c.env.EMAIL_DELIVERY_MODE === 'webhook') {
@@ -398,9 +401,11 @@ export function registerUserPublicRoutes(app: Hono<AppEnv>) {
     }
     if (user.status !== 'active') return c.html(loginPage('사용할 수 없는 계정입니다.'), 403);
     if (!user.email_verified_at) return c.html(loginPage('이메일 인증을 먼저 완료해 주세요.'), 403);
-    await c.env.DB.prepare('UPDATE users SET last_login_at=?,updated_at=? WHERE id=?')
-      .bind(Date.now(), Date.now(), user.id).run();
-    await issueUserSession(c, user.id);
+    if (!(await issueUserSession(c, user.id, { email, passwordHash: user.password_hash }))) {
+      return c.html(loginPage('이메일 또는 비밀번호를 확인해 주세요.'), 401);
+    }
+    const now = Date.now();
+    await c.env.DB.prepare('UPDATE users SET last_login_at=?,updated_at=? WHERE id=?').bind(now, now, user.id).run();
     return c.redirect('/account', 303);
   });
 

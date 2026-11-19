@@ -1180,6 +1180,12 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-drawer-body .drawer-profile{margin:0;padding:0 0 16px;border-bottom:0}
 .admin-body .admin-drawer-body .drawer-section{margin:0;padding:20px 0;border:0;border-top:1px solid var(--admin-line-soft);border-radius:0;background:transparent}
 .admin-body .admin-drawer-body .drawer-section:last-child{padding-bottom:0}
+.admin-body [data-admin-drawer="user-edit"] .drawer-profile{padding-bottom:20px}
+.admin-body [data-admin-drawer="user-edit"] .drawer-section:not(:last-child){padding-block:24px}
+.admin-body [data-admin-drawer="user-edit"] .drawer-section .panel-heading{margin-bottom:16px}
+.admin-body [data-admin-drawer="user-edit"] .drawer-section-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.admin-body [data-admin-drawer="user-edit"] .admin-account-info .admin-account-history{margin-top:24px}
+.admin-body [data-admin-drawer="user-edit"] .drawer-section>p+.button{margin-top:12px}
 .admin-body .admin-drawer-body .account-danger-zone{background:transparent}
 .admin-body .admin-drawer-body .account-danger-zone .panel-heading h4{color:var(--admin-danger)}
 .admin-body .button.danger-text{border-color:transparent;background:transparent;color:var(--admin-danger);padding:0 8px}

@@ -213,15 +213,23 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
-export async function issueUserSession(c: Context<AppEnv>, userId: string) {
+export async function issueUserSession(
+  c: Context<AppEnv>,
+  userId: string,
+  credentials?: { email: string; passwordHash: string },
+) {
   const token = randomHex(32);
   const sessionHash = await hmac(token, c.env.SESSION_HASH_SALT);
   const now = Date.now();
   const maxAge = 60 * 60 * 24 * 30;
-  await c.env.DB.prepare(
-    `INSERT INTO user_sessions(session_hash,user_id,expires_at,last_used_at,created_at)
-     VALUES(?,?,?,?,?)`,
-  ).bind(sessionHash, userId, now + maxAge * 1000, now, now).run();
+  const sessionValues = [sessionHash, userId, now + maxAge * 1000, now, now] as const;
+  const insert = 'INSERT INTO user_sessions(session_hash,user_id,expires_at,last_used_at,created_at)';
+  const result = await (credentials
+    ? c.env.DB.prepare(`${insert}
+      SELECT ?,?,?,?,? FROM users WHERE id=? AND email=? AND password_hash=? AND status='active' AND email_verified_at IS NOT NULL`)
+      .bind(...sessionValues, userId, credentials.email, credentials.passwordHash)
+    : c.env.DB.prepare(`${insert} VALUES(?,?,?,?,?)`).bind(...sessionValues)).run();
+  if (result.meta.changes === 0) return false;
   setCookie(c, userSessionCookieName(c.req.url), token, {
     httpOnly: true,
     secure: new URL(c.req.url).protocol === 'https:',
@@ -229,6 +237,7 @@ export async function issueUserSession(c: Context<AppEnv>, userId: string) {
     path: '/',
     maxAge,
   });
+  return true;
 }
 
 export async function clearUserSession(c: Context<AppEnv>) {
