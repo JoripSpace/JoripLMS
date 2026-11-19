@@ -3,7 +3,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { Hono } from 'hono';
 import { ADMIN_CLIENT_JS } from '../src/admin/client.ts';
-import { ADMIN_THEME } from '../src/admin/styles.ts';
+import { ADMIN_STYLES } from '../src/admin/assets.ts';
 import { courseEditorPage, coursesPage, registerLmsAdminApi } from '../src/modules/lms/admin.ts';
 import type { AppEnv } from '../src/types.ts';
 
@@ -12,8 +12,9 @@ const course = { id: 'c'.repeat(32), slug: 'sat', title: 'SAT "입문"', descrip
 test('강좌 목록의 각 행에 편집과 삭제 버튼을 둔다', () => {
   const page = String(coursesPage([course], 1, 1, 30));
   assert.match(page, /<div class="table-row-actions"><a class="table-action" href="?\/admin\/lms\/courses\/c{32}"?>편집<\/a><button class="table-action danger" type="button" data-course-delete data-id="c{32}" data-title="SAT &quot;입문&quot;" data-lessons="3" data-enrollments="0">삭제<\/button><\/div>/);
-  assert.match(ADMIN_THEME, /\.admin-body \.admin-table button\.table-action\{[^}]*border:0;[^}]*background:none;[^}]*cursor:pointer/);
-  assert.match(ADMIN_THEME, /\.admin-body \.admin-table \.table-action\.danger\{color:var\(--admin-danger\)\}/);
+  assert.match(ADMIN_STYLES, /\.admin-body \.admin-table td\{[^}]*text-align:center/);
+  assert.match(ADMIN_STYLES, /:is\(\.table-action,\.button\.ghost\)\{background:var\(--admin-accent-soft\)\}/);
+  assert.match(ADMIN_STYLES, /:is\(\.table-action\.danger,\.button\.danger-text\)\{[^}]*background:var\(--admin-danger-soft\)/);
 });
 
 function deleteApi(state: { course: boolean; enrollments: number }) {
@@ -99,7 +100,7 @@ test('강좌 편집 기본 정보 탭 오른쪽 아래에 강좌 삭제 버튼�
   const basic = page.slice(page.indexOf('id="course-panel-basic"'), page.indexOf('id="course-panel-access"'));
   assert.match(basic, /<div class="course-editor-danger-actions"><button class="button danger small" type="button" data-course-delete data-id="c{32}" data-title="SAT &quot;입문&quot;" data-lessons="2" data-redirect="\/admin\/lms">강좌 삭제<\/button><\/div>\s*<\/section>\s*<section /);
   assert.ok(!String(courseEditorPage()).includes('data-course-delete'));
-  assert.match(ADMIN_THEME, /\.admin-body \.course-editor-danger-actions\{display:flex;justify-content:flex-end;[^}]*\}/);
+  assert.match(ADMIN_STYLES, /\.admin-body \.course-editor-danger-actions\{display:flex;justify-content:flex-end;[^}]*\}/);
 });
 
 test('편집 화면에서 강좌를 삭제하면 변경 표시를 지우고 강좌 목록으로 이동한다', async () => {
