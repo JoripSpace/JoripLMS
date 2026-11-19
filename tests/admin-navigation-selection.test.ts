@@ -124,9 +124,16 @@ test('the live sidebar chooses one course destination from permitted modules', (
   assert.doesNotMatch(standalone, /id=admin-subnav-shop-physical/);
   assert.equal([...standalone.matchAll(/aria-current=page/g)].length, 1);
 
-  const board = String(renderAdminNavigation('/admin/boards/notice', modules, { boards: [{ slug: 'notice', name: '공지' }] }));
-  assert.match(board, /href=\/admin\/boards\/notice aria-current=page/);
-  assert.equal([...board.matchAll(/aria-current=page/g)].length, 1);
+  const boards = { boards: [{ slug: 'notice', name: '공지' }] };
+  for (const path of ['/admin/posts?board=notice', '/admin/boards/notice']) {
+    const board = String(renderAdminNavigation(path, modules, boards));
+    assert.match(board, /href=(?:"\/admin\/posts\?board=notice"|\/admin\/posts\?board=notice) aria-current=page/);
+    assert.equal([...board.matchAll(/aria-current=page/g)].length, 1);
+  }
+  const allPosts = String(renderAdminNavigation('/admin/posts', modules, boards));
+  assert.match(allPosts, /href=\/admin\/posts aria-current=page><span>전체 글 목록/);
+  const boardSettings = String(renderAdminNavigation('/admin/boards', modules, boards));
+  assert.match(boardSettings, /href=\/admin\/boards aria-current=page><span>게시판 목록/);
 });
 
 // Execute the real browser selection pass: it must not undo the server selection.

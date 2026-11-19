@@ -68,7 +68,7 @@ export type AdminNavigationChild = {
   moduleId: string;
   kind?: "link" | "section" | "subsection";
   nested?: boolean;
-  boardPost?: boolean;
+  boardFilter?: string;
   catalogType?: string;
   exact?: boolean;
   status?: string;
@@ -165,8 +165,16 @@ export const adminNavigation: AdminNavigationItem[] = [
   },
   {id:"forms",label:"신청 접수",href:"/admin/forms",match:"/admin/forms",moduleId:"forms"},
   {
+    id: "posts",
+    label: "게시글 관리",
+    href: "/admin/posts",
+    match: "/admin/posts",
+    moduleId: "posts",
+    children: [{ label: "전체 글 목록", href: "/admin/posts", match: "/admin/posts", moduleId: "posts", boardFilter: "" }],
+  },
+  {
     id: "boards",
-    label: "게시판",
+    label: "게시판 관리",
     href: "/admin/boards",
     match: "/admin/boards",
     moduleId: "posts",

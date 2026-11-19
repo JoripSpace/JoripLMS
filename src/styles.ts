@@ -1473,7 +1473,7 @@ export const STYLES = `
   .admin-body .admin-board-posts-table td[data-label="게시물"]:before{display:none}
   .admin-body .admin-board-posts-table td[data-label="게시물"] .table-title{display:grid;width:100%;max-width:none;gap:3px}
   .admin-body .admin-board-posts-table td[data-label="분류"]:empty{display:none!important}
-  .admin-body .admin-board-posts-table td[data-label="분류"],.admin-body .admin-board-posts-table td[data-label="상태"],.admin-body .admin-board-posts-table td[data-label="작성일"]{display:flex;justify-content:flex-start;width:auto!important;gap:7px;text-align:left}
+  .admin-body .admin-board-posts-table td[data-label="게시판"],.admin-body .admin-board-posts-table td[data-label="분류"],.admin-body .admin-board-posts-table td[data-label="상태"],.admin-body .admin-board-posts-table td[data-label="수정일"]{display:flex;justify-content:flex-start;width:auto!important;gap:7px;text-align:left}
   .admin-body .admin-inquiry-table tr{display:flex!important;flex-wrap:wrap;align-items:center;gap:0 12px;padding:13px}
   .admin-body .admin-inquiry-table td{display:flex;align-items:center;justify-content:flex-start;width:auto!important;padding:5px 0;border:0;text-align:left}
   .admin-body .admin-inquiry-table td:before{display:none}
@@ -1604,14 +1604,12 @@ export const STYLES = `
 .admin-body .admin-empty{min-height:0!important;padding:24px 16px;border:0!important;border-top:1px solid var(--admin-line,#e3e8ee)!important;border-radius:0;background:transparent!important;text-align:left}
 .admin-body .admin-empty p{max-width:58ch}
 .admin-body .admin-board-posts-table{width:100%;min-width:0;table-layout:fixed}
-.admin-body .admin-board-posts-table th:first-child,.admin-body .admin-board-posts-table td:first-child{width:50px}
-.admin-body .admin-board-posts-table.without-category th:nth-child(3),.admin-body .admin-board-posts-table.without-category td[data-label="상태"]{width:96px;min-width:96px;white-space:nowrap}
-.admin-body .admin-board-posts-table.without-category th:nth-child(4),.admin-body .admin-board-posts-table.without-category td[data-label="작성일"]{width:142px;min-width:142px;white-space:nowrap}
-.admin-body .admin-board-posts-table.without-category th:nth-child(3),.admin-body .admin-board-posts-table.without-category td[data-label="상태"]{min-width:96px}
-.admin-body .admin-board-posts-table.has-category th:nth-child(4),.admin-body .admin-board-posts-table.has-category td[data-label="상태"]{width:96px;min-width:96px;white-space:nowrap}
-.admin-body .admin-board-posts-table.has-category th:nth-child(5),.admin-body .admin-board-posts-table.has-category td[data-label="작성일"]{width:142px;min-width:142px;white-space:nowrap}
-.admin-body .admin-board-posts-table.has-category th:nth-child(3),.admin-body .admin-board-posts-table.has-category td[data-label="분류"]{width:110px;min-width:110px;white-space:nowrap}
-.admin-body .admin-board-posts-table td[data-label="상태"] .publish-state,.admin-body .admin-board-posts-table td[data-label="작성일"]{white-space:nowrap}
+.admin-body .admin-board-posts-table [data-label="선택"]{width:50px}
+.admin-body .admin-board-posts-table [data-label="상태"]{width:168px}
+.admin-body .admin-board-posts-table [data-label="수정일"]{width:142px;white-space:nowrap}
+.admin-body .admin-board-posts-table [data-label="게시판"],.admin-body .admin-board-posts-table [data-label="분류"]{width:116px;overflow-wrap:anywhere}
+.admin-body .admin-board-posts-table [data-label="동작"]{width:126px}
+.admin-body .admin-board-posts-table td[data-label="상태"] .publish-state,.admin-body .admin-board-posts-table td[data-label="수정일"]{white-space:nowrap}
 .admin-body .admin-board-posts-table .table-title strong{white-space:normal;overflow-wrap:anywhere}
 .admin-body .admin-board-posts-table .table-title{display:grid;gap:3px;max-width:none}
 .admin-body .admin-board-posts-table .table-title small{overflow-wrap:anywhere;white-space:normal}
@@ -1652,7 +1650,7 @@ export const STYLES = `
   .admin-body .custom-fields-grid,
   .admin-body .admin-drawer-body .field-grid{grid-template-columns:minmax(0,1fr)}
   .admin-body .admin-board-posts-table{table-layout:auto}
-  .admin-body .admin-board-posts-table th:nth-child(n),.admin-body .admin-board-posts-table td[data-label="상태"],.admin-body .admin-board-posts-table td[data-label="작성일"]{min-width:0;width:auto;white-space:normal}
+  .admin-body .admin-board-posts-table [data-label]{min-width:0;width:auto;white-space:normal}
   .admin-body .media-card-open .media-card-preview img{padding:5px}
   .admin-body .rich-editor-surface,.admin-body .rich-editor-surface .ql-editor{min-height:180px}
   .admin-body .status-flow{grid-template-columns:1fr;gap:12px;padding:12px}

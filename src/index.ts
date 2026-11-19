@@ -1,5 +1,5 @@
 import { postSlugValue } from './lib/validation.ts';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { CLIENT_JS } from './client.ts';
@@ -235,8 +235,8 @@ app.use('*', async (c, next) => {
     if (!usesUnifiedNavigation && boards.length) {
       const results = boards;
       boardPostLinks = results.map((board) => {
-        const href = `/admin/boards/${encodeURIComponent(board.slug)}`;
-        const active = path === href || (/^\/admin\/boards\/[^/]+\/\d+$/.test(path) && path.startsWith(`${href}/`));
+        const href = `/admin/posts?board=${encodeURIComponent(board.slug)}`;
+        const active = path === '/admin/posts' && c.req.query('board') === board.slug;
         return `<a data-admin-nav-link data-admin-board-post-link="true" data-module-id="posts" class="admin-subnav-link${active ? ' is-active' : ''}" href="${escapeHtmlAttribute(href)}"${active ? ' aria-current="page"' : ''}>${escapeHtmlAttribute(board.name)} 게시글</a>`;
       }).join('');
     }
@@ -331,7 +331,7 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-23';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-24';
 const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-22';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
@@ -1312,22 +1312,32 @@ app.get('/admin/boards/:slug/:id', async (c) => {
   const fieldValues = await getPostFieldValues(c.env.DB, id, board.slug, true);
   return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminContentEditorPage('post', { ...item, categories: terms.categories.join(', '), tags: terms.tags.join(', ') }, [], board.slug, fieldValues, fieldValueMap(fieldValues), board.name)));
 });
-app.get('/admin/boards/:slug', async (c) => {
+async function renderAdminPostList(c: Context<AppEnv>, boardSlug = c.req.query('board') || '') {
   const settingsDrawerOpen = c.req.query('drawer') === 'settings';
   const denied = await requireAdminPage(c, settingsDrawerOpen ? 'content.manage' : 'content.read');
   if (denied) return denied;
-  const board = await getBoard(c.env.DB, c.req.param('slug'), true);
-  if (!board) return c.html(notFoundPage(), 404);
+  const [boards, board] = await Promise.all([
+    c.env.DB.prepare('SELECT slug,name FROM boards ORDER BY name,slug').all<{ slug: string; name: string }>(),
+    boardSlug ? getBoard(c.env.DB, boardSlug, true) : null,
+  ]);
+  if (boardSlug && !board) return c.html(notFoundPage(), 404);
+  if (board && settingsDrawerOpen) {
+    const params = new URLSearchParams({ drawer: 'settings', board: board.slug, tab: c.req.query('tab') || 'basic' });
+    return c.redirect('/admin/boards?' + params.toString());
+  }
   const search = (c.req.query('q') || '').trim().slice(0, 100);
   const status = c.req.query('status') || '';
   const page = Math.max(1, Math.min(1000, Number.parseInt(c.req.query('page') || '1', 10) || 1));
-  const pageSize = Math.max(1, Math.min(100, Number.parseInt(c.req.query('pageSize') || String(board.posts_per_page), 10) || board.posts_per_page));
-  const clauses = ['board=?', 'deleted_at IS NULL'];
-  const values: Array<string | number> = [board.slug];
+  const defaultPageSize = board?.posts_per_page ?? 20;
+  const pageSize = Math.max(1, Math.min(100, Number.parseInt(c.req.query('pageSize') || '', 10) || defaultPageSize));
+  const clauses = ['deleted_at IS NULL'];
+  const values: Array<string | number> = [];
+  if (board) { clauses.push('board=?'); values.push(board.slug); }
+  else clauses.push('board IN (SELECT slug FROM boards)');
   if (search) { clauses.push('(instr(title,?)>0 OR instr(slug,?)>0 OR instr(body,?)>0 OR instr(excerpt,?)>0)'); values.push(search, search, search, search); }
   if (postStatuses.includes(status as (typeof postStatuses)[number])) { clauses.push('status=?'); values.push(status); }
   const where = ` WHERE ${clauses.join(' AND ')}`;
-  const listSql = board.slug === 'activity'
+  const listSql = board?.slug === 'activity'
     ? `${activityMetaQueryCte}
        SELECT posts.id,posts.slug,posts.type,posts.status,posts.board,posts.category,posts.display_order,
          COALESCE(activity_meta.category, '') activity_category,
@@ -1335,19 +1345,17 @@ app.get('/admin/boards/:slug', async (c) => {
          posts.title,posts.excerpt,posts.body,posts.approval_status,posts.created_at,posts.updated_at
        FROM posts posts LEFT JOIN activity_meta ON activity_meta.post_id=posts.id${where}
        ORDER BY ${boardPostOrder(board, 'posts', 'activity_meta')} LIMIT ? OFFSET ?`
-    : `SELECT id,slug,type,status,board,category,display_order,
-         COALESCE(${activityFieldValueSql('activity_category')}, '') activity_category,
-         NULLIF(COALESCE(${activityFieldValueSql('event_date')}, ''), '') event_date,
-         title,excerpt,body,approval_status,created_at,updated_at
-       FROM posts${where} ORDER BY ${boardPostOrder(board)} LIMIT ? OFFSET ?`;
-  const canManageBoard = hasPermission(c.get('adminActor')!.role, 'content.manage');
-  const [totalRow, result, settingsFields] = await Promise.all([
+    : `SELECT id,slug,status,board,category,title,excerpt,approval_status,created_at,updated_at
+       FROM posts${where} ORDER BY ${board ? boardPostOrder(board) : 'updated_at DESC,id DESC'} LIMIT ? OFFSET ?`;
+  const canManagePosts = hasPermission(c.get('adminActor')!.role, 'content.manage');
+  const [totalRow, result] = await Promise.all([
     c.env.DB.prepare(`SELECT COUNT(*) count FROM posts${where}`).bind(...values).first<{ count: number }>(),
     c.env.DB.prepare(listSql).bind(...values, pageSize, (page - 1) * pageSize).all<Record<string, unknown>>(),
-    canManageBoard ? listBoardFields(c.env.DB, board.slug, true) : Promise.resolve([] as BoardField[]),
   ]);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardPostsPage(board, result.results, { page, pageSize, total: Number(totalRow?.count || 0), search, filter: status, boardSettings: canManageBoard ? { open: settingsDrawerOpen, tab: c.req.query('tab') || 'basic', fields: settingsFields } : undefined })));
-});
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardPostsPage(board, boards.results, result.results, { canManagePosts, page, pageSize, total: Number(totalRow?.count || 0), search, filter: status })));
+}
+app.get('/admin/posts', (c) => renderAdminPostList(c));
+app.get('/admin/boards/:slug', (c) => renderAdminPostList(c, c.req.param('slug')));
 app.get('/admin/comments', async (c) => {
   const denied = await requireAdminPage(c, 'content.read');
   if (denied) return denied;

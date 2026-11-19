@@ -24,6 +24,22 @@ test('board reorder requires permission and changes public order', async()=>{
   assert.equal((await request('/api/admin/boards','POST',{slug:'reorder-test',name:'자료',description:'자료'},cookie)).status,201);
   const ids:number[]=[];
   for(const title of ['First','Second','Third']){const res=await request('/api/admin/boards/reorder-test/posts','POST',{title,body:'내용',status:'published'},cookie);assert.equal(res.status,201,await res.clone().text());ids.push((await res.json() as any).id)}
+  assert.equal((await request('/admin/posts')).status, 302);
+  assert.equal((await request('/api/admin/boards','POST',{slug:'other-board',name:'Other board'},cookie)).status,201);
+  const other = await request('/api/admin/boards/other-board/posts','POST',{title:'Other post',body:'내용',status:'draft'},cookie);
+  assert.equal(other.status,201,await other.clone().text());
+  const allPosts = await (await request('/admin/posts','GET',undefined,cookie)).text();
+  assert.match(allPosts, /<strong>Other post<\/strong>/);
+  assert.match(allPosts, /<strong>First<\/strong>/);
+  assert.match(allPosts, /data-board=other-board/);
+  assert.match(allPosts, /data-label="게시판"/);
+  const filtered = await (await request('/admin/posts?board=reorder-test&status=published&pageSize=1','GET',undefined,cookie)).text();
+  assert.match(filtered, /<option value=reorder-test selected>/);
+  assert.match(filtered, /board=reorder-test&amp;status=published/);
+  assert.doesNotMatch(filtered, /<strong>Other post<\/strong>/);
+  const boards = await (await request('/admin/boards','GET',undefined,cookie)).text();
+  assert.match(boards, /class="board-post-count" href="\/admin\/posts\?board=reorder-test"/);
+
   const path='/api/admin/boards/reorder-test/posts/'+ids[0]+'/move';
   assert.equal((await request(path,'POST',{direction:'up'})).status,401);
   assert.equal((await request(path,'POST',{direction:'bad'},cookie)).status,400);
