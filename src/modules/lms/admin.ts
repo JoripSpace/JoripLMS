@@ -28,7 +28,7 @@ export function coursesPage(items:CourseRow[],page:number,total:number,pageSize:
   return adminLayout('강좌 관리',html`
     ${adminListHeading('강좌 관리','강좌를 만들고 영상·차시, 수강 방식과 판매 조건을 관리합니다.',total,html`<a class="button" href="/admin/lms/courses/new">강좌 등록</a>${lmsVideoProviders.includes('cloudflare-stream')?html`<a class="button ghost" href="/admin/lms/video-settings">영상 설정</a>`:''}`)}
     <section class="panel admin-list-panel">
-      ${adminListFilters('/admin/lms',html`${adminSearchField('course-search',search,'강좌명 또는 주소','강좌 검색')}<select name="access" aria-label="수강 방식"><option value="">모든 수강 방식</option><option value="free"${access==='free'?html` selected`:''}>무료 수강</option><option value="paid"${access==='paid'?html` selected`:''}>유료 판매</option></select>`,filtered?'/admin/lms':'')}
+      ${adminListFilters('/admin/lms',adminSearchField('course-search',search,'강좌명 또는 주소','강좌 검색'), html`<select name="access" aria-label="수강 방식"><option value="">모든 수강 방식</option><option value="free"${access==='free'?html` selected`:''}>무료 수강</option><option value="paid"${access==='paid'?html` selected`:''}>유료 판매</option></select>`,filtered?'/admin/lms':'')}
       ${items.length?html`<div class="admin-table-wrap"><table class="admin-table">
         <thead><tr><th>강좌</th><th>공개 상태</th><th>수강 방식·판매</th><th>수강생</th><th>영상·차시</th><th>동작</th></tr></thead>
         <tbody>${items.map(item=>{

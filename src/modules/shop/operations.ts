@@ -41,7 +41,7 @@ export function shopDashboardPage(metrics: ShopDashboardMetrics, settings: ShopS
         <a class="stat stat-link" href="/admin/shop/orders?status=pending_payment"><span class="stat-label">결제 대기</span><strong>${metrics.pendingPayments}</strong><small>결제 전 주문</small></a>
         <a class="stat stat-link" href="/admin/shop/orders?status=preparing"><span class="stat-label">배송 처리 필요</span><strong>${metrics.preparing}</strong><small>상품 준비 중</small></a>
         <a class="stat stat-link" href="/admin/shop/returns"><span class="stat-label">취소·반품 요청</span><strong>${metrics.serviceRequests}</strong><small>고객 요청 처리 대기</small></a>
-        <a class="stat stat-link" href="/admin/shop/inventory"><span class="stat-label">재고 부족</span><strong>${metrics.lowStock}</strong><small>판매 가능 5개 이하</small></a>
+        <a class="stat stat-link" href="/admin/shop/inventory?stock=attention"><span class="stat-label">품절·재고 부족</span><strong>${metrics.lowStock}</strong><small>배송 상품의 재고 기준</small></a>
       </div>
     </section>
     <div class="admin-dashboard-grid">

@@ -99,7 +99,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
         (SELECT COUNT(*) FROM orders WHERE workflow_status IN ('paid','preparing')) preparing,
         (SELECT COUNT(*) FROM refunds WHERE status='requested') refundRequests,
         (SELECT COUNT(*) FROM return_requests WHERE status IN ('requested','approved','collecting','received')) serviceRequests,
-        (SELECT COUNT(*) FROM products WHERE status='active' AND stock_quantity-reserved_quantity<=low_stock_threshold) lowStock,
+        (SELECT COUNT(*) FROM products WHERE catalog_type='physical' AND stock_quantity-reserved_quantity<=MAX(0, low_stock_threshold)) lowStock,
         (SELECT COUNT(*) FROM payments WHERE status='failed') failedPayments,
         (SELECT COUNT(*) FROM payment_events WHERE status='rejected') rejectedWebhooks`).bind(dayStart, dayStart).first<Record<string, number | string | null>>(),
       readShopSettings(c.env.DB),

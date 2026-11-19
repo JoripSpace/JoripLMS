@@ -959,6 +959,28 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-bulk-bar .button{height:36px;min-height:36px}
 .admin-body .admin-list-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;margin:0;padding:12px 16px;border-bottom:1px solid var(--admin-line)}
 .admin-body .admin-content-frame>.admin-list-filters{margin:0 0 16px;padding:0;border:0}
+.admin-body .admin-search-controls{display:flex;align-items:center;gap:6px;flex:1 1 270px;max-width:405px;min-width:0}
+.admin-body .admin-search-controls .admin-search-field{flex:1 1 0;max-width:none}
+.admin-body .order-date-range{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.admin-body .inventory-tabs{display:flex;gap:20px;padding:0 16px;border-bottom:1px solid var(--admin-line)}
+.admin-body .inventory-tabs a{display:inline-flex;align-items:center;min-height:44px;border-bottom:2px solid transparent;color:var(--admin-muted)}
+.admin-body .inventory-tabs a[aria-current=page]{border-color:var(--admin-accent);color:var(--admin-ink);font-weight:700}
+.admin-body .inventory-table td{overflow-wrap:anywhere}
+.admin-body .inventory-table .admin-number{font-variant-numeric:tabular-nums}
+.admin-body .inventory-status{display:inline-block;padding:2px 7px;border-radius:4px;color:var(--admin-muted);background:var(--admin-surface-muted,#f1f4f5);font-size:13px;font-weight:650}
+.admin-body .inventory-status.out{color:#9b2828;background:#fcecea}
+.admin-body .inventory-status.low{color:#794900;background:#fff1d4}
+.admin-body .inventory-dialog{box-sizing:border-box;width:min(440px,calc(100% - 32px));max-height:calc(100% - 32px);padding:24px;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:#fff;color:var(--admin-ink)}
+.admin-body .inventory-dialog::backdrop{background:rgba(18,25,33,.55)}
+.admin-body .inventory-dialog h3{margin:0}
+.admin-body .inventory-dialog > p{margin:4px 0 20px;overflow-wrap:anywhere}
+.admin-body .inventory-dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px}
+@media(max-width:760px){
+  .admin-body .admin-search-controls{flex-basis:100%;max-width:none}
+  .admin-body .order-date-range{flex-basis:100%}
+  .admin-body .order-date-range .date-filter{flex:1 1 125px}
+  .admin-body .order-date-range .date-filter input{width:100%;min-width:0}
+}
 .admin-body .admin-search-field{position:relative;display:flex;align-items:center;flex:1 1 280px;max-width:400px;min-width:0}
 .admin-body .admin-search-icon{position:absolute;left:11px;width:16px;height:16px;color:var(--admin-faint);pointer-events:none}
 .admin-body .admin-search-field input,.admin-body .admin-list-filters select{box-sizing:border-box;height:36px;min-height:36px;border:1px solid #d0d5dd;border-radius:var(--admin-control-radius);background:#fff;color:var(--admin-ink);font-size:14px;line-height:20px}

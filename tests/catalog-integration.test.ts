@@ -26,12 +26,25 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
       method:'POST',headers:{cookie:session,origin:'https://example.test','content-type':'application/json'},body:JSON.stringify(body),
     }),env,ctx);
     const all=await get('/admin/shop');assert.equal(all.status,200);const allHtml=await all.text();
-    assert.match(allHtml,/class="catalog-search-group"[\s\S]*?type="submit">검색<\/button>/);
+    assert.match(allHtml,/class="admin-search-controls"[\s\S]*?type="submit">검색<\/button>/);
     assert.match(allHtml,/aria-label="가격 범위"[\s\S]*?type="submit">가격 적용<\/button>/);
     assert.doesNotMatch(allHtml,/catalog-more-filters|추가 필터/);
     assert.ok(allHtml.includes('VOD 검증'));assert.ok(allHtml.includes('배송 검증'));assert.ok(allHtml.includes('무료 강좌'));
     assert.ok(allHtml.includes('<span class="admin-count">'+(baseline+3)+'</span>'));
     assert.ok(allHtml.includes('/admin/lms/courses/c'));assert.ok(allHtml.includes('/admin/lms/courses/f'));
+    sqlite.exec("UPDATE products SET sku = 'SHIP-420' WHERE id = 'p'");
+    const inventory = await get('/admin/shop/inventory?stock=out&q=ship-420');
+    assert.equal(inventory.status, 200);
+    const inventoryHtml = await inventory.text();
+    assert.match(inventoryHtml, /배송 검증/);
+    assert.match(inventoryHtml, /data-inventory-open="p" data-product-name="배송 검증"/);
+    assert.doesNotMatch(inventoryHtml, /VOD 검증|최근 재고 이력/);
+    assert.equal((await post('/api/admin/shop/inventory/p/adjust', { quantityDelta: 3, reason: '교재 입고' })).status, 200);
+    const outOfStock = await (await get('/admin/shop/inventory?stock=out&q=ship-420')).text();
+    assert.match(outOfStock, /조건에 맞는 배송 상품이 없습니다/);
+    const inventoryHistory = await (await get('/admin/shop/inventory?view=history')).text();
+    assert.match(inventoryHistory, /교재 입고/);
+    assert.doesNotMatch(inventoryHistory, /data-inventory-adjust/);
     const vod=await (await get('/admin/shop?type=vod')).text();assert.ok(vod.includes('VOD 검증'));assert.ok(vod.includes('무료 강좌'));assert.ok(!vod.includes('배송 검증'));
     const search=await (await get('/admin/shop?type=vod&q=무료')).text();assert.ok(search.includes('무료 강좌'));assert.ok(!search.includes('VOD 검증'));
     assert.match(vod, /data-admin-order-toggle/);

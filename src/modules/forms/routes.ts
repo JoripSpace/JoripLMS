@@ -74,7 +74,7 @@ export function registerApplicationForms(app:Hono<AppEnv>){
     return c.html(adminLayout('신청 양식·접수', html`
       ${adminListHeading('신청 양식·접수', '상담과 행사 신청 항목·정원·접수기간을 관리합니다.', count?.count || 0, html`<a class="button" href="/admin/forms/new">양식 추가</a>`)}
       <section class="panel admin-list-panel">
-        ${adminListFilters('/admin/forms', adminSearchField('form-search', q, '양식명 검색', '양식 검색'), q ? '/admin/forms' : '')}
+        ${adminListFilters('/admin/forms', adminSearchField('form-search', q, '양식명 검색', '양식 검색'), '', q ? '/admin/forms' : '')}
         ${rows.results.length ? html`<div class="admin-table-wrap"><table class="admin-table">
           <thead><tr><th>양식</th><th>종류</th><th>상태</th><th>신청</th><th>관리</th></tr></thead>
           <tbody>${rows.results.map(row => html`<tr>

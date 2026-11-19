@@ -1,3 +1,4 @@
+import { registerInventoryPage } from './inventory-admin.ts';
 import { attachDigitalUpload, digitalFilePanel, digitalUpload, registerDigitalAdminPages } from './digital.ts';
 import { registerCommerceAdminPages, registerCommerceAdminApi } from './commerce-admin.ts';
 import { Hono, type Context } from "hono";
@@ -30,6 +31,7 @@ import {
   adminOrderHelp,
   adminOrderToggle,
   adminSearchField,
+  adminSearchControls,
   formatDate,
   pagination,
 } from "../../admin/ui.ts";
@@ -269,10 +271,7 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
     <form class="admin-list-filters catalog-filter-form" method="get" action="/admin/shop" data-admin-filters>
       ${queries.product?html`<input type="hidden" name="product" value="${queries.product}"/>`:''}
       <div class="catalog-filter-row">
-        <div class="catalog-search-group">
-          ${adminSearchField('catalog-search',queries.q??'','상품명, SKU 또는 주소','상품 검색')}
-          <button class="button ghost small admin-filter-submit" type="submit">검색</button>
-        </div>
+        ${adminSearchControls(adminSearchField('catalog-search',queries.q??'','상품명, SKU 또는 주소','상품 검색'))}
         ${choices.slice(0,4).map(([key,label,items])=>select(key,label,items))}
       </div>
       <div class="catalog-filter-row">
@@ -350,7 +349,7 @@ export function shopPage(
   const statusOptions = filters.group
     ? orderStatusGroups[filters.group]
     : [];
-  const orderFilters = adminListFilters('/admin/shop/orders', html`${adminSearchField('shop-order-search', filters.search ?? '', '주문번호 또는 구매자 이메일', '주문 검색')}
+  const orderFilters = adminListFilters('/admin/shop/orders', adminSearchField('shop-order-search', filters.search ?? '', '주문번호 또는 구매자 이메일', '주문 검색'), html`
     ${filters.group ? html`<input type="hidden" name="group" value=${filters.group} />` : ""}
     <select name="status" aria-label="주문 상태">
       <option value="">${filters.group ? "묶음 전체" : "전체 상태"}</option>
@@ -359,9 +358,9 @@ export function shopPage(
         : html`<option value="preparing,ready_to_ship"${filters.status === "preparing,ready_to_ship" ? html` selected` : ""}>배송 전</option>
           ${Object.entries(orderStatusLabels).map(([value, label]) => html`<option value="${value}"${filters.status === value ? html` selected` : ''}>${label}</option>`)}`}
     </select>
-    <label class="date-filter">시작일<input name="from" type="date" value="${filters.from ?? ''}"/></label>
-    <label class="date-filter">종료일<input name="to" type="date" value="${filters.to ?? ''}"/></label>
-    <a class="button ghost small" href="${`/admin/shop/orders/export.csv?${exportQuery}`}" download>CSV</a>`, hasOrderFilters ? '/admin/shop/orders' : '');
+    <div class="order-date-range"><label class="date-filter">시작일<input name="from" type="date" value="${filters.from ?? ''}"/></label>
+    <label class="date-filter">종료일<input name="to" type="date" value="${filters.to ?? ''}"/></label></div>
+    `, hasOrderFilters ? '/admin/shop/orders' : '', html`<a class="button ghost small" href="${`/admin/shop/orders/export.csv?${exportQuery}`}" download>CSV 내려받기</a>`);
   const productTable = products.length
     ? html`<div class="admin-table-wrap">
         <table class="admin-table admin-catalog-table">
@@ -1213,132 +1212,6 @@ function orderDetailPage(
   );
 }
 
-function inventoryPage(
-  items: ProductRow[],
-  movements: Array<{
-    product_name: string;
-    quantity_delta: number;
-    reason: string;
-    created_at: number;
-  }>,
-) {
-  return adminLayout(
-    "재고 관리",
-    html`${adminListHeading(
-        "재고 관리",
-        "판매 가능 수량과 예약 수량을 확인합니다.",
-        items.length,
-      )}
-      <section class="panel admin-list-panel">
-        ${items.length
-          ? html`<div class="admin-table-wrap">
-              <table class="admin-table">
-                <thead>
-                  <tr>
-                    <th>상품</th>
-                    <th>SKU</th>
-                    <th>판매 가능</th>
-                    <th>예약</th>
-                    <th>총 재고</th>
-                    <th>동작</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${items.map(
-                    (item) =>
-                      html`<tr>
-                        <td data-label="상품">
-                          <a
-                            class="table-title"
-                            href="${`/admin/shop/products/${item.id}`}"
-                            ><strong>${item.name}</strong></a
-                          >
-                        </td>
-                        <td data-label="SKU">${item.sku ?? "-"}</td>
-                        <td data-label="판매 가능">
-                          ${item.stock_quantity - item.reserved_quantity}
-                        </td>
-                        <td data-label="예약">${item.reserved_quantity}</td>
-                        <td data-label="총 재고">${item.stock_quantity}</td>
-                        <td data-label="동작">
-                          <form data-inventory-adjust data-id="${item.id}">
-                            <div class="field-grid">
-                              <input
-                                name="quantityDelta"
-                                type="number"
-                                aria-label="증감 수량"
-                                min=${String(
-                                  -item.stock_quantity + item.reserved_quantity,
-                                )}
-                                max="1000000"
-                                placeholder="증감 수량"
-                                required
-                              /><input
-                                name="reason"
-                                maxlength="200"
-                                aria-label="조정 사유"
-                                placeholder="조정 사유"
-                                required
-                              /><button
-                                class="button ghost small"
-                                type="submit"
-                              >
-                                조정
-                              </button>
-                            </div>
-                            <div class="form-message" data-form-message></div>
-                          </form>
-                        </td>
-                      </tr>`,
-                  )}
-                </tbody>
-              </table>
-            </div>`
-          : html`<div class="empty admin-empty">
-              <strong>등록된 상품이 없습니다.</strong>
-            </div>`}
-      </section>
-      <section class="panel admin-list-panel">
-        <div class="panel-heading">
-          <h3>최근 재고 이력</h3>
-          <span class="panel-count">${movements.length}</span>
-        </div>
-        ${movements.length
-          ? html`<div class="admin-table-wrap">
-              <table class="admin-table">
-                <thead>
-                  <tr>
-                    <th>상품</th>
-                    <th>증감</th>
-                    <th>사유</th>
-                    <th>처리일</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${movements.map(
-                    (row) =>
-                      html`<tr>
-                        <td data-label="상품">${row.product_name}</td>
-                        <td data-label="증감" class="admin-number">
-                          ${row.quantity_delta > 0
-                            ? "+"
-                            : ""}${row.quantity_delta}
-                        </td>
-                        <td data-label="사유">${row.reason}</td>
-                        <td data-label="처리일">${formatDate(row.created_at)}</td>
-                      </tr>`,
-                  )}
-                </tbody>
-              </table>
-            </div>`
-          : html`<div class="empty admin-empty">
-              <strong>재고 이력이 없습니다.</strong>
-            </div>`}
-      </section>`,
-    "/admin/shop/inventory",
-  );
-}
-
 function categoriesPage(items: CategoryRow[]) {
   return adminLayout(
     "상품 카테고리",
@@ -1904,24 +1777,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       ),
     );
   });
-  app.get("/admin/shop/inventory", async (c) => {
-    const denied = await requireModulePage(c, "shop");
-    if (denied) return denied;
-    const [products, movements] = await Promise.all([
-      c.env.DB.prepare(
-        `SELECT id,sku,slug,name,description,price,stock_quantity,reserved_quantity,status,image_key,created_at,updated_at FROM products ORDER BY (stock_quantity-reserved_quantity),name LIMIT 500`,
-      ).all<ProductRow>(),
-      c.env.DB.prepare(
-        `SELECT p.name product_name,m.quantity_delta,m.reason,m.created_at FROM inventory_movements m JOIN products p ON p.id=m.product_id ORDER BY m.created_at DESC LIMIT 100`,
-      ).all<{
-        product_name: string;
-        quantity_delta: number;
-        reason: string;
-        created_at: number;
-      }>(),
-    ]);
-    return c.html(inventoryPage(products.results, movements.results));
-  });
+  registerInventoryPage(app);
   app.get("/admin/shop/categories", async (c) => {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
