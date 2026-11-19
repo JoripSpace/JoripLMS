@@ -181,7 +181,7 @@ function adminSubnav(children: AdminNavigationChild[], selectedChild?: AdminNavi
     const groupAttribute = child.group
       ? html` data-admin-nav-group-key=${child.group}`
       : '';
-    return String(html`<a data-admin-nav-link data-module-id=${child.moduleId}${statusAttribute}${groupAttribute}${child.boardPost ? html` data-admin-board-post-link="true"` : ''} class=${classes} href=${child.href} aria-current=${active ? 'page' : undefined}><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</a>`);
+    return String(html`<a data-admin-nav-link data-module-id=${child.moduleId}${statusAttribute}${groupAttribute}${child.boardPost ? html` data-admin-board-post-link="true"` : ''} class="${classes}" href=${child.href} aria-current=${active ? 'page' : undefined}><span>${child.label}</span>${adminNavCount(child.countKey, child.countTone)}</a>`);
   }).join(''));
 }
 

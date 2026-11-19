@@ -65,6 +65,7 @@ test('each nested admin page selects one specific destination',()=>{
     ['/admin/lms/enrollments?page=2','/admin/lms/learning'],
     ['/admin/lms/learning?state=expired','/admin/lms/learning'],
     ['/admin/users/settings','/admin/users/settings'],
+    ['/admin/inquiries?status=reviewing&page=2','/admin/inquiries?status=reviewing'],
     ['/admin/shop/orders/new','/admin/shop/orders/new'],
     ['/admin/shop/categories','/admin/shop/categories'],
     ['/admin/shop/products/example','/admin/shop'],
@@ -74,6 +75,7 @@ test('each nested admin page selects one specific destination',()=>{
   for(const [path,expected] of cases) {
     const {nav,current}=selection(path);
     assert.deepEqual(current,[expected],path);
+    assert.equal([...nav.matchAll(/<a\b[^>]*class="admin-subnav-link(?: is-nested)? is-active"[^>]*aria-current=page/g)].length, 1, path);
     assert.equal([...nav.matchAll(/class="admin-nav-parent admin-nav-toggle is-active"/g)].length,1,path);
   }
 });
