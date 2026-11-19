@@ -1,10 +1,11 @@
 import { postSlugValue } from './lib/validation.ts';
+import { parseAdminLocale, readAdminLocale, saveAdminLocale, tAdmin, withAdminLocale } from './admin/locale.ts';
 import { accountCaptchaModes, accountCaptchaStrengths } from './modules/users/captcha-settings.ts';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { CLIENT_JS } from './client.ts';
-import { ADMIN_CLIENT_JS } from './admin/client.ts';
+import { localizedAdminClient } from './admin/client-locale.ts';
 import { registerCmsDeliveryApi } from './cms/delivery.ts';
 import { QUILL_JS } from './vendor/quill.ts';
 import {
@@ -183,6 +184,7 @@ app.use('*', async (c, next) => {
     isAdminRequest ? readAdminSession(c) : Promise.resolve(null),
   ]);
   if (shellActor && !isSuperAdmin(shellActor.role)) enabledModules.delete('modules');
+  if (isAdminRequest) c.set('adminLocale', await readAdminLocale(c, shellActor?.username));
   const requiredModule = moduleForPath(path);
   if (requiredModule && !enabledModules.has(requiredModule)) return c.notFound();
   c.set('enabledModuleIds', enabledModules);
@@ -268,21 +270,28 @@ app.use('*', async (c, next) => {
       usesUnifiedNavigation && visibleModules.has('shop') ? readProductMenuTypes(c.env.DB) : undefined,
     ]);
     let rewrittenBody = htmlBody
-      .replace(/<!-- admin-navigation:start -->[\s\S]*?<!-- admin-navigation:end -->/, () => String(renderAdminNavigation(c.req.url, visibleModules, {
+      .replace(/<!-- admin-navigation:start -->[\s\S]*?<!-- admin-navigation:end -->/, () => withAdminLocale(c.get('adminLocale'), () => String(renderAdminNavigation(c.req.url, visibleModules, {
         boards,
         productMenuTypes,
         manageShop: Boolean(actor && hasPermission(actor.role, 'shop.manage')),
         manageCourses: Boolean(actor && hasPermission(actor.role, 'lms.manage')),
         addOrder: Boolean(actor && hasPermission(actor.role, 'payments.manage') && hasPermission(actor.role, 'enrollments.manage')),
-      })))
+      }))))
+      .replaceAll('value="" data-admin-language-return', 'value="' + escapeHtmlAttribute(new URL(c.req.url).pathname + new URL(c.req.url).search) + '" data-admin-language-return')
       .replace('<!-- admin-board-post-links -->', boardPostLinks)
       .replace('</head>', `${hiddenSelectors ? `<style nonce="${adminStyleNonce}" data-admin-module-visibility>${hiddenSelectors}{display:none!important}</style>` : ''}${String(adminFavicon())}</head>`)
       .replace('<body class="admin-body"', `<body class="admin-body"${enabledAttribute}`);
     rewrittenBody = rewrittenBody.replace(/<!-- shop-nav-count:([a-z_]+) -->/g, (_token, key: string) => {
       return formatAdminNavCount(shopNavCounts[key]);
     });
+    const locale = c.get('adminLocale');
+    if (locale === 'en') {
+      rewrittenBody = rewrittenBody.replace(/<html lang="ko"/, '<html lang="en"')
+        .replace(/(\/assets\/admin\.js\?v=[a-z0-9-]+)(?=["'])/gi, '$1&lang=en');
+    }
     const headers = new Headers(c.res.headers);
     headers.delete('content-length');
+    headers.set('Content-Language', locale);
     const speculationTarget = path === '/admin/boards'
       ? 'comments'
       : path === '/admin/comments'
@@ -290,6 +299,21 @@ app.use('*', async (c, next) => {
         : '';
     headers.set('Speculation-Rules', `"/assets/admin-speculation-rules.json?v=3${speculationTarget ? `&target=${speculationTarget}` : ''}"`);
     c.res = new Response(rewrittenBody, { status: c.res.status, statusText: c.res.statusText, headers });
+  }
+  if (isAdminRequest && c.get('adminLocale') === 'en' && c.res.status >= 400) {
+    const type = c.res.headers.get('content-type') ?? '';
+    if (type.includes('application/json')) {
+      const response = await c.res.json() as Record<string, unknown>;
+      if (typeof response?.message === 'string') response.message = tAdmin(response.message, 'en');
+      const headers = new Headers(c.res.headers);
+      headers.delete('content-length');
+      c.res = new Response(JSON.stringify(response), { status: c.res.status, headers });
+    } else if (type.includes('text/plain')) {
+      const text = tAdmin(await c.res.text(), 'en');
+      const headers = new Headers(c.res.headers);
+      headers.delete('content-length');
+      c.res = new Response(text, { status: c.res.status, headers });
+    }
   }
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -332,8 +356,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-26';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-23';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-27';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-24';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -350,7 +374,7 @@ app.get('/assets/site.js', (c) => {
 app.get('/assets/admin.js', (c) => {
   c.header('Content-Type', 'text/javascript; charset=utf-8');
   c.header('Cache-Control', adminAssetCacheControl(c.req.query('v'), ADMIN_JS_HREF));
-  return c.body(ADMIN_CLIENT_JS);
+  return c.body(localizedAdminClient(c.req.query('lang') === 'en'));
 });
 app.get('/assets/admin-speculation-rules.json', (c) => {
   c.header('Content-Type', 'application/speculationrules+json; charset=utf-8');
@@ -1048,6 +1072,23 @@ async function requireAdminPage(
   return null;
 }
 
+app.post('/admin/language', async (c) => {
+  const current = c.get('adminLocale');
+  if (!isSameOrigin(c)) return c.text(tAdmin('요청 출처를 확인해 주세요.', current), 403);
+  const body = await c.req.parseBody();
+  const locale = parseAdminLocale(body.locale);
+  if (!locale) return c.text(tAdmin('언어를 선택해 주세요.', current), 400);
+  await saveAdminLocale(c, locale, c.get('adminActor')?.username);
+
+  const requested = typeof body.returnTo === 'string' ? body.returnTo : '';
+  const auth = requested.match(/^\/admin\/(login|setup|onboarding)(?:\?|$)/)?.[1];
+  if (auth) {
+    const returnTo = new URL(requested, 'https://admin.local').searchParams.get('returnTo');
+    if (auth === 'setup') return c.redirect('/admin/setup', 303);
+    return c.redirect(adminAuthHref(`/admin/${auth === 'login' ? 'login' : 'onboarding'}`, returnTo), 303);
+  }
+  return c.redirect(adminReturnTo(requested), 303);
+});
 app.get('/admin/', (c) => c.redirect('/admin', 301));
 app.get('/admin/login', async (c) => {
   const returnTo = adminReturnTo(c.req.query('returnTo'));
@@ -1056,11 +1097,11 @@ app.get('/admin/login', async (c) => {
   const configured = Boolean(
     await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first(),
   );
-  return c.html(adminLoginPage(configured, returnTo));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => adminLoginPage(configured, returnTo)));
 });
 app.get('/admin/setup', async (c) => {
   const configured = Boolean(await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first());
-  return configured ? c.redirect('/admin/login') : c.html(adminSetupPage());
+  return configured ? c.redirect('/admin/login') : c.html(withAdminLocale(c.get('adminLocale'), () => adminSetupPage()));
 });
 app.get('/admin/onboarding', async (c) => {
   const actor = c.get('adminActor') || await readAdminSession(c);
@@ -1069,7 +1110,7 @@ app.get('/admin/onboarding', async (c) => {
   const account = await c.env.DB.prepare('SELECT display_name FROM admin_accounts WHERE username=?')
     .bind(actor.username).first<{ display_name: string }>();
   if (!account || actor.setupCompleted) return c.redirect(returnTo);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminOnboardingPage(c.get('enabledModuleIds'), account.display_name, isSuperAdmin(actor.role), returnTo)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminOnboardingPage(c.get('enabledModuleIds'), account.display_name, isSuperAdmin(actor.role), returnTo))));
 });
 app.get('/admin', async (c) => {
   const denied = await requireAdminPage(c, 'dashboard.read');
@@ -1123,7 +1164,7 @@ app.get('/admin', async (c) => {
     counts.shopLowStock = Number(shop?.shop_low_stock || 0);
   }
   const dashboardBoards = moduleIds.has('posts') && hasPermission(c.get('adminActor').role,'content.read') ? await listBoards(c.env.DB) : [];
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminDashboardPage(counts, recentResult.results, contentCounts, moduleIds, dashboardBoards)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminDashboardPage(counts, recentResult.results, contentCounts, moduleIds, dashboardBoards))));
 });
 app.get('/admin/inquiries', async (c) => {
   const denied = await requireAdminPage(c, 'inquiries.read');
@@ -1144,7 +1185,7 @@ app.get('/admin/inquiries', async (c) => {
        ORDER BY created_at DESC LIMIT ? OFFSET ?`,
     ).bind(...values, pageSize, (page - 1) * pageSize).all<InquiryListRow>(),
   ]);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminInquiriesPage(result.results, status, search, { page, pageSize, total: Number(totalRow?.count || 0) })));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminInquiriesPage(result.results, status, search, { page, pageSize, total: Number(totalRow?.count || 0) }))));
 });
 app.get('/admin/inquiries/settings', async (c) => {
   const denied = await requireAdminPage(c, 'settings.read');
@@ -1153,7 +1194,7 @@ app.get('/admin/inquiries/settings', async (c) => {
   const emailSettings = await inquiryEmailSettingsFromSiteSettings(current, c.env.DATA_ENCRYPTION_KEY);
   const visibleSettings: Record<string, string> = { ...current, smtp_password_configured: emailSettings.smtpPassword ? '1' : '0' };
   delete visibleSettings['smtp_password_cipher'];
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminInquirySettingsPage(visibleSettings)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminInquirySettingsPage(visibleSettings))));
 });
 app.get('/admin/inquiries/:id', async (c) => {
   const denied = await requireAdminPage(c, 'inquiries.read');
@@ -1165,7 +1206,7 @@ app.get('/admin/inquiries/:id', async (c) => {
   )
     .bind(c.req.param('id'))
     .first<InquiryRow>();
-  if (!item) return c.html(notFoundPage(), 404);
+  if (!item) return c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404);
   const contact = await decryptJson<{ name: string; phone: string; email: string }>(
     item.contact_cipher,
     c.env.DATA_ENCRYPTION_KEY,
@@ -1178,7 +1219,7 @@ app.get('/admin/inquiries/:id', async (c) => {
       'SELECT previous_status,next_status,actor_id,created_at FROM inquiry_status_history WHERE inquiry_id=? ORDER BY created_at DESC,id DESC',
     ).bind(item.id).all<{ previous_status: InquiryStatus; next_status: InquiryStatus; actor_id: string; created_at: number }>(),
   ]);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminInquiryDetailPage(item, contact, replyResult.results, historyResult.results)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminInquiryDetailPage(item, contact, replyResult.results, historyResult.results))));
 });
 app.get('/admin/boards', async (c) => {
   const drawer = c.req.query('drawer') || '';
@@ -1195,14 +1236,14 @@ app.get('/admin/boards', async (c) => {
   let settingsFields: BoardField[] = [];
   if (drawer === 'settings') {
     settingsBoard = boards.find((board) => board.slug === (c.req.query('board') || ''));
-    if (!settingsBoard) return c.html(notFoundPage(), 404);
+    if (!settingsBoard) return c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404);
   }
   const settingsFieldsByBoard = Object.fromEntries(boards.map((board) => [
     board.slug,
     allSettingsFields.filter((field) => field.board_slug === board.slug),
   ]));
   if (settingsBoard) settingsFields = settingsFieldsByBoard[settingsBoard.slug] ?? [];
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardsPage(boards, drawer === 'add', settingsBoard, settingsFields, c.req.query('tab') || 'basic', { search: boardSearch, status: boardStatus }, settingsFieldsByBoard, canManageBoards)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminBoardsPage(boards, drawer === 'add', settingsBoard, settingsFields, c.req.query('tab') || 'basic', { search: boardSearch, status: boardStatus }, settingsFieldsByBoard, canManageBoards))));
 });
 app.get('/admin/boards/new', async (c) => {
   const denied = await requireAdminPage(c, 'content.manage');
@@ -1213,16 +1254,16 @@ app.get('/admin/boards/settings', async (c) => {
   const denied = await requireAdminPage(c, 'content.manage');
   if (denied) return denied;
   const board = await getBoard(c.env.DB, c.req.query('board') || 'notice', true);
-  if (!board) return c.html(notFoundPage(), 404);
+  if (!board) return c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404);
   const tab = c.req.query('tab') || 'basic';
   const fields = await listBoardFields(c.env.DB, board.slug, true);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardEditorPage(board, true, tab, fields)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminBoardEditorPage(board, true, tab, fields))));
 });
 app.get('/admin/boards/:slug/settings', async (c) => {
   const denied = await requireAdminPage(c, 'content.manage');
   if (denied) return denied;
   const board = await getBoard(c.env.DB, c.req.param('slug'), true);
-  if (!board) return c.html(notFoundPage(), 404);
+  if (!board) return c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404);
   const tab = c.req.query('tab') || 'basic';
   if (tab === 'access') {
     const shopDenied = await requireModulePage(c, 'shop') || await requirePagePermission(c, 'shop.manage');
@@ -1234,7 +1275,7 @@ app.get('/admin/boards/:slug/settings', async (c) => {
     tab === 'access' ? c.env.DB.prepare(`SELECT bpa.product_id,p.name product_name,p.status product_status,bpa.duration_days,bpa.enabled
       FROM board_product_access bpa JOIN products p ON p.id=bpa.product_id WHERE bpa.board_slug=? ORDER BY p.name,p.id`).bind(board.slug).all<{ product_id: string; product_name: string; product_status: string; duration_days: number | null; enabled: number }>() : Promise.resolve({ results: [] }),
   ]);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardEditorPage(board, true, tab, fields, products.results, mappings.results)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminBoardEditorPage(board, true, tab, fields, products.results, mappings.results))));
 });
 app.post('/admin/boards/:slug/access-products', async (c) => {
   const denied = await requireAdminPage(c, 'content.manage');
@@ -1283,35 +1324,35 @@ app.get('/admin/boards/:slug/new', async (c) => {
   const denied = await requireAdminPage(c, 'content.manage');
   if (denied) return denied;
   const board = await getBoard(c.env.DB, c.req.param('slug'), true);
-  if (!board) return c.html(notFoundPage(), 404);
+  if (!board) return c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404);
   const fields = await listBoardFields(c.env.DB, board.slug, false);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminContentEditorPage('post', undefined, [], board.slug, fields, {}, board.name)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminContentEditorPage('post', undefined, [], board.slug, fields, {}, board.name))));
 });
 app.get('/admin/boards/:slug/order', async (c) => {
   const denied = await requireAdminPage(c, 'content.manage');
   if (denied) return denied;
   const board = await getBoard(c.env.DB, c.req.param('slug'), true);
-  if (!board || board.slug === 'activity') return c.html(notFoundPage(), 404);
+  if (!board || board.slug === 'activity') return c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404);
   const posts = await c.env.DB.prepare(`SELECT id,title FROM posts WHERE board=? AND deleted_at IS NULL ORDER BY ${boardPostOrder(board)}`)
     .bind(board.slug).all<{ id: number; title: string }>();
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardOrderPage(board, posts.results)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminBoardOrderPage(board, posts.results))));
 });
 app.get('/admin/boards/:slug/:id', async (c) => {
   const denied = await requireAdminPage(c, 'content.manage');
   if (denied) return denied;
   const board = await getBoard(c.env.DB, c.req.param('slug'), true);
   const id = Number(c.req.param('id'));
-  if (!board || !Number.isSafeInteger(id) || id < 1) return c.html(notFoundPage(), 404);
+  if (!board || !Number.isSafeInteger(id) || id < 1) return c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404);
   const item = await c.env.DB.prepare(
     `SELECT id,slug,type,status,board,category,display_order,
       title,excerpt,body,published_at,scheduled_at,seo_title,seo_description,image_key,image_alt,
       visibility,approval_status,created_at,updated_at
      FROM posts WHERE id=? AND board=? AND deleted_at IS NULL`,
   ).bind(id, board.slug).first<Record<string, unknown>>();
-  if (!item) return c.html(notFoundPage(), 404);
+  if (!item) return c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404);
   const terms = await postTerms(c.env.DB, id);
   const fieldValues = await getPostFieldValues(c.env.DB, id, board.slug, true);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminContentEditorPage('post', { ...item, categories: terms.categories.join(', '), tags: terms.tags.join(', ') }, [], board.slug, fieldValues, fieldValueMap(fieldValues), board.name)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminContentEditorPage('post', { ...item, categories: terms.categories.join(', '), tags: terms.tags.join(', ') }, [], board.slug, fieldValues, fieldValueMap(fieldValues), board.name))));
 });
 async function renderAdminPostList(c: Context<AppEnv>, boardSlug = c.req.query('board') || '') {
   const settingsDrawerOpen = c.req.query('drawer') === 'settings';
@@ -1321,7 +1362,7 @@ async function renderAdminPostList(c: Context<AppEnv>, boardSlug = c.req.query('
     c.env.DB.prepare('SELECT slug,name FROM boards ORDER BY name,slug').all<{ slug: string; name: string }>(),
     boardSlug ? getBoard(c.env.DB, boardSlug, true) : null,
   ]);
-  if (boardSlug && !board) return c.html(notFoundPage(), 404);
+  if (boardSlug && !board) return c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404);
   if (board && settingsDrawerOpen) {
     const params = new URLSearchParams({ drawer: 'settings', board: board.slug, tab: c.req.query('tab') || 'basic' });
     return c.redirect('/admin/boards?' + params.toString());
@@ -1353,7 +1394,7 @@ async function renderAdminPostList(c: Context<AppEnv>, boardSlug = c.req.query('
     c.env.DB.prepare(`SELECT COUNT(*) count FROM posts${where}`).bind(...values).first<{ count: number }>(),
     c.env.DB.prepare(listSql).bind(...values, pageSize, (page - 1) * pageSize).all<Record<string, unknown>>(),
   ]);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminBoardPostsPage(board, boards.results, result.results, { canManagePosts, page, pageSize, total: Number(totalRow?.count || 0), search, filter: status })));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminBoardPostsPage(board, boards.results, result.results, { canManagePosts, page, pageSize, total: Number(totalRow?.count || 0), search, filter: status }))));
 }
 app.get('/admin/posts', (c) => renderAdminPostList(c));
 app.get('/admin/boards/:slug', (c) => renderAdminPostList(c, c.req.param('slug')));
@@ -1380,7 +1421,7 @@ app.get('/admin/comments', async (c) => {
     c.env.DB.prepare(`SELECT COUNT(*) count ${base}`).bind(...values).first<{ count: number }>(),
     c.env.DB.prepare('SELECT slug,name FROM boards WHERE enabled=1 ORDER BY name').all<{ slug: string; name: string }>(),
   ]);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminCommentsPage(list.results, { page, total: Number(totalRow?.count || 0), pageSize, filter, search, commentsBoard: board, commentsBoards: boards.results })));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminCommentsPage(list.results, { page, total: Number(totalRow?.count || 0), pageSize, filter, search, commentsBoard: board, commentsBoards: boards.results }))));
 });
 app.get('/admin/cases', async (c) => {
   const query = new URL(c.req.url).search;
@@ -1411,12 +1452,12 @@ app.get('/admin/posts/:id/preview', async (c) => {
   const denied = await requireAdminPage(c, 'content.read');
   if (denied) return denied;
   const id = Number(c.req.param('id'));
-  if (!Number.isSafeInteger(id) || id < 1) return c.html(notFoundPage(), 404);
+  if (!Number.isSafeInteger(id) || id < 1) return c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404);
   const post = await c.env.DB.prepare(
     `SELECT id,slug,title,excerpt,body,seo_title,seo_description,image_key,image_alt,
      COALESCE(published_at,scheduled_at,created_at) published_at FROM posts WHERE id=?`,
   ).bind(id).first<Record<string, unknown>>();
-  return post ? c.html(postPage(post)) : c.html(notFoundPage(), 404);
+  return post ? c.html(withAdminLocale(c.get('adminLocale'), () => postPage(post))) : c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404);
 });
 app.get('/admin/settings/:section?', async (c) => {
   const denied = await requireAdminPage(c, 'settings.read');
@@ -1446,7 +1487,7 @@ app.get('/admin/settings/:section?', async (c) => {
     'media_duplicate_policy',
     'account_captcha_mode', 'account_captcha_strength',
   ]);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminSettingsPage(currentSettings, section)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminSettingsPage(currentSettings, section))));
 });
 app.get('/admin/media', async (c) => {
   const denied = await requireAdminPage(c, 'media.read');
@@ -1476,7 +1517,7 @@ app.get('/admin/media', async (c) => {
   ).bind(...params,pageSize,(page-1)*pageSize).all<MediaAssetRow>(),c.env.DB.prepare(`SELECT COUNT(*) count FROM media_assets m WHERE ${where}`).bind(...params).first<{count:number}>(), settings(c.env.DB, [
     'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif', 'media_duplicate_policy',
   ])]);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminMediaPage(list.results,{page,total:Number(count?.count||0),pageSize,search,mediaType,mediaUsage:usageFilter,mediaPolicy:mediaPolicyFromSettings(mediaSettings),mediaUploadOpen:c.req.query('drawer') === 'upload'})));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminMediaPage(list.results,{page,total:Number(count?.count||0),pageSize,search,mediaType,mediaUsage:usageFilter,mediaPolicy:mediaPolicyFromSettings(mediaSettings),mediaUploadOpen:c.req.query('drawer') === 'upload'}))));
 });
 app.get('/admin/media/upload', async (c) => {
   const denied = await requireAdminPage(c, 'media.read');
@@ -1490,14 +1531,14 @@ app.get('/admin/activity', async (c) => {
   const [list,count]=await Promise.all([c.env.DB.prepare(
     'SELECT id,actor_id,action,target_type,target_id,details_json,created_at FROM audit_logs ORDER BY created_at DESC LIMIT ? OFFSET ?',
   ).bind(pageSize,(page-1)*pageSize).all<AuditLogRow>(),c.env.DB.prepare('SELECT COUNT(*) count FROM audit_logs').first<{count:number}>()]);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminAuditPage(list.results,{page,total:Number(count?.count||0),pageSize})));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminAuditPage(list.results,{page,total:Number(count?.count||0),pageSize}))));
 });
 app.get('/admin/modules', async (c) => {
   const denied = await requireAdminPage(c, 'modules.read');
   if (denied) return denied;
   if (!isSuperAdmin(c.get('adminActor').role)) return c.text('최고 관리자만 기능 구성을 변경할 수 있습니다.', 403);
   const productMenuTypes = await readProductMenuTypes(c.env.DB);
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminModulesPage(c.get('enabledModuleIds'), productMenuTypes)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminModulesPage(c.get('enabledModuleIds'), productMenuTypes))));
 });
 registerUserAdminPages(app);
 registerShopOperationsPages(app);
@@ -1528,7 +1569,7 @@ app.post('/api/admin/login', async (c) => {
     return c.json({ error: 'login_failed' }, 401);
   }
   if (!(await issueAdminSession(c, account.username, account.password_hash))) return c.json({ error: 'login_failed' }, 401);
-  await c.env.DB.prepare('UPDATE admin_accounts SET last_login_at=? WHERE username=?').bind(Date.now(), account.username).run();
+  await c.env.DB.prepare('UPDATE admin_accounts SET last_login_at=?,interface_locale=COALESCE(interface_locale,?) WHERE username=?').bind(Date.now(), c.get('adminLocale'), account.username).run();
   const onboardingRequired = account.setup_completed !== 1;
   const returnTo = adminReturnTo(data.returnTo);
   const redirectTo = onboardingRequired ? adminAuthHref('/admin/onboarding', returnTo) : returnTo;
@@ -3164,7 +3205,7 @@ app.post('/api/admin/password', async (c) => {
 });
 
 app.get('/health', (c) => c.json({ ok: true }));
-app.notFound((c) => c.html(notFoundPage(), 404));
+app.notFound((c) => c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404));
 app.onError((error, c) => {
   if (error instanceof ApiError) {
     return new Response(JSON.stringify({

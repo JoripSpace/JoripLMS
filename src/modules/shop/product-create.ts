@@ -1,31 +1,32 @@
-import { html } from 'hono/html';
+import { tAdmin, adminHtml as html } from '../../admin/locale.ts';
+
 import { adminProductKinds, productCatalogHref } from '../../admin/modules.ts';
 import { adminLayout } from '../../admin/ui.ts';
 
 function steps(current: number) {
   return html`<ol class="product-create-steps" aria-label="상품 등록 단계">${['상품 정보','검토 및 등록'].map((name, index) => html`
-    <li data-product-step-number="${index+1}"${index+1===current?html` aria-current="step"`:''}><span>${index+1}</span>${name}</li>`)}</ol>`;
+    <li data-product-step-number="${index+1}"${index+1===current?html` aria-current="step"`:''}><span>${index+1}</span>${tAdmin(name)}</li>`)}</ol>`;
 }
 
 export function productCreatePage(kind: typeof adminProductKinds[number], categories: {id:string;name:string}[]) {
   const digital = kind.key==='digital';
   const physical = kind.key==='physical';
-  return adminLayout(kind.label + ' 등록',html`
-    <div class="admin-breadcrumb"><a href="${productCatalogHref(kind.key)}">${kind.label} 목록</a><span>/</span><span>등록</span></div>
-    <div class="admin-page-heading"><div><h2 data-create-heading tabindex="-1">${kind.label} 등록</h2><p data-create-description>상품 정보와 판매 조건을 입력하세요.</p></div></div>
+  return adminLayout(tAdmin(kind.label) + " " + tAdmin('등록'),html`
+    <div class="admin-breadcrumb"><a href="${productCatalogHref(kind.key)}">${tAdmin(kind.label)} 목록</a><span>/</span><span>등록</span></div>
+    <div class="admin-page-heading"><div><h2 data-create-heading tabindex="-1">${tAdmin(kind.label)} 등록</h2><p data-create-description>상품 정보와 판매 조건을 입력하세요.</p></div></div>
     ${steps(1)}
     <form class="product-create-grid" data-product-create data-catalog-type="${kind.key}">
       <input type="hidden" name="product_type" value="${kind.key==='service'?'no_shipping':kind.key}"/>
       ${physical?'':html`<input type="hidden" name="stock_quantity" value="0"/><input type="hidden" name="requires_shipping" value="0"/>`}
       <div class="product-create-fields" data-product-inputs>
         <section class="panel product-create-panel">
-          <div class="panel-heading"><h3>상품 기본 정보</h3><span class="product-kind-badge">${kind.label}</span></div>
+          <div class="panel-heading"><h3>상품 기본 정보</h3><span class="product-kind-badge">${tAdmin(kind.label)}</span></div>
           <div class="field"><label for="new-product-name">상품명</label><input id="new-product-name" name="name" required minlength="2" maxlength="150"/></div>
           <div class="field-grid">
             <div class="field"><label for="new-product-sku">SKU <small>(선택)</small></label><input id="new-product-sku" name="sku" maxlength="80"/></div>
             <div class="field"><label for="new-product-category">카테고리 <small>(선택)</small></label><select id="new-product-category" name="category_ids"><option value="">미지정</option>${categories.map(category=>html`<option value="${category.id}">${category.name}</option>`)}</select></div>
           </div>
-          <div class="field"><label for="new-product-description">${kind.key==='service'?'서비스 제공 안내':'상품 설명'} <small>(선택)</small></label><textarea id="new-product-description" name="description" rows="3" maxlength="10000"${kind.key==='service'?html` placeholder="예: 주문 확인 후 이메일로 상담 일정을 안내합니다."`:''}></textarea></div>
+          <div class="field"><label for="new-product-description">${kind.key==='service'?tAdmin('서비스 제공 안내'):tAdmin('상품 설명')} <small>(선택)</small></label><textarea id="new-product-description" name="description" rows="3" maxlength="10000"${kind.key==='service'?html` placeholder="예: 주문 확인 후 이메일로 상담 일정을 안내합니다."`:''}></textarea></div>
         </section>
         <section class="panel product-create-panel">
           <div class="panel-heading"><h3>판매 설정</h3></div>
@@ -47,7 +48,7 @@ export function productCreatePage(kind: typeof adminProductKinds[number], catego
         <div class="form-actions product-create-actions"><a class="button ghost" href="/admin/shop/products/new">이전 단계</a><button class="button" type="submit">검토하기</button></div>
       </div>
       <aside class="panel product-create-panel product-create-summary" data-product-summary aria-label="등록 요약">
-        <h3>등록 요약</h3><dl><dt>상품 유형</dt><dd>${kind.label}</dd><dt>상품명</dt><dd data-product-value="name">입력 전</dd><dt>판매 가격</dt><dd data-product-value="price">—</dd><dt>판매 상태</dt><dd>판매 준비</dd></dl>
+        <h3>등록 요약</h3><dl><dt>상품 유형</dt><dd>${tAdmin(kind.label)}</dd><dt>상품명</dt><dd data-product-value="name">입력 전</dd><dt>판매 가격</dt><dd data-product-value="price">—</dd><dt>판매 상태</dt><dd>판매 준비</dd></dl>
       </aside>
       <section class="panel product-create-panel" data-product-review hidden>
         <div class="panel-heading"><h3>입력 내용</h3></div>
@@ -57,7 +58,7 @@ export function productCreatePage(kind: typeof adminProductKinds[number], catego
       <section class="panel product-create-panel product-create-summary" data-product-publish hidden>
         <div class="panel-heading"><h3>판매 상태</h3></div>
         <label class="product-publish-choice"><input type="radio" name="status" value="draft" checked/><span><strong>판매 준비</strong><small>목록에 등록하고 나중에 판매를 시작합니다.</small></span></label>
-        <label class="product-publish-choice"><input type="radio" name="status" value="active"${digital?html` disabled`:''}/><span><strong>판매 시작</strong><small data-product-sale-hint>${digital?'파일을 연결해야 판매할 수 있습니다.':'등록 즉시 판매 중으로 전환합니다.'}</small></span></label>
+        <label class="product-publish-choice"><input type="radio" name="status" value="active"${digital?html` disabled`:''}/><span><strong>판매 시작</strong><small data-product-sale-hint>${digital?tAdmin('파일을 연결해야 판매할 수 있습니다.'):tAdmin('등록 즉시 판매 중으로 전환합니다.')}</small></span></label>
         <button class="button" type="submit" data-product-submit>상품 등록</button>
       </section>
     </form>

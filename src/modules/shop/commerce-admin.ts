@@ -1,6 +1,7 @@
+import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
 import { accessManagementPage, type AccessGrant, type AccessMember } from './access-admin-view.ts';
 import { Hono, type Context } from 'hono';
-import { html } from 'hono/html';
+
 import { bodyLimit } from 'hono/body-limit';
 import { requireModulePage, requirePagePermission, requireEnabledModule, requireApiPermission } from '../../admin/access.ts';
 import { adminLayout } from '../../admin/ui.ts';
@@ -16,7 +17,7 @@ import { processCommerceAccessOutbox } from './entitlements.ts';
 import type { AppEnv } from '../../types.ts';
 
 const localTime=(value:unknown)=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)?Date.parse(value+':00+09:00'):value===''||value===undefined?null:NaN;
-const commerceHeading=(title:string,description:string,actions:ReturnType<typeof html>)=>html`<div class="admin-page-heading"><div><h2>${title}</h2><p class="muted">${description}</p></div><div class="admin-heading-actions">${actions}</div></div>`;
+const commerceHeading=(title:string,description:string,actions:ReturnType<typeof html>)=>html`<div class="admin-page-heading"><div><h2>${tAdmin(title)}</h2><p class="muted">${tAdmin(description)}</p></div><div class="admin-heading-actions">${actions}</div></div>`;
 
 const memberPageSize = 10;
 
@@ -43,7 +44,7 @@ export function registerCommerceAdminPages(app:Hono<AppEnv>){
       c.env.DB.prepare(ENTRY_PRODUCTS_SQL).all<EntryProduct>(),
       member.selected?c.env.DB.prepare(ENTRY_GRANTS_SQL).bind(member.selected.id,Date.now()).all<EntryGrant>():Promise.resolve({results:[] as EntryGrant[]}),
     ]);
-    return c.html(adminLayout('주문 추가',html`${commerceHeading('주문 추가','외부에서 결제받았거나 무료로 제공한 상품을 주문으로 기록합니다.',html`<a class="button ghost" href="/admin/shop/orders">주문 목록</a><a class="button ghost" href="/admin/lms/learning">수강생 관리</a>`)}${orderEntryBody({...member,grants:grants.results,products:products.results,values,errors,requestId})}`,'/admin/shop/orders/new'),status);
+    return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('주문 추가'),html`${commerceHeading('주문 추가','외부에서 결제받았거나 무료로 제공한 상품을 주문으로 기록합니다.',html`<a class="button ghost" href="/admin/shop/orders">주문 목록</a><a class="button ghost" href="/admin/lms/learning">수강생 관리</a>`)}${orderEntryBody({...member,grants:grants.results,products:products.results,values,errors,requestId})}`,'/admin/shop/orders/new')),status);
   };
   app.get('/admin/shop/orders/new',async c=>{
     const denied=await orderEntryDenied(c);if(denied)return denied;
@@ -73,7 +74,7 @@ export function registerCommerceAdminPages(app:Hono<AppEnv>){
     const grants=selected?await c.env.DB.prepare(`SELECT g.id,g.source_type,g.starts_at,g.expires_at,g.status,c.title,o.order_number FROM course_access_grants g JOIN courses c ON c.id=g.course_id LEFT JOIN order_items i ON g.source_type='order' AND i.id=g.source_id LEFT JOIN orders o ON o.id=i.order_id WHERE g.user_id=? ORDER BY g.created_at DESC,g.id LIMIT 200`).bind(selected.id).all<AccessGrant>():{results:[] as AccessGrant[]};
     const saved=c.req.query('saved')==='1';
     const canRegisterOrder=!(await orderEntryDenied(c));
-    return c.html(accessManagementPage({ q, members, selected, courses, grants: grants.results, saved, canRegisterOrder, requestId: randomHex(16) }));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => accessManagementPage({ q, members, selected, courses, grants: grants.results, saved, canRegisterOrder, requestId: randomHex(16) })));
   });
   app.post('/admin/lms/access',async c=>{
     const denied=await requireModulePage(c,'lms')||await requirePagePermission(c,'enrollments.manage');if(denied)return denied;

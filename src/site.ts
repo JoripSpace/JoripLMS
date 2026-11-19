@@ -1,4 +1,6 @@
-import { html, raw } from 'hono/html';
+import { adminHtml as html } from './admin/locale.ts';
+import { raw } from 'hono/html';
+
 import { adminModules, adminNavigation, type AdminNavigationChild, type AdminNavigationItem } from './admin/modules.ts';
 import { siteConfig } from './site-config.ts';
 import { sanitizeRichText } from './modules/posts/rich-text.ts';

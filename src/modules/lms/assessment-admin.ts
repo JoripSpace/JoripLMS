@@ -1,5 +1,6 @@
+import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
 import { Hono } from 'hono';
-import { html } from 'hono/html';
+
 import { bodyLimit } from 'hono/body-limit';
 import { auditFor } from '../../admin/audit.ts';
 import { requireEnabledModule, requireModulePage } from '../../admin/access.ts';
@@ -14,7 +15,7 @@ type AttemptRow={id:string;name:string;email:string;score:number;passed:number;c
 
 function assessmentPage(course:{id:string;title:string},lesson:{id:string;title:string;status:string},assessment:AssessmentRow|null,questions:QuestionRow[],attempts:AttemptRow[],error='',submitted?:{title:string;status:string;passPercent:string;maxAttempts:string;required:boolean;questionCount:number}){
   const questionCount=Math.min(15,Math.max(1,submitted?.questionCount??questions.length+1));
-  return adminLayout('차시 퀴즈',html`<div class="lms-assessment-page">
+  return adminLayout(tAdmin('차시 퀴즈'),html`<div class="lms-assessment-page">
     <div class="admin-breadcrumb"><a href="/admin/lms">강좌·수강</a><span>/</span><a href=${`/admin/lms/courses/${course.id}?tab=lessons`}>${course.title}</a><span>/</span><span>${lesson.title} 퀴즈</span></div>
     <div class="admin-page-heading"><div><h2>차시 퀴즈</h2><p class="muted">${lesson.title}의 확인 문제와 응시 결과를 관리합니다.</p></div><a class="button ghost small" href=${`/admin/lms/courses/${course.id}?tab=lessons`}>차시로 돌아가기</a></div>
     ${error?html`<p class="form-alert error" role="alert">${error}</p>`:''}
@@ -37,14 +38,14 @@ function assessmentPage(course:{id:string;title:string},lesson:{id:string;title:
       </form>
     </section>
     <section class="panel lms-assessment-attempts"><div class="panel-heading"><div><h3>최근 응시 결과</h3><p class="muted">회원별 점수와 제출한 답을 확인합니다.</p></div><span class="panel-count">${attempts.length}건</span></div>
-      ${attempts.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th class="admin-title-cell">회원</th><th>점수</th><th>결과</th><th>제출일</th><th></th></tr></thead><tbody>${attempts.map(attempt=>html`<tr><td data-label="회원" class="admin-title-cell"><strong>${attempt.name}</strong><small>${attempt.email}</small></td><td data-label="점수">${attempt.score}%</td><td data-label="결과"><span class=${`publish-state ${attempt.passed?'on':'off'}`}>${attempt.passed?'통과':'미통과'}</span></td><td data-label="제출일">${formatDate(attempt.created_at)}</td><td data-label="답안"><a class="table-action" href=${`/admin/lms/learning/assessments/${assessment?.id}/attempts/${attempt.id}`}>답안 보기</a></td></tr>`)}</tbody></table></div>`:html`<div class="empty compact-empty">아직 응시 결과가 없습니다.</div>`}
+      ${attempts.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th class="admin-title-cell">회원</th><th>점수</th><th>결과</th><th>제출일</th><th></th></tr></thead><tbody>${attempts.map(attempt=>html`<tr><td data-label="회원" class="admin-title-cell"><strong>${attempt.name}</strong><small>${attempt.email}</small></td><td data-label="점수">${attempt.score}%</td><td data-label="결과"><span class=${`publish-state ${attempt.passed?'on':'off'}`}>${attempt.passed?tAdmin('통과'):tAdmin('미통과')}</span></td><td data-label="제출일">${formatDate(attempt.created_at)}</td><td data-label="답안"><a class="table-action" href=${`/admin/lms/learning/assessments/${assessment?.id}/attempts/${attempt.id}`}>답안 보기</a></td></tr>`)}</tbody></table></div>`:html`<div class="empty compact-empty">아직 응시 결과가 없습니다.</div>`}
     </section>
   </div>`,'/admin/lms');
 }
 
 function questionEditor(question:QuestionRow|undefined,index:number){
   const options=question?.options??[];
-  return html`<fieldset class="lms-question" data-question-index="${String(index)}"><legend>${question?`문제 ${index+1}`:'새 문제'}</legend>
+  return html`<fieldset class="lms-question" data-question-index="${String(index)}"><legend>${question?`문제 ${index+1}`:tAdmin('새 문제')}</legend>
     <input type="hidden" name="${`question_${index}_id`}" value="${question?.id??''}"/>
     <div class="field"><label for="${`question-${index}-prompt`}">문제</label><textarea id="${`question-${index}-prompt`}" name="${`question_${index}_prompt`}" maxlength="1000" rows="3"${question?' required':''}>${question?.prompt??''}</textarea></div>
     <div class="field-grid lms-question-settings"><div class="field"><label for="${`question-${index}-type`}">정답 방식</label><select id="${`question-${index}-type`}" name="${`question_${index}_type`}"><option value="single"${question?.type!=='multiple'?' selected':''}>하나 선택</option><option value="multiple"${question?.type==='multiple'?' selected':''}>여러 개 선택</option></select></div><div class="field"><label for="${`question-${index}-explanation`}">정답 해설</label><textarea id="${`question-${index}-explanation`}" name="${`question_${index}_explanation`}" maxlength="3000" rows="2" placeholder="제출 후 학습자에게 표시합니다.">${question?.explanation??''}</textarea></div></div>
@@ -95,7 +96,7 @@ export function registerLmsAssessmentAdminPages(app:Hono<AppEnv>){
     ]):[{results:[] as Omit<QuestionRow,'options'>[]},{results:[] as AttemptRow[]}];
     const optionRows=assessment&&questionRows.results.length?await c.env.DB.prepare(`SELECT o.question_id,o.option_text text,o.is_correct,o.sort_order FROM lesson_assessment_options o JOIN lesson_assessment_questions q ON q.id=o.question_id WHERE q.assessment_id=? ORDER BY q.sort_order,q.id,o.sort_order`).bind(assessment.id).all<{question_id:string;text:string;is_correct:number;sort_order:number}>():{results:[]};
     const questions=questionRows.results.map(question=>({...question,options:optionRows.results.filter(option=>option.question_id===question.id).map(option=>({text:option.text,is_correct:option.is_correct}))}));
-    return c.html(assessmentPage(course,lesson,assessment,questions,attemptRows.results));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => assessmentPage(course,lesson,assessment,questions,attemptRows.results)));
   });
   app.post('/admin/lms/courses/:courseId/lessons/:lessonId/assessment',async c=>{
     const denied=requireEnabledModule(c,'lms');if(denied)return denied;
@@ -115,7 +116,7 @@ export function registerLmsAssessmentAdminPages(app:Hono<AppEnv>){
       const attempts=assessment?await c.env.DB.prepare(`SELECT a.id,u.name,u.email,a.score,a.passed,a.created_at FROM lesson_assessment_attempts a JOIN users u ON u.id=a.user_id WHERE a.assessment_id=? ORDER BY a.created_at DESC LIMIT 30`).bind(assessment.id).all<AttemptRow>():{results:[]};
       if(!course)return c.notFound();
       const displayAssessment=assessment?{...assessment,title:String(values.title??assessment.title),status:String(status) as 'draft'|'published',pass_percent:Number.isFinite(passPercent)?passPercent:assessment.pass_percent,max_attempts:maxAttempts,required_to_pass:required?1:0}:null;
-      return c.html(assessmentPage(course,lesson,displayAssessment,submittedQuestions(values),attempts.results,'공개 퀴즈에는 정답이 있는 문제와 선택지가 필요합니다. 문항·통과 점수·응시 제한을 확인해 주세요.',{title:String(values.title??''),status,passPercent:String(values.pass_percent??''),maxAttempts:rawMax,required,questionCount:Math.max(1,Math.min(15,Number(values.question_count)||1))}),400);
+      return c.html(withAdminLocale(c.get('adminLocale'), () => assessmentPage(course,lesson,displayAssessment,submittedQuestions(values),attempts.results,'공개 퀴즈에는 정답이 있는 문제와 선택지가 필요합니다. 문항·통과 점수·응시 제한을 확인해 주세요.',{title:String(values.title??''),status,passPercent:String(values.pass_percent??''),maxAttempts:rawMax,required,questionCount:Math.max(1,Math.min(15,Number(values.question_count)||1))})),400);
     }
     const existing=await c.env.DB.prepare('SELECT id FROM lesson_assessments WHERE lesson_id=?').bind(lesson.id).first<{id:string}>();
     const assessmentId=existing?.id??randomHex(16),now=Date.now();
@@ -139,6 +140,6 @@ export function registerLmsAssessmentAdminPages(app:Hono<AppEnv>){
     const row=await c.env.DB.prepare(`SELECT at.id,at.score,at.passed,at.created_at,at.review_json,u.name,u.email,a.id assessment_id,a.title,c.id course_id,c.title course_title,l.id lesson_id,l.title lesson_title FROM lesson_assessment_attempts at JOIN users u ON u.id=at.user_id JOIN lesson_assessments a ON a.id=at.assessment_id JOIN lessons l ON l.id=a.lesson_id JOIN courses c ON c.id=l.course_id WHERE at.id=? AND a.id=?`).bind(c.req.param('attemptId'),c.req.param('assessmentId')).first<{id:string;score:number;passed:number;created_at:number;review_json:string;name:string;email:string;assessment_id:string;title:string;course_id:string;course_title:string;lesson_id:string;lesson_title:string}>();
     if(!row)return c.notFound();
     const review=safeReview(row.review_json);
-    return c.html(adminLayout('퀴즈 답안',html`<div class="admin-breadcrumb"><a href=${`/admin/lms/courses/${row.course_id}/lessons/${row.lesson_id}/assessment`}>${row.course_title} · ${row.lesson_title} 퀴즈</a><span>/</span><span>응시 답안</span></div><div class="admin-page-heading"><div><h2>응시 답안</h2><p class="muted">${row.name} · ${row.email} · ${formatDate(row.created_at)}</p></div><a class="button ghost small" href=${`/admin/lms/courses/${row.course_id}/lessons/${row.lesson_id}/assessment`}>퀴즈로 돌아가기</a></div><section class="panel lms-attempt-summary"><strong>${row.score}%</strong><span class=${`publish-state ${row.passed?'on':'off'}`}>${row.passed?'통과':'미통과'}</span><small>${row.title}</small></section><section class="lms-review-list">${review.map((question,index)=>html`<article class="panel lms-review-question"><div class="panel-heading"><h3>${index+1}. ${question.prompt}</h3><span class=${`publish-state ${question.correct?'on':'off'}`}>${question.correct?'정답':'오답'}</span></div><ul>${question.options.map(option=>html`<li class=${option.isCorrect?'is-correct':''}>${option.text}${question.selectedOptionIds.includes(option.id)?html` <strong>회원 선택</strong>`:''}${option.isCorrect?html` <strong>정답</strong>`:''}</li>`)}</ul>${question.explanation?html`<p class="lms-review-explanation">${question.explanation}</p>`:''}</article>`)}</section>`,'/admin/lms'));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('퀴즈 답안'),html`<div class="admin-breadcrumb"><a href=${`/admin/lms/courses/${row.course_id}/lessons/${row.lesson_id}/assessment`}>${row.course_title} · ${row.lesson_title} 퀴즈</a><span>/</span><span>응시 답안</span></div><div class="admin-page-heading"><div><h2>응시 답안</h2><p class="muted">${row.name} · ${row.email} · ${formatDate(row.created_at)}</p></div><a class="button ghost small" href=${`/admin/lms/courses/${row.course_id}/lessons/${row.lesson_id}/assessment`}>퀴즈로 돌아가기</a></div><section class="panel lms-attempt-summary"><strong>${row.score}%</strong><span class=${`publish-state ${row.passed?'on':'off'}`}>${row.passed?tAdmin('통과'):tAdmin('미통과')}</span><small>${row.title}</small></section><section class="lms-review-list">${review.map((question,index)=>html`<article class="panel lms-review-question"><div class="panel-heading"><h3>${index+1}. ${question.prompt}</h3><span class=${`publish-state ${question.correct?'on':'off'}`}>${question.correct?tAdmin('정답'):tAdmin('오답')}</span></div><ul>${question.options.map(option=>html`<li class=${option.isCorrect?'is-correct':''}>${option.text}${question.selectedOptionIds.includes(option.id)?html` <strong>회원 선택</strong>`:''}${option.isCorrect?html` <strong>정답</strong>`:''}</li>`)}</ul>${question.explanation?html`<p class="lms-review-explanation">${question.explanation}</p>`:''}</article>`)}</section>`,'/admin/lms')));
   });
 }

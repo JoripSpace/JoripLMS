@@ -1,4 +1,5 @@
-import { html } from 'hono/html';
+import { tAdmin, adminHtml as html, formatAdminWon, adminFormatLocale } from '../../admin/locale.ts';
+
 import { periodInput } from '../lms/access.ts';
 
 export type EntryMember={id:string;name:string;email:string};
@@ -22,8 +23,8 @@ export const ENTRY_GRANTS_SQL=`SELECT g.course_id,c.title,g.starts_at,g.expires_
   WHERE g.user_id=? AND g.status='active' AND (g.expires_at IS NULL OR g.expires_at>?) ORDER BY c.title,g.id LIMIT 50`;
 
 const localTime=(value:string)=>LOCAL_TIME.test(value)?Date.parse(value+':00+09:00'):value===''?null:NaN;
-const won=(value:number)=>value.toLocaleString('ko-KR')+'원';
-const kst=(time:number)=>new Intl.DateTimeFormat('ko-KR',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Seoul'}).format(new Date(time));
+const won = formatAdminWon;
+const kst=(time:number)=>new Intl.DateTimeFormat(adminFormatLocale(),{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Seoul'}).format(new Date(time));
 
 export function entryValues(data:Record<string,unknown>):EntryValues{
   const text=(key:keyof EntryValues,max:number)=>typeof data[key]==='string'?String(data[key]).slice(0,max):'';
@@ -48,15 +49,15 @@ export function orderEntryErrors(data:Record<string,unknown>):EntryErrors{
   return errors;
 }
 
-const fieldError=(id:string,message?:string)=>message?html`<small class="order-entry-error" id="${id}">${message}</small>`:'';
-const stepHead=(no:number,id:string,title:string,hint?:string)=>html`<div class="order-entry-step-head"><span class="order-entry-step-no" aria-hidden="true">${no}</span><div><h3 id="${id}">${title}</h3>${hint?html`<p>${hint}</p>`:''}</div></div>`;
+const fieldError=(id:string,message?:string)=>message?html`<small class="order-entry-error" id="${id}">${tAdmin(message)}</small>`:'';
+const stepHead=(no:number,id:string,title:string,hint?:string)=>html`<div class="order-entry-step-head"><span class="order-entry-step-no" aria-hidden="true">${no}</span><div><h3 id="${id}">${tAdmin(title)}</h3>${hint?html`<p>${tAdmin(hint)}</p>`:''}</div></div>`;
 const durationLabel=(p:EntryProduct)=>!p.course_count?'연결된 강좌 없음':p.unlimited_count===p.course_count?'기본 기간 제한 없음':p.min_days===p.max_days&&!p.unlimited_count?`기본 ${p.min_days}일`:'강좌별 기본 기간';
 
 function memberCard(member:EntryMember,grants:EntryGrant[]){
   return html`<div class="order-entry-member" data-member-card><div class="order-entry-member-main"><div><strong data-member-name>${member.name}</strong><span data-member-email>${member.email}</span></div><a class="button secondary small" href="${PATH}" data-member-change>변경</a></div><div class="order-entry-member-grants" data-member-grants>${grantList(grants)}</div></div>`;
 }
 function grantList(grants:EntryGrant[]){
-  return grants.length?html`<p>이용 중인 수강권 ${grants.length}건</p><ul>${grants.map(g=>html`<li data-course-id="${g.course_id}"><span>${g.title}</span><small>${g.expires_at?kst(g.expires_at)+'까지':'기간 제한 없음'}</small></li>`)}</ul>`:html`<p>이용 중인 수강권이 없습니다.</p>`;
+  return grants.length?html`<p>이용 중인 수강권 ${grants.length}건</p><ul>${grants.map(g=>html`<li data-course-id="${g.course_id}"><span>${g.title}</span><small>${g.expires_at?kst(g.expires_at)+tAdmin('까지'):tAdmin('기간 제한 없음')}</small></li>`)}</ul>`:html`<p>이용 중인 수강권이 없습니다.</p>`;
 }
 function memberResults(q:string,members:EntryMember[]){
   if(!q)return '';
@@ -106,7 +107,7 @@ function paymentStep(state:EntryState){
     </div>
     <div class="field order-entry-amount"><label for="order-entry-amount">실제 받은 금액</label>
       <div class="order-entry-input-unit"><input id="order-entry-amount" name="amount" type="number" inputmode="numeric" min="0" max="${MAX_AMOUNT}" step="1" required value="${values.amount}" ${(free)?'readonly':''} aria-describedby="order-entry-amount-hint${errors.amount?' order-entry-amount-error':''}" aria-invalid="${errors.amount?'true':'false'}" data-amount/><span aria-hidden="true">원</span></div>
-      <small id="order-entry-amount-hint" class="muted" data-amount-hint>${free?'무료 제공은 0원으로 기록합니다.':'상품을 선택하면 정가가 채워집니다. 할인했다면 실제 받은 금액으로 고치세요.'}</small>
+      <small id="order-entry-amount-hint" class="muted" data-amount-hint>${free?tAdmin('무료 제공은 0원으로 기록합니다.'):tAdmin('상품을 선택하면 정가가 채워집니다. 할인했다면 실제 받은 금액으로 고치세요.')}</small>
       ${fieldError('order-entry-amount-error',errors.amount)}
     </div>
   </section>`;
@@ -129,7 +130,7 @@ function reasonStep(state:EntryState){
   const {values,errors}=state;
   return html`<section class="panel order-entry-step" aria-labelledby="order-entry-reason-title">
     ${stepHead(5,'order-entry-reason-title','등록 사유','주문 이력과 감사 기록에 남습니다.')}
-    <div class="order-entry-presets" aria-label="자주 쓰는 사유">${REASON_PRESETS.map(text=>html`<button type="button" class="filter-chip" data-reason-preset="${text}">${text}</button>`)}</div>
+    <div class="order-entry-presets" aria-label="자주 쓰는 사유">${REASON_PRESETS.map(text=>html`<button type="button" class="filter-chip" data-reason-preset="${tAdmin(text)}">${tAdmin(text)}</button>`)}</div>
     <label class="order-entry-sr" for="order-entry-reason">등록 사유</label>
     <textarea id="order-entry-reason" name="reason" required minlength="2" maxlength="500" rows="3" placeholder="예: 11/18 계좌이체 입금 확인 (입금자명 홍길동)" aria-invalid="${errors.reason?'true':'false'}"${errors.reason?html` aria-describedby="order-entry-reason-error"`:''}>${values.reason}</textarea>
     ${fieldError('order-entry-reason-error',errors.reason)}
@@ -141,9 +142,9 @@ function summary(state:EntryState){
   return html`<aside class="panel order-entry-summary" aria-labelledby="order-entry-summary-title">
     <h3 id="order-entry-summary-title">등록 요약</h3>
     <dl>
-      <div><dt>회원</dt><dd data-summary="member">${selected?`${selected.name} · ${selected.email}`:'선택 전'}</dd></div>
-      <div><dt>상품</dt><dd data-summary="product">${product?.name??'선택 전'}</dd></div>
-      <div><dt>구분</dt><dd data-summary="type">${free?'무료 제공':'외부 결제 확인'}</dd></div>
+      <div><dt>회원</dt><dd data-summary="member">${selected?`${selected.name} · ${selected.email}`:tAdmin('선택 전')}</dd></div>
+      <div><dt>상품</dt><dd data-summary="product">${product?.name??tAdmin('선택 전')}</dd></div>
+      <div><dt>구분</dt><dd data-summary="type">${free?tAdmin('무료 제공'):tAdmin('외부 결제 확인')}</dd></div>
       <div><dt>금액</dt><dd data-summary="amount">${values.amount===''?'-':won(Number(values.amount)||0)}</dd></div>
       <div><dt>기간</dt><dd data-summary="period">${product?durationLabel(product):'-'}</dd></div>
     </dl>
@@ -155,7 +156,7 @@ function summary(state:EntryState){
 
 export function orderEntryBody(state:EntryState){
   const {errors,selected,requestId}=state,messages=Object.entries(errors).filter(([key])=>key!=='form').length;
-  return html`${errors.form||messages?html`<div class="order-entry-alert" role="alert"><strong>${errors.form??'입력값을 확인하세요.'}</strong>${messages?html`<span>표시된 ${messages}개 항목을 고친 뒤 다시 등록하세요. 입력한 내용은 그대로 남아 있습니다.</span>`:''}</div>`:''}
+  return html`${errors.form||messages?html`<div class="order-entry-alert" role="alert"><strong>${errors.form??tAdmin('입력값을 확인하세요.')}</strong>${messages?html`<span>표시된 ${messages}개 항목을 고친 뒤 다시 등록하세요. 입력한 내용은 그대로 남아 있습니다.</span>`:''}</div>`:''}
   <div class="order-entry" data-order-entry>
     <div class="order-entry-steps">
       ${memberStep(state)}

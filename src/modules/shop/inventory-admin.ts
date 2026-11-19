@@ -1,4 +1,5 @@
-import { html } from 'hono/html';
+import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
+
 import type { Hono } from 'hono';
 import { requireModulePage } from '../../admin/access.ts';
 import { hasPermission } from '../../admin/permissions.ts';
@@ -66,7 +67,7 @@ function inventoryTable(items: InventoryItem[], canAdjust: boolean) {
         <td data-label="판매 가능" class="admin-number"><strong>${available}</strong></td>
         <td data-label="예약" class="admin-number">${item.reserved_quantity}</td>
         <td data-label="총 재고" class="admin-number">${item.stock_quantity}</td>
-        ${canAdjust ? html`<td data-label="관리"><button type="button" class="button ghost small" aria-haspopup="dialog" aria-label="${item.name + ' 재고 조정'}" data-inventory-open="${item.id}" data-product-name="${item.name}" data-available=${available}>재고 조정</button></td>` : ''}
+        ${canAdjust ? html`<td data-label="관리"><button type="button" class="button ghost small" aria-haspopup="dialog" aria-label="${item.name + tAdmin(' 재고 조정')}" data-inventory-open="${item.id}" data-product-name="${item.name}" data-available=${available}>재고 조정</button></td>` : ''}
       </tr>`;
     })}</tbody>
   </table></div>`;
@@ -96,10 +97,10 @@ export function registerInventoryPage(app: Hono<AppEnv>) {
         FROM inventory_movements m JOIN products p ON p.id = m.product_id
         ORDER BY m.created_at DESC, m.id DESC LIMIT 100
       `).all<InventoryMovement>();
-      return c.html(adminLayout('재고 관리', html`
-        ${adminListHeading('재고 관리', '최근 재고 변동 100건의 수량과 사유를 확인합니다.', results.length)}
+      return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('재고 관리'), html`
+        ${adminListHeading(tAdmin('재고 관리'), tAdmin('최근 재고 변동 100건의 수량과 사유를 확인합니다.'), results.length)}
         <section class="panel admin-list-panel">${tabs}${movementTable(results)}</section>
-      `, inventoryPath));
+      `, inventoryPath)));
     }
 
     const search = (c.req.query('q') ?? '').trim().slice(0, 100);
@@ -124,11 +125,11 @@ export function registerInventoryPage(app: Hono<AppEnv>) {
     `).bind(...bindings, pageSize, (page - 1) * pageSize).all<InventoryItem>();
     const canAdjust = hasPermission(c.get('adminActor').role, 'shop.manage');
     const filtered = Boolean(search || stock);
-    return c.html(adminLayout('재고 관리', html`
-      ${adminListHeading('재고 관리', '배송 상품의 판매 가능 수량과 주문에 예약된 수량을 확인합니다.', total)}
+    return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('재고 관리'), html`
+      ${adminListHeading(tAdmin('재고 관리'), tAdmin('배송 상품의 판매 가능 수량과 주문에 예약된 수량을 확인합니다.'), total)}
       <section class="panel admin-list-panel">
         ${tabs}
-        ${adminListFilters(inventoryPath, adminSearchField('inventory-search', search, '상품명 또는 SKU', '재고 상품 검색'), html`
+        ${adminListFilters(inventoryPath, adminSearchField('inventory-search', search, tAdmin('상품명 또는 SKU'), tAdmin('재고 상품 검색')), html`
           <select name="stock" aria-label="재고 상태">
             <option value="">전체 재고 상태</option>
             <option value="out"${stock === 'out' ? html` selected` : ''}>품절</option>
@@ -136,12 +137,12 @@ export function registerInventoryPage(app: Hono<AppEnv>) {
             <option value="attention"${stock === 'attention' ? html` selected` : ''}>품절 및 재고 부족</option>
           </select>`, filtered ? inventoryPath : '')}
         ${results.length ? inventoryTable(results, canAdjust) : html`<div class="empty admin-empty">
-          <strong>${filtered ? '조건에 맞는 배송 상품이 없습니다.' : '등록된 배송 상품이 없습니다.'}</strong>
+          <strong>${filtered ? tAdmin('조건에 맞는 배송 상품이 없습니다.') : tAdmin('등록된 배송 상품이 없습니다.')}</strong>
           ${filtered ? html`<a class="button ghost small" href=${inventoryPath}>필터 초기화</a>` : html`<a class="button small" href="/admin/shop/products/new?type=physical">배송 상품 등록</a>`}
         </div>`}
         ${pagination(inventoryPath, { page, total, pageSize, q: search, stock })}
       </section>
       ${canAdjust && results.length ? adjustmentDialog() : ''}
-    `, inventoryPath));
+    `, inventoryPath)));
   });
 }

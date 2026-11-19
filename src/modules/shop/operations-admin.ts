@@ -1,3 +1,4 @@
+import { withAdminLocale, tAdmin } from '../../admin/locale.ts';
 import { Hono } from 'hono';
 import { auditFor } from '../../admin/audit.ts';
 import { requireApiPermission, requireModulePage, requirePagePermission } from '../../admin/access.ts';
@@ -105,12 +106,12 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
       readShopSettings(c.env.DB),
       listCheckoutPaymentMethods(c.env),
     ]);
-    return c.html(shopDashboardPage({
+    return c.html(withAdminLocale(c.get('adminLocale'), () => shopDashboardPage({
       todayOrders: Number(metrics?.todayOrders || 0), todaySales: Number(metrics?.todaySales || 0),
       pendingPayments: Number(metrics?.pendingPayments || 0), preparing: Number(metrics?.preparing || 0),
       refundRequests: Number(metrics?.refundRequests || 0), serviceRequests: Number(metrics?.serviceRequests || 0), lowStock: Number(metrics?.lowStock || 0),
       failedPayments: Number(metrics?.failedPayments || 0), rejectedWebhooks: Number(metrics?.rejectedWebhooks || 0),
-    }, settings, paymentMethods.length > 0));
+    }, settings, paymentMethods.length > 0)));
   });
 
   app.get('/admin/shop/payments', async (c) => {
@@ -127,7 +128,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     try {
       nicepayCredentials = await decryptNicePayCredentials(nicepayConfig?.credentials_cipher, c.env.DATA_ENCRYPTION_KEY);
     } catch { /* The form will show the keys as missing and allow re-entry. */ }
-    return c.html(paymentsPage(settings, {
+    return c.html(withAdminLocale(c.get('adminLocale'), () => paymentsPage(settings, {
       webhook: Boolean(c.env.PAYMENT_WEBHOOK_SECRET),
       tossTest: Boolean(c.env.TOSS_PAYMENTS_TEST_SECRET_KEY),
       tossLive: Boolean(c.env.TOSS_PAYMENTS_LIVE_SECRET_KEY),
@@ -135,7 +136,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
       nicepayLive: Boolean(nicepayCredentials.live?.secretKey),
       nicepayTestClientId: nicepayCredentials.test?.clientId,
       nicepayLiveClientId: nicepayCredentials.live?.clientId,
-    }, configs.results, events.results,state==='saved'?'결제 연결 설정을 저장했습니다.':state==='secret'?'선택한 환경의 Secret Key를 입력해 주세요.':state==='key'?'선택한 환경의 NICEPAY Client ID 형식을 확인해 주세요.':'',c.req.url));
+    }, configs.results, events.results,state==='saved'?'결제 연결 설정을 저장했습니다.':state==='secret'?'선택한 환경의 Secret Key를 입력해 주세요.':state==='key'?'선택한 환경의 NICEPAY Client ID 형식을 확인해 주세요.':'',c.req.url)));
   });
 
   app.post('/admin/shop/payments/webhook/config',async c=>{
@@ -233,7 +234,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     ]);
     const status = c.req.query('status');
     const message = status === 'created' ? '옵션을 추가했습니다.' : status === 'archived' ? '옵션을 보관했습니다.' : status === 'stock' ? '옵션 재고 합계는 상품 총 재고를 넘을 수 없습니다.' : '';
-    return c.html(variantsPage(products.results, variants.results, message));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => variantsPage(products.results, variants.results, message)));
   });
 
   app.post('/admin/shop/variants', async (c) => {
@@ -281,7 +282,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     if (denied) return denied;
     const {results}=await c.env.DB.prepare(`SELECT m.id,m.zone_id,z.name zone_name,z.postal_patterns_json,m.method_type,m.name,m.fee_amount,m.free_over_amount,m.enabled FROM shipping_methods m JOIN shipping_zones z ON z.id=m.zone_id ORDER BY z.sort_order,m.sort_order,m.created_at`).all<ShippingMethodRow>();
     const status=c.req.query('status');
-    return c.html(shippingPage(results,status==='created'?'배송 방법을 추가했습니다.':status==='disabled'?'배송 방법을 중지했습니다.':''));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => shippingPage(results,status==='created'?'배송 방법을 추가했습니다.':status==='disabled'?'배송 방법을 중지했습니다.':'')));
   });
 
   app.post('/admin/shop/shipping',async c=>{
@@ -323,7 +324,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
         GROUP BY r.id ORDER BY CASE WHEN r.status IN ('requested','approved','collecting','received') THEN 0 ELSE 1 END,r.created_at DESC LIMIT 500`).all<ReturnRequestRow>(),
     ]);
     const state=c.req.query('status');
-    return c.html(returnsPage(orders.results,orderItems.results,requests.results,state==='created'?'요청을 등록했습니다.':state==='updated'?'처리 상태를 변경했습니다.':''));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => returnsPage(orders.results,orderItems.results,requests.results,state==='created'?'요청을 등록했습니다.':state==='updated'?'처리 상태를 변경했습니다.':'')));
   });
 
   app.post('/admin/shop/returns',async c=>{
@@ -395,7 +396,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     const [settings,rates,evidenceRows]=await Promise.all([readShopSettings(c.env.DB),c.env.DB.prepare(`SELECT r.id,c.name class_name,c.code,r.rate_basis_points,r.prices_include_tax,r.shipping_taxable,r.enabled FROM tax_rates r JOIN tax_classes c ON c.id=r.tax_class_id ORDER BY r.priority,r.created_at`).all<TaxRateRow>(),c.env.DB.prepare(`SELECT e.id,e.order_id,o.order_number,e.request_type,e.status,e.request_cipher,e.issued_reference,e.created_at FROM order_evidence_requests e JOIN orders o ON o.id=e.order_id ORDER BY e.created_at DESC LIMIT 500`).all<{id:string;order_id:string;order_number:string;request_type:string;status:string;request_cipher:string;issued_reference:string|null;created_at:number}>()]);
     const evidence:EvidenceRequestRow[]=[];for(const row of evidenceRows.results){try{const request=await decryptJson<{identifier?:string;email?:string}>(row.request_cipher,c.env.DATA_ENCRYPTION_KEY);evidence.push({...row,identifier:request.identifier??'',email:request.email??''});}catch{evidence.push({...row,identifier:'복호화 오류',email:''});}}
     const state=c.req.query('status');
-    return c.html(taxesPage(settings,rates.results,evidence,state==='created'?'세율을 추가했습니다.':state==='evidence'?'증빙 상태를 변경했습니다.':''));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => taxesPage(settings,rates.results,evidence,state==='created'?'세율을 추가했습니다.':state==='evidence'?'증빙 상태를 변경했습니다.':'')));
   });
 
   app.post('/admin/shop/taxes',async c=>{
@@ -429,7 +430,8 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
   app.get('/admin/shop/settings', async (c) => {
     const denied = await requireModulePage(c, 'shop') || await requirePagePermission(c, 'shop.settings.manage');
     if (denied) return denied;
-    return c.html(shopSettingsPage(await readShopSettings(c.env.DB)));
+    const shopSettings = await readShopSettings(c.env.DB);
+    return c.html(withAdminLocale(c.get('adminLocale'), () => shopSettingsPage(shopSettings)));
   });
 }
 

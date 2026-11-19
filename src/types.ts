@@ -1,4 +1,5 @@
 import type { AdminRole } from './admin/permissions.ts';
+import type { AdminLocale } from './admin/locale.ts';
 
 export type AdminActor = {
   username: string;
@@ -30,6 +31,7 @@ export type AppEnv = {
   };
   Variables: {
     adminSessionHash: string;
+    adminLocale: AdminLocale;
     adminActor: AdminActor;
     userActor: UserActor;
     enabledModuleIds: ReadonlySet<string>;

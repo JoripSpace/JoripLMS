@@ -1,8 +1,9 @@
+import { tAdmin, adminHtml as html, withAdminLocale, formatAdminWon } from '../../admin/locale.ts';
 import { registerInventoryPage } from './inventory-admin.ts';
 import { attachDigitalUpload, digitalFilePanel, digitalUpload, registerDigitalAdminPages } from './digital.ts';
 import { registerCommerceAdminPages, registerCommerceAdminApi } from './commerce-admin.ts';
 import { Hono, type Context } from "hono";
-import { html } from "hono/html";
+
 import { bodyLimit } from 'hono/body-limit';
 import { productCreatePage } from './product-create.ts';
 import { adminProductKinds, courseCatalogCreateHref, courseCatalogEditorHref, freeCourseCatalogCreateHref, productCatalogHref, productRegistrationHref } from '../../admin/modules.ts';
@@ -148,13 +149,12 @@ const productStatusLabels = {
   active: "판매 중",
   archived: "보관",
 } as const;
-const won = (value: number) =>
-  `${new Intl.NumberFormat("ko-KR").format(value)}원`;
+const won = formatAdminWon;
 
 function productCreateDrawer(open: boolean) {
   return adminDrawer(
     "product-create",
-    "상품 등록",
+    tAdmin("상품 등록"),
     html`<form data-product-form data-id="">
       <p class="drawer-form-note">
         배송 상품과 디지털 콘텐츠를 등록합니다. VOD 강좌는 강좌 관리에서 영상과 판매 조건을 함께 등록하세요.
@@ -185,7 +185,7 @@ function productCreateDrawer(open: boolean) {
               html`<option
                 value="${value}"${value === "draft" ? html` selected` : ""}
               >
-                ${label}
+                ${tAdmin(label)}
               </option>`,
           )}
         </select>
@@ -270,8 +270,8 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
     ['stock','재고',[['out','품절'],['low','재고 부족']]],
   ] as const;
   const select = (key: string, label: string, items: readonly (readonly string[])[]) => html`
-    <select name="${key}" aria-label="${label}"><option value="">${label} · ${key==='sort'?'목록 순서':'전체'}</option>
-      ${items.map(([value,name])=>html`<option value="${value}"${value===queries[key]?html` selected`:''}>${name}</option>`)}
+    <select name="${key}" aria-label="${tAdmin(label)}"><option value="">${tAdmin(label)} · ${key==='sort'?tAdmin('목록 순서'):tAdmin('전체')}</option>
+      ${items.map(([value,name])=>html`<option value="${value}"${value===queries[key]?html` selected`:''}>${key === 'category' ? name : tAdmin(name)}</option>`)}
     </select>`;
   const selected = Object.entries(queries).filter(([key,value])=>value && key !== 'type');
   const resetHref = filters.catalogType ? productCatalogHref(filters.catalogType) : '/admin/shop';
@@ -280,7 +280,7 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
       ${filters.catalogType ? html`<input type="hidden" name="type" value="${filters.catalogType}"/>` : ''}
       ${queries.product?html`<input type="hidden" name="product" value="${queries.product}"/>`:''}
       <div class="catalog-filter-row">
-        ${adminSearchControls(adminSearchField('catalog-search',queries.q??'','상품명, SKU 또는 주소','상품 검색'))}
+        ${adminSearchControls(adminSearchField('catalog-search',queries.q??'',tAdmin('상품명, SKU 또는 주소'),tAdmin('상품 검색')))}
         ${choices.slice(filters.catalogType ? 1 : 0,4).map(([key,label,items])=>select(key,label,items))}
       </div>
       ${showPriceRange || reorder ? html`<div class="catalog-filter-row">
@@ -324,11 +324,11 @@ function orderListAction(item: OrderRow, href: string) {
   if (item.workflow_status === 'preparing' || item.workflow_status === 'ready_to_ship') {
     return html`<a class="table-action" href=${href + '#order-fulfillment'}>운송장 등록</a>`;
   }
-  const action = item.workflow_status === 'paid' ? { status: 'preparing', label: '상품 준비 시작' }
-    : item.workflow_status === 'shipped' ? { status: 'completed', label: '배송 완료' } : null;
+  const action = item.workflow_status === 'paid' ? { status: 'preparing', label: tAdmin('상품 준비 시작') }
+    : item.workflow_status === 'shipped' ? { status: 'completed', label: tAdmin('배송 완료') } : null;
   return action ? html`<form data-order-transition data-id="${item.id}">
     <input type="hidden" name="status" value=${action.status} />
-    <button class="table-action" type="submit" aria-label="${item.order_number + ' ' + action.label}">${action.label}</button>
+    <button class="table-action" type="submit" aria-label="${item.order_number + ' ' + tAdmin(action.label)}">${tAdmin(action.label)}</button>
   </form>` : '';
 }
 
@@ -350,7 +350,7 @@ export function orderGroupFilterTabs(filters: ShopFilters) {
       if (filters.search) query.set("q", filters.search);
       if (filters.from) query.set("from", filters.from);
       if (filters.to) query.set("to", filters.to);
-      return html`<a class="${`filter-chip ${(filters.status ?? "") === tab.status ? "active" : ""}`}" href="${`/admin/shop/orders?${query.toString()}`}">${tab.label}</a>`;
+      return html`<a class="${`filter-chip ${(filters.status ?? "") === tab.status ? "active" : ""}`}" href="${`/admin/shop/orders?${query.toString()}`}">${tAdmin(tab.label)}</a>`;
     })}
   </nav>`;
 }
@@ -372,7 +372,7 @@ export function shopPage(
   const showStock = showType || filters.catalogType === 'physical';
   const catalogListUrl = filters.catalogType ? '/admin/shop?type=' + filters.catalogType : '/admin/shop';
   const productCreateUrl = filters.catalogType ? productRegistrationHref(filters.catalogType) : '';
-  const listTitle = filters.catalogType ? catalogTypes[filters.catalogType] + ' 목록' : '상품 목록';
+  const listTitle = filters.catalogType ? tAdmin(catalogTypes[filters.catalogType]) + ' ' + tAdmin('목록') : tAdmin('상품 목록');
   const exportQuery = new URLSearchParams({
     q: filters.search ?? "",
     status: filters.status ?? "",
@@ -384,14 +384,14 @@ export function shopPage(
   const statusOptions = filters.group
     ? orderStatusGroups[filters.group]
     : [];
-  const orderFilters = adminListFilters('/admin/shop/orders', adminSearchField('shop-order-search', filters.search ?? '', '상품명, 주문번호 또는 구매자 이메일', '주문 검색'), html`
+  const orderFilters = adminListFilters('/admin/shop/orders', adminSearchField('shop-order-search', filters.search ?? '', tAdmin('상품명, 주문번호 또는 구매자 이메일'), tAdmin('주문 검색')), html`
     ${filters.group ? html`<input type="hidden" name="group" value=${filters.group} />` : ""}
     <select name="status" aria-label="주문 상태">
-      <option value="">${filters.group ? "묶음 전체" : "전체 상태"}</option>
+      <option value="">${filters.group ? tAdmin("묶음 전체") : tAdmin("전체 상태")}</option>
       ${filters.group
-        ? statusOptions.map((value) => html`<option value="${value}"${filters.status === value ? html` selected` : ""}>${orderStatusLabels[value]}</option>`)
+        ? statusOptions.map((value) => html`<option value="${value}"${filters.status === value ? html` selected` : ""}>${tAdmin(orderStatusLabels[value])}</option>`)
         : html`<option value="preparing,ready_to_ship"${filters.status === "preparing,ready_to_ship" ? html` selected` : ""}>배송 전</option>
-          ${Object.entries(orderStatusLabels).map(([value, label]) => html`<option value="${value}"${filters.status === value ? html` selected` : ''}>${label}</option>`)}`}
+          ${Object.entries(orderStatusLabels).map(([value, label]) => html`<option value="${value}"${filters.status === value ? html` selected` : ''}>${tAdmin(label)}</option>`)}`}
     </select>
     <div class="order-date-range"><label class="date-filter">시작일<input name="from" type="date" value="${filters.from ?? ''}"/></label>
     <label class="date-filter">종료일<input name="to" type="date" value="${filters.to ?? ''}"/></label></div>
@@ -423,21 +423,21 @@ export function shopPage(
                       ><small>/${item.slug}${item.sku ? html` <span class="admin-catalog-sku">SKU ${item.sku}</span>` : ''}</small></a
                     >
                   </div></td>
-                  ${showType ? html`<td data-label="유형">${catalogTypes[item.catalog_type ?? 'physical'] ?? '상품'}</td>` : ''}
-                  <td class="admin-number" data-label="판매가">${item.course_only?(item.course_access_type==='free'?'무료':'미설정'):won(item.price)}</td>
+                  ${showType ? html`<td data-label="유형">${catalogTypes[item.catalog_type ?? 'physical'] ?? tAdmin('상품')}</td>` : ''}
+                  <td class="admin-number" data-label="판매가">${item.course_only?(item.course_access_type==='free'?tAdmin('무료'):tAdmin('미설정')):won(item.price)}</td>
                   ${showStock ? html`<td class="admin-number" data-label="재고">${item.catalog_type === 'physical' || !item.catalog_type ? `${item.stock_quantity-item.reserved_quantity} / ${item.stock_quantity}` : '—'}</td>` : ''}
                   <td data-label="상태">
                     <span
                       class="${`publish-state ${item.status === "active" ? "on" : item.status === "draft" ? "pending" : "off"}`}"
-                      >${item.course_only?(item.status==='active'?(item.course_access_type==='free'?'무료 공개':'판매 설정 전'):item.status==='draft'?'준비 중':'보관'):productStatusLabels[item.status]}</span
+                      >${item.course_only?(item.status==='active'?(item.course_access_type==='free'?tAdmin('무료 공개'):tAdmin('판매 설정 전')):item.status==='draft'?tAdmin('준비 중'):tAdmin('보관')):productStatusLabels[item.status]}</span
                     >
                   </td>
                   <td data-label="수정일">${formatDate(item.updated_at)}</td>
                   <td data-label="동작">
                     <div class="table-row-actions">
-                      <a class="table-action" href=${productEditHref(item)} aria-label="${item.name + ' 편집'}">편집</a>
-                      ${item.course_only && filters.canManageCourses ? html`<button class="table-action danger" type="button" data-course-delete data-id=${item.id} data-title="${item.name}" data-lessons=${item.lesson_count ?? 0} aria-label="${item.name + ' 삭제'}">삭제</button>` : ''}
-                      ${!item.course_only && filters.canManageShop && item.status !== 'archived' ? html`<button class="table-action" type="button" data-product-archive data-id=${item.id} data-title="${item.name}" aria-label="${item.name + ' 보관'}">보관</button>` : ''}
+                      <a class="table-action" href=${productEditHref(item)} aria-label="${item.name + tAdmin(' 편집')}">편집</a>
+                      ${item.course_only && filters.canManageCourses ? html`<button class="table-action danger" type="button" data-course-delete data-id=${item.id} data-title="${item.name}" data-lessons=${item.lesson_count ?? 0} aria-label="${item.name + tAdmin(' 삭제')}">삭제</button>` : ''}
+                      ${!item.course_only && filters.canManageShop && item.status !== 'archived' ? html`<button class="table-action" type="button" data-product-archive data-id=${item.id} data-title="${item.name}" aria-label="${item.name + tAdmin(' 보관')}">보관</button>` : ''}
                     </div>
                   </td>
                 </tr>`,
@@ -446,7 +446,7 @@ export function shopPage(
         </table>
       </div>`
     : html`<div class="empty admin-empty">
-        <strong>${narrowedCatalog || filters.catalogType ? '조건에 맞는 상품이 없습니다.' : '등록된 상품이 없습니다.'}</strong>
+        <strong>${narrowedCatalog || filters.catalogType ? tAdmin('조건에 맞는 상품이 없습니다.') : tAdmin('등록된 상품이 없습니다.')}</strong>
         ${narrowedCatalog || filters.catalogType ? html`<p>필터를 초기화하거나 다른 조건으로 검색하세요.</p>` : ''}
       </div>`;
   const orderBulk = html`<form
@@ -475,7 +475,7 @@ export function shopPage(
             const remaining = item.item_count - items.length;
             const status = orderListStatus(item);
             return html`<tr>
-              ${filters.canFulfillOrders ? html`<td data-label="선택"><input class="admin-row-check" type="checkbox" value="${item.id}" data-admin-row-select aria-label="${item.order_number + ' 선택'}" /></td>` : ''}
+              ${filters.canFulfillOrders ? html`<td data-label="선택"><input class="admin-row-check" type="checkbox" value="${item.id}" data-admin-row-select aria-label="${item.order_number + tAdmin(' 선택')}" /></td>` : ''}
               <td data-label="주문 상품" class="admin-title-cell">
                 <a class="table-title" href="${href}">
                   ${items.length ? items.map(product => html`<strong>${product.product_name} <span class="muted">× ${product.quantity}</span></strong>`)
@@ -484,10 +484,10 @@ export function shopPage(
                   <small class="order-list-number">${item.order_number}</small>
                 </a>
               </td>
-              <td data-label="구매자">${item.user_email ?? "탈퇴 회원"}</td>
+              <td data-label="구매자">${item.user_email ?? tAdmin("탈퇴 회원")}</td>
               <td data-label="주문 상태">
                 <div class="order-list-state">
-                  <span class="publish-state ${status.tone}">${status.label}</span>
+                  <span class="publish-state ${status.tone}">${tAdmin(status.label)}</span>
                   ${filters.canFulfillOrders ? orderListAction(item, href) : ''}
                 </div>
               </td>
@@ -502,13 +502,13 @@ export function shopPage(
         <p>조건을 초기화하거나 다른 기간을 선택해 주세요.</p>
       </div>`;
   return adminLayout(
-    selected === "orders" ? "주문 관리" : listTitle,
+    selected === "orders" ? tAdmin("주문 관리") : listTitle,
     html`${adminListHeading(
-        selected === "orders" ? "주문 관리" : listTitle,
-        selected === "orders" ? "상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다." : "판매 상품을 찾고 가격, 판매 상태와 재고를 확인합니다.",
+        selected === "orders" ? tAdmin("주문 관리") : listTitle,
+        selected === "orders" ? tAdmin("상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다.") : tAdmin("판매 상품을 찾고 가격, 판매 상태와 재고를 확인합니다."),
         total,
         selected === "products"
-          ? html`${productCreateUrl && filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? '유료 VOD 등록' : '상품 등록'}</a>` : ''}
+          ? html`${productCreateUrl && filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? tAdmin('유료 VOD 등록') : tAdmin('상품 등록')}</a>` : ''}
               ${filters.catalogType === 'vod' && filters.canManageCourses ? html`<a class="button ghost" href="${freeCourseCatalogCreateHref}">무료 강좌 등록</a>` : ''}`
           : html`<a class="button" href="/admin/shop/orders/new">주문 추가</a>`,
       )}
@@ -552,22 +552,22 @@ export function productEditorPage(
   const catalogHref = vod ? productCatalogHref('vod') : '/admin/shop';
   const formId = "product-editor-form";
   return adminLayout(
-    editing ? "상품 편집" : "상품 등록",
+    editing ? tAdmin("상품 편집") : tAdmin("상품 등록"),
     html`<div class="admin-breadcrumb">
-        <a href=${catalogHref}>${vod ? "VOD 강좌 목록" : "상품"}</a><span>/</span
-        ><span>${editing ? item?.name : "새 상품"}</span>
+        <a href=${catalogHref}>${vod ? tAdmin("VOD 강좌 목록") : tAdmin("상품")}</a><span>/</span
+        ><span>${editing ? item?.name : tAdmin("새 상품")}</span>
       </div>
       <div class="admin-editor-heading">
         <div>
-          <h2>${editing ? "상품 편집" : "새 상품 등록"}</h2>
+          <h2>${editing ? tAdmin("상품 편집") : tAdmin("새 상품 등록")}</h2>
           <p class="muted">
-            ${vod ? '이 수강 상품의 판매가와 판매 상태를 관리합니다.' : productType==='digital'?'디지털 파일은 재고 제한 없이 판매합니다. 저장 후 아래에서 다운로드 파일을 연결하세요.':'가격은 원 단위 정수로, 재고는 실제 판매 가능 수량으로 입력합니다.'}
+            ${vod ? tAdmin('이 수강 상품의 판매가와 판매 상태를 관리합니다.') : productType==='digital'?tAdmin('디지털 파일은 재고 제한 없이 판매합니다. 저장 후 아래에서 다운로드 파일을 연결하세요.'):tAdmin('가격은 원 단위 정수로, 재고는 실제 판매 가능 수량으로 입력합니다.')}
           </p>
         </div>
         <div class="admin-editor-heading-actions">
           <a class="button ghost small" href=${catalogHref}>목록으로</a
           ><button class="button" type="submit" form="${formId}">
-            ${editing ? "변경사항 저장" : "상품 등록"}
+            ${editing ? tAdmin("변경사항 저장") : tAdmin("상품 등록")}
           </button>
         </div>
       </div>
@@ -609,7 +609,7 @@ ${item?.description ?? ""}</textarea
                 >
               </div>
               <section class="panel product-fulfillment-panel">
-                <div class="panel-heading"><h3>${productType==='physical'?'판매·배송 정보':'판매 정보'}</h3></div>
+                <div class="panel-heading"><h3>${productType==='physical'?tAdmin('판매·배송 정보'):tAdmin('판매 정보')}</h3></div>
                 <div class="field-grid">
                   <div class="field">
                     ${vod ? html`<label for="vod-product-kind">상품 유형</label><input id="vod-product-kind" value="VOD 수강 상품" readonly /><input type="hidden" name="product_type" value="digital" />` : html`
@@ -780,7 +780,7 @@ ${item?.seo_description ?? ""}</textarea
                             ? html` selected`
                             : ""}
                         >
-                          ${label}
+                          ${tAdmin(label)}
                         </option>`,
                     )}
                   </select>
@@ -950,7 +950,7 @@ function orderDetailPage(
     item.payment_status === "requested" &&
     item.workflow_status === "pending_payment";
   return adminLayout(
-    "주문 상세",
+    tAdmin("주문 상세"),
     html`<div class="admin-breadcrumb">
         <a href="/admin/shop?view=orders">주문</a><span>/</span
         ><span>${item.order_number}</span>
@@ -962,7 +962,7 @@ function orderDetailPage(
         </div>
         <span
           class="${`publish-state ${["paid", "preparing", "shipped", "completed"].includes(item.workflow_status) ? "on" : "off"}`}"
-          >${orderStatusLabels[item.workflow_status]}</span
+          >${tAdmin(orderStatusLabels[item.workflow_status])}</span
         >
       </div>
       <div class="inquiry-detail">
@@ -994,7 +994,7 @@ function orderDetailPage(
               <div>
                 <dt>배송비</dt>
                 <dd>
-                  ${item.shipping_amount ? won(item.shipping_amount) : "무료"}
+                  ${item.shipping_amount ? won(item.shipping_amount) : tAdmin("무료")}
                 </dd>
               </div>
               ${item.discount_amount
@@ -1010,7 +1010,7 @@ function orderDetailPage(
               <div>
                 <dt>결제</dt>
                 <dd>
-                  ${item.admin_entry_type?html`관리자 등록 · ${item.admin_entry_type==='complimentary'?'무료 제공':'외부 결제 확인'}`:html`${paymentProviderLabel(item.provider)} · ${paymentStatusLabel(item.provider, item.payment_status, item.refund_pending_amount)} · ${item.provider_payment_id??'-'}`}
+                  ${item.admin_entry_type?html`관리자 등록 · ${item.admin_entry_type==='complimentary'?tAdmin('무료 제공'):tAdmin('외부 결제 확인')}`:html`${tAdmin(paymentProviderLabel(item.provider))} · ${tAdmin(paymentStatusLabel(item.provider, item.payment_status, item.refund_pending_amount))} · ${item.provider_payment_id??'-'}`}
                 </dd>
               </div>
               <div>
@@ -1023,11 +1023,11 @@ function orderDetailPage(
             </dl>
           </section>
           <section class="panel">
-            <div class="panel-heading"><h3>${needsShipping?'구매자·배송지':'구매 회원'}</h3></div>${item.admin_entry_type?html`<p class="notice">${item.admin_actor} · ${item.admin_reason}</p>`:''}
+            <div class="panel-heading"><h3>${needsShipping?tAdmin('구매자·배송지'):tAdmin('구매 회원')}</h3></div>${item.admin_entry_type?html`<p class="notice">${item.admin_actor} · ${item.admin_reason}</p>`:''}
             <dl class="contact-list">
               <div>
                 <dt>회원</dt>
-                <dd>${item.user_email ?? "비회원"}</dd>
+                <dd>${item.user_email ?? tAdmin("비회원")}</dd>
               </div>
               <div>
                 <dt>받는 분</dt>
@@ -1049,7 +1049,7 @@ function orderDetailPage(
                 <dd>
                   ${item.tracking_number
                     ? `${item.carrier} ${item.tracking_number}`
-                    : needsShipping?"미등록":"배송 없음"}
+                    : needsShipping?tAdmin("미등록"):tAdmin("배송 없음")}
                 </dd>
               </div>
             </dl>
@@ -1080,8 +1080,8 @@ function orderDetailPage(
                       html`<div>
                         <strong
                           >${note.visibility === "internal"
-                            ? "관리자 전용"
-                            : "고객 공개"}</strong
+                            ? tAdmin("관리자 전용")
+                            : tAdmin("고객 공개")}</strong
                         ><span>${note.body}</span
                         ><small
                           >${note.author_id} ·
@@ -1128,7 +1128,7 @@ function orderDetailPage(
               </section>`
             : ""}
           <section class="panel" id="order-fulfillment">
-            <div class="panel-heading"><h3>${needsShipping?'배송 처리':'수강 권한'}</h3></div>
+            <div class="panel-heading"><h3>${needsShipping?tAdmin('배송 처리'):tAdmin('수강 권한')}</h3></div>
             ${canPrepare
               ? html`<form data-order-transition data-id="${item.id}">
                   <input type="hidden" name="status" value="preparing" /><button
@@ -1177,7 +1177,7 @@ function orderDetailPage(
                 </form>`
               : ""}${!canPrepare && !canShip && !canComplete && !canCancel
               ? html`<p class="muted">
-                  ${needsShipping?'현재 단계에서 처리할 배송 작업이 없습니다.':'배송이 없는 상품입니다. 결제 후 지급된 수강권과 기간을 확인하세요.'}${!needsShipping&&item.user_id?html`<a class="button ghost" href=${`/admin/lms/access?userId=${item.user_id}`}>수강 권한 관리</a>`:''}
+                  ${needsShipping?tAdmin('현재 단계에서 처리할 배송 작업이 없습니다.'):tAdmin('배송이 없는 상품입니다. 결제 후 지급된 수강권과 기간을 확인하세요.')}${!needsShipping&&item.user_id?html`<a class="button ghost" href=${`/admin/lms/access?userId=${item.user_id}`}>수강 권한 관리</a>`:''}
                 </p>`
               : ""}
           </section>
@@ -1204,7 +1204,7 @@ function orderDetailPage(
                       >사유${["shipped", "completed"].includes(
                         item.workflow_status,
                       )
-                        ? "·반품 확인"
+                        ? tAdmin("·반품 확인")
                         : ""}</label
                     ><textarea
                       name="reason"
@@ -1240,10 +1240,10 @@ function orderDetailPage(
 
 function categoriesPage(items: CategoryRow[]) {
   return adminLayout(
-    "상품 카테고리",
+    tAdmin("상품 카테고리"),
     html`${adminListHeading(
-        "상품 카테고리",
-        "상품을 분류하고 공개 여부와 정렬 순서를 관리합니다.",
+        tAdmin("상품 카테고리"),
+        tAdmin("상품을 분류하고 공개 여부와 정렬 순서를 관리합니다."),
         items.length,
       )}
       <section class="panel editor-panel">
@@ -1300,7 +1300,7 @@ function categoriesPage(items: CategoryRow[]) {
                         </td>
                         <td data-label="슬러그">${item.slug}</td>
                         <td data-label="상품" class="admin-number">${item.product_count ?? 0}</td>
-                        <td data-label="상태">${item.enabled ? "사용" : "숨김"}</td>
+                        <td data-label="상태">${item.enabled ? tAdmin("사용") : tAdmin("숨김")}</td>
                         <td data-label="정렬" class="admin-number">${item.sort_order}</td>
                       </tr>`,
                   )}
@@ -1332,10 +1332,10 @@ function refundsPage(
   filter = "",
 ) {
   return adminLayout(
-    "취소·환불",
+    tAdmin("취소·환불"),
     html`${adminListHeading(
-        "취소·환불",
-        "PG 환불 결과와 무통장 환불 처리를 확인합니다. 무통장 환불은 실제 계좌 반환 후 완료로 표시하세요.",
+        tAdmin("취소·환불"),
+        tAdmin("PG 환불 결과와 무통장 환불 처리를 확인합니다. 무통장 환불은 실제 계좌 반환 후 완료로 표시하세요."),
         items.length,
       )}
       <section class="panel admin-list-panel">
@@ -1369,7 +1369,7 @@ function refundsPage(
                           >
                         </td>
                         <td data-label="금액">${won(item.amount)}</td>
-                        <td data-label="결제수단·상태">${paymentProviderLabel(item.provider)}<small>${refundStatusLabels[item.status] ?? item.status}</small></td>
+                        <td data-label="결제수단·상태">${tAdmin(paymentProviderLabel(item.provider))}<small>${tAdmin(refundStatusLabels[item.status] ?? item.status)}</small></td>
                         <td data-label="사유">${item.reason}</td>
                         <td data-label="요청일">
                           ${formatDate(item.created_at)}
@@ -1412,7 +1412,7 @@ function refundsPage(
 
 function shopSettingsPage(settings: ShopSettings) {
   return adminLayout(
-    "쇼핑몰 설정",
+    tAdmin("쇼핑몰 설정"),
     html`<div class="admin-page-heading">
         <div>
           <h2>쇼핑몰 설정</h2>
@@ -1554,7 +1554,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
           .first<{ count: number }>(),
       ]);
       return c.html(
-        shopPage(
+        withAdminLocale(c.get('adminLocale'), () => shopPage(
           [],
           items.results,
           view,
@@ -1563,7 +1563,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
           pageSize,
           false,
           { search, status, group, from, to, canFulfillOrders: hasPermission(c.get("adminActor").role, "orders.fulfill") },
-        ),
+        )),
       );
     }
     const learningEnabled=c.get('enabledModuleIds')?.has('lms')??false;
@@ -1605,11 +1605,11 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       c.env.DB.prepare('SELECT id,name FROM product_categories ORDER BY sort_order,name,id').all<{id:string;name:string}>(),
     ]);
     const { role } = c.get('adminActor');
-    return c.html(shopPage(items.results,[],view,page,Number(count?.count??0),pageSize,c.req.query('drawer')==='add',{
+    return c.html(withAdminLocale(c.get('adminLocale'), () => shopPage(items.results,[],view,page,Number(count?.count??0),pageSize,c.req.query('drawer')==='add',{
       catalogType, search, learningEnabled, catalogQuery, categories:categories.results, created:c.req.query('created')==='1',
       canManageShop: hasPermission(role, 'shop.manage'),
       canManageCourses: hasPermission(role, 'lms.manage'),
-    }));
+    })));
   };
   app.get("/admin/shop", (c) => renderShopList(c));
   app.get("/admin/shop/orders", (c) => renderShopList(c, "orders"));
@@ -1624,7 +1624,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const kind=adminProductKinds.find(item=>item.key===type);
     if(kind && kind.key!=='vod'){
       const categories=await c.env.DB.prepare('SELECT id,name FROM product_categories WHERE enabled=1 ORDER BY sort_order,name,id').all<{id:string;name:string}>();
-      return c.html(productCreatePage(kind,categories.results));
+      return c.html(withAdminLocale(c.get('adminLocale'), () => productCreatePage(kind,categories.results)));
     }
     return c.redirect('/admin/shop', 302);
   });
@@ -1736,13 +1736,13 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     }
     return item
       ? c.html(
-          productEditorPage(
+          withAdminLocale(c.get('adminLocale'), () => productEditorPage(
             item,
             categoryResult.results,
             assignmentResult.results.map((row) => row.category_id),
             undefined,
             linkedCourses,
-          ),
+          )),
         )
       : c.notFound();
   });
@@ -1802,14 +1802,14 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       }
     }
     return c.html(
-      orderDetailPage(
+      withAdminLocale(c.get('adminLocale'), () => orderDetailPage(
         item,
         itemResult.results,
         customer,
         historyResult.results,
         refundResult.results,
         noteResult.results,
-      ),
+      )),
     );
   });
   registerInventoryPage(app);
@@ -1819,7 +1819,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const { results } = await c.env.DB.prepare(
       `SELECT c.id,c.name,c.slug,c.description,c.enabled,c.sort_order,COUNT(a.product_id) product_count FROM product_categories c LEFT JOIN product_category_assignments a ON a.category_id=c.id GROUP BY c.id ORDER BY c.sort_order,c.name`,
     ).all<CategoryRow>();
-    return c.html(categoriesPage(results));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => categoriesPage(results)));
   });
   app.get("/admin/shop/refunds", async (c) => {
     const denied = await requireModulePage(c, "shop");
@@ -1838,12 +1838,13 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       provider: string;
       created_at: number;
     }>();
-    return c.html(refundsPage(results, filter));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => refundsPage(results, filter)));
   });
   app.get("/admin/shop/settings", async (c) => {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
-    return c.html(shopSettingsPage(await readShopSettings(c.env.DB)));
+    const shopSettings = await readShopSettings(c.env.DB);
+    return c.html(withAdminLocale(c.get('adminLocale'), () => shopSettingsPage(shopSettings)));
   });
 }
 

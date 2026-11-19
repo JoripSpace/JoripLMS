@@ -1794,4 +1794,15 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-orders-table .order-list-number{margin-top:2px;font-size:12px}
 .admin-body .admin-orders-table .order-list-state{display:inline-flex;align-items:center;flex-direction:column;gap:5px}
 .admin-body #order-fulfillment{scroll-margin-block-start:24px}
+
+.admin-body .admin-locale{position:relative;flex:0 0 auto;margin-inline-start:auto;color:var(--admin-muted)}
+.admin-body .admin-locale summary{display:grid;place-items:center;width:32px;height:32px;border-radius:6px;list-style:none;cursor:pointer}
+.admin-body .admin-locale summary::-webkit-details-marker{display:none}
+.admin-body .admin-locale summary:hover,.admin-body .admin-locale[open] summary{background:var(--admin-line-soft);color:var(--admin-ink)}
+.admin-body .admin-locale form{position:absolute;inset-block-start:calc(100% + 6px);inset-inline-end:0;z-index:10;min-width:128px;padding:4px;border:1px solid var(--admin-line);border-radius:8px;background:var(--admin-surface);box-shadow:0 6px 18px #10222d14}
+.admin-body .admin-locale form button{display:block;width:100%;padding:7px 10px;border:0;border-radius:4px;background:transparent;color:var(--admin-ink);font:inherit;text-align:start;cursor:pointer}
+.admin-body .admin-locale form button:hover,.admin-body .admin-locale form button[aria-current="true"]{background:var(--admin-line-soft)}
+.admin-body.admin-auth-body>.admin-locale{position:absolute;inset:16px 20px auto auto}
+@media(max-width:760px){.admin-body:lang(en) .admin-table td[data-label-en]:before{content:attr(data-label-en)}}
+
 `;

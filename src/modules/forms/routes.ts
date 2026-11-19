@@ -1,5 +1,6 @@
+import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
 import { Hono } from 'hono';
-import { html } from 'hono/html';
+
 import { bodyLimit } from 'hono/body-limit';
 import { adminLayout, adminListHeading, adminListFilters, adminSearchField, pagination, formatDate } from '../../admin/ui.ts';
 import { redirectToAdminAuth, requireEnabledModule, requireModulePage, requireApiPermission } from '../../admin/access.ts';
@@ -34,11 +35,11 @@ function definitionDate(name: 'opens_at' | 'closes_at' | 'event_at', label: stri
 }
 
 function editor(form?: FormRow) {
-  const title = form?.title || '신청 양식 만들기';
+  const title = form?.title || tAdmin('신청 양식 만들기');
   const fields = form ? readFields(JSON.parse(form.fields_json)) ?? [] : [];
   const eventDetails = form?.kind === 'event' || Boolean(form?.event_at || form?.location);
   return adminLayout(title, html`<div class="admin-page application-editor-page">
-    <div class="admin-breadcrumb"><a href="/admin/forms">신청 접수</a><span>/</span><span>${form ? '양식 편집' : '양식 추가'}</span></div>
+    <div class="admin-breadcrumb"><a href="/admin/forms">신청 접수</a><span>/</span><span>${form ? tAdmin('양식 편집') : tAdmin('양식 추가')}</span></div>
     <form data-definition-form data-id="${form?.id ?? ''}" data-version="${form?.updated_at ?? 0}" novalidate>
       <div class="admin-page-heading">
         <h2>${title}</h2>
@@ -58,7 +59,7 @@ function editor(form?: FormRow) {
             </div>
             <details class="application-editor-details"${form ? '' : html` open`}>
               <summary>양식 주소</summary>
-              <label class="field">주소 이름<input name="slug" value="${form?.slug ?? ''}" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="80" placeholder="englishpt-consultation" required /><small>영문 소문자, 숫자, 하이픈을 사용합니다.${form ? ' 주소를 바꾸면 홈페이지에 연결된 주소도 바꿔야 합니다.' : ''}</small></label>
+              <label class="field">주소 이름<input name="slug" value="${form?.slug ?? ''}" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="80" placeholder="englishpt-consultation" required /><small>영문 소문자, 숫자, 하이픈을 사용합니다.${form ? tAdmin(' 주소를 바꾸면 홈페이지에 연결된 주소도 바꿔야 합니다.') : ''}</small></label>
             </details>
           </section>
           <section class="panel application-editor-section" aria-labelledby="application-inputs">
@@ -130,29 +131,29 @@ export function registerApplicationForms(app:Hono<AppEnv>){
       c.env.DB.prepare(`SELECT f.*, (SELECT COUNT(*) FROM form_submissions s WHERE s.form_id=f.id) submission_count FROM forms f WHERE title LIKE ? ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).bind(`%${q}%`,size,(page-1)*size).all<FormRow & {submission_count:number}>(),
       c.env.DB.prepare('SELECT COUNT(*) count FROM forms WHERE title LIKE ?').bind(`%${q}%`).first<{count:number}>(),
     ]);
-    return c.html(adminLayout('신청 접수', html`
-      ${adminListHeading('신청 접수', '상담·설명회 양식을 만들고 양식별 신청자를 관리합니다.', count?.count || 0, html`<a class="button" href="/admin/forms/new">양식 추가</a>`)}
+    return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('신청 접수'), html`
+      ${adminListHeading(tAdmin('신청 접수'), tAdmin('상담·설명회 양식을 만들고 양식별 신청자를 관리합니다.'), count?.count || 0, html`<a class="button" href="/admin/forms/new">양식 추가</a>`)}
       <section class="panel admin-list-panel">
-        ${adminListFilters('/admin/forms', adminSearchField('form-search', q, '양식명 검색', '양식 검색'), '', q ? '/admin/forms' : '')}
+        ${adminListFilters('/admin/forms', adminSearchField('form-search', q, tAdmin('양식명 검색'), tAdmin('양식 검색')), '', q ? '/admin/forms' : '')}
         ${rows.results.length ? html`<div class="admin-table-wrap"><table class="admin-table">
           <thead><tr><th class="admin-title-cell">양식</th><th>종류</th><th>상태</th><th>신청</th><th>관리</th></tr></thead>
           <tbody>${rows.results.map(row => html`<tr>
             <td data-label="양식" class="admin-title-cell"><div class="table-title"><strong>${row.title}</strong><small>/${row.slug}</small></div></td>
-            <td data-label="종류">${row.kind === 'event' ? '행사' : '상담'}</td>
-            <td data-label="상태"><span class="publish-state ${row.enabled ? 'on' : 'off'}">${row.enabled ? '활성' : '준비 중'}</span></td>
+            <td data-label="종류">${row.kind === 'event' ? tAdmin('행사') : tAdmin('상담')}</td>
+            <td data-label="상태"><span class="publish-state ${row.enabled ? 'on' : 'off'}">${row.enabled ? tAdmin('활성') : tAdmin('준비 중')}</span></td>
             <td data-label="신청"><a class="table-action" href="/admin/forms/${row.id}/submissions">${row.submission_count}건 보기</a></td>
             <td data-label="관리"><a class="button ghost small" href="/admin/forms/${row.id}/edit">편집</a></td>
           </tr>`)}</tbody>
         </table></div>` : html`<div class="empty admin-empty"><strong>등록된 양식이 없습니다.</strong><p>새 양식을 추가해 상담·행사 접수를 시작할 수 있습니다.</p></div>`}
         ${pagination('/admin/forms', { page, total: count?.count || 0, pageSize: size })}
-      </section>`, '/admin/forms'));
+      </section>`, '/admin/forms')));
   });
   for(const route of ['/admin/forms/new','/admin/forms/:id/edit'])app.get(route,async c=>{
     const denied=await requireModulePage(c,'forms');if(denied)return denied;
     const permission=requireApiPermission(c,'inquiries.manage');if(permission)return permission;
     const id=c.req.param('id'),form=id?await c.env.DB.prepare('SELECT * FROM forms WHERE id=?').bind(id).first<FormRow>():null;
     if(id&&!form)return c.notFound();
-    return c.html(editor(form||undefined));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => editor(form||undefined)));
   });
   async function save(c:Parameters<typeof requireEnabledModule>[0]){
     const input=await readJson(c.req),fields=readFields(input.fields),period=periodInput(input.opens_at,input.closes_at),event=periodInput(input.event_at,null);
@@ -186,7 +187,7 @@ export function registerApplicationForms(app:Hono<AppEnv>){
     if(status&&!submissionStatuses.includes(status as SubmissionStatus))return c.notFound();
     const where=`form_id=?${status?' AND status=?':''}`,values=status?[form.id,status]:[form.id];
     const [rows,count]=await Promise.all([c.env.DB.prepare(`SELECT id,status,created_at FROM form_submissions WHERE ${where} ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).bind(...values,size,(page-1)*size).all<{id:string;status:SubmissionStatus;created_at:number}>(),c.env.DB.prepare(`SELECT COUNT(*) count FROM form_submissions WHERE ${where}`).bind(...values).first<{count:number}>()]);
-    return c.html(adminLayout('신청 내역',html`${adminListHeading(form.title+' 신청 내역','연락처와 신청 내용은 권한을 확인한 상세 화면에서 표시합니다.',count?.count||0,html`<a href="/admin/forms" class="button ghost">양식 목록</a>`)}<form class="panel" method="get"><label>상태<select name="status"><option value="">전체</option>${submissionStatuses.map(value=>html`<option value="${value}"${value===status?html` selected`:''}>${submissionLabels[value]}</option>`)}</select></label><button class="button ghost">조회</button></form><section class="panel"><table class="admin-table"><thead><tr><th>접수번호</th><th>상태</th><th>접수일</th></tr></thead><tbody>${rows.results.map(row=>html`<tr><td data-label="접수번호"><a href="/admin/forms/submissions/${row.id}">${row.id.slice(0,12)}</a></td><td data-label="상태">${submissionLabels[row.status]}</td><td data-label="접수일">${formatDate(row.created_at)}</td></tr>`)}</tbody></table>${!rows.results.length?html`<p class="empty">접수 내역이 없습니다.</p>`:''}${pagination(`/admin/forms/${form.id}/submissions`,{page,total:count?.count||0,pageSize:size})}</section>`,'/admin/forms'));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('신청 내역'),html`${adminListHeading(form.title+tAdmin(' 신청 내역'),tAdmin('연락처와 신청 내용은 권한을 확인한 상세 화면에서 표시합니다.'),count?.count||0,html`<a href="/admin/forms" class="button ghost">양식 목록</a>`)}<form class="panel" method="get"><label>상태<select name="status"><option value="">전체</option>${submissionStatuses.map(value=>html`<option value="${value}"${value===status?html` selected`:''}>${tAdmin(submissionLabels[value])}</option>`)}</select></label><button class="button ghost">조회</button></form><section class="panel"><table class="admin-table"><thead><tr><th>접수번호</th><th>상태</th><th>접수일</th></tr></thead><tbody>${rows.results.map(row=>html`<tr><td data-label="접수번호"><a href="/admin/forms/submissions/${row.id}">${row.id.slice(0,12)}</a></td><td data-label="상태">${tAdmin(submissionLabels[row.status])}</td><td data-label="접수일">${formatDate(row.created_at)}</td></tr>`)}</tbody></table>${!rows.results.length?html`<p class="empty">접수 내역이 없습니다.</p>`:''}${pagination(`/admin/forms/${form.id}/submissions`,{page,total:count?.count||0,pageSize:size})}</section>`,'/admin/forms')));
   });
   app.get('/admin/forms/submissions/:id',async c=>{
     const denied=await requireModulePage(c,'forms');if(denied)return denied;
@@ -195,6 +196,6 @@ export function registerApplicationForms(app:Hono<AppEnv>){
     if(!row)return c.notFound();
     const payload=await decryptJson<Record<string,string>>(row.payload_cipher,c.env.DATA_ENCRYPTION_KEY),fields=readFields(JSON.parse(row.schema_json))||[];
     const history=await c.env.DB.prepare('SELECT previous_status,next_status,actor_id,created_at FROM form_submission_history WHERE submission_id=? ORDER BY created_at DESC,id LIMIT 100').bind(row.id).all<{previous_status:SubmissionStatus;next_status:SubmissionStatus;actor_id:string;created_at:number}>();
-    return c.html(adminLayout('신청 상세',html`<div class="admin-page-heading"><h2>${row.form_title}</h2><a href="/admin/forms/${row.form_id}/submissions">목록으로</a></div><section class="panel"><dl>${fields.map(field=>html`<dt>${field.label}</dt><dd style="white-space:pre-wrap">${payload[field.key]||'—'}</dd>`)}</dl><details><summary>신청 시 동의 안내</summary><p>${row.consent_text}</p><small>${formatDate(row.consent_at)}</small></details></section><form class="panel" data-submission-form data-id="${row.id}"><label>처리 상태<select name="status">${submissionStatuses.map(value=>html`<option value="${value}"${value===row.status?html` selected`:''}>${submissionLabels[value]}</option>`)}</select></label><label class="field">내부 메모<textarea name="note" maxlength="5000">${row.internal_note}</textarea></label><button class="button">처리 저장</button><div data-form-message></div></form><section class="panel"><h3>처리 이력</h3>${history.results.map(item=>html`<p>${submissionLabels[item.previous_status]} → ${submissionLabels[item.next_status]} · ${item.actor_id} · ${formatDate(item.created_at)}</p>`)}</section>`,'/admin/forms'));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('신청 상세'),html`<div class="admin-page-heading"><h2>${row.form_title}</h2><a href="/admin/forms/${row.form_id}/submissions">목록으로</a></div><section class="panel"><dl>${fields.map(field=>html`<dt>${field.label}</dt><dd style="white-space:pre-wrap">${payload[field.key]||'—'}</dd>`)}</dl><details><summary>신청 시 동의 안내</summary><p>${row.consent_text}</p><small>${formatDate(row.consent_at)}</small></details></section><form class="panel" data-submission-form data-id="${row.id}"><label>처리 상태<select name="status">${submissionStatuses.map(value=>html`<option value="${value}"${value===row.status?html` selected`:''}>${tAdmin(submissionLabels[value])}</option>`)}</select></label><label class="field">내부 메모<textarea name="note" maxlength="5000">${row.internal_note}</textarea></label><button class="button">처리 저장</button><div data-form-message></div></form><section class="panel"><h3>처리 이력</h3>${history.results.map(item=>html`<p>${tAdmin(submissionLabels[item.previous_status])} → ${tAdmin(submissionLabels[item.next_status])} · ${item.actor_id} · ${formatDate(item.created_at)}</p>`)}</section>`,'/admin/forms')));
   });
 }

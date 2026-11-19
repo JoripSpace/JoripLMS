@@ -1,5 +1,6 @@
+import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
 import { Hono } from 'hono';
-import { html } from 'hono/html';
+
 import { bodyLimit } from 'hono/body-limit';
 import { requireModulePage, requirePagePermission } from '../../admin/access.ts';
 import { auditFor } from '../../admin/audit.ts';
@@ -22,7 +23,7 @@ export async function revokeDigitalOrderAccess(db:D1Database,orderId:string){
 }
 export function digitalFilePanel(item:{id:string;catalog_type?:string;digital_file_name?:string;digital_duration_days?:number|null}){
   if(item.catalog_type!=='digital')return '';
-  return html`<section class="panel editor-panel"><div class="panel-heading"><div><h3>구매자 다운로드 파일</h3><p class="muted">파일은 로그인한 구매자에게만 제공됩니다. 교체 전 구매자는 구매 당시 파일을 받습니다.</p></div></div><p>현재 파일: <strong>${item.digital_file_name??'미등록'}</strong></p><form method="post" action="${`/admin/shop/products/${item.id}/file`}" enctype="multipart/form-data"><div class="field"><label for="digital-file">PDF 또는 ZIP 파일 · 최대 10MB</label><input id="digital-file" name="file" type="file" accept=".pdf,.zip" required/></div><div class="field"><label for="digital-period">다운로드 가능 기간 (일)</label><input id="digital-period" name="duration_days" type="number" min="1" max="3650" value="${item.digital_duration_days??''}"/><small>비우면 기간 제한이 없습니다. 새 구매부터 적용됩니다.</small></div><div class="form-actions"><button class="button" type="submit">파일 저장</button><a class="button ghost" href="/account/downloads">구매자 다운로드 화면</a></div></form></section>`;
+  return html`<section class="panel editor-panel"><div class="panel-heading"><div><h3>구매자 다운로드 파일</h3><p class="muted">파일은 로그인한 구매자에게만 제공됩니다. 교체 전 구매자는 구매 당시 파일을 받습니다.</p></div></div><p>현재 파일: <strong>${item.digital_file_name??tAdmin('미등록')}</strong></p><form method="post" action="${`/admin/shop/products/${item.id}/file`}" enctype="multipart/form-data"><div class="field"><label for="digital-file">PDF 또는 ZIP 파일 · 최대 10MB</label><input id="digital-file" name="file" type="file" accept=".pdf,.zip" required/></div><div class="field"><label for="digital-period">다운로드 가능 기간 (일)</label><input id="digital-period" name="duration_days" type="number" min="1" max="3650" value="${item.digital_duration_days??''}"/><small>비우면 기간 제한이 없습니다. 새 구매부터 적용됩니다.</small></div><div class="form-actions"><button class="button" type="submit">파일 저장</button><a class="button ghost" href="/account/downloads">구매자 다운로드 화면</a></div></form></section>`;
 }
 type DigitalUpload = {id:string;key:string;name:string;mime:string;bytes:Uint8Array<ArrayBuffer>;duration:number|null};
 export async function digitalUpload(file: unknown, durationDays: unknown): Promise<DigitalUpload | {error:string}> {
@@ -72,7 +73,7 @@ export function registerDigitalPublicRoutes(app:Hono<AppEnv>){
     const user=await readUserSession(c);if(!user)return c.redirect('/account/login');
     const rows=await c.env.DB.prepare(downloadsSql).bind(user.id).all<{order_item_id:string;product_name:string;original_name:string;starts_at:number;expires_at:number|null;status:string}>();
     c.header('Cache-Control','private, no-store');
-    return c.html(layout('구매한 파일',html`<section class="section"><div class="container"><h1>구매한 파일</h1><p>구매한 디지털 상품의 파일을 다운로드하세요.</p>${rows.results.length?rows.results.map(r=>{const available=r.status==='active'&&r.starts_at<=Date.now()&&(r.expires_at===null||r.expires_at>Date.now());return html`<article class="panel"><h2>${r.product_name}</h2><p>${r.original_name}</p><p>${r.expires_at?'이용 기한: '+formatDate(r.expires_at):'기간 제한 없음'}</p>${available?html`<a class="button" href="${`/account/downloads/${r.order_item_id}`}">다운로드</a>`:html`<p>이용기간이 지났거나 권한이 회수되었습니다.</p>`}</article>`}):html`<p>구매한 파일이 없습니다.</p>`}<a href="/account/orders">주문 내역</a></div></section>`));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => layout('구매한 파일',html`<section class="section"><div class="container"><h1>구매한 파일</h1><p>구매한 디지털 상품의 파일을 다운로드하세요.</p>${rows.results.length?rows.results.map(r=>{const available=r.status==='active'&&r.starts_at<=Date.now()&&(r.expires_at===null||r.expires_at>Date.now());return html`<article class="panel"><h2>${r.product_name}</h2><p>${r.original_name}</p><p>${r.expires_at?tAdmin('이용 기한: ')+formatDate(r.expires_at):tAdmin('기간 제한 없음')}</p>${available?html`<a class="button" href="${`/account/downloads/${r.order_item_id}`}">다운로드</a>`:html`<p>이용기간이 지났거나 권한이 회수되었습니다.</p>`}</article>`}):html`<p>구매한 파일이 없습니다.</p>`}<a href="/account/orders">주문 내역</a></div></section>`)));
   });
   app.get('/account/downloads/:itemId',async c=>{
     if(!c.get('enabledModuleIds')?.has('shop'))return c.notFound();

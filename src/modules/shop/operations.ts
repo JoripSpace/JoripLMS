@@ -1,10 +1,11 @@
-import { html } from 'hono/html';
+import { tAdmin, adminHtml as html, formatAdminWon } from '../../admin/locale.ts';
+
 import { adminLayout, formatDate } from '../../admin/ui.ts';
 import { orderStatusLabels, paymentStatusLabel, returnRequestReasonLabels, returnRequestStatusLabels } from './domain.ts';
 import { validNicePayClientId } from './payment.ts';
 import type { ShopSettings } from './settings.ts';
 
-const won = (value: number) => `${new Intl.NumberFormat('ko-KR').format(value)}원`;
+const won = formatAdminWon;
 
 export type ShopDashboardMetrics = {
   todayOrders: number;
@@ -20,16 +21,16 @@ export type ShopDashboardMetrics = {
 
 export function shopDashboardPage(metrics: ShopDashboardMetrics, settings: ShopSettings, paymentSecretConfigured: boolean) {
   const checklist = [
-    { label: '쇼핑몰 기본 정보', done: Boolean(settings.storeName && settings.businessName) },
-    { label: '사업자 정보', done: Boolean(settings.representativeName && settings.businessRegistrationNumber) },
-    { label: '배송 정책', done: settings.shippingFee > 0 || settings.freeShippingThreshold > 0 },
-    { label: '약관·개인정보·환불 정책', done: Boolean(settings.termsUrl && settings.privacyUrl && settings.refundPolicyUrl) },
-    { label: '고객 결제수단 1개 이상 활성화', done: paymentSecretConfigured },
-    { label: '운영 상태', done: settings.operatingStatus === 'open' },
+    { label: tAdmin('쇼핑몰 기본 정보'), done: Boolean(settings.storeName && settings.businessName) },
+    { label: tAdmin('사업자 정보'), done: Boolean(settings.representativeName && settings.businessRegistrationNumber) },
+    { label: tAdmin('배송 정책'), done: settings.shippingFee > 0 || settings.freeShippingThreshold > 0 },
+    { label: tAdmin('약관·개인정보·환불 정책'), done: Boolean(settings.termsUrl && settings.privacyUrl && settings.refundPolicyUrl) },
+    { label: tAdmin('고객 결제수단 1개 이상 활성화'), done: paymentSecretConfigured },
+    { label: tAdmin('운영 상태'), done: settings.operatingStatus === 'open' },
   ];
   const complete = checklist.filter((item) => item.done).length;
-  return adminLayout('쇼핑 대시보드', html`
-    <section class="admin-welcome"><div><p class="eyebrow">쇼핑몰</p><h2>쇼핑 대시보드</h2><p>주문 처리와 운영 준비 상태를 한곳에서 확인합니다.</p></div><div class="admin-welcome-actions"><span class="publish-state ${settings.operatingStatus === 'open' ? 'on' : 'off'}">${settings.operatingStatus === 'open' ? '운영 중' : settings.operatingStatus === 'paused' ? '주문 일시 중지' : '준비 중'}</span><a class="button secondary" href="/admin/shop/settings">쇼핑몰 설정</a></div></section>
+  return adminLayout(tAdmin('쇼핑 대시보드'), html`
+    <section class="admin-welcome"><div><p class="eyebrow">쇼핑몰</p><h2>쇼핑 대시보드</h2><p>주문 처리와 운영 준비 상태를 한곳에서 확인합니다.</p></div><div class="admin-welcome-actions"><span class="publish-state ${settings.operatingStatus === 'open' ? 'on' : 'off'}">${settings.operatingStatus === 'open' ? tAdmin('운영 중') : settings.operatingStatus === 'paused' ? tAdmin('주문 일시 중지') : tAdmin('준비 중')}</span><a class="button secondary" href="/admin/shop/settings">쇼핑몰 설정</a></div></section>
     <section class="dashboard-priority" aria-labelledby="shop-dashboard-title"><div class="dashboard-section-heading"><div><p class="eyebrow">쇼핑몰</p><h2 id="shop-dashboard-title">판매 운영 현황</h2></div><a class="text-link" href="/admin/shop/orders">주문 전체 보기</a></div>
       <div class="stats dashboard-status-stats">
         <a class="stat stat-link" href="/admin/shop/orders"><span class="stat-label">오늘 주문</span><strong>${metrics.todayOrders}</strong><small>오늘 생성된 주문</small></a>
@@ -46,14 +47,14 @@ export function shopDashboardPage(metrics: ShopDashboardMetrics, settings: ShopS
     </section>
     <div class="admin-dashboard-grid">
       <section class="panel dashboard-content-panel"><div class="panel-heading"><div><p class="eyebrow">쇼핑몰 운영</p><h2>처리할 작업</h2></div><a class="text-link" href="/admin/shop/payments">운영 전체 보기</a></div><div class="content-metrics"><a class="content-metric" href="/admin/shop/payments"><span class="content-metric-name">결제 실패</span><span class="content-metric-total"><small>건수</small><strong>${metrics.failedPayments}</strong></span></a><a class="content-metric" href="/admin/shop/payments"><span class="content-metric-name">거절된 Webhook</span><span class="content-metric-total"><small>건수</small><strong>${metrics.rejectedWebhooks}</strong></span></a><a class="content-metric" href="/admin/shop/refunds"><span class="content-metric-name">환불 요청</span><span class="content-metric-total"><small>건수</small><strong>${metrics.refundRequests}</strong></span></a></div></section>
-      <section class="panel dashboard-content-panel"><div class="panel-heading"><div><p class="eyebrow">설정 상태</p><h2>운영 준비</h2></div><span class="panel-count">${complete}/${checklist.length}</span></div><div class="content-metrics">${checklist.map((item) => html`<a class="content-metric" href="/admin/shop/settings"><span class="content-metric-name">${item.done ? '완료' : '확인 필요'} · ${item.label}</span>${item.done ? html`<span class="content-metric-total"><small>상태</small><b>완료</b></span>` : html`<span class="content-metric-published"><small>다음 단계</small><b>설정하기</b></span>`}</a>`)}</div></section>
+      <section class="panel dashboard-content-panel"><div class="panel-heading"><div><p class="eyebrow">설정 상태</p><h2>운영 준비</h2></div><span class="panel-count">${complete}/${checklist.length}</span></div><div class="content-metrics">${checklist.map((item) => html`<a class="content-metric" href="/admin/shop/settings"><span class="content-metric-name">${item.done ? tAdmin('완료') : tAdmin('확인 필요')} · ${tAdmin(item.label)}</span>${item.done ? html`<span class="content-metric-total"><small>상태</small><b>완료</b></span>` : html`<span class="content-metric-published"><small>다음 단계</small><b>설정하기</b></span>`}</a>`)}</div></section>
     </div>
   `, '/admin/shop/dashboard');
 }
 
 export function shopSettingsPage(settings: ShopSettings) {
   const checked = (value: boolean) => value ? html` checked` : '';
-  return adminLayout('쇼핑몰 설정', html`
+  return adminLayout(tAdmin('쇼핑몰 설정'), html`
     <div class="admin-page-heading"><div><h2>쇼핑몰 설정</h2><p class="muted">사업자 정보, 주문, 세금, 배송과 정책 기본값을 관리합니다.</p></div><a class="button ghost small" href="/admin/shop/payments">결제·PG 설정</a></div>
     <section class="panel editor-panel"><form data-shop-settings>
       <section class="settings-section"><div class="settings-section-heading"><div><h3>운영 기본값</h3><p class="muted">운영 중으로 전환하기 전 체크리스트를 모두 확인하세요.</p></div></div>
@@ -82,40 +83,40 @@ export type TaxRateRow = { id:string; class_name:string; code:string; rate_basis
 export type EvidenceRequestRow = { id:string; order_id:string; order_number:string; request_type:string; status:string; identifier:string; email:string; issued_reference:string|null; created_at:number };
 
 export function variantsPage(products:VariantProductRow[], variants:VariantAdminRow[], message = '') {
-  return adminLayout('상품 옵션', html`
+  return adminLayout(tAdmin('상품 옵션'), html`
     <div class="admin-page-heading"><div><h2>상품 옵션</h2><p class="muted">색상·사이즈 같은 조합별 SKU, 가격과 재고를 관리합니다.</p></div><a class="button ghost small" href="/admin/shop">상품 목록</a></div>
     ${message ? html`<p class="notice compact-notice">${message}</p>` : ''}
     <section class="panel editor-panel"><div class="panel-heading"><h3>옵션 조합 추가</h3></div>${products.length ? html`<form method="post" action="/admin/shop/variants"><div class="field-grid"><div class="field"><label>상품</label><select name="productId" required><option value="">선택</option>${products.map(product=>html`<option value="${product.id}">${product.name} · 총 재고 ${product.stock_quantity}</option>`)}</select></div><div class="field"><label>옵션 조합</label><input name="options" maxlength="500" placeholder="색상=검정, 사이즈=M" required/><small>이름=값 형식으로 쉼표로 구분합니다.</small></div><div class="field"><label>SKU</label><input name="sku" maxlength="80"/></div><div class="field"><label>가격 증감</label><input name="priceAdjustment" type="number" min="-1000000000" max="1000000000" value="0" required/></div><div class="field"><label>재고</label><input name="stockQuantity" type="number" min="0" max="1000000" value="0" required/></div><div class="field"><label>상태</label><select name="status"><option value="active">판매 중</option><option value="sold_out">품절</option></select></div></div><div class="form-actions"><button class="button" type="submit">옵션 추가</button></div></form>` : html`<div class="empty admin-empty"><strong>먼저 상품을 등록해 주세요.</strong></div>`}</section>
-    <section class="panel admin-list-panel"><div class="panel-heading"><h3>옵션 목록</h3><span class="panel-count">${variants.length}</span></div>${variants.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th class="admin-title-cell">상품</th><th class="admin-title-cell">옵션</th><th>SKU</th><th>가격 증감</th><th>판매 가능 / 재고</th><th>상태</th><th></th></tr></thead><tbody>${variants.map(variant=>{const label=Object.entries(JSON.parse(variant.option_values_json) as Record<string,string>).map(([key,value])=>`${key}: ${value}`).join(' / ');return html`<tr><td data-label="상품" class="admin-title-cell">${variant.product_name}</td><td data-label="옵션" class="admin-title-cell">${label}</td><td data-label="SKU">${variant.sku??'-'}</td><td data-label="가격 증감">${variant.price_adjustment?won(variant.price_adjustment):'-'}</td><td data-label="판매 가능 / 재고">${variant.stock_quantity-variant.reserved_quantity} / ${variant.stock_quantity}</td><td data-label="상태">${variant.status}</td><td data-label="동작">${variant.status==='archived'?'보관됨':html`<form method="post" action="${`/admin/shop/variants/${variant.id}/archive`}"><button class="text-link" type="submit">보관</button></form>`}</td></tr>`;})}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>등록된 옵션이 없습니다.</strong><p>옵션이 없는 상품은 기본 가격과 재고로 판매됩니다.</p></div>`}</section>
+    <section class="panel admin-list-panel"><div class="panel-heading"><h3>옵션 목록</h3><span class="panel-count">${variants.length}</span></div>${variants.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th class="admin-title-cell">상품</th><th class="admin-title-cell">옵션</th><th>SKU</th><th>가격 증감</th><th>판매 가능 / 재고</th><th>상태</th><th></th></tr></thead><tbody>${variants.map(variant=>{const label=Object.entries(JSON.parse(variant.option_values_json) as Record<string,string>).map(([key,value])=>`${key}: ${value}`).join(' / ');return html`<tr><td data-label="상품" class="admin-title-cell">${variant.product_name}</td><td data-label="옵션" class="admin-title-cell">${label}</td><td data-label="SKU">${variant.sku??'-'}</td><td data-label="가격 증감">${variant.price_adjustment?won(variant.price_adjustment):'-'}</td><td data-label="판매 가능 / 재고">${variant.stock_quantity-variant.reserved_quantity} / ${variant.stock_quantity}</td><td data-label="상태">${variant.status}</td><td data-label="동작">${variant.status==='archived'?tAdmin('보관됨'):html`<form method="post" action="${`/admin/shop/variants/${variant.id}/archive`}"><button class="text-link" type="submit">보관</button></form>`}</td></tr>`;})}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>등록된 옵션이 없습니다.</strong><p>옵션이 없는 상품은 기본 가격과 재고로 판매됩니다.</p></div>`}</section>
   `, '/admin/shop/variants');
 }
 
 export function shippingPage(methods:ShippingMethodRow[], message='') {
   const methodLabel:Record<string,string>={flat_rate:'고정 배송비',free_shipping:'무료배송',local_pickup:'방문수령'};
-  return adminLayout('배송 설정',html`
+  return adminLayout(tAdmin('배송 설정'),html`
     <div class="admin-page-heading"><div><h2>배송</h2><p class="muted">우편번호 권역별 배송 방법과 무료배송 기준을 설정합니다.</p></div><a class="button ghost small" href="/admin/shop/settings">기본 설정</a></div>${message?html`<p class="notice compact-notice">${message}</p>`:''}
     <section class="panel editor-panel"><div class="panel-heading"><h3>배송 방법 추가</h3></div><form method="post" action="/admin/shop/shipping"><div class="field-grid"><div class="field"><label>권역 이름</label><input name="zoneName" maxlength="80" placeholder="전국 또는 제주" required/></div><div class="field"><label>우편번호 prefix</label><input name="postalPrefixes" maxlength="500" placeholder="비우면 전국, 여러 개는 쉼표 구분"/></div><div class="field"><label>배송 방법</label><select name="methodType"><option value="flat_rate">고정 배송비</option><option value="free_shipping">무료배송</option><option value="local_pickup">방문수령</option></select></div><div class="field"><label>표시 이름</label><input name="name" maxlength="80" placeholder="일반 배송" required/></div><div class="field"><label>배송비</label><input name="feeAmount" type="number" min="0" max="10000000" value="0" required/></div><div class="field"><label>무료배송 기준</label><input name="freeOverAmount" type="number" min="0" max="1000000000" value="0"/><small>0이면 사용하지 않습니다.</small></div></div><div class="form-actions"><button class="button" type="submit">배송 방법 추가</button></div></form></section>
-    <section class="panel admin-list-panel"><div class="panel-heading"><h3>배송 권역·방법</h3><span class="panel-count">${methods.length}</span></div>${methods.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th class="admin-title-cell">권역</th><th>우편번호</th><th>방법</th><th>배송비</th><th>무료 기준</th><th>상태</th><th></th></tr></thead><tbody>${methods.map(method=>html`<tr><td data-label="권역" class="admin-title-cell">${method.zone_name}</td><td data-label="우편번호">${(JSON.parse(method.postal_patterns_json) as string[]).join(', ')||'전국'}</td><td data-label="방법">${method.name} · ${methodLabel[method.method_type]}</td><td data-label="배송비">${won(method.fee_amount)}</td><td data-label="무료 기준">${method.free_over_amount?won(method.free_over_amount):'-'}</td><td data-label="상태">${method.enabled?'사용':'중지'}</td><td data-label="동작">${method.enabled?html`<form method="post" action="${`/admin/shop/shipping/${method.id}/disable`}"><button class="text-link" type="submit">중지</button></form>`:'-'}</td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>등록된 배송 권역이 없습니다.</strong><p>기본 설정의 배송비가 적용됩니다.</p></div>`}</section>
+    <section class="panel admin-list-panel"><div class="panel-heading"><h3>배송 권역·방법</h3><span class="panel-count">${methods.length}</span></div>${methods.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th class="admin-title-cell">권역</th><th>우편번호</th><th>방법</th><th>배송비</th><th>무료 기준</th><th>상태</th><th></th></tr></thead><tbody>${methods.map(method=>html`<tr><td data-label="권역" class="admin-title-cell">${method.zone_name}</td><td data-label="우편번호">${(JSON.parse(method.postal_patterns_json) as string[]).join(', ')||tAdmin('전국')}</td><td data-label="방법">${method.name} · ${tAdmin(methodLabel[method.method_type])}</td><td data-label="배송비">${won(method.fee_amount)}</td><td data-label="무료 기준">${method.free_over_amount?won(method.free_over_amount):'-'}</td><td data-label="상태">${method.enabled?tAdmin('사용'):tAdmin('중지')}</td><td data-label="동작">${method.enabled?html`<form method="post" action="${`/admin/shop/shipping/${method.id}/disable`}"><button class="text-link" type="submit">중지</button></form>`:'-'}</td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>등록된 배송 권역이 없습니다.</strong><p>기본 설정의 배송비가 적용됩니다.</p></div>`}</section>
   `,'/admin/shop/shipping');
 }
 
 export function returnsPage(orders:ReturnOrderRow[],orderItems:ReturnOrderItemRow[],requests:ReturnRequestRow[],message='') {
   const typeLabels:Record<string,string>={cancel:'취소',return:'반품',exchange:'교환'};
-  return adminLayout('취소·반품·교환',html`
+  return adminLayout(tAdmin('취소·반품·교환'),html`
     <div class="admin-page-heading"><div><h2>취소·반품·교환</h2><p class="muted">요청 접수부터 승인, 수거·검수와 완료까지 처리합니다.</p></div><a class="button ghost small" href="/admin/shop/refunds">환불 내역</a></div>${message?html`<p class="notice compact-notice">${message}</p>`:''}
     <p class="notice compact-notice">결제된 취소는 주문 상세에서 환불을 완료한 뒤 요청을 완료 처리하세요. 무통장 입금은 실제 계좌 반환을 확인한 뒤 환불 완료로 처리해야 합니다.</p>
-    <section class="panel editor-panel"><div class="panel-heading"><h3>요청 등록</h3></div>${orders.length?html`<form method="post" action="/admin/shop/returns"><div class="field-grid"><div class="field"><label>주문</label><select name="orderId" required><option value="">선택</option>${orders.map(order=>html`<option value="${order.id}">${order.order_number} · ${orderStatusLabels[order.workflow_status as keyof typeof orderStatusLabels]??order.workflow_status}</option>`)}</select></div><div class="field"><label>대상 품목</label><select name="orderItemId"><option value="">주문 전체</option>${orderItems.map(item=>html`<option value="${item.id}">${item.order_number} · ${item.product_name}${item.variant_name?` (${item.variant_name})`:''} · ${item.quantity}개</option>`)}</select><small>부분 반품은 품목을 선택하세요.</small></div><div class="field"><label>수량</label><input name="quantity" type="number" min="1" max="99" value="1" required/></div><div class="field"><label>요청 유형</label><select name="requestType"><option value="cancel">취소·환불</option><option value="return">반품·환불</option><option value="exchange">교환</option></select></div><div class="field"><label>사유 코드</label><select name="reasonCode"><option value="customer_change">고객 변심</option><option value="damaged">파손·불량</option><option value="wrong_item">오배송</option><option value="other">기타</option></select></div><div class="field"><label>반품 배송비</label><input name="returnShippingFee" type="number" min="0" max="10000000" value="0" required/></div></div><div class="field"><label>상세 사유</label><textarea name="reasonDetail" maxlength="1000" required></textarea></div><div class="form-actions"><button class="button" type="submit">요청 등록</button></div></form>`:html`<div class="empty admin-empty"><strong>처리 가능한 주문이 없습니다.</strong></div>`}</section>
-    <section class="panel admin-list-panel"><div class="panel-heading"><h3>처리 목록</h3><span class="panel-count">${requests.length}</span></div>${requests.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th class="admin-title-cell">주문·품목</th><th>유형·결제</th><th>상태</th><th>사유</th><th>배송비</th><th>요청일</th><th>처리</th></tr></thead><tbody>${requests.map(request=>html`<tr><td data-label="주문·품목" class="admin-title-cell"><a href="${`/admin/shop/orders/${request.order_id}`}">${request.order_number}</a><small>${request.item_summary??'품목 없음'}</small></td><td data-label="유형·결제">${typeLabels[request.request_type]}<small>${paymentStatusLabel(request.provider,request.payment_status,request.refund_pending_amount)}</small></td><td data-label="상태">${returnRequestStatusLabels[request.status]??request.status}</td><td data-label="사유">${returnRequestReasonLabels[request.reason_code]??request.reason_code} · ${request.reason_detail}</td><td data-label="배송비">${won(request.return_shipping_fee)}</td><td data-label="요청일">${formatDate(request.created_at)}</td><td data-label="처리">${['completed','rejected','cancelled'].includes(request.status)?'-':html`<form method="post" action="${`/admin/shop/returns/${request.id}/status`}"><select name="status" aria-label="처리 상태">${request.status==='requested'?html`<option value="approved">승인</option><option value="rejected">거절</option><option value="cancelled">철회</option>`:request.status==='approved'?html`<option value="collecting">수거 중</option><option value="completed">바로 완료</option>`:request.status==='collecting'?html`<option value="received">입고·검수</option>`:html`<option value="completed">완료</option>`}</select><select name="restock" aria-label="재입고"><option value="0">재입고 안 함</option><option value="1">완료 시 재입고</option></select><input name="reason" maxlength="500" placeholder="처리 메모"/>${request.request_type==='cancel'&&request.payment_status==='paid'?html`<small>환불 완료 후 마감</small>`:''}<button class="button small" type="submit">변경</button></form>`}</td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>접수된 요청이 없습니다.</strong></div>`}</section>
+    <section class="panel editor-panel"><div class="panel-heading"><h3>요청 등록</h3></div>${orders.length?html`<form method="post" action="/admin/shop/returns"><div class="field-grid"><div class="field"><label>주문</label><select name="orderId" required><option value="">선택</option>${orders.map(order=>html`<option value="${order.id}">${order.order_number} · ${tAdmin(orderStatusLabels[order.workflow_status as keyof typeof orderStatusLabels]??order.workflow_status)}</option>`)}</select></div><div class="field"><label>대상 품목</label><select name="orderItemId"><option value="">주문 전체</option>${orderItems.map(item=>html`<option value="${item.id}">${item.order_number} · ${item.product_name}${item.variant_name?` (${item.variant_name})`:''} · ${item.quantity}개</option>`)}</select><small>부분 반품은 품목을 선택하세요.</small></div><div class="field"><label>수량</label><input name="quantity" type="number" min="1" max="99" value="1" required/></div><div class="field"><label>요청 유형</label><select name="requestType"><option value="cancel">취소·환불</option><option value="return">반품·환불</option><option value="exchange">교환</option></select></div><div class="field"><label>사유 코드</label><select name="reasonCode"><option value="customer_change">고객 변심</option><option value="damaged">파손·불량</option><option value="wrong_item">오배송</option><option value="other">기타</option></select></div><div class="field"><label>반품 배송비</label><input name="returnShippingFee" type="number" min="0" max="10000000" value="0" required/></div></div><div class="field"><label>상세 사유</label><textarea name="reasonDetail" maxlength="1000" required></textarea></div><div class="form-actions"><button class="button" type="submit">요청 등록</button></div></form>`:html`<div class="empty admin-empty"><strong>처리 가능한 주문이 없습니다.</strong></div>`}</section>
+    <section class="panel admin-list-panel"><div class="panel-heading"><h3>처리 목록</h3><span class="panel-count">${requests.length}</span></div>${requests.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th class="admin-title-cell">주문·품목</th><th>유형·결제</th><th>상태</th><th>사유</th><th>배송비</th><th>요청일</th><th>처리</th></tr></thead><tbody>${requests.map(request=>html`<tr><td data-label="주문·품목" class="admin-title-cell"><a href="${`/admin/shop/orders/${request.order_id}`}">${request.order_number}</a><small>${request.item_summary??tAdmin('품목 없음')}</small></td><td data-label="유형·결제">${tAdmin(typeLabels[request.request_type])}<small>${tAdmin(paymentStatusLabel(request.provider,request.payment_status,request.refund_pending_amount))}</small></td><td data-label="상태">${tAdmin(returnRequestStatusLabels[request.status]??request.status)}</td><td data-label="사유">${tAdmin(returnRequestReasonLabels[request.reason_code]??request.reason_code)} · ${request.reason_detail}</td><td data-label="배송비">${won(request.return_shipping_fee)}</td><td data-label="요청일">${formatDate(request.created_at)}</td><td data-label="처리">${['completed','rejected','cancelled'].includes(request.status)?'-':html`<form method="post" action="${`/admin/shop/returns/${request.id}/status`}"><select name="status" aria-label="처리 상태">${request.status==='requested'?html`<option value="approved">승인</option><option value="rejected">거절</option><option value="cancelled">철회</option>`:request.status==='approved'?html`<option value="collecting">수거 중</option><option value="completed">바로 완료</option>`:request.status==='collecting'?html`<option value="received">입고·검수</option>`:html`<option value="completed">완료</option>`}</select><select name="restock" aria-label="재입고"><option value="0">재입고 안 함</option><option value="1">완료 시 재입고</option></select><input name="reason" maxlength="500" placeholder="처리 메모"/>${request.request_type==='cancel'&&request.payment_status==='paid'?html`<small>환불 완료 후 마감</small>`:''}<button class="button small" type="submit">변경</button></form>`}</td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>접수된 요청이 없습니다.</strong></div>`}</section>
   `,'/admin/shop/returns');
 }
 
 export function taxesPage(settings:ShopSettings,rates:TaxRateRow[],evidence:EvidenceRequestRow[],message='') {
-  return adminLayout('세금·증빙',html`
+  return adminLayout(tAdmin('세금·증빙'),html`
     <div class="admin-page-heading"><div><h2>세금·증빙</h2><p class="muted">상품 세금 분류와 적용 세율을 설정합니다. 주문에는 계산 결과가 snapshot으로 저장됩니다.</p></div><a class="button ghost small" href="/admin/shop/settings">가격 표시 설정</a></div>${message?html`<p class="notice compact-notice">${message}</p>`:''}
-    <section class="panel"><dl class="contact-list"><div><dt>기준 국가</dt><dd>대한민국</dd></div><div><dt>가격 표시</dt><dd>${settings.pricesIncludeTax?'부가세 포함':'부가세 별도'}</dd></div><div><dt>현금영수증·세금계산서</dt><dd>신청 정보를 암호화해 저장하고 발행 상태를 관리합니다.</dd></div></dl></section>
+    <section class="panel"><dl class="contact-list"><div><dt>기준 국가</dt><dd>대한민국</dd></div><div><dt>가격 표시</dt><dd>${settings.pricesIncludeTax?tAdmin('부가세 포함'):tAdmin('부가세 별도')}</dd></div><div><dt>현금영수증·세금계산서</dt><dd>신청 정보를 암호화해 저장하고 발행 상태를 관리합니다.</dd></div></dl></section>
     <section class="panel editor-panel"><div class="panel-heading"><h3>세금 분류 추가</h3></div><form method="post" action="/admin/shop/taxes"><div class="field-grid"><div class="field"><label>분류명</label><input name="name" maxlength="80" placeholder="일반 과세" required/></div><div class="field"><label>코드</label><input name="code" maxlength="40" pattern="[a-z0-9_-]+" placeholder="standard" required/></div><div class="field"><label>세율(%)</label><input name="ratePercent" type="number" min="0" max="100" step="0.01" value="10" required/></div><div class="field"><label>배송비 과세</label><select name="shippingTaxable"><option value="1">과세</option><option value="0">면세</option></select></div></div><div class="form-actions"><button class="button" type="submit">세율 추가</button></div></form></section>
-    <section class="panel admin-list-panel"><div class="panel-heading"><h3>세율 목록</h3><span class="panel-count">${rates.length}</span></div>${rates.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th class="admin-title-cell">분류</th><th>코드</th><th>세율</th><th>가격</th><th>배송비</th><th>상태</th></tr></thead><tbody>${rates.map(rate=>html`<tr><td data-label="분류" class="admin-title-cell">${rate.class_name}</td><td data-label="코드">${rate.code}</td><td data-label="세율">${(rate.rate_basis_points/100).toFixed(2)}%</td><td data-label="가격">${settings.pricesIncludeTax?'포함':'별도'}</td><td data-label="배송비">${rate.shipping_taxable?'과세':'면세'}</td><td data-label="상태">${rate.enabled?'사용':'중지'}</td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>등록된 세율이 없습니다.</strong><p>세율을 등록하기 전에는 주문 세액이 0원으로 기록됩니다.</p></div>`}</section>
-    <section class="panel admin-list-panel"><div class="panel-heading"><h3>증빙 신청</h3><span class="panel-count">${evidence.length}</span></div>${evidence.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>주문</th><th>종류</th><th>신청 정보</th><th>상태</th><th>요청일</th><th>처리</th></tr></thead><tbody>${evidence.map(item=>html`<tr><td data-label="주문"><a href="${`/admin/shop/orders/${item.order_id}`}">${item.order_number}</a></td><td data-label="종류">${item.request_type==='cash_receipt'?'현금영수증':'세금계산서'}</td><td data-label="신청 정보">${item.identifier}${item.email?html`<small>${item.email}</small>`:''}</td><td data-label="상태">${item.status}${item.issued_reference?html`<small>${item.issued_reference}</small>`:''}</td><td data-label="요청일">${formatDate(item.created_at)}</td><td data-label="처리">${item.status==='requested'?html`<form method="post" action="${`/admin/shop/taxes/evidence/${item.id}/status`}"><select name="status"><option value="issued">발행 완료</option><option value="rejected">발행 거절</option><option value="cancelled">신청 취소</option></select><input name="reference" maxlength="200" placeholder="승인번호 또는 메모"/><button class="button small" type="submit">처리</button></form>`:'-'}</td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>증빙 신청이 없습니다.</strong></div>`}</section>
+    <section class="panel admin-list-panel"><div class="panel-heading"><h3>세율 목록</h3><span class="panel-count">${rates.length}</span></div>${rates.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th class="admin-title-cell">분류</th><th>코드</th><th>세율</th><th>가격</th><th>배송비</th><th>상태</th></tr></thead><tbody>${rates.map(rate=>html`<tr><td data-label="분류" class="admin-title-cell">${rate.class_name}</td><td data-label="코드">${rate.code}</td><td data-label="세율">${(rate.rate_basis_points/100).toFixed(2)}%</td><td data-label="가격">${settings.pricesIncludeTax?tAdmin('포함'):tAdmin('별도')}</td><td data-label="배송비">${rate.shipping_taxable?tAdmin('과세'):tAdmin('면세')}</td><td data-label="상태">${rate.enabled?tAdmin('사용'):tAdmin('중지')}</td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>등록된 세율이 없습니다.</strong><p>세율을 등록하기 전에는 주문 세액이 0원으로 기록됩니다.</p></div>`}</section>
+    <section class="panel admin-list-panel"><div class="panel-heading"><h3>증빙 신청</h3><span class="panel-count">${evidence.length}</span></div>${evidence.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>주문</th><th>종류</th><th>신청 정보</th><th>상태</th><th>요청일</th><th>처리</th></tr></thead><tbody>${evidence.map(item=>html`<tr><td data-label="주문"><a href="${`/admin/shop/orders/${item.order_id}`}">${item.order_number}</a></td><td data-label="종류">${item.request_type==='cash_receipt'?tAdmin('현금영수증'):tAdmin('세금계산서')}</td><td data-label="신청 정보">${item.identifier}${item.email?html`<small>${item.email}</small>`:''}</td><td data-label="상태">${item.status}${item.issued_reference?html`<small>${item.issued_reference}</small>`:''}</td><td data-label="요청일">${formatDate(item.created_at)}</td><td data-label="처리">${item.status==='requested'?html`<form method="post" action="${`/admin/shop/taxes/evidence/${item.id}/status`}"><select name="status"><option value="issued">발행 완료</option><option value="rejected">발행 거절</option><option value="cancelled">신청 취소</option></select><input name="reference" maxlength="200" placeholder="승인번호 또는 메모"/><button class="button small" type="submit">처리</button></form>`:'-'}</td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>증빙 신청이 없습니다.</strong></div>`}</section>
   `,'/admin/shop/taxes');
 }
 
@@ -143,7 +144,7 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       key: 'toss_payments_v2',
       name: '토스페이먼츠 V2',
       mark: 'T',
-      description: '결제창 인증 후 서버에서 승인·취소합니다.',
+      description: tAdmin('결제창 인증 후 서버에서 승인·취소합니다.'),
       enabled: Boolean(toss?.enabled),
       status: toss?.status,
       customerMethod: true,
@@ -151,10 +152,10 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       environment: toss?.environment === 'live' ? '운영 환경' : '테스트 환경',
       content: html`
         <dl class="payment-provider-facts">
-          <div><dt>연결 상태</dt><dd>${toss?.status ?? '미연결'}</dd></div>
+          <div><dt>연결 상태</dt><dd>${toss?.status ?? tAdmin('미연결')}</dd></div>
           <div><dt>웹훅 등록 URL</dt><dd class="payment-webhook-value"><code>${tossWebhookUrl}</code><button class="button ghost small" type="button" data-copy=${tossWebhookUrl} data-copy-success="토스페이먼츠 웹훅 URL을 복사했습니다.">URL 복사</button><small>토스페이먼츠 개발자센터의 웹훅 설정에 등록하세요.</small></dd></div>
-          <div><dt>Secret</dt><dd>${tossSecret ? '등록됨' : toss?.environment === 'live' ? 'TOSS_PAYMENTS_LIVE_SECRET_KEY 필요' : 'TOSS_PAYMENTS_TEST_SECRET_KEY 필요'}</dd></div>
-          <div><dt>최근 검증</dt><dd>${toss?.last_tested_at ? `${formatDate(toss.last_tested_at)} · ${toss.last_test_status ?? '결과 확인'}` : '검증 이력 없음'}</dd></div>
+          <div><dt>Secret</dt><dd>${tossSecret ? tAdmin('등록됨') : toss?.environment === 'live' ? tAdmin('TOSS_PAYMENTS_LIVE_SECRET_KEY 필요') : tAdmin('TOSS_PAYMENTS_TEST_SECRET_KEY 필요')}</dd></div>
+          <div><dt>최근 검증</dt><dd>${toss?.last_tested_at ? `${formatDate(toss.last_tested_at)} · ${toss.last_test_status ?? tAdmin('결과 확인')}` : tAdmin('검증 이력 없음')}</dd></div>
         </dl>
         <form method="post" action="/admin/shop/payments/toss/config">
           <div class="field-grid">
@@ -170,7 +171,7 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       key: 'nicepay',
       name: '나이스페이',
       mark: 'N',
-      description: '카드 결제 승인 결과를 확인하고 승인 취소를 처리합니다.',
+      description: tAdmin('카드 결제 승인 결과를 확인하고 승인 취소를 처리합니다.'),
       enabled: Boolean(nicepay?.enabled),
       status: nicepay?.status,
       customerMethod: true,
@@ -178,9 +179,9 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       environment: nicepay?.environment === 'live' ? '운영 환경' : '테스트 환경',
       content: html`
         <dl class="payment-provider-facts">
-          <div><dt>Client ID</dt><dd>${nicepayClientId ?? nicepay?.public_client_key ?? '미설정'}</dd></div>
+          <div><dt>Client ID</dt><dd>${nicepayClientId ?? nicepay?.public_client_key ?? tAdmin('미설정')}</dd></div>
           <div><dt>결제 수단</dt><dd>신용카드</dd></div>
-          <div><dt>Secret Key</dt><dd>${nicepaySecret ? '등록됨' : '미등록'}</dd></div>
+          <div><dt>Secret Key</dt><dd>${nicepaySecret ? tAdmin('등록됨') : tAdmin('미등록')}</dd></div>
           <div><dt>서버 통보 웹훅</dt><dd>미구현</dd></div>
           <div><dt>브라우저 복귀 경로</dt><dd><code>/api/payments/nicepay/return</code><small>브라우저 복귀 경로이며 웹훅 주소가 아닙니다.</small></dd></div>
         </dl>
@@ -188,9 +189,9 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
           <div class="field-grid">
             <div class="field"><label>환경</label><select name="environment"><option value="test"${nicepay?.environment !== 'live' ? html` selected` : ''}>테스트</option><option value="live"${nicepay?.environment === 'live' ? html` selected` : ''}>운영</option></select></div>
             <div class="field"><label>테스트 Client ID</label><input name="testClientId" value="${secrets.nicepayTestClientId ?? ''}" maxlength="50" autocomplete="off" placeholder="S1_… 또는 S2_…"/><small>나이스페이 개발자센터의 테스트 Client ID입니다.</small></div>
-            <div class="field"><label>테스트 Secret Key</label><input name="testSecretKey" type="password" maxlength="512" autocomplete="new-password" placeholder="${secrets.nicepayTest ? '등록됨 · 새 값 입력 시 교체' : '테스트 Secret Key 입력'}"/><small>저장 후 원문은 다시 표시되지 않습니다. 비워두면 기존 값이 유지됩니다.</small></div>
+            <div class="field"><label>테스트 Secret Key</label><input name="testSecretKey" type="password" maxlength="512" autocomplete="new-password" placeholder="${secrets.nicepayTest ? tAdmin('등록됨 · 새 값 입력 시 교체') : tAdmin('테스트 Secret Key 입력')}"/><small>저장 후 원문은 다시 표시되지 않습니다. 비워두면 기존 값이 유지됩니다.</small></div>
             <div class="field"><label>운영 Client ID</label><input name="liveClientId" value="${secrets.nicepayLiveClientId ?? ''}" maxlength="50" autocomplete="off" placeholder="R1_… 또는 R2_…"/><small>운영 전환 전 나이스페이 개발자센터에서 발급받으세요.</small></div>
-            <div class="field"><label>운영 Secret Key</label><input name="liveSecretKey" type="password" maxlength="512" autocomplete="new-password" placeholder="${secrets.nicepayLive ? '등록됨 · 새 값 입력 시 교체' : '운영 Secret Key 입력'}"/><small>저장 후 원문은 다시 표시되지 않습니다. 비워두면 기존 값이 유지됩니다.</small></div>
+            <div class="field"><label>운영 Secret Key</label><input name="liveSecretKey" type="password" maxlength="512" autocomplete="new-password" placeholder="${secrets.nicepayLive ? tAdmin('등록됨 · 새 값 입력 시 교체') : tAdmin('운영 Secret Key 입력')}"/><small>저장 후 원문은 다시 표시되지 않습니다. 비워두면 기존 값이 유지됩니다.</small></div>
             <label class="payment-toggle"><input type="checkbox" role="switch" name="enabled" value="1"${nicepay?.enabled ? html` checked` : ''}/><span class="payment-toggle-track" aria-hidden="true"></span><span>고객이 선택할 결제수단으로 사용</span></label>
           </div>
           <div class="form-actions"><button class="button" type="submit">나이스페이 설정 저장</button></div>
@@ -202,7 +203,7 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       key: 'manual',
       name: '무통장입금',
       mark: '₩',
-      description: '입금 대기 주문을 받고 운영자가 입금 여부를 확인합니다.',
+      description: tAdmin('입금 대기 주문을 받고 운영자가 입금 여부를 확인합니다.'),
       enabled: Boolean(manual?.enabled),
       status: manual?.status,
       customerMethod: true,
@@ -229,7 +230,7 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       key: 'webhook',
       name: 'Webhook 개발 연결',
       mark: '{}',
-      description: '실제 PG 계약 전 주문·결제 상태 흐름을 검증합니다.',
+      description: tAdmin('실제 PG 계약 전 주문·결제 상태 흐름을 검증합니다.'),
       enabled: Boolean(webhook?.enabled),
       status: webhook?.status,
       customerMethod: false,
@@ -237,9 +238,9 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       environment: webhook?.environment === 'live' ? '운영 환경' : '테스트 환경',
       content: html`
         <dl class="payment-provider-facts">
-          <div><dt>연결 상태</dt><dd>${webhook?.status ?? '미연결'}</dd></div>
+          <div><dt>연결 상태</dt><dd>${webhook?.status ?? tAdmin('미연결')}</dd></div>
           <div><dt>Webhook 주소</dt><dd><code>/api/payments/webhook</code></dd></div>
-          <div><dt>Secret</dt><dd>${secrets.webhook ? 'PAYMENT_WEBHOOK_SECRET 등록됨' : 'PAYMENT_WEBHOOK_SECRET 필요'}</dd></div>
+          <div><dt>Secret</dt><dd>${secrets.webhook ? tAdmin('PAYMENT_WEBHOOK_SECRET 등록됨') : tAdmin('PAYMENT_WEBHOOK_SECRET 필요')}</dd></div>
         </dl>
         <form method="post" action="/admin/shop/payments/webhook/config">
           <div class="field-grid">
@@ -267,7 +268,7 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
     duplicate: '중복',
   };
 
-  return adminLayout('결제·PG', html`
+  return adminLayout(tAdmin('결제·PG'), html`
     <div class="admin-page payment-config-page">
       <div class="admin-page-heading">
         <div><h2>결제·PG</h2><p class="muted">결제 서비스 연결 정보를 관리하고 최근 처리 결과를 확인합니다.</p></div>
@@ -276,10 +277,10 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       <section class="payment-current-method${customerMethods.length ? ' is-configured' : ' needs-setup'}" aria-label="고객 결제수단">
         <div class="payment-current-copy">
           <span>고객 결제수단</span>
-          <strong>${customerMethods.length ? `${customerMethods.length}개 사용 중` : '사용 가능한 수단 없음'}</strong>
+          <strong>${customerMethods.length ? `${customerMethods.length}개 사용 중` : tAdmin('사용 가능한 수단 없음')}</strong>
           <small>활성화하고 연결 정보가 준비된 수단은 결제 단계에서 고객이 직접 선택합니다.</small>
         </div>
-        <span class="payment-current-state">${customerMethods.map((provider) => provider.name).join(' · ') || '결제수단을 설정해 주세요'}</span>
+        <span class="payment-current-state">${customerMethods.map((provider) => provider.name).join(' · ') || tAdmin('결제수단을 설정해 주세요')}</span>
       </section>
       <div class="payment-section-heading"><div><h3>결제 서비스</h3><p>토스 Secret은 프로젝트 Secret에서, NICEPAY Client ID와 Secret Key는 CMS에 암호화해 저장합니다. Secret 원문은 다시 표시되지 않습니다.</p></div></div>
       <div class="payment-provider-list" aria-label="결제 서비스 설정">
@@ -287,8 +288,8 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
           <details class="panel payment-provider" data-payment-provider="${provider.key}">
             <summary class="payment-provider-summary">
               <span class="payment-provider-mark" aria-hidden="true">${provider.mark}</span>
-              <span class="payment-provider-title"><strong>${provider.name}</strong><small>${provider.description}</small></span>
-              <span class="payment-provider-meta"><small>${provider.environment}</small><span class="${provider.configured ? 'is-configured' : 'needs-setup'}">${provider.configured ? '연결 정보 완료' : '연결 정보 필요'}</span><span class="${provider.enabled && ['configured', 'verified'].includes(provider.status || '') ? 'is-configured' : 'needs-setup'}">${provider.enabled ? provider.customerMethod ? ['configured', 'verified'].includes(provider.status || '') ? '고객 선택 가능' : '상태 확인 필요' : '내부 테스트 활성화' : '비활성'}</span></span>
+              <span class="payment-provider-title"><strong>${tAdmin(provider.name)}</strong><small>${tAdmin(provider.description)}</small></span>
+              <span class="payment-provider-meta"><small>${tAdmin(provider.environment)}</small><span class="${provider.configured ? 'is-configured' : 'needs-setup'}">${provider.configured ? tAdmin('연결 정보 완료') : tAdmin('연결 정보 필요')}</span><span class="${provider.enabled && ['configured', 'verified'].includes(provider.status || '') ? 'is-configured' : 'needs-setup'}">${provider.enabled ? provider.customerMethod ? ['configured', 'verified'].includes(provider.status || '') ? tAdmin('고객 선택 가능') : tAdmin('상태 확인 필요') : tAdmin('내부 테스트 활성화') : tAdmin('비활성')}</span></span>
             </summary>
             <div class="payment-provider-content">${provider.content}</div>
           </details>
@@ -296,7 +297,7 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       </div>
       <section class="panel admin-list-panel payment-events">
         <div class="panel-heading"><div><h3>최근 결제 이벤트</h3><p>결제 처리 요청과 Webhook 수신 결과입니다.</p></div><span class="panel-count">${events.length}</span></div>
-        ${events.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>시간</th><th>결제 서비스</th><th>이벤트</th><th>금액</th><th>상태</th><th>거절 사유</th></tr></thead><tbody>${events.map(event => html`<tr><td data-label="시간">${formatDate(event.created_at)}</td><td data-label="결제 서비스">${eventProviderLabels[event.provider] ?? event.provider}</td><td data-label="이벤트">${event.event_type}</td><td data-label="금액">${won(event.amount)}</td><td data-label="상태">${eventStatusLabels[event.status] ?? event.status}</td><td data-label="거절 사유">${event.rejection_reason ?? '-'}</td></tr>`)}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>수신된 결제 이벤트가 없습니다.</strong><p>Secret을 등록하고 테스트 결제를 진행하면 처리 이력이 표시됩니다.</p></div>`}
+        ${events.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>시간</th><th>결제 서비스</th><th>이벤트</th><th>금액</th><th>상태</th><th>거절 사유</th></tr></thead><tbody>${events.map(event => html`<tr><td data-label="시간">${formatDate(event.created_at)}</td><td data-label="결제 서비스">${tAdmin(eventProviderLabels[event.provider] ?? event.provider)}</td><td data-label="이벤트">${event.event_type}</td><td data-label="금액">${won(event.amount)}</td><td data-label="상태">${tAdmin(eventStatusLabels[event.status] ?? event.status)}</td><td data-label="거절 사유">${event.rejection_reason ?? '-'}</td></tr>`)}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>수신된 결제 이벤트가 없습니다.</strong><p>Secret을 등록하고 테스트 결제를 진행하면 처리 이력이 표시됩니다.</p></div>`}
       </section>
     </div>
   `, '/admin/shop/payments');
