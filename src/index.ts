@@ -74,7 +74,7 @@ import {
 import { auditFor, auditStatement } from './admin/audit.ts';
 import { adminAuthHref, adminReturnTo, redirectToAdminAuth, requireApiPermission, requireModulePage, requirePagePermission } from './admin/access.ts';
 import { hasPermission, isSuperAdmin, permissionForModule, type AdminPermission, type AdminRole } from './admin/permissions.ts';
-import { adminNavigation, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage, normalizeModuleIds, parseProductMenuTypes, productMenuSettingKey, readProductMenuTypes } from './admin/modules.ts';
+import { adminNavigation, adminSettingsSections, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage, normalizeModuleIds, parseProductMenuTypes, productMenuSettingKey, readProductMenuTypes } from './admin/modules.ts';
 import { mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
 import { ApiError } from './lib/errors.ts';
 import { sanitizeRichText } from './modules/posts/rich-text.ts';
@@ -1399,12 +1399,25 @@ app.get('/admin/posts/:id/preview', async (c) => {
   ).bind(id).first<Record<string, unknown>>();
   return post ? c.html(postPage(post)) : c.html(notFoundPage(), 404);
 });
-app.get('/admin/settings', async (c) => {
+app.get('/admin/settings/:section?', async (c) => {
   const denied = await requireAdminPage(c, 'settings.read');
   if (denied) return denied;
-  if (c.req.query('tab') === 'privacy' || c.req.query('section') === 'privacy') {
-    return c.redirect('/admin/users/settings?tab=legal', 301);
+  const sectionId = c.req.param('section');
+  if (!sectionId) {
+    const tab = c.req.query('tab');
+    const legacySection = c.req.query('section');
+    if (tab === 'privacy' || legacySection === 'privacy') {
+      return c.redirect('/admin/users/settings?tab=legal', 301);
+    }
+    const legacyPage = tab || legacySection;
+    if (legacyPage) {
+      const destination = adminSettingsSections.find(section => section.id === legacyPage);
+      return c.redirect(destination?.href ?? '/admin/settings', 301);
+    }
   }
+  const section = adminSettingsSections.find(section => section.id === (sectionId || 'general'));
+  if (!section || (sectionId && section.id === 'general')) return c.notFound();
+  if (section.id === 'media' && !c.get('enabledModuleIds').has('media')) return c.notFound();
   const currentSettings = await settings(c.env.DB, [
     'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
     'registration_enabled', 'registration_message', 'registration_email_verification_required', 'terms_title', 'terms_version', 'terms_content',
@@ -1412,9 +1425,7 @@ app.get('/admin/settings', async (c) => {
     'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif',
     'media_duplicate_policy',
   ]);
-  const legacySection = c.req.query('section');
-  const tab = c.req.query('tab') || (legacySection === 'security' ? 'security' : 'general');
-  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminSettingsPage(currentSettings, tab)));
+  return c.html(renderAdminPage(c.get('enabledModuleIds'), () => adminSettingsPage(currentSettings, section)));
 });
 app.get('/admin/media', async (c) => {
   const denied = await requireAdminPage(c, 'media.read');

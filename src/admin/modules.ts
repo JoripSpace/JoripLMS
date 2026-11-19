@@ -77,6 +77,12 @@ export type AdminNavigationChild = {
   countTone?: "neutral" | "progress" | "warning" | "danger";
 };
 
+export const adminSettingsSections = [
+  { id: "general", label: "기본 설정", href: "/admin/settings", description: "연락처와 상담 운영 정보" },
+  { id: "contact", label: "상담 채널", href: "/admin/settings/contact", description: "카카오톡과 방문 안내" },
+  { id: "media", label: "미디어 설정", href: "/admin/settings/media", description: "업로드 형식, 최적화와 파일 제한" },
+] as const;
+
 export type AdminNavigationItem = {
   id: string;
   label: string;
@@ -513,25 +519,22 @@ export const adminNavigation: AdminNavigationItem[] = [
     ],
   },
   {
-    id: "operations",
-    label: "운영 상태",
-    href: "/admin/operations",
-    match: "/admin/operations",
-    moduleId: "operations",
-  },
-  {
-    id: "modules",
-    label: "기능 구성",
-    href: "/admin/modules",
-    match: "/admin/modules",
-    moduleId: "modules",
-  },
-  {
     id: "settings",
     label: "설정",
     href: "/admin/settings",
     match: "/admin/settings",
     moduleId: "settings",
+    children: [
+      ...adminSettingsSections.map(({ id, label, href }) => ({
+        label,
+        href,
+        match: href,
+        moduleId: id === "media" ? "media" : "settings",
+        exact: true,
+      })),
+      { label: "운영 상태", href: "/admin/operations", match: "/admin/operations", moduleId: "operations" },
+      { label: "기능 구성", href: "/admin/modules", match: "/admin/modules", moduleId: "modules" },
+    ],
   },
 ];
 
@@ -625,7 +628,7 @@ const moduleCatalog: Array<Omit<AdminModule, "enabled">> = [
   {
     id: "settings",
     label: "설정",
-    description: "사이트 정보와 보안 설정",
+    description: "사이트 정보와 운영 설정",
     group: "system",
     adminHref: "/admin/settings",
   },

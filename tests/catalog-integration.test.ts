@@ -9,7 +9,7 @@ import type { AppEnv } from '../src/types.ts';
 test('one catalog includes VOD, free courses and physical goods without duplicate linked courses',async()=>{
   const {db,sqlite,close}=memoryD1();try{
     const baseline=Number(sqlite.prepare('SELECT (SELECT count(*) FROM products)+(SELECT count(*) FROM courses c WHERE NOT EXISTS(SELECT 1 FROM course_products cp WHERE cp.course_id=c.id)) n').get()!.n);
-    sqlite.exec(`INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules','["dashboard","users","media","shop","lms"]',1) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value;
+    sqlite.exec(`INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules','["dashboard","users","media","shop","lms","settings"]',1) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value;
       INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,status,setup_completed) VALUES('admin','fixture','fixture',1,'super_admin','active',1);
       INSERT INTO products(id,slug,name,price,catalog_type,created_at,updated_at) VALUES('p','physical-item','배송 검증',500,'physical',1,1),('v','vod-item','VOD 검증',1000,'digital',2,2);
       INSERT INTO courses(id,slug,title,status,access_type,created_at,updated_at) VALUES('c','paid-course','유료 강좌','published','paid',1,1),('f','free-course','무료 강좌','published','free',3,3);
@@ -25,6 +25,29 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const post=(path:string, body:unknown, session=cookie)=>worker.fetch(new Request('https://example.test'+path,{
       method:'POST',headers:{cookie:session,origin:'https://example.test','content-type':'application/json'},body:JSON.stringify(body),
     }),env,ctx);
+    for (const [path, heading, field] of [
+      ['/admin/settings', '기본 설정', 'name="phone"'],
+      ['/admin/settings/contact', '상담 채널', 'name="kakao_url"'],
+      ['/admin/settings/media', '미디어 설정', 'name="media_max_file_size_mb"'],
+    ]) {
+      const settingsPage = await get(path);
+      assert.equal(settingsPage.status, 200, path);
+      const html = await settingsPage.text();
+      assert.ok(html.includes(`<h2>${heading}</h2>`), path);
+      assert.ok(html.includes(field), path);
+      assert.doesNotMatch(html, /<nav class="admin-settings-tabs"|data-admin-password/);
+    }
+    for (const [oldPath, newPath] of [
+      ['/admin/settings?tab=contact', '/admin/settings/contact'],
+      ['/admin/settings?tab=media', '/admin/settings/media'],
+      ['/admin/settings?tab=security', '/admin/settings'],
+      ['/admin/settings?section=privacy', '/admin/users/settings?tab=legal'],
+    ]) {
+      const response = await get(oldPath);
+      assert.equal(response.status, 301, oldPath);
+      assert.equal(response.headers.get('location'), newPath, oldPath);
+    }
+
     const all=await get('/admin/shop');assert.equal(all.status,200);const allHtml=await all.text();
     assert.match(allHtml,/class="admin-search-controls"[\s\S]*?type="submit">검색<\/button>/);
     assert.match(allHtml,/aria-label="가격 범위"[\s\S]*?type="submit">가격 적용<\/button>/);

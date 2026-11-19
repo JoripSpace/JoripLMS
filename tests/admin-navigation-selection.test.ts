@@ -78,6 +78,19 @@ test('each nested admin page selects one specific destination',()=>{
   }
 });
 
+test('settings destinations share one sidebar group and respect module visibility', () => {
+  const destinations = ['/admin/settings', '/admin/settings/contact', '/admin/settings/media', '/admin/operations', '/admin/modules'];
+  for (const path of destinations) {
+    const { nav, current } = selection(path);
+    assert.deepEqual(current, [path]);
+    const settings = nav.match(/id=admin-subnav-settings[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+    for (const destination of destinations) assert.ok(settings.includes(`href=${destination}>`) || settings.includes(`href=${destination} `), destination);
+    assert.doesNotMatch(settings, /보안/);
+  }
+  const restricted = String(renderAdminNavigation('/admin/settings', new Set(['dashboard', 'settings']), { boards: [] }));
+  assert.doesNotMatch(restricted, /미디어 설정|운영 상태|기능 구성/);
+});
+
 test('manual orders belong to orders, and disabled learning destinations are absent',()=>{
   const {nav}=selection('/admin/shop/orders/new');
   const orders=nav.match(/id=admin-subnav-shop-orders[^>]*>([\s\S]*?)<\/div>/)![1];

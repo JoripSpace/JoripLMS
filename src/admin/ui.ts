@@ -1,5 +1,5 @@
 import { html, raw } from 'hono/html';
-import { adminModules, adminNavigation, configurableProductMenus, defaultProductMenuTypes, productCatalogHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
+import { adminModules, adminNavigation, adminSettingsSections, configurableProductMenus, defaultProductMenuTypes, productCatalogHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
 import { siteConfig } from '../site-config.ts';
 import { sanitizeRichText } from '../modules/posts/rich-text.ts';
 import type { ActivityRow, AuditLogRow, InquiryListRow, InquiryRow, InquiryStatus, MediaAssetRow } from '../types.ts';
@@ -949,17 +949,6 @@ function legacyContentForm() {
   return '';
 }
 
-const adminSettingsTabs = [
-  ['general', '기본 설정', '연락처와 상담 운영 정보'],
-  ['contact', '상담 채널', '카카오톡과 방문 안내'],
-  ['media', '미디어', '업로드 형식, 최적화와 파일 제한'],
-  ['security', '보안', '관리자 계정과 로그인'],
-] as const;
-
-function adminSettingsTabNav(selected: string) {
-  return html`<nav class="admin-settings-tabs" aria-label="관리자 설정">${adminSettingsTabs.map(([value, label]) => html`<a class="${`admin-settings-tab ${selected === value ? 'is-active' : ''}`}" data-admin-settings-tab="true" data-tab=${value} href=${`/admin/settings?tab=${value}`} aria-current=${selected === value ? 'page' : undefined}>${label}</a>`)}</nav>`;
-}
-
 function adminSettingsForm(settings: Record<string, string>, tab: string) {
   if (tab === 'media') {
     const policy = mediaPolicyFromSettings(settings);
@@ -999,16 +988,12 @@ function adminSettingsForm(settings: Record<string, string>, tab: string) {
   return html`<form data-admin-settings><section class="settings-section settings-fields-section">${fields}</section><div class="form-actions"><button class="button" type="submit">변경사항 저장</button><div class="form-message" data-form-message></div></div></form>`;
 }
 
-export function adminSettingsPage(settings: Record<string, string>, section = 'general') {
-  const selected = adminSettingsTabs.some(([value]) => value === section) ? section : 'general';
-  const tab = adminSettingsTabs.find(([value]) => value === selected) ?? adminSettingsTabs[0];
-  const panels = adminSettingsTabs.filter(([value]) => value === selected).map(([value, label, description]) => {
-    const panelBody = value === 'security'
-      ? html`<section class="panel editor-panel settings-panel"><div class="settings-section-heading"><div><p class="eyebrow">계정 보안</p><h3>관리자 비밀번호</h3><p class="muted">비밀번호를 변경하면 현재 로그인된 모든 세션이 종료됩니다.</p></div></div><form data-admin-password><section class="settings-section settings-fields-section"><div class="field-grid admin-settings-grid"><div class="field"><label for="current-password">현재 비밀번호</label><input id="current-password" name="currentPassword" type="password" autocomplete="current-password" required /></div><div class="field"><label for="new-password">새 비밀번호</label><input id="new-password" name="newPassword" type="password" minlength="12" maxlength="72" autocomplete="new-password" required /><small>12자 이상 입력하세요.</small></div></div></section><div class="form-actions"><button class="button" type="submit">비밀번호 변경</button><div class="form-message" data-form-message></div></div></form></section>`
-      : html`<section class="panel editor-panel settings-panel"><div class="settings-section-heading"><div><h3>${label === '기본 설정' ? '사무소 기본 정보' : label}</h3><p class="muted">${description}</p></div></div>${adminSettingsForm(settings, value)}</section>`;
-    return html`<div class="admin-settings-panel" data-admin-settings-panel data-tab=${value} aria-hidden="false">${panelBody}</div>`;
-  });
-  return adminLayout(tab[1], html`<div class="admin-page admin-settings-page"><div class="admin-page-heading"><div><p class="eyebrow">운영 설정</p><h2>설정</h2><p class="muted">기능별 탭에서 홈페이지 운영에 필요한 값을 관리합니다.</p></div></div>${adminSettingsTabNav(selected)}<div class="settings-content">${panels}</div></div>`, '/admin/settings');
+export function adminSettingsPage(settings: Record<string, string>, section: typeof adminSettingsSections[number]) {
+  const { id, label, href, description } = section;
+  return adminLayout(label, html`<div class="admin-page admin-settings-page">
+    <div class="admin-page-heading"><div><h2>${label}</h2><p class="muted">${description}</p></div></div>
+    <section class="panel editor-panel settings-panel">${adminSettingsForm(settings, id)}</section>
+  </div>`, href);
 }
 
 export function adminModulesPage(enabledIds: ReadonlySet<string> = new Set(adminModules.filter((module) => module.enabled).map((module) => module.id)), productMenuTypes: readonly string[] = defaultProductMenuTypes) {
@@ -1063,7 +1048,7 @@ export function adminMediaPage(items: MediaAssetRow[], options: ListOptions = {}
     <div class="form-actions"><button class="button" type="submit">업로드</button><button class="button ghost" type="button" data-admin-drawer-close>취소</button><div class="form-message" data-form-message role="status"></div></div>
   </form>`, options.mediaUploadOpen === true, '미디어', 'upload');
   return adminLayout('미디어', html`
-    ${adminListHeading('미디어', '게시물, 활동, 상품과 강좌에서 함께 사용할 파일을 관리합니다.', total, html`<a class="button ghost" href="/admin/settings?tab=media">미디어 설정</a><button class="button" type="button" data-admin-drawer-open="media-upload" aria-haspopup="dialog">미디어 추가</button>`)}
+    ${adminListHeading('미디어', '게시물, 활동, 상품과 강좌에서 함께 사용할 파일을 관리합니다.', total, html`<a class="button ghost" href="/admin/settings/media">미디어 설정</a><button class="button" type="button" data-admin-drawer-open="media-upload" aria-haspopup="dialog">미디어 추가</button>`)}
     ${adminListFilters('/admin/media', adminSearchField('media-search', search, '파일명 또는 저장 경로 검색', '미디어 검색'), html`<select name="type" aria-label="파일 유형"><option value=""${!mediaType ? html` selected` : ''}>전체 유형</option><option value="image"${mediaType === 'image' ? html` selected` : ''}>이미지</option><option value="pdf"${mediaType === 'pdf' ? html` selected` : ''}>PDF</option></select><select name="usage" aria-label="사용 여부"><option value=""${!mediaUsage ? html` selected` : ''}>전체 사용처</option><option value="used"${mediaUsage === 'used' ? html` selected` : ''}>사용 중</option><option value="unused"${mediaUsage === 'unused' ? html` selected` : ''}>미사용</option></select>`, hasFilters ? '/admin/media' : '')}
     ${items.length ? html`<div class="media-library" data-media-library>${items.map((item) => {
       const name = item.original_name || item.storage_key.split('/').pop() || item.storage_key;
