@@ -71,6 +71,11 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const vod=await (await get('/admin/shop?type=vod')).text();assert.ok(vod.includes('VOD 검증'));assert.ok(vod.includes('무료 강좌'));assert.ok(!vod.includes('배송 검증'));
     const search=await (await get('/admin/shop?type=vod&q=무료')).text();assert.ok(search.includes('무료 강좌'));assert.ok(!search.includes('VOD 검증'));
     assert.match(vod, /data-admin-order-toggle/);
+    assert.doesNotMatch(vod, /가격 범위|가격 적용/);
+    const oldVodPriceFilter = await (await get('/admin/shop?type=vod&min=9999999')).text();
+    assert.match(oldVodPriceFilter, /무료 강좌/);
+    assert.match(oldVodPriceFilter, /VOD 검증/);
+    assert.doesNotMatch(oldVodPriceFilter, /필터 지우기/);
     assert.match(vod, /<input type="hidden" name="type" value="vod"/);
     assert.doesNotMatch(vod, /aria-label="상품 유형"|aria-label="재고"/);
     assert.match(vod, /data-course-delete data-id=f/);

@@ -215,9 +215,9 @@ function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNa
     ...lms, id: 'lms-operations', label: '강의 관리', href: '/admin/lms/learning', match: '/admin/lms/learning', dividerBefore: false,
     children: [
       ...(useCourseCatalog ? [
-        { label: 'VOD 강좌 목록', href: productCatalogHref('vod'), match: '/admin/shop', moduleId: 'lms', catalogType: 'vod' },
+        { label: 'vod 강좌 목록', href: productCatalogHref('vod'), match: '/admin/shop', moduleId: 'lms', catalogType: 'vod' },
         ...(permissions?.manageShop !== false && permissions?.manageCourses !== false ? [
-          { label: 'VOD 강좌 등록', href: productRegistrationHref('vod'), match: '/admin/lms/courses/new', moduleId: 'lms', catalogType: 'vod' },
+          { label: 'vod 강좌 등록', href: productRegistrationHref('vod'), match: '/admin/lms/courses/new', moduleId: 'lms', catalogType: 'vod' },
         ] : []),
       ] : []),
       ...(!useCourseCatalog ? [

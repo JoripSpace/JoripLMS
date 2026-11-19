@@ -258,6 +258,7 @@ type ShopFilters = {
 
 function catalogControls(filters: ShopFilters, reorder: unknown) {
   const queries = filters.catalogQuery ?? {};
+  const showPriceRange = filters.catalogType !== 'vod';
   const choices = [
     ['type','상품 유형',Object.entries(catalogTypes).filter(([key])=>key!=='vod'||filters.learningEnabled!==false)],
     ['sale','판매 상태',Object.entries(productStatusLabels)],
@@ -279,17 +280,17 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
         ${adminSearchControls(adminSearchField('catalog-search',queries.q??'','상품명, SKU 또는 주소','상품 검색'))}
         ${choices.slice(filters.catalogType ? 1 : 0,4).map(([key,label,items])=>select(key,label,items))}
       </div>
-      <div class="catalog-filter-row">
-        <div class="catalog-price-range" role="group" aria-label="가격 범위">
+      ${showPriceRange || reorder ? html`<div class="catalog-filter-row">
+        ${showPriceRange ? html`<div class="catalog-price-range" role="group" aria-label="가격 범위">
           <span>가격 (원)</span>
           <input name="min" type="number" min="0" max="1000000000" aria-label="최소 가격" placeholder="최소" value="${queries.min??''}"/>
           <span class="catalog-range-separator" aria-hidden="true">–</span>
           <input name="max" type="number" min="0" max="1000000000" aria-label="최대 가격" placeholder="최대" value="${queries.max??''}"/>
           <button class="button ghost small" type="submit">가격 적용</button>
-        </div>
+        </div>` : ''}
         ${!filters.catalogType || filters.catalogType === 'physical' ? select(...choices[4]) : ''}
         ${reorder?html`<div class="admin-list-tools">${reorder}</div>`:''}
-      </div>
+      </div>` : ''}
     </form>
     ${selected.length?html`<div class="catalog-applied" aria-label="적용된 필터">
       ${selected.map(([key,value])=>{
@@ -1564,7 +1565,8 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const sort=c.req.query('sort')??'';
     const stock=c.req.query('stock')??'';
     const amount=(key: string) => /^\d{1,10}$/.test(c.req.query(key)??'') ? integerValue(c.req.query(key),0,1_000_000_000) : null;
-    const min=amount('min'),max=amount('max');
+    const min = catalogType === 'vod' ? null : amount('min');
+    const max = catalogType === 'vod' ? null : amount('max');
     const catalogQuery:Record<string,string>={};
     const add=(key:string,value:string,clause:string,parameters=[value])=>{
       catalogQuery[key]=value;

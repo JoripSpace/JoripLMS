@@ -108,8 +108,8 @@ test('the live sidebar chooses one course destination from permitted modules', (
   assert.doesNotMatch(catalog, /id=admin-subnav-lms(?: |>|&gt;)/);
   assert.match(catalog, /href=\/admin\/lms\/courses\/new\?from=shop aria-current=page/);
   const learning = catalog.match(/id=admin-subnav-lms-operations[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
-  assert.match(learning, /VOD 강좌 목록/);
-  assert.match(learning, /VOD 강좌 등록/);
+  assert.match(learning, /vod 강좌 목록/);
+  assert.match(learning, /vod 강좌 등록/);
   assert.match(learning, /수강생 관리/);
   assert.doesNotMatch(catalog, /id=admin-subnav-shop-vod/);
   const customers = String(renderAdminNavigation('/admin/inquiries', new Set([...modules, 'forms']), { boards: [] }));
