@@ -1606,6 +1606,10 @@ export const ADMIN_THEME = String.raw`
 .admin-body .catalog-course-link{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:20px;padding:16px 0;border-top:1px solid var(--admin-line)}
 .admin-body .catalog-course-link p{margin:4px 0 0;color:var(--admin-muted);font-size:14px}
 @media(max-width:600px){.admin-body .catalog-type-picker{grid-template-columns:minmax(0,1fr)}}
+.admin-body [data-member-results]{max-height:310px;overflow:auto;overscroll-behavior-y:contain}
+.admin-body [data-member-results] [data-member-more]{margin:10px 14px}
+.admin-body .member-picker-empty{padding:14px;margin:0;color:var(--admin-muted)}
+.admin-body .order-entry [data-member-results]:not([hidden]){margin-top:8px;border:1px solid var(--admin-line);border-radius:8px}
 .admin-body .access-management{max-width:1120px}
 .admin-body .access-section-heading,.admin-body .access-member-summary{padding:18px 20px}
 .admin-body .access-section-heading h3,.admin-body .access-member-summary h3,.admin-body .access-dialog-heading h3{margin:0;font-size:18px}

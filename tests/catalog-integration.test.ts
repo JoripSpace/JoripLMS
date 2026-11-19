@@ -74,8 +74,14 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const filteredCourses=await (await get('/admin/lms?access=free&q='+encodeURIComponent('무료'))).text();
     assert.match(filteredCourses,/무료 강좌/);assert.doesNotMatch(filteredCourses,/유료 강좌/);
     const oldEditor=await get('/admin/shop/products/v');assert.equal(oldEditor.headers.get('location'),'/admin/lms/courses/c?from=shop');
-    const picker=await (await get('/admin/shop/products/new')).text();for(const type of ['physical','digital','service'])assert.ok(picker.includes('/admin/shop/products/new?type='+type));
-    assert.match(picker,/어떤 상품을 등록하나요/);assert.match(picker,/href="\/admin\/lms\/courses\/new\?from=shop"/);
+    const picker = await get('/admin/shop/products/new');
+    assert.equal(picker.headers.get('location'), '/admin/shop');
+    for (const type of ['physical','digital','service','vod']) {
+      assert.ok(allHtml.includes('id=admin-subnav-shop-' + type));
+    }
+    assert.ok(allHtml.indexOf('id=admin-subnav-shop-orders') < allHtml.indexOf('id=admin-subnav-shop-physical'));
+    assert.ok((await (await get('/admin/lms/learning')).text()).includes('수강생 관리'));
+    assert.equal((await get('/admin/lms/enrollments')).headers.get('location'), '/admin/lms/learning');
     const newVod=await get('/admin/shop/products/new?type=vod');assert.equal(newVod.headers.get('location'),'/admin/lms/courses/new?from=shop');
     const vodEditor = await (await get('/admin/lms/courses/new?from=shop')).text();
     assert.match(vodEditor, /<h2>VOD 강좌 등록<\/h2>/);
@@ -116,7 +122,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","users","lms"]' WHERE setting_key='enabled_modules'`);
     assert.equal((await get('/admin/lms')).status,200);
     const freeOnlyEditor=await (await get('/admin/lms/courses/new')).text();
-    assert.match(freeOnlyEditor, /id=admin-subnav-lms(?: |>|&gt;)/);
+    assert.match(freeOnlyEditor, /href=\/admin\/lms\/courses\/new aria-current=page/);
     assert.match(freeOnlyEditor,/<option value="free" selected>/);assert.doesNotMatch(freeOnlyEditor,/<option value="paid"/);
     assert.equal((await get('/admin/shop')).status,404);
     sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","modules","settings","cases","shop-lms"]' WHERE setting_key='enabled_modules'`);

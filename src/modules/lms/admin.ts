@@ -12,7 +12,7 @@ import { registerLmsAssessmentAdminPages } from './assessment-admin.ts';
 import { registerLmsLearningAdminPages } from './learning-admin.ts';
 import { integerValue, optionalTextValue, readJson, requiredText, slugValue } from '../../lib/validation.ts';
 import { decryptJson, encryptJson, isSameOrigin, randomHex } from '../../security.ts';
-import { adminDrawer, adminLayout, adminListFilters, adminListHeading, adminSearchField, adminToggle, formatDate, pagination, renderAdminPage, richDocumentEditor } from '../../admin/ui.ts';
+import { adminLayout, adminListFilters, adminListHeading, adminSearchField, adminToggle, formatDate, pagination, renderAdminPage, richDocumentEditor } from '../../admin/ui.ts';
 import type { AppEnv } from '../../types.ts';
 import { siteConfig } from '../../site-config.ts';
 import { grantEnrollment, setEnrollmentStatus, setEnrollmentPeriod } from './service.ts';
@@ -88,7 +88,7 @@ export function courseEditorPage(item?:CourseRow,lessons:LessonRow[]=[],products
     <div class="field upload-field"><label for="course-file">이미지 파일</label><div class="upload-row"><input id="course-file" type="file" accept="image/jpeg,image/png,image/webp" data-image-file/><button class="button ghost small" type="button" data-image-upload>업로드</button></div></div>
     <div class="field"><label for="course-image">이미지 키</label><input id="course-image" name="image_key" value="${item?.image_key??''}"/></div>`;
   return adminLayout(editing?'강좌 편집':createTitle,html`<div class="course-editor-shell ${editing?'':'course-create-shell'}" data-course-editor>
-    <div class="admin-breadcrumb"><a href="${listHref}">${listLabel}</a><span>/</span>${newVod?html`<a href="/admin/shop/products/new">상품 등록</a><span>/</span>`:''}<span>${editing?item?.title:createTitle}</span></div>
+    <div class="admin-breadcrumb"><a href="${listHref}">${listLabel}</a><span>/</span>${newVod?html`<span>상품 등록</span><span>/</span>`:''}<span>${editing?item?.title:createTitle}</span></div>
     <div class="admin-editor-heading"><div><h2>${editing?item?.title:createTitle}</h2>${editing?'':html`<p>${newVod?'강좌 정보와 판매 가격을 저장한 뒤 영상을 추가합니다.':newCourseFromShop?'강좌 정보를 저장한 뒤 영상을 추가합니다.':'강좌 정보와 수강 방식을 저장한 뒤 영상을 추가합니다.'}</p>`}</div>${editing?html`<div class="admin-editor-heading-actions">${!fromShop&&paid&&linkedProductId&&canSell?html`<a class="button ghost" href="${'/admin/shop?product='+encodeURIComponent(linkedProductId)}">상품 목록에서 보기</a>`: ''}<button class="button" type="submit" form=${formId} data-course-save${settingsTab?'':html` hidden`}>변경사항 저장</button></div>`:''}</div>
     ${created?html`<span data-course-created hidden></span>`:''}
     ${editing?html`<nav class="course-editor-tabs" role="tablist" aria-label="강좌 편집 항목">${tabs.map(([id,label])=>html`<button id=${`course-tab-${id}`} type="button" role="tab" data-course-tab=${id} aria-controls=${`course-panel-${id}`} aria-selected=${activeTab===id?'true':'false'} tabindex=${activeTab===id?'0':'-1'}>${label}</button>`)}</nav>`:''}
@@ -114,7 +114,7 @@ export function courseEditorPage(item?:CourseRow,lessons:LessonRow[]=[],products
       ${editing?'':html`<div class="course-create-actions"><button class="button" type="submit">저장하고 차시 추가</button></div>`}
     </form>
     ${editing?html`<section class="panel editor-panel course-editor-panel course-lessons-panel" id="course-panel-lessons" role="tabpanel" aria-labelledby="course-tab-lessons" data-course-panel="lessons"${activeTab==='lessons'?'':html` hidden`}><div class="panel-heading"><div><h3>차시 구성</h3><p class="muted">차시를 펼쳐 편집하세요. 숫자가 작은 차시부터 표시됩니다.</p></div><span class="panel-count">${lessons.length}개</span></div><div class="lesson-list">${lessons.map(lesson=>lessonForm(item!.id,lesson))}</div>${lessonForm(item!.id,undefined,!lessons.length)}</section>
-    <section class="panel editor-panel course-editor-panel" id="course-panel-students" role="tabpanel" aria-labelledby="course-tab-students" data-course-panel="students"${activeTab==='students'?'':html` hidden`}><div class="panel-heading"><div><h3>수강생 관리</h3><p class="muted">회원 검색으로 수강권을 부여하고 구매 출처별 기간을 관리합니다.</p></div></div><div class="form-actions"><a class="button" href="/admin/lms/access">수강 권한 관리</a><a class="button ghost" href=${`/admin/lms/courses/${item!.id}/enrollments`}>진도·수강 현황</a>${canSell?html`<a class="button ghost" href="/admin/shop/orders/new">수동 주문 등록</a>`: ''}</div></section>`:''}
+    <section class="panel editor-panel course-editor-panel" id="course-panel-students" role="tabpanel" aria-labelledby="course-tab-students" data-course-panel="students"${activeTab==='students'?'':html` hidden`}><div class="panel-heading"><div><h3>수강생 관리</h3><p class="muted">회원 검색으로 수강권을 부여하고 구매 출처별 기간을 관리합니다.</p></div></div><div class="form-actions"><a class="button" href="/admin/lms/access">수강권 부여</a><a class="button ghost" href="${'/admin/lms/learning?course='+encodeURIComponent(item!.id)}">수강생 관리</a>${canSell?html`<a class="button ghost" href="/admin/shop/orders/new">수동 주문 등록</a>`: ''}</div></section>`:''}
   </div>`,fromShop?'/admin/shop':item?`/admin/lms/courses/${item.id}`:'/admin/lms/courses/new');
 }
 
@@ -202,17 +202,6 @@ export function registerLmsAdminApi(app:Hono<AppEnv>){
   app.patch('/api/admin/lms/enrollments/:id/status',async c=>{const denied=requireEnabledModule(c,'lms');if(denied)return denied;const data=await readJson(c.req),status=String(data.status||'');if(!['active','cancelled'].includes(status))return c.json({error:'invalid_status'},400);const result=await setEnrollmentStatus(c.env.DB,c.req.param('id'),status as 'active'|'cancelled',c.get('adminActor').username,String(data.reason||''));if(result.status===200)await auditFor(c,'enrollment.status','enrollment',c.req.param('id'),{status}).run();return c.json(result.body,result.status as 200|400|404);});
 }
 
-type EnrollmentListRow = { id: string; name: string; email: string; course_id: string; course_title: string; status: string; enrolled_at: number };
-
-function enrollmentCreateDrawer(courses:Array<{id:string;title:string}>, open:boolean){return adminDrawer('enrollment-create','수강 등록',html`<form data-enrollment-grant><p class="drawer-form-note">활성 회원에게 강좌 수강권을 등록합니다.</p><div class="field"><label for="enrollment-drawer-course">강좌</label><select id="enrollment-drawer-course" name="courseId" required><option value="">강좌 선택</option>${courses.map(course=>html`<option value=${course.id}>${course.title}</option>`)}</select></div><div class="field"><label for="enrollment-drawer-user">회원 ID</label><input id="enrollment-drawer-user" name="userId" maxlength="32" required/><small>회원 상세 화면의 ID를 입력합니다.</small></div><div class="form-actions"><button class="button" type="submit">수강 등록</button><button class="button ghost" type="button" data-admin-drawer-close>취소</button><div class="form-message" data-form-message></div></div></form>`,open,'교육');}
-
-function allEnrollmentsPage(items: EnrollmentListRow[], page: number, total: number, pageSize: number, courses:Array<{id:string;title:string}>=[], drawerOpen=false) {
-  return adminLayout('수강 목록', html`${adminListHeading('수강 목록', '전체 강좌의 수강 상태와 등록일을 관리합니다.', total, html`<a class="button" href="/admin/lms/access">수강 권한 부여</a>`)}<section class="panel admin-list-panel">${items.length ? html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>회원</th><th>강좌</th><th>상태</th><th>등록일</th><th>동작</th></tr></thead><tbody>${items.map((item) => html`<tr><td data-label="회원"><strong>${item.name}</strong><small>${item.email}</small></td><td data-label="강좌"><a class="table-action" href=${`/admin/lms/courses/${item.course_id}/enrollments`}>${item.course_title}</a></td><td data-label="상태">${item.status === 'active' ? '활성' : '취소'}</td><td data-label="등록일">${formatDate(item.enrolled_at)}</td><td data-label="동작"><a class="table-action" href=${`/admin/lms/courses/${item.course_id}/enrollments`}>수강 관리</a></td></tr>`)}</tbody></table></div>` : html`<div class="empty admin-empty"><strong>등록된 수강이 없습니다.</strong><p>수강 등록에서 회원과 강좌를 선택해 등록할 수 있습니다.</p><a class="button small" href="/admin/lms/access">첫 수강 권한 부여</a></div>`}${pagination('/admin/lms/enrollments', { page, total, pageSize })}</section>${enrollmentCreateDrawer(courses,drawerOpen)}`,'/admin/lms/enrollments');
-}
-
-function enrollmentCreatePage(courses: Array<{ id: string; title: string }>) {
-  return adminLayout('수강 등록', html`<div class="admin-breadcrumb"><a href="/admin/lms/enrollments">수강 목록</a><span>/</span><span>수강 등록</span></div><div class="admin-page-heading"><div><h2>수강 등록</h2><p class="muted">활성 회원에게 강좌 수강권을 등록합니다.</p></div><a class="button ghost small" href="/admin/lms/enrollments">목록으로</a></div><section class="panel editor-panel"><form data-enrollment-grant><div class="field-grid"><div class="field"><label for="enrollment-course">강좌</label><select id="enrollment-course" name="courseId" required><option value="">강좌 선택</option>${courses.map((course) => html`<option value=${course.id}>${course.title}</option>`)}</select></div><div class="field"><label for="enrollment-user">회원 ID</label><input id="enrollment-user" name="userId" maxlength="32" required /><small>회원 상세 화면의 ID를 입력합니다.</small></div></div><div class="form-actions"><button class="button" type="submit">수강 등록</button><div class="form-message" data-form-message></div></div></form></section>`,'/admin/lms/enrollments');
-}
 
 export function registerLmsAdminCmsPages(app: Hono<AppEnv>) {
   app.use('/admin/lms/video-settings',bodyLimit({maxSize:16384}));
@@ -247,24 +236,20 @@ export function registerLmsAdminCmsPages(app: Hono<AppEnv>) {
     await auditFor(c,'lms.video-signing-key.update','settings','cloudflare-stream').run();
     return c.redirect('/admin/lms/video-settings?saved=1',303);
   });
-  app.get('/admin/lms/enrollments', async (c) => {
+  app.get('/admin/lms/enrollments', async c => {
     const denied = await requireModulePage(c, 'lms');
     if (denied) return denied;
-    const page = Math.max(1, Number.parseInt(c.req.query('page') || '1', 10) || 1);
-    const pageSize = 30;
-    const [list, count, courses] = await Promise.all([
-      c.env.DB.prepare(`SELECT e.id,u.name,u.email,e.course_id,c.title course_title,e.status,e.enrolled_at FROM enrollments e JOIN users u ON u.id=e.user_id JOIN courses c ON c.id=e.course_id ORDER BY e.enrolled_at DESC LIMIT ? OFFSET ?`).bind(pageSize, (page - 1) * pageSize).all<EnrollmentListRow>(),
-      c.env.DB.prepare('SELECT COUNT(*) count FROM enrollments').first<{ count: number }>(),
-      c.env.DB.prepare("SELECT id,title FROM courses WHERE status!='archived' ORDER BY title").all<{ id: string; title: string }>(),
-    ]);
-    return c.html(allEnrollmentsPage(list.results, page, Number(count?.count || 0), pageSize, courses.results, c.req.query('drawer') === 'add'));
+    const url = new URL(c.req.url);
+    if (url.searchParams.get('drawer') === 'add') return c.redirect('/admin/lms/access', 302);
+    return c.redirect('/admin/lms/learning' + url.search, 302);
   });
-  app.get('/admin/lms/enrollments/new', async (c) => {
+  app.get('/admin/lms/enrollments/new', async c => {
     const denied = await requireModulePage(c, 'lms');
     if (denied) return denied;
-    return c.redirect('/admin/lms/enrollments?drawer=add', 301);
+    return c.redirect('/admin/lms/access', 302);
   });
 }
+
 
 
 function courseExtraFields(item?:CourseRow) {

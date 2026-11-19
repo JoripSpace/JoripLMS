@@ -45,13 +45,24 @@ test('manual order page renders steps, member APIs, and preserves input on failu
     const request=(path:string,init:RequestInit={})=>worker.fetch(new Request('https://example.test'+path,init),env,ctx);
 
     const page=await (await request('/admin/shop/orders/new',{headers:{cookie:admin}})).text();
-    for(const text of ['회원','상품','결제 구분','수강 기간','등록 사유','등록 요약','15,000원','기본 90일','연결된 강좌 없음'])assert.ok(page.includes(text),text);
+    for(const text of ['회원','상품','결제 구분','이용 기간','등록 사유','등록 요약','15,000원','기본 90일','연결된 강좌 없음'])assert.ok(page.includes(text),text);
     assert.ok(page.includes('form="order-entry-form"'));
     assert.match(page,new RegExp(`value="${orphan}" required\\s+disabled`));
 
     assert.equal((await request('/api/admin/commerce/members?q=member',{headers:{cookie:viewer}})).status,403);
     const search=await (await request("/api/admin/commerce/members?q=member",{headers:{cookie:admin}})).json() as {members:{id:string}[]};
     assert.deepEqual(search.members.map(m=>m.id),[user]);
+    for (let i = 0; i < 12; i++) {
+      sqlite.prepare("INSERT INTO users(id,email,name,created_at,updated_at) VALUES(?,?,?,1,1)").run((100 + i).toString(16).padStart(32, '0'), 'page' + i + '@example.test', '목록 시험 ' + i);
+    }
+    assert.equal((await request('/api/admin/lms/member-picker',{headers:{cookie:viewer}})).status,403);
+    const first = await (await request('/api/admin/lms/member-picker',{headers:{cookie:admin}})).json() as { members: {id:string}[]; nextPage: number };
+    const second = await (await request('/api/admin/lms/member-picker?page=2',{headers:{cookie:admin}})).json() as { members: {id:string}[]; nextPage: number | null };
+    assert.equal(first.members.length,10);
+    assert.equal(first.nextPage,2);
+    assert.equal(second.members.length,3);
+    assert.equal(second.nextPage,null);
+    assert.equal(new Set([...first.members,...second.members].map(member=>member.id)).size,13);
     const noGrants=await (await request(`/api/admin/commerce/members/${user}`,{headers:{cookie:admin}})).json() as {grants:unknown[]};
     assert.deepEqual(noGrants.grants,[]);
     assert.equal((await request('/api/admin/commerce/members/nope',{headers:{cookie:admin}})).status,400);

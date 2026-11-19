@@ -58,11 +58,11 @@ test('the mobile menu exposes its target and restores focus on Escape', () => {
 
 test('each nested admin page selects one specific destination',()=>{
   const cases = new Map([
-    ['/admin/lms','/admin/lms'],
-    ['/admin/lms/courses/example?tab=access','/admin/lms'],
-    ['/admin/lms/courses/new','/admin/lms/courses/new'],
-    ['/admin/lms/access?userId=example','/admin/lms/access'],
-    ['/admin/lms/enrollments?page=2','/admin/lms/enrollments'],
+    ['/admin/lms','/admin/shop?type=vod'],
+    ['/admin/lms/courses/example?tab=access','/admin/shop?type=vod'],
+    ['/admin/lms/courses/new','/admin/lms/courses/new?from=shop'],
+    ['/admin/lms/access?userId=example','/admin/lms/learning'],
+    ['/admin/lms/enrollments?page=2','/admin/lms/learning'],
     ['/admin/lms/learning?state=expired','/admin/lms/learning'],
     ['/admin/users/settings','/admin/users/settings'],
     ['/admin/shop/orders/new','/admin/shop/orders/new'],
@@ -82,22 +82,22 @@ test('manual orders belong to orders, and disabled learning destinations are abs
   const {nav}=selection('/admin/shop/orders/new');
   const orders=nav.match(/id=admin-subnav-shop-orders[^>]*>([\s\S]*?)<\/div>/)![1];
   const learning=nav.match(/id=admin-subnav-lms-operations[^>]*>([\s\S]*?)<\/div>/)![1];
-  assert.match(orders,/수동 주문 등록/);
-  assert.doesNotMatch(learning,/수동 주문 등록/);
+  assert.match(orders,/주문 추가/);
+  assert.doesNotMatch(learning,/주문 추가/);
   const disabled=String(adminLayout('주문','본문' as never,'/admin/shop/orders',new Set(['shop','users','dashboard'])));
-  assert.doesNotMatch(disabled,/수동 주문 등록|admin-subnav-lms/);
+  assert.doesNotMatch(disabled,/주문 추가|admin-subnav-lms/);
 });
 
 test('the live sidebar chooses one course destination from permitted modules', () => {
   const catalog = String(renderAdminNavigation('/admin/lms/courses/new?from=shop', modules, { boards: [] }));
   assert.doesNotMatch(catalog, /id=admin-subnav-lms(?: |>|&gt;)/);
-  assert.match(catalog, /href=\/admin\/shop aria-current=page/);
+  assert.match(catalog, /href=\/admin\/lms\/courses\/new\?from=shop aria-current=page/);
   assert.match(catalog, /id=admin-subnav-lms-operations/);
 
   const instructorModules = new Set([...modules].filter(module => module !== 'shop'));
   const standalone = String(renderAdminNavigation('/admin/lms/courses/new', instructorModules, { boards: [] }));
   assert.match(standalone, /href=\/admin\/lms\/courses\/new aria-current=page/);
-  assert.doesNotMatch(standalone, /id=admin-subnav-shop-products/);
+  assert.doesNotMatch(standalone, /id=admin-subnav-shop-physical/);
   assert.equal([...standalone.matchAll(/aria-current=page/g)].length, 1);
 
   const board = String(renderAdminNavigation('/admin/boards/notice', modules, { boards: [{ slug: 'notice', name: '공지' }] }));

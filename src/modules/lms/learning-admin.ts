@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { html } from 'hono/html';
+import { hasPermission } from '../../admin/permissions.ts';
 import { requireModulePage } from '../../admin/access.ts';
 import { adminLayout, adminListHeading, formatDate, pagination } from '../../admin/ui.ts';
 import type { AppEnv } from '../../types.ts';
@@ -7,7 +8,7 @@ import type { AppEnv } from '../../types.ts';
 const PAGE_SIZE=30;
 const states={not_started:'시작 전',active:'학습 중',stalled:'학습 정체',expiring:'기간 임박',completed:'수료',expired:'기간 종료',scheduled:'시작 예정',cancelled:'취소'} as const;
 type State=keyof typeof states;
-type ReportRow={id:string;name:string;email:string;course_id:string;course_title:string;status:string;enrolled_at:number;starts_at:number|null;expires_at:number|null;last_activity:number|null;required_count:number;completed_count:number;state:State};
+type ReportRow={id:string;user_id:string;name:string;email:string;course_id:string;course_title:string;status:string;enrolled_at:number;starts_at:number|null;expires_at:number|null;last_activity:number|null;required_count:number;completed_count:number;state:State};
 type Summary={total:number;active:number;stalled:number;expiring:number;completed:number;ended:number};
 
 const reportCte=`WITH params(now) AS (VALUES(?)),
@@ -38,7 +39,7 @@ activity AS (
   ) GROUP BY enrollment_id
 ),
 base AS (
-  SELECT e.id,u.name,u.email,c.id course_id,c.title course_title,e.status,e.enrolled_at,e.starts_at,e.expires_at,activity.last_activity,
+  SELECT e.id,u.id user_id,u.name,u.email,c.id course_id,c.title course_title,e.status,e.enrolled_at,e.starts_at,e.expires_at,activity.last_activity,
     COALESCE(lc.required_count,0)+COALESCE(qc.quiz_required,0) required_count,
     COALESCE(lc.completed_count,0)+COALESCE(qc.quiz_passed,0) completed_count,
     CASE
@@ -78,16 +79,16 @@ function where(filters:{q:string;course:string;state:State|''},includeState=true
   return {sql:clauses.length?`WHERE ${clauses.join(' AND ')}`:'',values};
 }
 
-function reportPage(rows:ReportRow[],courses:Array<{id:string;title:string}>,summary:Summary,total:number,filters:{q:string;course:string;state:State|'';page:number}){
+function reportPage(rows:ReportRow[],courses:Array<{id:string;title:string}>,summary:Summary,total:number,canManage:boolean,filters:{q:string;course:string;state:State|'';page:number}){
   const params=new URLSearchParams();if(filters.q)params.set('q',filters.q);if(filters.course)params.set('course',filters.course);if(filters.state)params.set('state',filters.state);
   const query=params.toString();
-  return adminLayout('학습 현황',html`<div class="lms-learning-report">
-    ${adminListHeading('학습 현황','회원별 진도, 최근 활동과 수강기간을 확인합니다.',summary.total,html`<a class="button ghost" href=${`/admin/lms/learning.csv${query?'?'+query:''}`}>CSV 다운로드</a>`)}
-    <section class="lms-report-summary" aria-label="학습 현황 요약">
+  return adminLayout('수강생 관리',html`<div class="lms-learning-report">
+    ${adminListHeading('수강생 관리','회원별 권한 상태와 수강 기간, 진도를 확인합니다.',summary.total,html`${canManage ? html`<a class="button" href="/admin/lms/access">수강권 부여</a>` : ''}<a class="button ghost" href=${`/admin/lms/learning.csv${query?'?'+query:''}`}>CSV 다운로드</a>`)}
+    <section class="lms-report-summary" aria-label="수강생 현황 요약">
       <div><span>전체 수강</span><strong>${summary.total}</strong></div><div><span>학습 중</span><strong>${summary.active}</strong></div><div><span>확인 필요</span><strong>${summary.stalled+summary.expiring}</strong><small>정체 ${summary.stalled} · 기간 임박 ${summary.expiring}</small></div><div><span>수료·종료</span><strong>${summary.completed+summary.ended}</strong></div>
     </section>
     <section class="panel lms-report-filters"><form method="get" action="/admin/lms/learning"><div class="field"><label for="learning-search">회원 또는 강좌</label><input id="learning-search" name="q" maxlength="100" placeholder="이름, 이메일, 강좌명" value="${filters.q}"/></div><div class="field"><label for="learning-course">강좌</label><select id="learning-course" name="course"><option value="">전체 강좌</option>${courses.map(course=>html`<option value=${course.id}${filters.course===course.id?' selected':''}>${course.title}</option>`)}</select></div><div class="field"><label for="learning-state">상태</label><select id="learning-state" name="state"><option value="">전체 상태</option>${Object.entries(states).map(([key,label])=>html`<option value=${key}${filters.state===key?' selected':''}>${label}</option>`)}</select></div><button class="button" type="submit">검색</button></form></section>
-    <section class="panel admin-list-panel lms-report-table-panel"><div class="lms-report-result-count">${total}건</div>${rows.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>회원</th><th>강좌</th><th>상태</th><th>진도</th><th>최근 활동</th><th>수강기간</th></tr></thead><tbody>${rows.map(row=>html`<tr><td data-label="회원"><strong>${row.name}</strong><small>${row.email}</small></td><td data-label="강좌"><a class="table-title" href=${`/admin/lms/courses/${row.course_id}`}><strong>${row.course_title}</strong></a></td><td data-label="상태"><span class=${`publish-state ${row.state==='active'||row.state==='completed'?'on':'off'}`}>${states[row.state]}</span></td><td data-label="진도">${row.completed_count} / ${row.required_count}</td><td data-label="최근 활동">${row.last_activity?formatDate(row.last_activity):'기록 없음'}</td><td data-label="수강기간"><span>${row.starts_at?formatDate(row.starts_at):'즉시 시작'}</span><small>${row.expires_at?`종료 ${formatDate(row.expires_at)}`:'기간 제한 없음'}</small></td></tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>조건에 맞는 수강 기록이 없습니다.</strong><p>검색어와 필터를 바꾸어 다시 확인해 보세요.</p></div>`}${pagination('/admin/lms/learning',{page:filters.page,total,pageSize:PAGE_SIZE,...Object.fromEntries(params.entries())})}</section>
+    <section class="panel admin-list-panel lms-report-table-panel"><div class="lms-report-result-count">${total}건</div>${rows.length?html`<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>회원</th><th>강좌</th><th>상태</th><th>진도</th><th>최근 활동</th><th>수강 기간</th>${canManage ? html`<th>관리</th>` : ''}</tr></thead><tbody>${rows.map(row=>html`<tr><td data-label="회원"><strong>${row.name}</strong><small>${row.email}</small></td><td data-label="강좌"><a class="table-title" href=${`/admin/lms/courses/${row.course_id}`}><strong>${row.course_title}</strong></a></td><td data-label="상태"><span class=${`publish-state ${row.state==='active'||row.state==='completed'?'on':'off'}`}>${states[row.state]}</span></td><td data-label="진도">${row.completed_count} / ${row.required_count}</td><td data-label="최근 활동">${row.last_activity?formatDate(row.last_activity):'기록 없음'}</td><td data-label="수강기간"><span>${row.starts_at?formatDate(row.starts_at):'즉시 시작'}</span><small>${row.expires_at?`종료 ${formatDate(row.expires_at)}`:'기간 제한 없음'}</small></td>${canManage ? html`<td data-label="관리"><a class="button ghost small" href="${'/admin/lms/access?userId='+encodeURIComponent(row.user_id)}">권한 관리</a></td>` : ''}</tr>`)}</tbody></table></div>`:html`<div class="empty admin-empty"><strong>조건에 맞는 수강 기록이 없습니다.</strong><p>검색어와 필터를 바꾸어 다시 확인해 보세요.</p></div>`}${pagination('/admin/lms/learning',{page:filters.page,total,pageSize:PAGE_SIZE,...Object.fromEntries(params.entries())})}</section>
   </div>`,'/admin/lms/learning');
 }
 
@@ -102,7 +103,7 @@ export function registerLmsLearningAdminPages(app:Hono<AppEnv>){
       c.env.DB.prepare(`${reportCte} SELECT * FROM base ${selectedFilter.sql} ORDER BY enrolled_at DESC,id LIMIT ? OFFSET ?`).bind(now,...selectedFilter.values,PAGE_SIZE,(active.page-1)*PAGE_SIZE).all<ReportRow>(),
     ]);
     const summary:Summary={total:Number(summaryRows?.total||0),active:Number(summaryRows?.active||0),stalled:Number(summaryRows?.stalled||0),expiring:Number(summaryRows?.expiring||0),completed:Number(summaryRows?.completed||0),ended:Number(summaryRows?.ended||0)};
-    return c.html(reportPage(rows.results,courses.results,summary,Number(totalRow?.total||0),active));
+    return c.html(reportPage(rows.results,courses.results,summary,Number(totalRow?.total||0),hasPermission(c.get('adminActor').role, 'enrollments.manage'),active));
   });
   app.get('/admin/lms/learning.csv',async c=>{
     const denied=await requireModulePage(c,'lms');if(denied)return denied;

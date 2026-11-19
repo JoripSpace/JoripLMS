@@ -18,11 +18,21 @@ import type { AppEnv } from '../../types.ts';
 const localTime=(value:unknown)=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)?Date.parse(value+':00+09:00'):value===''||value===undefined?null:NaN;
 const commerceHeading=(title:string,description:string,actions:ReturnType<typeof html>)=>html`<div class="admin-page-heading"><div><h2>${title}</h2><p class="muted">${description}</p></div><div class="admin-heading-actions">${actions}</div></div>`;
 
+const memberPageSize = 10;
+
+async function memberPage(c: Context<AppEnv>, q: string) {
+  const page = Math.max(1, Math.min(10000, Number.parseInt(c.req.query('page') ?? '1', 10) || 1));
+  const { results } = await c.env.DB.prepare(
+    "SELECT id,name,email FROM users WHERE status='active' AND (?='' OR instr(lower(name), lower(?))>0 OR instr(lower(email), lower(?))>0) ORDER BY name,id LIMIT ? OFFSET ?",
+  ).bind(q, q, q, memberPageSize + 1, (page - 1) * memberPageSize).all<AccessMember>();
+  return { members: results.slice(0, memberPageSize), nextPage: results.length > memberPageSize && page < 10000 ? page + 1 : null };
+}
+
 async function memberSearch(c:Context<AppEnv>){
   const q=(c.req.query('q')??'').trim().slice(0,100),userId=c.req.query('userId')??'';
-  const members=q?await c.env.DB.prepare("SELECT id,name,email FROM users WHERE status='active' AND (name LIKE ? OR email LIKE ?) ORDER BY name,id LIMIT 20").bind('%'+q+'%','%'+q+'%').all<AccessMember>():{results:[] as AccessMember[]};
   const selected=/^[a-f0-9]{32}$/.test(userId)?await c.env.DB.prepare("SELECT id,name,email FROM users WHERE id=? AND status='active'").bind(userId).first<AccessMember>():null;
-  return {q,members:members.results,selected};
+  const members = q && !selected ? (await memberPage(c, q)).members : [];
+  return {q,members,selected};
 }
 export function registerCommerceAdminPages(app:Hono<AppEnv>){
   app.use('/admin/shop/orders/new',bodyLimit({maxSize:16384}));
@@ -33,7 +43,7 @@ export function registerCommerceAdminPages(app:Hono<AppEnv>){
       c.env.DB.prepare(ENTRY_PRODUCTS_SQL).all<EntryProduct>(),
       member.selected?c.env.DB.prepare(ENTRY_GRANTS_SQL).bind(member.selected.id,Date.now()).all<EntryGrant>():Promise.resolve({results:[] as EntryGrant[]}),
     ]);
-    return c.html(adminLayout('수동 주문 등록',html`${commerceHeading('수동 주문 등록','외부에서 결제받았거나 무료로 제공한 수강권을 주문으로 기록하고 바로 지급합니다.',html`<a class="button ghost" href="/admin/shop/orders">주문 목록</a><a class="button ghost" href="/admin/lms/access">주문 없이 수강권 부여</a>`)}${orderEntryBody({...member,grants:grants.results,products:products.results,values,errors,requestId})}`,'/admin/shop/orders/new'),status);
+    return c.html(adminLayout('주문 추가',html`${commerceHeading('주문 추가','외부에서 결제받았거나 무료로 제공한 상품을 주문으로 기록합니다.',html`<a class="button ghost" href="/admin/shop/orders">주문 목록</a><a class="button ghost" href="/admin/lms/learning">수강생 관리</a>`)}${orderEntryBody({...member,grants:grants.results,products:products.results,values,errors,requestId})}`,'/admin/shop/orders/new'),status);
   };
   app.get('/admin/shop/orders/new',async c=>{
     const denied=await orderEntryDenied(c);if(denied)return denied;
@@ -101,8 +111,14 @@ export function registerCommerceAdminApi(app:Hono<AppEnv>){
   const entryApiDenied=(c:Context<AppEnv>)=>requireEnabledModule(c,'shop')||requireEnabledModule(c,'lms')||requireApiPermission(c,'payments.manage')||requireApiPermission(c,'enrollments.manage');
   app.get('/api/admin/commerce/members',async c=>{
     const denied=entryApiDenied(c);if(denied)return denied;
-    const {members}=await memberSearch(c);
-    return c.json({members});
+    const q = (c.req.query('q') ?? '').trim().slice(0, 100);
+    return c.json(await memberPage(c, q));
+  });
+  app.get('/api/admin/lms/member-picker', async c => {
+    const denied = requireEnabledModule(c, 'lms') || requireApiPermission(c, 'enrollments.manage');
+    if (denied) return denied;
+    const q = (c.req.query('q') ?? '').trim().slice(0, 100);
+    return c.json(await memberPage(c, q), 200, { 'Cache-Control': 'no-store' });
   });
   app.get('/api/admin/commerce/members/:id',async c=>{
     const denied=entryApiDenied(c);if(denied)return denied;

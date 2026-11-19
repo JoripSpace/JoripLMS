@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { adminNavigation, adminModules, adminModuleGroups, buildShopNavCounts, formatAdminNavCount } from '../src/admin/modules.ts';
 import { orderGroupFilterTabs, productEditorPage, shopPage } from '../src/modules/shop/admin.ts';
-import { adminLayout } from '../src/site.ts';
+import { adminLayout, renderAdminNavigation } from '../src/admin/ui.ts';
 
 test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한다', () => {
   const shop = adminNavigation.find((item) => item.id === 'shop');
@@ -30,12 +30,12 @@ test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한
   }
 });
 
-test('쇼핑몰은 상품·주문·설정 3개 대메뉴로 나뉘고 묶음 상태가 활성화된다', () => {
-  const output = String(adminLayout('주문 관리', '본문' as never, '/admin/shop/orders?group=return&status=return_requested'));
-  assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>상품 관리<\/span>/);
+test('주문을 먼저 표시하고 상품 유형별 대메뉴와 주문 상태를 선택한다', () => {
+  const output = String(renderAdminNavigation('/admin/shop/orders?group=return&status=return_requested', new Set(['dashboard','shop','lms','users','media']), { boards: [] }));
+  assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>배송 상품<\/span>/);
   assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>주문 관리<\/span>/);
   assert.match(output, /data-admin-nav-toggle data-module-id=shop[^>]*[^]*<span>쇼핑몰 설정<\/span>/);
-  assert.match(output, /id=admin-subnav-shop-products/);
+  assert.match(output, /id=admin-subnav-shop-physical/);
   assert.match(output, /id=admin-subnav-shop-orders/);
   assert.match(output, /id=admin-subnav-shop-settings/);
   assert.doesNotMatch(output, /<span>쇼핑몰<\/span><span class="admin-nav-chevron-wrap"/);

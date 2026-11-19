@@ -1,42 +1,20 @@
 import { html } from 'hono/html';
-import { courseCatalogCreateHref } from '../../admin/modules.ts';
+import { adminProductKinds, productCatalogHref } from '../../admin/modules.ts';
 import { adminLayout } from '../../admin/ui.ts';
 
-export const productKinds = [
-  { key: 'physical', label: '배송 상품', description: '구매자에게 실물 상품을 발송합니다.', example: '교재, 굿즈, 문제집' },
-  { key: 'digital', label: '다운로드 상품', description: '구매자가 파일을 내려받습니다.', example: 'PDF 교재, 음원, 자료집' },
-  { key: 'service', label: '서비스', description: '배송 없이 서비스를 제공합니다.', example: '학습 상담, 첨삭, 코칭' },
-  { key: 'vod', label: 'VOD 강좌', description: '영상·차시와 수강 기간이 있는 강좌를 판매합니다.', example: '녹화 강의, 강좌 패키지' },
-] as const;
-
 function steps(current: number) {
-  return html`<ol class="product-create-steps" aria-label="상품 등록 단계">${['상품 유형','상품 정보','검토 및 등록'].map((name, index) => html`
+  return html`<ol class="product-create-steps" aria-label="상품 등록 단계">${['상품 정보','검토 및 등록'].map((name, index) => html`
     <li data-product-step-number="${index+1}"${index+1===current?html` aria-current="step"`:''}><span>${index+1}</span>${name}</li>`)}</ol>`;
 }
 
-export function productTypePage(showVod: boolean) {
-  return adminLayout('상품 등록',html`
-    <div class="admin-breadcrumb"><a href="/admin/shop">상품 목록</a><span>/</span><span>상품 등록</span></div>
-    <div class="admin-page-heading"><div><h2>상품 등록</h2><p>구매자가 무엇을 받는지 먼저 선택하세요.</p></div></div>
-    ${steps(1)}
-    <section class="panel product-kind-list" aria-labelledby="product-kind-title">
-      <h3 id="product-kind-title">어떤 상품을 등록하나요?</h3>
-      ${productKinds.filter(kind=>kind.key!=='vod'||showVod).map(kind=>html`
-        <a href="${kind.key==='vod'?courseCatalogCreateHref:'/admin/shop/products/new?type='+kind.key}">
-          <div><strong>${kind.label}</strong><span>${kind.description}</span></div>
-          <small>${kind.example}</small><span aria-hidden="true">›</span>
-        </a>`)}
-    </section>`,'/admin/shop/products/new');
-}
-
-export function productCreatePage(kind: typeof productKinds[number], categories: {id:string;name:string}[]) {
+export function productCreatePage(kind: typeof adminProductKinds[number], categories: {id:string;name:string}[]) {
   const digital = kind.key==='digital';
   const physical = kind.key==='physical';
-  return adminLayout('상품 정보 입력',html`
-    <div class="admin-breadcrumb"><a href="/admin/shop">상품 목록</a><span>/</span><a href="/admin/shop/products/new">상품 등록</a></div>
-    <div class="admin-page-heading"><div><h2 data-create-heading tabindex="-1">상품 정보 입력</h2><p data-create-description>상품 정보와 판매 조건을 입력하세요.</p></div></div>
-    ${steps(2)}
-    <form class="product-create-grid" data-product-create>
+  return adminLayout(kind.label + ' 등록',html`
+    <div class="admin-breadcrumb"><a href="${productCatalogHref(kind.key)}">${kind.label} 목록</a><span>/</span><span>등록</span></div>
+    <div class="admin-page-heading"><div><h2 data-create-heading tabindex="-1">${kind.label} 등록</h2><p data-create-description>상품 정보와 판매 조건을 입력하세요.</p></div></div>
+    ${steps(1)}
+    <form class="product-create-grid" data-product-create data-catalog-type="${kind.key}">
       <input type="hidden" name="product_type" value="${kind.key==='service'?'no_shipping':kind.key}"/>
       ${physical?'':html`<input type="hidden" name="stock_quantity" value="0"/><input type="hidden" name="requires_shipping" value="0"/>`}
       <div class="product-create-fields" data-product-inputs>

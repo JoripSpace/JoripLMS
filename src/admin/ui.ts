@@ -1,5 +1,5 @@
 import { html, raw } from 'hono/html';
-import { adminModules, adminNavigation, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
+import { adminModules, adminNavigation, adminProductKinds, productCatalogHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
 import { siteConfig } from '../site-config.ts';
 import { sanitizeRichText } from '../modules/posts/rich-text.ts';
 import type { ActivityRow, AuditLogRow, InquiryListRow, InquiryRow, InquiryStatus, MediaAssetRow } from '../types.ts';
@@ -104,7 +104,10 @@ const adminNavIconPaths: Record<string, string> = {
   users: '<circle cx="10" cy="7" r="2.8"/><path d="M4 16.5c.7-2.4 2.7-3.8 6-3.8s5.3 1.4 6 3.8"/>',
   inquiries: '<path d="M4 5.5h12v7.5H8l-4 3v-3H4z"/><path d="M7 8.5h6M7 11h4"/>',
   shop: '<path d="M4 7h12l-1 9H5L4 7Z"/><path d="M7 7a3 3 0 0 1 6 0"/>',
-  'shop-products': '<path d="M4 5h12v11H4z"/><path d="M7 8h6M7 11h4"/>',
+  'shop-physical': '<path d="M3 7l7-4 7 4v7l-7 4-7-4zM3 7l7 4 7-4M10 11v7"/>',
+  'shop-digital': '<path d="M10 3v9m-4-4 4 4 4-4M4 14v3h12v-3"/>',
+  'shop-service': '<rect x="3" y="6" width="14" height="11" rx="2"/><path d="M7 6V3h6v3M3 11h14"/>',
+  'shop-vod': '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="m8 7 5 3-5 3z"/>',
   'shop-orders': '<path d="M4 4.5h12v11H4z"/><path d="M7 8h6M7 11h6M7 14h3"/>',
   'shop-operations': '<circle cx="10" cy="10" r="6.5"/><path d="M10 6.5v3.8l2.5 1.5"/>',
   'shop-settings': '<path d="M8.7 3.3h2.6l.5 2a5.8 5.8 0 0 1 1.3.8l1.9-.7 1.3 2.2-1.5 1.4a5.5 5.5 0 0 1 0 1.6l1.5 1.4-1.3 2.2-1.9-.7a5.8 5.8 0 0 1-1.3.8l-.5 2H8.7l-.5-2a5.8 5.8 0 0 1-1.3-.8l-1.9.7-1.3-2.2 1.5-1.4a5.5 5.5 0 0 1 0-1.6L3.7 7.6 5 5.4l1.9.7a5.8 5.8 0 0 1 1.3-.8l.5-2Z"/><circle cx="10" cy="10" r="2.3"/>',
@@ -138,7 +141,7 @@ function adminCloseIcon() {
 
 function adminNavCount(key: string | undefined, tone = 'neutral') {
   return key
-    ? html`<span class="${`admin-nav-count is-${tone}`}" data-admin-nav-count=${key}><!-- admin-nav-count:${key} --></span>`
+    ? html`<span class="${`admin-nav-count is-${tone}`}" data-admin-nav-count=${key}><!-- shop-nav-count:${key} --></span>`
     : '';
 }
 
@@ -147,10 +150,15 @@ function adminChildIsActive(itemId: string, child: AdminNavigationChild, activeP
   if (child.group !== undefined) return activePath === child.match && (activeSearch.get('group') ?? '') === child.group;
   if (child.boardPost) return activePath === child.match || (activePath.startsWith(child.match + '/') && /^\/admin\/boards\/[^/]+\/\d+$/.test(activePath));
   if (child.status !== undefined) return activePath === child.match && (activeSearch.get('status') ?? '') === child.status;
+  if (child.catalogType !== undefined) {
+    const type = activeSearch.get('type') ?? '';
+    if (type !== child.catalogType) return false;
+    return activePath === child.match || (child.match === '/admin/shop' && activePath.startsWith('/admin/shop/products/') && activePath !== '/admin/shop/products/new');
+  }
   if ((itemId === 'shop' || itemId === 'shop-products') && child.match === '/admin/shop') {
     return activePath === '/admin/shop' || activePath.startsWith('/admin/shop/products/');
   }
-  if (itemId === 'lms' && child.match === '/admin/lms') {
+  if ((itemId === 'lms' || itemId === 'lms-operations') && child.match === '/admin/lms') {
     return activePath === '/admin/lms' || activePath.startsWith('/admin/lms/courses/') || activePath === '/admin/lms/video-settings';
   }
   if (child.exact) return activePath === child.match && !activeSearch.get('status') && !activeSearch.get('group');
@@ -177,71 +185,57 @@ function adminSubnav(children: AdminNavigationChild[], selectedChild?: AdminNavi
   }).join(''));
 }
 
-function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNavigationChild[]) {
-  const shop = adminNavigation.find((item) => item.id === 'shop');
-  if (!shop) return adminNavigation;
-
-  const grouped: Record<'products' | 'orders' | 'settings', AdminNavigationChild[]> = {
-    products: [],
-    orders: [],
-    settings: [],
-  };
-  let currentGroup: keyof typeof grouped | undefined;
-  const sectionGroups: Record<string, keyof typeof grouped> = {
-    '상품 관리': 'products',
-    '주문 관리': 'orders',
-    '쇼핑몰 설정': 'settings',
-  };
-  for (const child of shop.children ?? []) {
-    if (child.kind === 'section') {
-      currentGroup = sectionGroups[child.label];
-      continue;
-    }
-    if (!currentGroup || child.kind === 'subsection' || child.label === '요청 처리') continue;
-    grouped[currentGroup].push({ ...child, nested: false });
+function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNavigationChild[], permissions?: { manageShop?: boolean; manageCourses?: boolean; addOrder?: boolean }) {
+  const shop = adminNavigation.find(item => item.id === 'shop');
+  const lms = adminNavigation.find(item => item.id === 'lms');
+  const grouped: Record<'products' | 'orders' | 'settings', AdminNavigationChild[]> = { products: [], orders: [], settings: [] };
+  const sections: Record<string, keyof typeof grouped> = { '상품 관리': 'products', '주문 관리': 'orders', '쇼핑몰 설정': 'settings' };
+  let group: keyof typeof grouped | undefined;
+  for (const child of shop?.children ?? []) {
+    if (child.kind === 'section') { group = sections[child.label]; continue; }
+    if (!group || child.kind === 'subsection' || child.label === '요청 처리') continue;
+    if (child.href === '/admin/shop/orders/new' && permissions?.addOrder === false) continue;
+    grouped[group].push({ ...child, nested: false, label: child.href === '/admin/shop/orders/new' ? '주문 추가' : child.label });
   }
-
-  const shopItems: AdminNavigationItem[] = [
-    {
-      id: 'shop-products',
-      label: '상품 관리',
-      href: '/admin/shop',
-      match: '/admin/shop/products',
-      moduleId: 'shop',
-      dividerBefore: shop.dividerBefore,
-      children: grouped.products,
-    },
-    {
-      id: 'shop-orders',
-      label: '주문 관리',
-      href: '/admin/shop/orders',
-      match: '/admin/shop/orders',
-      moduleId: 'shop',
-      children: grouped.orders,
-    },
-    {
-      id: 'shop-settings',
-      label: '쇼핑몰 설정',
-      href: '/admin/shop/settings',
-      match: '/admin/shop/settings',
-      moduleId: 'shop',
-      children: grouped.settings.map((child) => child.label === '쇼핑몰 설정' ? { ...child, label: '기본 설정' } : child),
-    },
-  ];
-  return adminNavigation.flatMap((item) => {
-    if (item.id === 'shop') return shopItems;
-    if (item.id === 'boards' && boardLinks.length) return [{ ...item, children: [...(item.children ?? []), ...boardLinks] }];
-    if (item.id === 'lms') return [
-      ...(!useCourseCatalog ? [{ ...item, children: [
-        { label: '강좌 목록', href: '/admin/lms', match: '/admin/lms', moduleId: 'lms' },
-        { label: '강좌 등록', href: '/admin/lms/courses/new', match: '/admin/lms/courses/new', moduleId: 'lms' },
-      ] }] : []),
-      { ...item, id: 'lms-operations', label: '수강 운영', href: '/admin/lms/enrollments', match: '/admin/lms/enrollments',
-        dividerBefore: false, children: item.children?.filter(child => child.match !== '/admin/lms') },
+  const orderMenu: AdminNavigationItem = {
+    id: 'shop-orders', label: '주문 관리', href: '/admin/shop/orders', match: '/admin/shop/orders', moduleId: 'shop', children: grouped.orders,
+  };
+  const products: AdminNavigationItem[] = adminProductKinds.filter(kind => kind.key !== 'vod' || useCourseCatalog).map(kind => {
+    const list = productCatalogHref(kind.key);
+    const create = productRegistrationHref(kind.key);
+    const canCreate = permissions?.manageShop !== false && (kind.key !== 'vod' || permissions?.manageCourses !== false);
+    const children: AdminNavigationChild[] = [
+      { label: kind.label + ' 목록', href: list, match: '/admin/shop', moduleId: 'shop', catalogType: kind.key },
+      ...(canCreate ? [{ label: kind.label + ' 등록', href: create, match: new URL(create, 'https://admin.local').pathname, moduleId: 'shop', catalogType: kind.key }] : []),
+      ...(kind.key === 'physical' ? grouped.products.filter(child => ['/admin/shop/variants','/admin/shop/inventory'].includes(child.href)) : []),
     ];
-    return [item];
+    return { id: 'shop-' + kind.key, label: kind.label, href: list, match: '/admin/shop', moduleId: 'shop', children };
   });
+  const learning: AdminNavigationItem[] = lms ? [{
+    ...lms, id: 'lms-operations', label: '강의 관리', href: '/admin/lms/learning', match: '/admin/lms/learning', dividerBefore: false,
+    children: [
+      { label: '수강생 관리', href: '/admin/lms/learning', match: '/admin/lms/learning', moduleId: 'lms' },
+      ...(!useCourseCatalog ? [
+        { label: '강좌 목록', href: '/admin/lms', match: '/admin/lms', moduleId: 'lms' },
+        ...(permissions?.manageCourses === false ? [] : [{ label: '강좌 등록', href: '/admin/lms/courses/new', match: '/admin/lms/courses/new', moduleId: 'lms' }]),
+      ] : []),
+    ],
+  }] : [];
+  const shopSettings: AdminNavigationItem = {
+    id: 'shop-settings', label: '쇼핑몰 설정', href: '/admin/shop/settings', match: '/admin/shop/settings', moduleId: 'shop',
+    children: [
+      { label: '전체 상품', href: '/admin/shop', match: '/admin/shop', moduleId: 'shop', catalogType: '' },
+      ...grouped.products.filter(child => child.href === '/admin/shop/categories'),
+      ...grouped.settings.map(child => child.label === '쇼핑몰 설정' ? { ...child, label: '기본 설정' } : child),
+    ],
+  };
+  return [orderMenu, ...products, ...learning, shopSettings, ...adminNavigation.flatMap(item => {
+    if (item.id === 'shop' || item.id === 'lms') return [];
+    if (item.id === 'boards' && boardLinks.length) return [{ ...item, children: [...(item.children ?? []), ...boardLinks] }];
+    return [item];
+  })];
 }
+
 
 function adminNavigationMarkup(
   items: AdminNavigationItem[],
@@ -308,8 +302,8 @@ function legacyAdminLayout(title: string, body: ReturnType<typeof html>, active:
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260921-6"/><script src="/assets/site.js?v=20260921-6" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${`${siteConfig.adminTitle} 홈`}">${adminBrand()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigation.filter(visible).map(item => { const activeItem = isActive(item.id, item.match); const open = Boolean(item.children?.length && activeItem); const submenuId = `admin-subnav-${item.id}`; const childActive = (child: { match: string }) => (child.match === '/admin/boards' ? activePath === child.match : activePath === child.match || activePath.startsWith(`${child.match}/`)) || (item.id === 'boards' && (activePath === '/admin/cases' || activePath.startsWith('/admin/content'))); return html`<div class="admin-nav-group ${item.dividerBefore ? 'divider-before' : ''} ${open ? 'is-open' : ''}" data-admin-nav-group data-module-id=${item.moduleId}>${item.children?.length ? html`<button class="admin-nav-parent admin-nav-toggle ${activeItem ? 'is-active' : ''}" type="button" data-admin-nav-toggle data-module-id=${item.moduleId} aria-expanded=${open ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(item.id)}<span>${item.label}</span><span class="admin-nav-chevron-wrap">${adminChevron()}</span></button>` : html`<a class="admin-nav-parent ${activeItem ? 'is-active' : ''}" data-admin-nav-link data-module-id=${item.moduleId} href=${item.href} aria-current=${activeItem ? 'page' : undefined}>${adminNavIcon(item.id)}<span>${item.label}</span></a>`}${item.children?.length ? html`<div class="admin-subnav" id=${submenuId} data-admin-subnav>${item.children.map(child => html`<a data-admin-nav-link data-module-id=${child.moduleId} class="admin-subnav-link ${childActive(child) ? 'is-active' : ''}" href=${child.href} aria-current=${childActive(child) ? 'page' : undefined}>${child.label}</a>`)}</div>` : ''}</div>`; })}</nav><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a></aside><main class="admin-main" id="admin-main"><div class="admin-top"><div class="admin-top-title"><button class="admin-menu-button" type="button" data-admin-nav-open aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><span class="admin-top-context">${siteConfig.adminTitle}</span></div><div class="admin-top-actions"><a class="button ghost small" href="/" target="_blank" rel="noopener">사이트 보기</a><button class="button ghost small" type="button" data-admin-logout>로그아웃</button></div></div>${body}</main></div></body></html>`;
 }
 
-export function renderAdminNavigation(active: string, enabledIds: ReadonlySet<string>, request?: { boards: ReadonlyArray<{ slug: string; name: string }> }) {
-  const useCourseCatalog = request !== undefined && enabledIds.has('shop') && enabledIds.has('lms');
+export function renderAdminNavigation(active: string, enabledIds: ReadonlySet<string>, request?: { boards: ReadonlyArray<{ slug: string; name: string }>; manageShop?: boolean; manageCourses?: boolean; addOrder?: boolean }) {
+  const useCourseCatalog = enabledIds.has('shop') && enabledIds.has('lms');
   const boardLinks = (request?.boards ?? []).map(board => {
     const href = '/admin/boards/' + encodeURIComponent(board.slug);
     return { label: board.name + ' 게시글', href, match: href, moduleId: 'posts', boardPost: true };
@@ -317,13 +311,15 @@ export function renderAdminNavigation(active: string, enabledIds: ReadonlySet<st
   const activeUrl = new URL(active, 'https://admin.local');
   const path = activeUrl.pathname.length > 1 ? activeUrl.pathname.replace(/\/+$/, '') : activeUrl.pathname;
   const coursePage = path === '/admin/lms' || path.startsWith('/admin/lms/courses/');
-  const activePath = useCourseCatalog && coursePage ? '/admin/shop' : path;
+  const activePath = useCourseCatalog && coursePage && path !== '/admin/lms/courses/new' ? '/admin/shop'
+    : ['/admin/lms/access','/admin/lms/enrollments','/admin/lms/enrollments/new'].includes(path) ? '/admin/lms/learning' : path;
+  if (useCourseCatalog && coursePage) activeUrl.searchParams.set('type', 'vod');
   const isActive = (id: string, match: string) => {
     if (id === 'dashboard') return activePath === '/admin';
     if (id === 'boards' && (activePath === '/admin/cases' || activePath.startsWith('/admin/content') || activePath.startsWith('/admin/posts') || activePath.startsWith('/admin/comments'))) return true;
     return activePath === match || activePath.startsWith(`${match}/`);
   };
-  return html`<nav class="admin-nav" aria-label="관리자 메뉴"${request ? html` data-admin-server-navigation` : ''}>${adminNavigationMarkup(adminNavigationForRender(useCourseCatalog, boardLinks), activePath, activeUrl.searchParams, enabledIds, isActive)}</nav>`;
+  return html`<nav class="admin-nav" aria-label="관리자 메뉴"${request ? html` data-admin-server-navigation` : ''}>${adminNavigationMarkup(adminNavigationForRender(useCourseCatalog, boardLinks, request), activePath, activeUrl.searchParams, enabledIds, isActive)}</nav>`;
 }
 
 function unifiedAdminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string>) {
@@ -337,8 +333,8 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
     .replace(/<a class="admin-site-link"[^>]*>[\s\S]*?<\/a>/, '')
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
-    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-13')
-    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-13');
+    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-14')
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-14');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -358,7 +354,7 @@ export function adminDrawer(id: string, title: string, body: ReturnType<typeof h
 }
 
 function adminAuthPage(title: string, description: string, form: ReturnType<typeof html>) {
-  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-13"/><script src="/assets/admin.js?v=20261119-13" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-14"/><script src="/assets/admin.js?v=20261119-14" defer></script></head><body class="admin-body admin-auth-body"><div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
 }
 
 export function adminLoginPage(configured: boolean, returnTo = '/admin') {

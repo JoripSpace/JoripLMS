@@ -34,7 +34,7 @@ export function orderEntryErrors(data:Record<string,unknown>):EntryErrors{
   const errors:EntryErrors={},values=entryValues(data);
   if(!HEX32.test(String(data.requestId??'')))errors.form='화면을 새로 열어 다시 등록하세요.';
   if(!HEX32.test(String(data.userId??'')))errors.member='주문을 등록할 회원을 선택하세요.';
-  if(!HEX32.test(values.productId))errors.product='지급할 상품을 선택하세요.';
+  if(!HEX32.test(values.productId))errors.product='주문에 넣을 상품을 선택하세요.';
   if(!['external_paid','complimentary'].includes(String(data.entryType??'')))errors.entryType='등록 구분을 선택하세요.';
   const amount=values.amount===''?NaN:Number(values.amount);
   if(!Number.isSafeInteger(amount)||amount<0||amount>MAX_AMOUNT)errors.amount='0원 이상 10억 원 이하의 정수로 입력하세요.';
@@ -65,10 +65,10 @@ function memberResults(q:string,members:EntryMember[]){
 
 function memberStep(state:EntryState){
   const {q,members,selected,grants,errors}=state;
-  return html`<section class="panel order-entry-step" aria-labelledby="order-entry-member-title" data-member-step>
-    ${stepHead(1,'order-entry-member-title','회원','이름 또는 이메일로 찾습니다.')}
+  return html`<section class="panel order-entry-step" aria-labelledby="order-entry-member-title" data-member-step data-member-picker>
+    ${stepHead(1,'order-entry-member-title','회원','이름이나 이메일로 회원을 선택하세요.')}
     ${selected?memberCard(selected,grants):''}
-    <form method="get" action="${PATH}" class="order-entry-search" role="search" data-member-search ${(Boolean(selected))?'hidden':''}>
+    <form method="get" action="${PATH}" class="order-entry-search" role="search" data-member-search data-picker-search ${(Boolean(selected))?'hidden':''}>
       <label class="order-entry-sr" for="order-entry-member-q">회원 검색</label>
       <input id="order-entry-member-q" type="search" name="q" value="${q}" maxlength="100" autocomplete="off" placeholder="이름 또는 이메일"${errors.member?html` aria-describedby="order-entry-member-error"`:''} aria-invalid="${errors.member?'true':'false'}"/>
       <button class="button secondary">검색</button>
@@ -81,7 +81,7 @@ function memberStep(state:EntryState){
 function productStep(state:EntryState){
   const {products,values,errors}=state;
   return html`<section class="panel order-entry-step" aria-labelledby="order-entry-product-title">
-    ${stepHead(2,'order-entry-product-title','지급할 수강권','강좌 또는 여러 강좌가 포함된 패키지를 선택하세요.')}
+    ${stepHead(2,'order-entry-product-title','상품 선택')}
     ${products.length>8?html`<input type="search" class="order-entry-filter" placeholder="상품명으로 찾기" aria-label="상품명으로 찾기" data-product-filter/>`:''}
     <div class="order-entry-products" role="radiogroup" aria-labelledby="order-entry-product-title"${errors.product?html` aria-describedby="order-entry-product-error"`:''}>
       ${products.length?products.map(p=>html`<label class="order-entry-product" data-product-option data-search="${p.name.toLowerCase()}">
@@ -89,7 +89,7 @@ function productStep(state:EntryState){
         <span class="order-entry-product-name">${p.name}${p.status==='draft'?html`<em>판매 대기</em>`:''}</span>
         <span class="order-entry-product-meta">${p.course_count}개 강좌 · ${durationLabel(p)}</span>
         <span class="order-entry-product-price">${won(p.price)}</span>
-      </label>`):html`<p class="order-entry-empty">지급할 수 있는 수강권이 없습니다. <a href="/admin/lms">강좌 관리</a>에서 판매 설정을 확인하세요.</p>`}
+      </label>`):html`<p class="order-entry-empty">등록할 수 있는 상품이 없습니다. <a href="/admin/shop?type=vod">상품 목록</a>에서 판매 설정을 확인하세요.</p>`}
       <p class="order-entry-empty" data-product-empty hidden>검색어와 일치하는 상품이 없습니다.</p>
     </div>
     ${fieldError('order-entry-product-error',errors.product)}
@@ -115,12 +115,12 @@ function paymentStep(state:EntryState){
 function periodStep(state:EntryState){
   const {values,errors}=state;
   return html`<section class="panel order-entry-step" aria-labelledby="order-entry-period-title">
-    ${stepHead(4,'order-entry-period-title','수강 기간','한국시간 기준입니다. 비워두면 지금 시작하고 강좌 기본 기간을 적용합니다.')}
+    ${stepHead(4,'order-entry-period-title','이용 기간','한국시간 기준입니다. 비워두면 지금 시작하고 강좌 기본 기간을 적용합니다.')}
     <div class="field-grid">
       <div class="field"><label for="order-entry-starts">시작일시</label><input id="order-entry-starts" type="datetime-local" name="starts_at" value="${values.starts_at}" data-period-start/></div>
       <div class="field"><label for="order-entry-expires">종료일시</label><input id="order-entry-expires" type="datetime-local" name="expires_at" value="${values.expires_at}" aria-invalid="${errors.period?'true':'false'}"${errors.period?html` aria-describedby="order-entry-period-error"`:''} data-period-end/></div>
     </div>
-    <p class="order-entry-preview" data-period-preview aria-live="polite">상품을 선택하면 실제 수강 기간을 미리 보여줍니다.</p>
+    <p class="order-entry-preview" data-period-preview aria-live="polite">상품을 선택하면 적용 기간이 표시됩니다.</p>
     ${fieldError('order-entry-period-error',errors.period)}
   </section>`;
 }
@@ -148,8 +148,8 @@ function summary(state:EntryState){
       <div><dt>기간</dt><dd data-summary="period">${product?durationLabel(product):'-'}</dd></div>
     </dl>
     <p class="order-entry-warning" data-duplicate-warning hidden></p>
-    <p class="order-entry-summary-note">등록하면 결제 완료 주문이 생성되고 수강권이 바로 지급됩니다.</p>
-    <button class="button" form="order-entry-form" data-entry-submit>주문 등록 및 수강권 지급</button>
+    <p class="order-entry-summary-note">등록한 주문은 결제 완료로 기록됩니다.</p>
+    <button class="button" form="order-entry-form" data-entry-submit>주문 등록</button>
   </aside>`;
 }
 

@@ -17,8 +17,6 @@ all('[data-order-entry]').forEach(root => {
   const DAY = 86400000;
   let ownedCourses = new Map(all('[data-member-grants] li', memberStep).map(li => [li.dataset.courseId, one('span', li).textContent]));
   let amountTouched = amount.value !== '';
-  let searchTimer = 0;
-  let searchSeq = 0;
 
   const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
   const won = value => Number(value).toLocaleString('ko-KR') + '원';
@@ -51,7 +49,7 @@ all('[data-order-entry]').forEach(root => {
     summary('type').textContent = free ? '무료 제공' : '외부 결제 확인';
     summary('amount').textContent = amount.value === '' ? '-' : won(amount.value);
     const period = periodText();
-    preview.textContent = period === null ? '종료일시가 시작일시보다 늦어야 합니다.' : period || '상품을 선택하면 실제 수강 기간을 미리 보여줍니다.';
+    preview.textContent = period === null ? '종료일시가 시작일시보다 늦어야 합니다.' : period || '상품을 선택하면 적용 기간이 표시됩니다.';
     preview.classList.toggle('is-invalid', period === null);
     summary('period').textContent = period || '-';
     const duplicates = selected ? selected.dataset.courses.split(',').filter(id => ownedCourses.has(id)).map(id => ownedCourses.get(id)) : [];
@@ -91,31 +89,6 @@ all('[data-order-entry]').forEach(root => {
     (product() || one('input[name=productId]:not(:disabled)', form))?.focus();
   };
 
-  const showResults = (q, members) => {
-    results.hidden = false;
-    if (!q) { results.replaceChildren(); return; }
-    if (!members.length) { results.replaceChildren(el('p', 'order-entry-empty', '‘' + q + '’와 일치하는 활성 회원이 없습니다.')); return; }
-    const list = el('ul', 'order-entry-member-results');
-    members.forEach(member => {
-      const link = el('a'); link.href = location.pathname + '?userId=' + encodeURIComponent(member.id);
-      link.dataset.memberOption = ''; link.dataset.id = member.id; link.dataset.name = member.name; link.dataset.email = member.email;
-      link.append(el('strong', '', member.name), el('span', '', member.email));
-      const item = el('li'); item.append(link); list.append(item);
-    });
-    results.replaceChildren(list);
-  };
-
-  const runSearch = async () => {
-    const q = searchInput.value.trim(), seq = ++searchSeq;
-    if (!q) { showResults('', []); return; }
-    try {
-      const data = await request('/api/admin/commerce/members?q=' + encodeURIComponent(q));
-      if (seq === searchSeq) showResults(q, data.members);
-    } catch (error) { if (seq === searchSeq) results.replaceChildren(el('p', 'order-entry-empty', error.message)); }
-  };
-
-  search.addEventListener('submit', event => { event.preventDefault(); clearTimeout(searchTimer); runSearch(); });
-  searchInput.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 250); });
   memberStep.addEventListener('click', event => {
     const option = event.target.closest('[data-member-option]');
     if (option) { event.preventDefault(); selectMember({ id: option.dataset.id, name: option.dataset.name, email: option.dataset.email }); return; }

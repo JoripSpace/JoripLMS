@@ -29,13 +29,14 @@ if (productCreation) {
     submit.textContent = active.checked ? '판매 시작' : '상품 등록';
   };
 
+  const inputTitle = heading.textContent;
   const setStep = reviewing => {
     inputs.hidden = summary.hidden = reviewing;
     review.hidden = publish.hidden = !reviewing;
-    heading.textContent = reviewing ? '검토 및 등록' : '상품 정보 입력';
+    heading.textContent = reviewing ? '검토 및 등록' : inputTitle;
     description.textContent = reviewing ? '상품 정보와 판매 상태를 확인하세요.' : '상품 정보와 판매 조건을 입력하세요.';
     all('[data-product-step-number]').forEach(step => {
-      if (Number(step.dataset.productStepNumber) === (reviewing ? 3 : 2)) step.setAttribute('aria-current', 'step');
+      if (Number(step.dataset.productStepNumber) === (reviewing ? 2 : 1)) step.setAttribute('aria-current', 'step');
       else step.removeAttribute('aria-current');
     });
     heading.focus();
@@ -93,7 +94,7 @@ if (productCreation) {
       const result = await request('/api/admin/shop/products', {method:'POST', body:new FormData(form)});
       if (!result.id) throw new Error('등록한 상품을 찾을 수 없습니다.');
       setAdminDirty(form, false);
-      location.assign('/admin/shop?product=' + encodeURIComponent(result.id) + '&created=1');
+      location.assign('/admin/shop?product=' + encodeURIComponent(result.id) + '&created=1&type=' + encodeURIComponent(form.dataset.catalogType));
     } catch (error) {
       saving = false;
       submit.disabled = false;

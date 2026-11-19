@@ -1,6 +1,17 @@
 import { siteConfig } from "../site-config.ts";
 
-export const courseCatalogHref = '/admin/shop?type=vod';
+export const adminProductKinds = [
+  { key: 'physical', label: '배송 상품' },
+  { key: 'digital', label: '다운로드 상품' },
+  { key: 'service', label: '서비스' },
+  { key: 'vod', label: 'VOD 강좌' },
+] as const;
+
+export function productCatalogHref(type: string) {
+  return '/admin/shop?type=' + encodeURIComponent(type);
+}
+
+export const courseCatalogHref = productCatalogHref('vod');
 
 export function courseCatalogEditorHref(courseId: string) {
   return '/admin/lms/courses/' + encodeURIComponent(courseId) + '?from=shop';
@@ -8,6 +19,10 @@ export function courseCatalogEditorHref(courseId: string) {
 
 export const courseCatalogCreateHref = courseCatalogEditorHref('new');
 export const freeCourseCatalogCreateHref = courseCatalogCreateHref + '&access=free';
+
+export function productRegistrationHref(type: string) {
+  return type === 'vod' ? courseCatalogCreateHref : '/admin/shop/products/new?type=' + encodeURIComponent(type);
+}
 
 export type AdminModuleGroup =
   | "overview"
@@ -34,6 +49,7 @@ export type AdminNavigationChild = {
   kind?: "link" | "section" | "subsection";
   nested?: boolean;
   boardPost?: boolean;
+  catalogType?: string;
   exact?: boolean;
   status?: string;
   group?: string;

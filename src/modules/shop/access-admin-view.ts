@@ -1,5 +1,5 @@
 import { html } from 'hono/html';
-import { adminLayout, adminListFilters, adminSearchField, formatDate } from '../../admin/ui.ts';
+import { adminLayout, adminSearchControls, adminSearchField, formatDate } from '../../admin/ui.ts';
 
 export type AccessMember = { id: string; name: string; email: string };
 export type AccessGrant = {
@@ -31,15 +31,18 @@ function grantStatus(grant: AccessGrant, now: number) {
 }
 
 function memberSearchPanel(q: string, members: AccessMember[]) {
-  return html`<section class="panel admin-list-panel access-member-search" aria-labelledby="access-search-title">
+  return html`<section class="panel admin-list-panel access-member-search" data-member-picker aria-labelledby="access-search-title">
     <div class="access-section-heading"><h3 id="access-search-title">회원 찾기</h3><p>수강권 목록을 볼 회원의 이름이나 이메일을 검색하세요.</p></div>
-    ${adminListFilters(accessPath, adminSearchField('access-member-search', q, '회원 이름 또는 이메일', '회원 검색'), '', q ? accessPath : '')}
-    ${q ? html`<div class="access-search-results" aria-label="회원 검색 결과">
-      ${members.length ? members.map(member => html`<a class="access-member-result" href="${accessUrl(q, member.id)}">
+    <form class="admin-list-filters" action="${accessPath}" method="get" data-picker-search>
+      ${adminSearchControls(adminSearchField('access-member-search', q, '회원 이름 또는 이메일', '회원 검색'))}
+      ${q ? html`<a class="admin-filter-reset" href="${accessPath}">초기화</a>` : ''}
+    </form>
+    <div class="access-search-results" data-member-results aria-label="회원 검색 결과" aria-live="polite"${q ? '' : html` hidden`}>
+      ${q && members.length ? members.map(member => html`<a class="access-member-result" href="${accessUrl(q, member.id)}">
         <span><strong>${member.name || member.email}</strong>${member.name ? html`<small>${member.email}</small>` : ''}</span>
         <span>수강권 보기 <span aria-hidden="true">›</span></span>
-      </a>`) : html`<div class="empty admin-empty"><strong>검색 결과가 없습니다.</strong><p>이름이나 이메일을 확인하고 다시 검색하세요.</p></div>`}
-    </div>` : ''}
+      </a>`) : q ? html`<p class="member-picker-empty">일치하는 회원이 없습니다.</p>` : ''}
+    </div>
   </section>`;
 }
 
@@ -92,7 +95,7 @@ export function accessManagementPage({ q, members, selected, courses, grants, sa
 }) {
   return adminLayout('수강 권한 관리', html`<div class="access-management">
     <header class="admin-page-heading"><div><h2>수강 권한 관리</h2><p>회원별 수강권과 이용 기간을 확인합니다.</p></div><div class="admin-heading-actions">
-      <a class="button ghost" href="/admin/lms/enrollments">수강 목록</a>
+      <a class="button ghost" href="/admin/lms/learning">수강생 관리</a>
       ${canRegisterOrder ? html`<a class="button ghost" href="/admin/shop/orders/new">수동 주문 등록</a>` : ''}</div></header>
     ${saved ? html`<span data-access-saved hidden></span>` : ''}
     ${selected ? html`<section class="panel admin-list-panel access-rights" aria-labelledby="access-rights-title">
