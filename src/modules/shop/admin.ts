@@ -492,7 +492,8 @@ export function shopPage(
         selected === "orders" ? "상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다." : "판매 상품을 찾고 가격, 판매 상태와 재고를 확인합니다.",
         total,
         selected === "products"
-          ? filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? '강좌 등록' : '상품 등록'}</a>` : ''
+          ? html`${filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? '유료 VOD 등록' : '상품 등록'}</a>` : ''}
+              ${filters.catalogType === 'vod' && filters.canManageCourses ? html`<a class="button ghost" href="/admin/lms/courses/new?from=shop&amp;access=free">무료 강좌 등록</a>` : ''}`
           : html`<a class="button" href="/admin/shop/orders/new">수동 주문 등록</a>`,
       )}
       <section

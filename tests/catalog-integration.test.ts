@@ -59,10 +59,10 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.equal((await post(move,{targetId:'product:p',placement:'before'})).status,404);
     assert.equal((await post(move,{position:1})).status,200);
     const reordered=await (await get('/admin/shop?type=vod')).text();
-    assert.ok(reordered.indexOf('VOD 검증') < reordered.indexOf('무료 강좌'));
+    assert.ok(reordered.indexOf('data-admin-order-id="&quot;product:v&quot;"') < reordered.indexOf('data-admin-order-id="&quot;course:f&quot;"'));
     assert.equal((await post(move,{targetId:'course:f',placement:'after'})).status,200);
     const afterDrop=await (await get('/admin/shop?type=vod')).text();
-    assert.ok(afterDrop.indexOf('VOD 검증') > afterDrop.indexOf('무료 강좌'));
+    assert.ok(afterDrop.indexOf('data-admin-order-id="&quot;product:v&quot;"') > afterDrop.indexOf('data-admin-order-id="&quot;course:f&quot;"'));
     const allAfter=await (await get('/admin/shop')).text();
     assert.equal(allAfter.indexOf('배송 검증') < allAfter.indexOf('무료 강좌'), allHtml.indexOf('배송 검증') < allHtml.indexOf('무료 강좌'));
     assert.equal((await post('/api/admin/shop/products/v/archive',{})).status,200);
@@ -83,6 +83,10 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.match(vodEditor, /name="sale_price"[^>]* required/);
     assert.match(vodEditor, /href="\/admin\/shop\?type=vod">상품 목록/);
     assert.doesNotMatch(vodEditor, /수강 방식 선택/);
+    const freeEditor = await (await get('/admin/lms/courses/new?from=shop&access=free')).text();
+    assert.match(freeEditor, /<h2>무료 강좌 등록<\/h2>/);
+    assert.match(freeEditor, /name="access_type" value="free"/);
+    assert.match(freeEditor, /data-admin-standalone-courses data-admin-catalog-duplicate hidden/);
     const editor=await (await get('/admin/lms/courses/new')).text();
     assert.match(editor,/<h2>강좌 등록<\/h2>/);assert.match(editor,/href="\/admin\/lms">강좌 목록/);
     assert.match(editor,/<option value="" selected disabled>수강 방식 선택/);assert.match(editor,/저장하고 차시 추가/);
@@ -111,6 +115,8 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","users","lms"]' WHERE setting_key='enabled_modules'`);
     assert.equal((await get('/admin/lms')).status,200);
     const freeOnlyEditor=await (await get('/admin/lms/courses/new')).text();
+    assert.match(freeOnlyEditor, /data-admin-standalone-courses/);
+    assert.doesNotMatch(freeOnlyEditor, /data-admin-catalog-duplicate/);
     assert.match(freeOnlyEditor,/<option value="free" selected>/);assert.doesNotMatch(freeOnlyEditor,/<option value="paid"/);
     assert.equal((await get('/admin/shop')).status,404);
     sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","modules","settings","cases","shop-lms"]' WHERE setting_key='enabled_modules'`);

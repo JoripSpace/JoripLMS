@@ -252,11 +252,16 @@ app.use('*', async (c, next) => {
       : '';
     const hiddenSelectors = [disabledSelectors, restrictedSelectors].filter(Boolean).join(',');
     const enabledAttribute = ` data-enabled-modules='${JSON.stringify([...enabledModules])}'`;
+    const useProductCatalogForCourses = actor && enabledModules.has('shop') && enabledModules.has('lms')
+      && hasPermission(actor.role, 'shop.read') && hasPermission(actor.role, 'lms.read');
     const shopNavCounts = await shopNavCountsPromise;
     let rewrittenBody = htmlBody
       .replace('<!-- admin-board-post-links -->', boardPostLinks)
       .replace('</head>', `${hiddenSelectors ? `<style nonce="${adminStyleNonce}" data-admin-module-visibility>${hiddenSelectors}{display:none!important}</style>` : ''}${String(adminFavicon())}</head>`)
       .replace('<body class="admin-body"', `<body class="admin-body"${enabledAttribute}`);
+    if (useProductCatalogForCourses) {
+      rewrittenBody = rewrittenBody.replace(' data-admin-standalone-courses', ' data-admin-standalone-courses data-admin-catalog-duplicate hidden');
+    }
     rewrittenBody = rewrittenBody.replace(/<!-- shop-nav-count:([a-z_]+) -->/g, (_token, key: string) => {
       return formatAdminNavCount(shopNavCounts[key]);
     });
@@ -311,8 +316,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-9';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-9';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-10';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-10';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
