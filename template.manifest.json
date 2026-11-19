@@ -55,6 +55,7 @@
       "src/modules/operations/admin.ts",
       "src/modules/posts/**",
       "src/modules/shop/admin.ts",
+      "src/modules/shop/product-create.ts",
       "src/modules/shop/domain.ts",
       "src/modules/shop/extensions.ts",
       "src/modules/shop/operations-admin.ts",

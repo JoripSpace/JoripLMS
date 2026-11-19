@@ -1,7 +1,9 @@
-import { digitalFilePanel, registerDigitalAdminPages } from './digital.ts';
+import { attachDigitalUpload, digitalFilePanel, digitalUpload, registerDigitalAdminPages } from './digital.ts';
 import { registerCommerceAdminPages, registerCommerceAdminApi } from './commerce-admin.ts';
 import { Hono, type Context } from "hono";
 import { html } from "hono/html";
+import { bodyLimit } from 'hono/body-limit';
+import { productCreatePage, productKinds, productTypePage } from './product-create.ts';
 import { auditFor } from "../../admin/audit.ts";
 import {
   requireApiPermission,
@@ -135,9 +137,9 @@ const catalogOrderBy = 'ORDER BY positions.key IS NULL,positions.key,catalog.cre
 const readCatalogOrder = (db: D1Database) => db.prepare('SELECT setting_value FROM site_settings WHERE setting_key=?').bind(catalogOrderKey).first<string>('setting_value');
 const productEditHref = (item:ProductRow) => item.catalog_type==='vod'&&item.course_id ? `/admin/lms/courses/${item.course_id}` : `/admin/shop/products/${item.id}`;
 const productStatusLabels = {
-  draft: "판매 대기",
+  draft: "판매 준비",
   active: "판매 중",
-  archived: "판매 중지·보관",
+  archived: "보관",
 } as const;
 const won = (value: number) =>
   `${new Intl.NumberFormat("ko-KR").format(value)}원`;
@@ -244,7 +246,46 @@ type ShopFilters = {
   group?: OrderStatusGroup | "";
   from?: string;
   to?: string;
+  catalogQuery?: Record<string,string>;
+  categories?: {id:string;name:string}[];
+  created?: boolean;
 };
+
+function catalogControls(filters: ShopFilters, reorder: unknown) {
+  const queries = filters.catalogQuery ?? {};
+  const choices = [
+    ['type','상품 유형',Object.entries(catalogTypes).filter(([key])=>key!=='vod'||filters.learningEnabled!==false)],
+    ['sale','판매 상태',Object.entries(productStatusLabels)],
+    ['category','카테고리',(filters.categories??[]).map(item=>[item.id,item.name])],
+    ['sort','정렬',[['updated','최근 수정순'],['price_asc','가격 낮은 순'],['price_desc','가격 높은 순']]],
+    ['stock','재고',[['out','품절'],['low','재고 부족']]],
+  ] as const;
+  const select = (key: string, label: string, items: readonly (readonly string[])[]) => html`
+    <select name="${key}" aria-label="${label}"><option value="">${label} · ${key==='sort'?'목록 순서':'전체'}</option>
+      ${items.map(([value,name])=>html`<option value="${value}"${value===queries[key]?html` selected`:''}>${name}</option>`)}
+    </select>`;
+  const selected = Object.entries(queries).filter(([,value])=>value);
+  return html`<div class="catalog-controls">
+    ${adminListFilters('/admin/shop',html`
+      ${adminSearchField('catalog-search',queries.q??'','상품명, SKU 또는 주소','상품 검색')}
+      ${choices.slice(0,4).map(([key,label,items])=>select(key,label,items))}
+      ${queries.product?html`<input type="hidden" name="product" value="${queries.product}"/>`:''}
+      <details class="catalog-more-filters"${queries.min||queries.max||queries.stock?html` open`:''}><summary>추가 필터</summary><div>
+        <label>최소 가격 <input name="min" type="number" min="0" max="1000000000" value="${queries.min??''}"/></label>
+        <label>최대 가격 <input name="max" type="number" min="0" max="1000000000" value="${queries.max??''}"/></label>
+        ${select(...choices[4])}
+      </div></details>`, '', reorder)}
+    ${selected.length?html`<div class="catalog-applied" aria-label="적용된 필터">
+      ${selected.map(([key,value])=>{
+        const next=new URLSearchParams(queries);
+        next.delete(key);
+        const name=key==='product'?'방금 등록한 상품':key==='min'?won(Number(value))+' 이상':key==='max'?won(Number(value))+' 이하':choices.find(option=>option[0]===key)?.[2].find(option=>option[0]===value)?.[1]??value;
+        return html`<a href="${'/admin/shop'+(next.size?'?'+next:'')}" aria-label="${name} 필터 지우기">${name} <span aria-hidden="true">×</span></a>`;
+      })}
+      <a class="catalog-clear" href="/admin/shop">초기화</a>
+    </div>`:''}
+  </div>`;
+}
 
 function orderListUrl(filters: Pick<ShopFilters, "status" | "group">) {
   const query = new URLSearchParams();
@@ -280,7 +321,8 @@ export function shopPage(
   filters: ShopFilters = {},
 ) {
   const selected = view === "orders" ? "orders" : "products";
-  const canReorder = Boolean(filters.canManageShop && !filters.search && total > 1);
+  const narrowedCatalog = Object.keys(filters.catalogQuery??{}).some(key=>key!=='type'&&filters.catalogQuery?.[key]);
+  const canReorder = Boolean(filters.canManageShop && !filters.search && !narrowedCatalog && total > 1);
   const showType = !filters.catalogType;
   const showStock = showType || filters.catalogType === 'physical';
   const catalogListUrl = filters.catalogType ? '/admin/shop?type=' + filters.catalogType : '/admin/shop';
@@ -318,13 +360,14 @@ export function shopPage(
               <th class="admin-number">판매가</th>
               ${showStock ? html`<th class="admin-number">가용 / 전체 재고</th>` : ''}
               <th>상태</th>
+              <th>수정일</th>
               <th>동작</th>
             </tr>
           </thead>
           <tbody>
             ${products.map(
               (item, index) =>
-                html`<tr data-admin-order-id="${JSON.stringify(catalogRowKey(item))}">
+                html`<tr data-admin-order-id="${JSON.stringify(catalogRowKey(item))}"${filters.created&&filters.catalogQuery?.product===item.id&&!item.course_only?html` data-product-created`:''}>
                   <td data-label="상품"><div class="admin-order-title">
                     ${canReorder ? adminOrderControls('/api/admin/shop/catalog/order/' + encodeURIComponent(catalogRowKey(item)) + (filters.catalogType ? '?type=' + filters.catalogType : ''), item.name, (page - 1) * pageSize + index + 1, total) : ''}
                     <a
@@ -343,6 +386,7 @@ export function shopPage(
                       >${item.course_only?(item.status==='active'?(item.course_access_type==='free'?'무료 공개':'판매 설정 전'):item.status==='draft'?'준비 중':'보관'):productStatusLabels[item.status]}</span
                     >
                   </td>
+                  <td data-label="수정일">${formatDate(item.updated_at)}</td>
                   <td data-label="동작">
                     <div class="table-row-actions">
                       <a class="table-action" href=${productEditHref(item)} aria-label="${item.name + ' 편집'}">편집</a>
@@ -356,8 +400,8 @@ export function shopPage(
         </table>
       </div>`
     : html`<div class="empty admin-empty">
-        <strong>${filters.search ? '검색 결과가 없습니다.' : '등록된 상품이 없습니다.'}</strong>
-        ${filters.search ? html`<a class="button ghost small" href=${catalogListUrl}>검색어 지우기</a>` : ''}
+        <strong>${narrowedCatalog || filters.catalogType ? '조건에 맞는 상품이 없습니다.' : '등록된 상품이 없습니다.'}</strong>
+        ${narrowedCatalog || filters.catalogType ? html`<p>필터를 초기화하거나 다른 조건으로 검색하세요.</p>` : ''}
       </div>`;
   const orderBulk = html`<form
     class="admin-bulk-bar"
@@ -431,10 +475,10 @@ export function shopPage(
         <p>조건을 초기화하거나 다른 기간을 선택해 주세요.</p>
       </div>`;
   return adminLayout(
-    selected === "orders" ? "주문 관리" : "상품 관리",
+    selected === "orders" ? "주문 관리" : "상품 목록",
     html`${adminListHeading(
-        selected === "orders" ? "주문 관리" : "상품 관리",
-        selected === "orders" ? "상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다." : "",
+        selected === "orders" ? "주문 관리" : "상품 목록",
+        selected === "orders" ? "상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다." : "판매 상품을 찾고 가격, 판매 상태와 재고를 확인합니다.",
         total,
         selected === "products"
           ? filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? '강좌 등록' : '상품 등록'}</a>` : ''
@@ -447,11 +491,7 @@ export function shopPage(
       >
         ${selected === "orders"
           ? html`${orderGroupFilterTabs(filters)}${orderFilters}${orderBulk}`
-          : html`<nav class="admin-content-tabs admin-catalog-tabs" aria-label="상품 유형">${[['', '전체'], ...Object.entries(catalogTypes)].filter(([type]) => type !== 'vod' || filters.learningEnabled !== false).map(([type, label]) => {
-              const active = (filters.catalogType ?? '') === type;
-              return html`<a class="content-tab ${active ? 'active' : ''}" href=${type ? '/admin/shop?type=' + type : '/admin/shop'} aria-current=${active ? 'page' : undefined}>${label}</a>`;
-            })}</nav>
-            ${adminListFilters('/admin/shop', html`${adminSearchField('catalog-search', filters.search ?? '', '상품명 또는 주소', '상품 검색')}${filters.catalogType ? html`<input type="hidden" name="type" value=${filters.catalogType}/>` : ''}`, filters.search ? catalogListUrl : '', canReorder ? adminOrderToggle() : '')}
+          : html`${catalogControls(filters,canReorder?adminOrderToggle():'')}
             ${canReorder ? adminOrderHelp('관리자 상품 목록에 적용됩니다.') : ''}`}${selected === "products"
           ? productTable
           : orderTable}${pagination(selected === "orders" ? "/admin/shop/orders" : "/admin/shop", {
@@ -464,6 +504,7 @@ export function shopPage(
           group: filters.group ?? "",
           from: filters.from ?? "",
           to: filters.to ?? "",
+          ...filters.catalogQuery,
         })}
       </section>
       ${selected === "products" ? productCreateDrawer(drawerOpen) : ""}`,
@@ -1612,23 +1653,47 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         ),
       );
     }
+    if(c.req.query('drawer')==='add')return c.redirect('/admin/shop/products/new',302);
     const learningEnabled=c.get('enabledModuleIds')?.has('lms')??false;
     const requestedType=c.req.query('type')??'';
     const catalogType=Object.hasOwn(catalogTypes, requestedType) && (requestedType!=='vod'||learningEnabled)?requestedType:'';
     const search=(c.req.query('q')??'').trim().slice(0,100);
+    const sale=c.req.query('sale')??'';
+    const category=c.req.query('category')??'';
+    const product=c.req.query('product')??'';
+    const sort=c.req.query('sort')??'';
+    const stock=c.req.query('stock')??'';
+    const amount=(key: string) => /^\d{1,10}$/.test(c.req.query(key)??'') ? integerValue(c.req.query(key),0,1_000_000_000) : null;
+    const min=amount('min'),max=amount('max');
+    const catalogQuery:Record<string,string>={};
+    const add=(key:string,value:string,clause:string,parameters=[value])=>{
+      catalogQuery[key]=value;
+      clauses.push(clause);
+      values.push(...parameters);
+    };
     const catalog = catalogSql(learningEnabled);
     const clauses:string[]=[],values:string[]=[];
-    if(catalogType){clauses.push('catalog_type=?');values.push(catalogType);}
-    if(search){clauses.push('(name LIKE ? OR slug LIKE ?)');values.push('%'+search+'%','%'+search+'%');}
+    if(catalogType)add('type',catalogType,'catalog.catalog_type=?');
+    if(search)add('q',search,'(catalog.name LIKE ? OR catalog.slug LIKE ? OR catalog.sku LIKE ?)',Array(3).fill('%'+search+'%'));
+    if(Object.hasOwn(productStatusLabels,sale))add('sale',sale,'catalog.course_only=0 AND catalog.status=?');
+    if(/^[a-f0-9]{32}$/.test(category))add('category',category,`catalog.course_only=0 AND EXISTS(SELECT 1 FROM product_category_assignments a WHERE a.product_id=catalog.id AND a.category_id=?)`);
+    if(/^[a-f0-9]{32}$/.test(product))add('product',product,'catalog.course_only=0 AND catalog.id=?');
+    if(min!==null)add('min',String(min),'catalog.course_only=0 AND catalog.price>=CAST(? AS INTEGER)');
+    if(max!==null)add('max',String(max),'catalog.course_only=0 AND catalog.price<=CAST(? AS INTEGER)');
+    if(stock==='out'||stock==='low')add('stock',stock,`catalog.catalog_type='physical' AND catalog.stock_quantity-catalog.reserved_quantity ${stock==='out'?'<=0':'>0 AND catalog.stock_quantity-catalog.reserved_quantity <= COALESCE((SELECT p.low_stock_threshold FROM products p WHERE p.id=catalog.id),0)'}`,[]);
+    const sortOptions = {updated:'catalog.updated_at DESC',price_asc:'catalog.price ASC',price_desc:'catalog.price DESC'};
+    const sortKey=Object.hasOwn(sortOptions,sort)?sort as keyof typeof sortOptions:null;
+    if(sortKey)catalogQuery.sort=sortKey;
     const where=clauses.length?' WHERE '+clauses.join(' AND '):'';
-    const order = await readCatalogOrder(c.env.DB);
-    const [items,count]=await Promise.all([
-      c.env.DB.prepare(`SELECT catalog.* FROM (${catalog}) catalog ${catalogOrderJoin}${where} ${catalogOrderBy} LIMIT ? OFFSET ?`).bind(order ?? '[]', ...values,pageSize,offset).all<ProductRow>(),
-      c.env.DB.prepare(`SELECT count(*) count FROM (${catalog})${where}`).bind(...values).first<{count:number}>(),
+    const order = sortKey ? null : await readCatalogOrder(c.env.DB);
+    const [items,count,categories]=await Promise.all([
+      c.env.DB.prepare(`SELECT catalog.* FROM (${catalog}) catalog ${sortKey?'':catalogOrderJoin}${where} ${sortKey?'ORDER BY '+sortOptions[sortKey]+',catalog.row_key':catalogOrderBy} LIMIT ? OFFSET ?`).bind(...(sortKey?[]:[order??'[]']),...values,pageSize,offset).all<ProductRow>(),
+      c.env.DB.prepare(`SELECT count(*) count FROM (${catalog}) catalog${where}`).bind(...values).first<{count:number}>(),
+      c.env.DB.prepare('SELECT id,name FROM product_categories ORDER BY sort_order,name,id').all<{id:string;name:string}>(),
     ]);
     const { role } = c.get('adminActor');
     return c.html(shopPage(items.results,[],view,page,Number(count?.count??0),pageSize,c.req.query('drawer')==='add',{
-      catalogType, search, learningEnabled,
+      catalogType, search, learningEnabled, catalogQuery, categories:categories.results, created:c.req.query('created')==='1',
       canManageShop: hasPermission(role, 'shop.manage'),
       canManageCourses: hasPermission(role, 'lms.manage'),
     }));
@@ -1636,28 +1701,19 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
   app.get("/admin/shop", (c) => renderShopList(c));
   app.get("/admin/shop/orders", (c) => renderShopList(c, "orders"));
   app.get("/admin/shop/products/new", async (c) => {
-    const denied = await requireModulePage(c, "shop");
+    const denied = await requireModulePage(c, "shop") || await requirePagePermission(c, "shop.manage");
     if (denied) return denied;
     const type=c.req.query('type')??'';
     if(type==='vod'){
       const denied=await requireModulePage(c,'lms');if(denied)return denied;
       return c.redirect('/admin/lms/courses/new',302);
     }
-    if(['physical','digital','service'].includes(type))return c.html(productEditorPage(undefined,[],[],type==='service'?'no_shipping':type));
-    const learningEnabled=c.get('enabledModuleIds')?.has('lms')??false;
-    const types=[
-      {id:'physical', title:'배송 상품', description:'구매자에게 실물 상품을 배송합니다. 재고와 배송 정보를 입력할 수 있습니다.'},
-      {id:'digital', title:'다운로드 상품', description:'결제 후 구매자가 파일을 내려받을 수 있습니다.'},
-      {id:'service', title:'서비스', description:'상담이나 예약처럼 배송하지 않는 상품을 판매합니다.'},
-    ];
-    return c.html(adminLayout('상품 등록',html`
-      <div class="admin-breadcrumb"><a href="/admin/shop">상품 목록</a><span>/</span><span>상품 등록</span></div>
-      <div class="admin-page-heading"><div><h2>상품 등록</h2><p>구매자에게 제공할 상품의 유형을 선택하세요.</p></div></div>
-      <section class="catalog-type-picker" aria-label="상품 유형">
-        ${types.map(type=>html`<a href=${'/admin/shop/products/new?type='+type.id} class="panel catalog-type-option"><strong>${type.title}</strong><span>${type.description}</span></a>`)}
-      </section>
-      ${learningEnabled?html`<div class="catalog-course-link"><div><strong>영상 강좌를 판매하시나요?</strong><p>강좌 등록에서 영상·차시와 판매 가격을 함께 설정합니다.</p></div><a class="button ghost" href="/admin/lms/courses/new">강좌 등록</a></div>`:''}
-    `,'/admin/shop/products/new'));
+    const kind=productKinds.find(item=>item.key===type);
+    if(kind && kind.key!=='vod'){
+      const categories=await c.env.DB.prepare('SELECT id,name FROM product_categories WHERE enabled=1 ORDER BY sort_order,name,id').all<{id:string;name:string}>();
+      return c.html(productCreatePage(kind,categories.results));
+    }
+    return c.html(productTypePage(Boolean(c.get('enabledModuleIds')?.has('lms')&&hasPermission(c.get('adminActor').role,'lms.manage'))));
   });
   app.get("/admin/shop/orders/export.csv", async (c) => {
     const denied =
@@ -2056,16 +2112,34 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     return c.json({ ok: true });
   });
   registerCommerceAdminApi(app);
-  app.post("/api/admin/shop/products", async (c) => {
+  app.post("/api/admin/shop/products", bodyLimit({
+    maxSize:11*1024*1024,
+    onError:c=>c.json({error:'file_too_large',message:'다운로드 파일은 10MB 이하여야 합니다.'},413),
+  }), async (c) => {
     const denied = requireEnabledModule(c, "shop");
     if (denied) return denied;
-    const input = productInput(await readJson(c.req));
-    if (!input) return c.json({ error: "invalid_input" }, 400);
+    const multipart=c.req.header('content-type')?.toLowerCase().startsWith('multipart/form-data')??false;
+    const data=multipart?await c.req.parseBody():await readJson(c.req);
+    const id=randomHex(16),now=Date.now();
+    if(multipart){
+      const prefix=data.product_type==='digital'?'DL':data.product_type==='no_shipping'?'SVC':'PHY';
+      const nameSlug=String(data.name??'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,70).replace(/-+$/,'');
+      data.slug=String(data.slug??'').trim()||(nameSlug||'product')+'-'+id.slice(0,12);
+      data.sku=String(data.sku??'').trim()||prefix+'-'+id.slice(0,12).toUpperCase();
+      if(typeof data.category_ids==='string')data.category_ids=data.category_ids?[data.category_ids]:[];
+    }
+    const input = productInput(data);
+    if (!input) return c.json({ error: "invalid_input", message:'상품명, 상품 주소, 가격과 재고를 확인해 주세요.' }, 400);
     if (!(await categoryIdsExist(c.env.DB, input.categoryIds)))
-      return c.json({ error: "invalid_categories" }, 400);
-    const id = randomHex(16),
-      now = Date.now();
-    await c.env.DB.batch([
+      return c.json({ error: "invalid_categories", message:'선택한 카테고리를 다시 확인해 주세요.' }, 400);
+    const digital=multipart&&input.productType==='digital';
+    const file=data.digital_file;
+    const upload=digital&&file instanceof File&&(file.name||file.size)?await digitalUpload(file,data.duration_days):null;
+    if(upload&&'error' in upload)return c.json({error:'invalid_digital_file',message:upload.error},400);
+    if(digital&&!upload&&input.status==='active')return c.json({error:'digital_file_required',message:'다운로드 파일을 연결한 뒤 판매를 시작하세요.'},400);
+    if(upload)await c.env.STORAGE.put(upload.key,upload.bytes,{httpMetadata:{contentType:upload.mime}});
+    try {
+      await c.env.DB.batch([
       c.env.DB.prepare(
         "INSERT INTO products(id,sku,slug,name,description,price,compare_at_price,stock_quantity,status,image_key,catalog_type,seo_title,seo_description,tags_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       ).bind(
@@ -2088,6 +2162,7 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       ),
       c.env.DB.prepare('UPDATE products SET catalog_type=? WHERE id=?').bind(inputCatalogType(input),id),
       physicalProductStatement(c.env.DB,id,input),
+      ...(upload?attachDigitalUpload(c.env.DB,id,upload):[]),
       c.env.DB.prepare(
         "INSERT INTO inventory_movements(id,product_id,quantity_delta,reason,created_at) VALUES(?,?,?,?,?)",
       ).bind(randomHex(16), id, input.stock, "initial_stock", now),
@@ -2100,7 +2175,14 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
           `INSERT INTO product_category_assignments(product_id,category_id,is_primary,created_at) VALUES(?,?,?,?)`,
         ).bind(id, categoryId, index === 0 ? 1 : 0, now),
       ),
-    ]);
+      ]);
+    } catch(error) {
+      if(upload)await c.env.STORAGE.delete(upload.key).catch(()=>undefined);
+      if(/unique constraint failed: products\.(?:sku|slug)/i.test(String(error)+String((error as {cause?:unknown})?.cause??''))){
+        return c.json({error:'product_conflict',message:'이미 사용 중인 SKU 또는 상품 주소입니다.'},409);
+      }
+      throw error;
+    }
     await syncMediaUsage(c.env.DB, input.imageKey, "product", id, "image");
     return c.json({ ok: true, id }, 201);
   });

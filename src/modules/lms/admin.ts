@@ -83,8 +83,8 @@ export function courseEditorPage(item?:CourseRow,lessons:LessonRow[]=[],products
     <div class="field"><label for="course-image">이미지 키</label><input id="course-image" name="image_key" value="${item?.image_key??''}"/></div>`;
   return adminLayout(editing?'강좌 편집':'강좌 등록',html`<div class="course-editor-shell ${editing?'':'course-create-shell'}" data-course-editor>
     <div class="admin-breadcrumb"><a href="${listHref}">강좌 목록</a><span>/</span><span>${editing?item?.title:'강좌 등록'}</span></div>
-    <div class="admin-editor-heading"><div><h2>${editing?item?.title:'강좌 등록'}</h2>${editing?'':html`<p>강좌 정보와 수강 방식을 저장한 뒤 영상을 추가합니다.</p>`}</div>${editing?html`<div class="admin-editor-heading-actions"><button class="button" type="submit" form=${formId} data-course-save${settingsTab?'':html` hidden`}>변경사항 저장</button></div>`:''}</div>
-    ${created?html`<p class="notice compact-notice course-editor-notice" role="status">강좌를 저장했습니다. 첫 차시의 제목과 영상 주소를 입력하세요.</p>`:''}
+    <div class="admin-editor-heading"><div><h2>${editing?item?.title:'강좌 등록'}</h2>${editing?'':html`<p>강좌 정보와 수강 방식을 저장한 뒤 영상을 추가합니다.</p>`}</div>${editing?html`<div class="admin-editor-heading-actions">${paid&&linkedProductId&&canSell?html`<a class="button ghost" href="${'/admin/shop?product='+encodeURIComponent(linkedProductId)}">상품 목록에서 보기</a>`: ''}<button class="button" type="submit" form=${formId} data-course-save${settingsTab?'':html` hidden`}>변경사항 저장</button></div>`:''}</div>
+    ${created?html`<span data-course-created hidden></span>`:''}
     ${editing?html`<nav class="course-editor-tabs" role="tablist" aria-label="강좌 편집 항목">${tabs.map(([id,label])=>html`<button id=${`course-tab-${id}`} type="button" role="tab" data-course-tab=${id} aria-controls=${`course-panel-${id}`} aria-selected=${activeTab===id?'true':'false'} tabindex=${activeTab===id?'0':'-1'}>${label}</button>`)}</nav>`:''}
     <form id=${formId} class="admin-editor-form course-settings-form" data-course-form data-course-settings-form data-id="${item?.id??''}"${settingsTab?'':html` hidden`}>
       <div class="form-message admin-editor-top-message" data-form-message role="status" aria-live="polite"></div>

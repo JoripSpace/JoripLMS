@@ -120,7 +120,7 @@ test('강좌를 새로 등록하면 이동하기 전에 저장 전 변경 표시
 
 test('저장 후 다른 페이지로 이동하는 관리자 폼은 이동 전에 변경 표시를 지운다', () => {
   for (const [form, navigation] of [
-    ['productForm', "location.href='/admin/shop/products/'+result.id"],
+    ['productForm', "location.href='/admin/shop?product='+encodeURIComponent(result.id)"],
     ['boardForm', "location.href=editing?location.href:"],
     ['adminCreateForm', "const url=new URL(location.href);url.searchParams.delete('drawer')"],
     ['form', "location.href='/admin/users?drawer=edit&entity=admin"],

@@ -24,26 +24,39 @@ export function digitalFilePanel(item:{id:string;catalog_type?:string;digital_fi
   if(item.catalog_type!=='digital')return '';
   return html`<section class="panel editor-panel"><div class="panel-heading"><div><h3>구매자 다운로드 파일</h3><p class="muted">파일은 로그인한 구매자에게만 제공됩니다. 교체 전 구매자는 구매 당시 파일을 받습니다.</p></div></div><p>현재 파일: <strong>${item.digital_file_name??'미등록'}</strong></p><form method="post" action="${`/admin/shop/products/${item.id}/file`}" enctype="multipart/form-data"><div class="field"><label for="digital-file">PDF 또는 ZIP 파일 · 최대 10MB</label><input id="digital-file" name="file" type="file" accept=".pdf,.zip" required/></div><div class="field"><label for="digital-period">다운로드 가능 기간 (일)</label><input id="digital-period" name="duration_days" type="number" min="1" max="3650" value="${item.digital_duration_days??''}"/><small>비우면 기간 제한이 없습니다. 새 구매부터 적용됩니다.</small></div><div class="form-actions"><button class="button" type="submit">파일 저장</button><a class="button ghost" href="/account/downloads">구매자 다운로드 화면</a></div></form></section>`;
 }
+type DigitalUpload = {id:string;key:string;name:string;mime:string;bytes:Uint8Array<ArrayBuffer>;duration:number|null};
+export async function digitalUpload(file: unknown, durationDays: unknown): Promise<DigitalUpload | {error:string}> {
+  const duration=durationDays===''||durationDays===undefined?null:integerValue(durationDays,1,3650);
+  if(!(file instanceof File)||!file.size||file.size>10*1024*1024||(durationDays!==''&&durationDays!==undefined&&duration===null))return {error:'파일 크기와 다운로드 기간을 확인하세요.'} as const;
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const pdf=bytes[0]===37&&bytes[1]===80&&bytes[2]===68&&bytes[3]===70&&bytes[4]===45;
+  const zip=bytes[0]===80&&bytes[1]===75&&((bytes[2]===3&&bytes[3]===4)||(bytes[2]===5&&bytes[3]===6));
+  const extension=pdf&&/\.pdf$/i.test(file.name)?'pdf':zip&&/\.zip$/i.test(file.name)?'zip':'';
+  if(!extension)return {error:'PDF 또는 ZIP 파일을 선택하세요.'} as const;
+  const id=randomHex(16),key='downloads/'+id+'.'+extension;
+  return {id,key,name:file.name.replace(/[\r\n\/\\]/g,'_').slice(0,180),mime:pdf?'application/pdf':'application/zip',bytes,duration};
+}
+
+export function attachDigitalUpload(db: D1Database, productId: string, upload: DigitalUpload) {
+  return [
+    db.prepare('INSERT INTO digital_files(id,storage_key,original_name,mime_type,file_size,created_at) VALUES(?,?,?,?,?,?)')
+      .bind(upload.id,upload.key,upload.name,upload.mime,upload.bytes.byteLength,Date.now()),
+    db.prepare('UPDATE product_digital_details SET file_id=?,duration_days=? WHERE product_id=?').bind(upload.id,upload.duration,productId),
+  ];
+}
 export function registerDigitalAdminPages(app:Hono<AppEnv>){
   app.use('/admin/shop/products/:id/file',bodyLimit({maxSize:11*1024*1024}));
   app.post('/admin/shop/products/:id/file',async c=>{
     const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'shop.manage');if(denied)return denied;
     if(!isSameOrigin(c))return c.text('요청 출처를 확인하세요.',403);
     const product=await c.env.DB.prepare("SELECT id FROM products WHERE id=? AND catalog_type='digital'").bind(c.req.param('id')).first<{id:string}>();if(!product)return c.notFound();
-    const body=await c.req.parseBody(),file=body.file,duration=body.duration_days===''||body.duration_days===undefined?null:integerValue(body.duration_days,1,3650);
-    if(!(file instanceof File)||!file.size||file.size>10*1024*1024||(body.duration_days!==''&&body.duration_days!==undefined&&duration===null))return c.text('파일 크기와 다운로드 기간을 확인하세요.',400);
-    const bytes=new Uint8Array(await file.arrayBuffer());
-    const pdf=bytes[0]===37&&bytes[1]===80&&bytes[2]===68&&bytes[3]===70&&bytes[4]===45;
-    const zip=bytes[0]===80&&bytes[1]===75&&((bytes[2]===3&&bytes[3]===4)||(bytes[2]===5&&bytes[3]===6));
-    const extension=pdf&&/\.pdf$/i.test(file.name)?'pdf':zip&&/\.zip$/i.test(file.name)?'zip':'';
-    if(!extension)return c.text('PDF 또는 ZIP 파일을 선택하세요.',400);
-    const id=randomHex(16),key='downloads/'+id+'.'+extension,name=file.name.replace(/[\r\n\/\\]/g,'_').slice(0,180),mime=pdf?'application/pdf':'application/zip';
-    await c.env.STORAGE.put(key,bytes,{httpMetadata:{contentType:mime}});
+    const body=await c.req.parseBody(),upload=await digitalUpload(body.file,body.duration_days);
+    if('error' in upload)return c.text(upload.error,400);
+    await c.env.STORAGE.put(upload.key,upload.bytes,{httpMetadata:{contentType:upload.mime}});
     try{await c.env.DB.batch([
-      c.env.DB.prepare('INSERT INTO digital_files(id,storage_key,original_name,mime_type,file_size,created_at) VALUES(?,?,?,?,?,?)').bind(id,key,name,mime,file.size,Date.now()),
-      c.env.DB.prepare('UPDATE product_digital_details SET file_id=?,duration_days=? WHERE product_id=?').bind(id,duration,product.id),
-      auditFor(c,'product.file-upload','product',product.id,{fileId:id,size:file.size}),
-    ]);}catch(error){await c.env.STORAGE.delete(key);throw error;}
+      ...attachDigitalUpload(c.env.DB,product.id,upload),
+      auditFor(c,'product.file-upload','product',product.id,{fileId:upload.id,size:upload.bytes.byteLength}),
+    ]);}catch(error){await c.env.STORAGE.delete(upload.key);throw error;}
     return c.redirect('/admin/shop/products/'+product.id,303);
   });
 }
