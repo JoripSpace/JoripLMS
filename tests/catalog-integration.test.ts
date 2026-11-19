@@ -104,7 +104,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
       assert.ok(allHtml.includes('id=admin-subnav-shop-' + type));
     }
     assert.doesNotMatch(allHtml, /id=admin-subnav-shop-vod/);
-    assert.ok(allHtml.indexOf('id=admin-subnav-shop-orders') < allHtml.indexOf('id=admin-subnav-shop-physical'));
+    assert.ok(allHtml.indexOf('id=admin-subnav-shop-physical') < allHtml.indexOf('id=admin-subnav-shop-orders'));
     assert.ok((await (await get('/admin/lms/learning')).text()).includes('수강생 관리'));
     assert.equal((await get('/admin/lms/enrollments')).headers.get('location'), '/admin/lms/learning');
     const newVod=await get('/admin/shop/products/new?type=vod');assert.equal(newVod.headers.get('location'),'/admin/lms/courses/new?from=shop');
