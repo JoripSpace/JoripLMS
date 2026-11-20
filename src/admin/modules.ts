@@ -86,7 +86,7 @@ export const adminSettingsSections = [
   { id: "language", label: "언어 설정", href: "/admin/settings/language", description: "관리자 화면에 표시할 언어를 선택합니다." },
   { id: "contact", label: "상담 채널", href: "/admin/settings/contact", description: "카카오톡과 방문 안내" },
   { id: "media", label: "미디어 설정", href: "/admin/settings/media", description: "업로드 형식, 최적화와 파일 제한" },
-  { id: "captcha", label: "봇 방지", href: "/admin/settings/captcha", description: "ALTCHA 적용 구간과 검증 방식을 설정합니다." },
+  { id: "captcha", label: "보안 설정", href: "/admin/settings/captcha", description: "ALTCHA 적용 구간과 검증 방식을 설정합니다." },
 ] as const;
 
 export type AdminNavigationItem = {

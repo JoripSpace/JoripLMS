@@ -1,13 +1,14 @@
 // CMS 운영 화면의 색과 작업 밀도. CMS 기본 구조와 동작은 유지한다.
 export const CMS_THEME = String.raw`
 .admin-body{--admin-canvas:#f4f6f5;--admin-ink:#203c4b;--admin-muted:#647780;--admin-line:#d8e2e1;--admin-line-soft:#eaf0ee;--admin-accent:#1c5364;--admin-accent-strong:#123e4e;--admin-accent-soft:#e8f1ee;--admin-sidebar-width:248px;--admin-control-height:44px;--admin-type-body:15px;--admin-radius:12px}
-.admin-body .admin-side{background:#fff;border-right:1px solid var(--admin-line);color:var(--admin-ink)}
-.admin-body .admin-side-head{min-height:80px;flex-basis:80px;gap:8px;border-bottom-color:var(--admin-line-soft);padding:0}
-.admin-body .admin-brand{grid-template-columns:40px minmax(0,1fr);gap:12px;color:var(--admin-ink)}
-.admin-body .admin-brand-symbol{width:36px;height:36px;object-fit:contain}
-.admin-body .admin-brand-copy strong{color:var(--admin-ink);font-size:18px}
+.admin-body .admin-side{--admin-nav-inset:12px;padding:0;background:#fff;border-right:1px solid var(--admin-line);color:var(--admin-ink)}
+.admin-body .admin-side-head{position:relative;justify-content:center;min-height:60px;flex-basis:60px;border-bottom-color:var(--admin-line-soft);padding:0 var(--admin-nav-inset)}
+.admin-body .admin-side-head-actions,.admin-body .admin-side-head>.admin-side-close{position:absolute;inset-inline-end:var(--admin-nav-inset);margin:0}
+.admin-body .admin-brand{grid-template-columns:32px minmax(0,1fr);gap:10px;color:var(--admin-ink)}
+.admin-body .admin-brand-symbol{width:32px;height:32px;object-fit:contain}
+.admin-body .admin-brand-copy strong{color:var(--admin-ink);font-size:16px}
 .admin-body .admin-brand-copy small{color:var(--admin-muted);font-size:11px;letter-spacing:0;font-weight:500}
-.admin-body .admin-nav{padding:16px 0;gap:4px;scrollbar-width:thin;scrollbar-color:var(--admin-line) transparent}
+.admin-body .admin-nav{padding:12px var(--admin-nav-inset);gap:4px;scrollbar-width:thin;scrollbar-color:var(--admin-line) transparent}
 .admin-body .admin-nav-parent,.admin-body .admin-nav-parent.admin-nav-toggle{height:44px;min-height:44px;color:#526973;font-size:14px;padding-inline:14px}
 .admin-body .admin-nav-parent:hover,.admin-body .admin-nav-parent:focus-visible{background:#f0f5f3;color:#203c4b}
 .admin-body .admin-nav-parent.is-active{background:#e8f1ee;color:#174c5b}
@@ -23,9 +24,11 @@ export const CMS_THEME = String.raw`
 .admin-body .admin-subnav-section:first-child{margin-top:0}
 .admin-body .admin-subnav-subsection{min-height:20px;margin-top:6px;padding-block:0;color:#526973;font-size:12px;letter-spacing:0}
 .admin-body .admin-side :is(a,button):focus-visible{outline:2px solid var(--admin-accent);outline-offset:-2px}
-.admin-body .admin-side-footer{background:#fff;border-top-color:var(--admin-line-soft)}
-.admin-body .admin-side-logout,.admin-body .admin-side-close{color:#647780}
-.admin-body .admin-side-logout:hover,.admin-body .admin-side-close:hover{background:#f0f5f3;color:#203c4b}
+.admin-body .admin-side-footer{margin:0;padding:8px var(--admin-nav-inset);background:#fff;border-top-color:var(--admin-line-soft)}
+.admin-body .admin-side-logout{height:32px;min-height:32px;background:#fdf0ef;color:#852f2b}
+.admin-body .admin-side-logout:hover,.admin-body .admin-side-logout:focus-visible{background:#fae3e0;color:#852f2b}
+.admin-body .admin-side-close{color:#647780}
+.admin-body .admin-side-close:hover{background:#f0f5f3;color:#203c4b}
 .admin-body .admin-nav-count{background:#e7eeea;color:#375c59}
 .admin-body .admin-main{padding-top:36px}
 .admin-body .admin-page-heading h2,.admin-body .admin-editor-heading h2,.admin-body .admin-detail-heading h2{font-size:28px;line-height:1.3;letter-spacing:-.033em}
@@ -105,6 +108,7 @@ export const CMS_THEME = String.raw`
 @media(max-width:1080px){
  .admin-body .admin-side:not(.is-open){visibility:hidden}
  .admin-body .admin-side{height:100dvh;min-height:100dvh}
+ .admin-body .admin-side-head{padding-inline:calc(44px + var(--admin-nav-inset))}
  .admin-body .admin-subnav-link{min-height:44px}
  .admin-body .admin-mobile-menu-button,.admin-body .admin-side-close{min-width:44px;min-height:44px}
 }

@@ -53,7 +53,7 @@ export const englishAdminMessages: Readonly<Record<string, string>> = {
   "기본 설정": "General settings",
   "상담 채널": "Contact channels",
   "미디어 설정": "Media settings",
-  "봇 방지": "Bot protection",
+  "보안 설정": "Security settings",
   "운영 상태": "System status",
   "기능 구성": "Features",
   "신청 접수": "Applications",
