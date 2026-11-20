@@ -34,17 +34,23 @@ all('[data-lesson-batch]').forEach(panel => {
     const key = crypto.randomUUID().replaceAll('-', '');
     const fragment = template.content.cloneNode(true);
     const form = one('[data-lesson-form]', fragment);
-    all('[id],[for]', fragment).forEach(element => {
-      for (const attr of ['id', 'for']) {
+    all('[id],[for],[aria-controls]', fragment).forEach(element => {
+      for (const attr of ['id', 'for', 'aria-controls']) {
         if (element.hasAttribute(attr)) element.setAttribute(attr, element.getAttribute(attr).replace('batch-new', key));
       }
     });
     const quiz = one('[data-lesson-quiz-draft]', form);
+    const quizToggle = one('[data-lesson-quiz-toggle]', form);
+    const setQuizOpen = open => {
+      quiz.hidden = !open;
+      quizToggle.setAttribute('aria-expanded', String(open));
+    };
+    quizToggle.addEventListener('click', () => setQuizOpen(quiz.hidden));
     const questionList = one('[data-quiz-questions]', quiz);
     const addQuestion = one('[data-quiz-add-question]', quiz);
     quiz.addEventListener('input', () => { quiz.dataset.edited = '1'; });
     quiz.addEventListener('change', () => { quiz.dataset.edited = '1'; });
-    quiz.addEventListener('invalid', () => { quiz.open = true; }, true);
+    quiz.addEventListener('invalid', () => setQuizOpen(true), true);
     addQuestion.addEventListener('click', () => {
       const index = questionList.children.length;
       const question = one('[data-quiz-question-template]', quiz).content.cloneNode(true);
@@ -110,11 +116,13 @@ all('[data-lesson-batch]').forEach(panel => {
           data.is_required ? '필수 차시' : '선택 차시',
           ...(data.is_preview ? ['무료 맛보기'] : []),
         ].join(' · ');
-        const quizLink = one('[data-lesson-quiz-link]', form);
-        if (quizLink) {
-          const link = quizLink.content.firstElementChild.cloneNode(true);
+        const quizToggle = one('[data-lesson-quiz-toggle]', form);
+        if (quizToggle) {
+          const link = document.createElement('a');
+          link.className = quizToggle.className;
+          link.textContent = quizToggle.textContent;
           link.href = '/admin/lms/courses/' + encodeURIComponent(panel.dataset.courseId) + '/lessons/' + encodeURIComponent(data.id) + '/assessment';
-          quizLink.replaceWith(link);
+          quizToggle.replaceWith(link);
         }
         const remove = one('[data-lesson-delete]', form);
         remove.dataset.id = data.id;

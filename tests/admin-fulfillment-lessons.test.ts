@@ -86,8 +86,8 @@ test('lesson batch edit validates every row and retries new lessons without dupl
     const markup=await page.text();
     assert.match(markup,/data-lesson-add/);
     assert.match(markup,/data-lesson-batch-save/);
-    assert.match(markup,/<template data-lesson-template>[\s\S]*?<template data-lesson-quiz-link><a class="button ghost small">퀴즈 편집<\/a><\/template>/);
-    assert.match(markup,/data-lesson-quiz-draft>[\s\S]*?<input type="radio" name="question_0_correct" value="0"/);
+    assert.match(markup,/<template data-lesson-template>[\s\S]*?<div class="row-actions"><button class="button ghost small" type="button" data-lesson-quiz-toggle aria-expanded="false" aria-controls="lesson-content-batch-new-quiz">퀴즈 편집<\/button>[\s\S]*?<button class="button danger small" type="button" data-lesson-delete/);
+    assert.match(markup,/id="lesson-content-batch-new-quiz" data-lesson-quiz-draft hidden>[\s\S]*?<input type="radio" name="question_0_correct" value="0"/);
     const endpoint='/api/admin/lms/courses/batch/lessons/batch';
     const existing={id:'old',title:'Renamed',sort_order:1,status:'published',video_provider:'none'};
     const quiz={title:'Check what you learned',status:'published',pass_percent:'80',max_attempts:'2',required_to_pass:'yes',question_count:1,

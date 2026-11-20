@@ -63,22 +63,19 @@ function questionEditor(question:QuestionRow|undefined,index:number,prefix='ques
 }
 
 export function draftLessonQuiz(editorId: string) {
-  return html`<details class="lesson-quiz-draft" data-lesson-quiz-draft>
-    <summary class="button ghost small">퀴즈 편집</summary>
-    <div class="lesson-quiz-fields">
-      <p class="muted">작성한 퀴즈는 차시와 함께 저장됩니다.</p>
-      <div class="field-grid lms-assessment-settings">
-        <div class="field"><label for="${editorId}-quiz-title">퀴즈 제목</label><input id="${editorId}-quiz-title" name="quiz_title" maxlength="120" placeholder="차시 제목 사용"/></div>
-        <div class="field"><label for="${editorId}-quiz-status">공개 상태</label><select id="${editorId}-quiz-status" name="quiz_status"><option value="draft">임시 저장</option><option value="published">공개</option></select></div>
-        <div class="field"><label for="${editorId}-quiz-pass">통과 점수 (%)</label><input id="${editorId}-quiz-pass" name="quiz_pass_percent" type="number" min="0" max="100" value="70"/></div>
-        <div class="field"><label for="${editorId}-quiz-attempts">응시 횟수 제한</label><input id="${editorId}-quiz-attempts" name="quiz_max_attempts" type="number" min="1" max="50" placeholder="비우면 제한 없음"/></div>
-      </div>
-      <label class="lms-assessment-required"><input name="quiz_required_to_pass" type="checkbox" value="yes"/> 통과해야 강의 수료 처리</label>
-      <div class="lms-question-list" data-quiz-questions>${questionEditor(undefined,0,editorId+'-question')}</div>
-      <template data-quiz-question-template>${questionEditor(undefined,99,editorId+'-question')}</template>
-      <div class="form-actions"><button type="button" class="button ghost small" data-quiz-add-question>문제 추가</button></div>
+  return html`<div class="lesson-quiz-fields" id="${editorId}-quiz" data-lesson-quiz-draft hidden>
+    <p class="muted">작성한 퀴즈는 차시와 함께 저장됩니다.</p>
+    <div class="field-grid lms-assessment-settings">
+      <div class="field"><label for="${editorId}-quiz-title">퀴즈 제목</label><input id="${editorId}-quiz-title" name="quiz_title" maxlength="120" placeholder="차시 제목 사용"/></div>
+      <div class="field"><label for="${editorId}-quiz-status">공개 상태</label><select id="${editorId}-quiz-status" name="quiz_status"><option value="draft">임시 저장</option><option value="published">공개</option></select></div>
+      <div class="field"><label for="${editorId}-quiz-pass">통과 점수 (%)</label><input id="${editorId}-quiz-pass" name="quiz_pass_percent" type="number" min="0" max="100" value="70"/></div>
+      <div class="field"><label for="${editorId}-quiz-attempts">응시 횟수 제한</label><input id="${editorId}-quiz-attempts" name="quiz_max_attempts" type="number" min="1" max="50" placeholder="비우면 제한 없음"/></div>
     </div>
-  </details>`;
+    <label class="lms-assessment-required"><input name="quiz_required_to_pass" type="checkbox" value="yes"/> 통과해야 강의 수료 처리</label>
+    <div class="lms-question-list" data-quiz-questions>${questionEditor(undefined,0,editorId+'-question')}</div>
+    <template data-quiz-question-template>${questionEditor(undefined,99,editorId+'-question')}</template>
+    <div class="form-actions"><button type="button" class="button ghost small" data-quiz-add-question>문제 추가</button></div>
+  </div>`;
 }
 
 function optionIsCorrect(data:Record<string,unknown>, question:number, option:number) {
