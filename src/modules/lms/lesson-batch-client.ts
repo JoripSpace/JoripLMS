@@ -8,6 +8,11 @@ all('[data-lesson-batch]').forEach(panel => {
   let saving = false;
 
   add.addEventListener('click', () => {
+    if (courseForm?.getAttribute('aria-busy') === 'true') return;
+    if (!save && lessonForms().length >= 50) {
+      showFormErrorModal(null, '차시는 한 번에 최대 50개까지 저장할 수 있습니다.');
+      return;
+    }
     const key = crypto.randomUUID().replaceAll('-', '');
     const fragment = template.content.cloneNode(true);
     const form = one('[data-lesson-form]', fragment);
@@ -80,14 +85,15 @@ all('[data-lesson-batch]').forEach(panel => {
       save.disabled = add.disabled = false;
     }
   };
-  save.addEventListener('click', saveLessons);
+  save?.addEventListener('click', saveLessons);
   panel.addEventListener('submit', event => {
     event.preventDefault();
-    saveLessons();
+    if (save) saveLessons();
+    else courseForm?.requestSubmit();
   });
   panel.addEventListener('click', async event => {
     const remove = event.target.closest('[data-lesson-delete]');
-    if (!remove || saving || remove.disabled) return;
+    if (!remove || saving || courseForm?.getAttribute('aria-busy') === 'true' || remove.disabled) return;
     const row = remove.closest('details');
     if (!remove.dataset.id) {
       row.remove();

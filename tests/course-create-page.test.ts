@@ -20,7 +20,8 @@ test('새 강의 주소는 자동 생성되고 편집에서 주소를 바꿀 수
   assert.match(page, /aria-labelledby="course-address-heading"[^>]*>[\s\S]*?강의명으로 주소를 자동 생성합니다/);
   assert.match(page, /data-course-save>강의 등록/);
   assert.equal((page.match(/role="tab"/g)||[]).length,2);
-  assert.match(page,/data-course-first-lesson/);
+  assert.match(page, /data-lesson-add>새 차시 추가/);
+  assert.match(page, /<template data-lesson-template>/);
   const editing = String(courseEditorPage({ id: 'c'.repeat(32), slug: 'course', title: '강의', description: '', status: 'draft', access_type: 'free', image_key: null, created_at: 1, updated_at: 1 }));
   assert.match(editing, /<section[^>]*aria-labelledby="course-image-heading"[^>]*>[\s\S]*?name="image_key"[\s\S]*?<\/section>/);
   assert.doesNotMatch(editing, /<summary>(대표 이미지|강의 주소)<\/summary>/);
@@ -97,7 +98,7 @@ test('직접 입력한 주소가 겹치거나 형식이 틀리면 이유를 알�
 
 test('강의를 새로 등록하면 이동하기 전에 저장 전 변경 표시를 지워 나가기 경고가 뜨지 않는다', async () => {
   const start = ADMIN_CLIENT_JS.indexOf('const courseForm=');
-  const end = ADMIN_CLIENT_JS.indexOf("\nall('[data-lesson-form]')", start);
+  const end = ADMIN_CLIENT_JS.indexOf("\nall('[data-course-delete]')", start);
   const calls: string[] = [];
   let submit: ((event: { preventDefault(): void }) => Promise<void>) | undefined;
   const attributes = new Map<string, string>();
@@ -111,7 +112,7 @@ test('강의를 새로 등록하면 이동하기 전에 저장 전 변경 표시
   const location = { set href(value: string) { calls.push('navigate:' + value); } };
   const context = {
     one: (selector: string) => selector === '[data-course-form]' ? form : null,
-    all: () => [{_richSync: () => calls.push('sync description')}],
+    all: (selector: string) => selector === '[data-rich-editor]' ? [{_richSync: () => calls.push('sync description')}] : [],
     FormData: class { constructor() { return [['title', '강의']]; } }, Object, JSON, location,
     request: async () => ({ id: 'abc' }), setAdminDirty: (_: unknown, dirty: boolean) => calls.push('dirty:' + dirty),
     message: () => calls.push('message'), notify: () => calls.push('notify'),

@@ -1581,6 +1581,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-editor-panel>.field-grid>.field{margin:0}
 .admin-body .course-editor-panel .image-preview-box{max-width:480px;margin-bottom:24px}
 .admin-body :is(.course-media-panel,.course-address-panel)>.field,.admin-body .course-address-help{margin-bottom:0}
+.admin-body .course-pass-list-label{display:block;margin-top:4px;white-space:normal;color:var(--admin-accent)}
 .admin-body .course-bundle-note{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin:0}
 .admin-body .course-create-shell .course-settings-form{display:grid;gap:16px}
 .admin-body .course-create-shell .course-editor-panel>.panel-heading{margin-bottom:16px}

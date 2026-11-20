@@ -10,6 +10,18 @@ import { randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
 import { richTextLength, sanitizeRichText } from '../posts/rich-text.ts';
 
+export const coursePassNamesSql = (courseIds: string) => `(SELECT json_group_array(name) FROM (
+  SELECT DISTINCT pass_product.id,pass_product.name FROM course_products pass_link
+  JOIN product_vod_details pass_detail ON pass_detail.product_id=pass_link.product_id AND pass_detail.is_pass=1
+  JOIN products pass_product ON pass_product.id=pass_link.product_id
+  WHERE pass_link.course_id IN (${courseIds}) ORDER BY pass_product.name,pass_product.id
+))`;
+
+export function coursePassNamesLabel(names?: string) {
+  const passes: string[] = JSON.parse(names ?? '[]');
+  return passes.length ? html`<small class="course-pass-list-label">${tAdmin('수강권')} · ${passes.join(', ')}</small>` : '';
+}
+
 const statuses = { draft: '판매 준비', active: '판매 중', archived: '보관' } as const;
 type Pass = { id: string; name: string; description: string; price: number; status: keyof typeof statuses; duration_days: number | null };
 type CourseOption = { id: string; title: string; included: number; eligible: number };

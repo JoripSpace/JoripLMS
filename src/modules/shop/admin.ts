@@ -1,3 +1,4 @@
+import { coursePassNamesLabel, coursePassNamesSql } from './course-passes.ts';
 import { tAdmin, adminHtml as html, withAdminLocale, formatAdminWon } from '../../admin/locale.ts';
 import { registerInventoryPage } from './inventory-admin.ts';
 import { attachDigitalUpload, digitalFilePanel, digitalUpload, registerDigitalAdminPages } from './digital.ts';
@@ -70,6 +71,7 @@ type ProductRow = {
   id: string;
   course_count?: number;
   is_pass?: number;
+  pass_names?: string;
   sku: string | null;
   slug: string;
   name: string;
@@ -142,9 +144,13 @@ const catalogRowKey = (item: Pick<ProductRow, 'id' | 'course_only'>) => (item.co
 const catalogSql = (learningEnabled: boolean) => `
   SELECT p.id,p.sku,p.slug,p.name,p.description,p.price,p.stock_quantity,p.reserved_quantity,p.status,p.image_key,p.created_at,p.updated_at,p.catalog_type,
     0 course_only,NULL course_access_type,0 lesson_count,'product:'||p.id row_key,
-    (SELECT COUNT(*) FROM course_products cp WHERE cp.product_id=p.id) course_count,COALESCE(v.is_pass,0) is_pass FROM products p LEFT JOIN product_vod_details v ON v.product_id=p.id
+    (SELECT COUNT(*) FROM course_products cp WHERE cp.product_id=p.id) course_count,COALESCE(v.is_pass,0) is_pass,
+    ${learningEnabled ? `CASE WHEN p.catalog_type='vod' AND COALESCE(v.is_pass,0)=0 THEN ${coursePassNamesSql('SELECT link.course_id FROM course_products link WHERE link.product_id=p.id')} ELSE '[]' END` : "'[]'"} pass_names
+    FROM products p LEFT JOIN product_vod_details v ON v.product_id=p.id
   ${learningEnabled ? `UNION ALL SELECT c.id,NULL,c.slug,c.title,c.description,0,0,0,CASE c.status WHEN 'published' THEN 'active' WHEN 'archived' THEN 'archived' ELSE 'draft' END,c.image_key,c.created_at,c.updated_at,'vod',1,c.access_type,
-    (SELECT count(*) FROM lessons l WHERE l.course_id=c.id),'course:'||c.id,0,0 FROM courses c WHERE NOT EXISTS(SELECT 1 FROM course_products cp WHERE cp.course_id=c.id)` : ''}`;
+    (SELECT count(*) FROM lessons l WHERE l.course_id=c.id),'course:'||c.id,0,0,${coursePassNamesSql('c.id')} FROM courses c WHERE NOT EXISTS(
+      SELECT 1 FROM course_products cp LEFT JOIN product_vod_details v ON v.product_id=cp.product_id
+      WHERE cp.course_id=c.id AND COALESCE(v.is_pass,0)=0)` : ''}`;
 const catalogOrderJoin = `LEFT JOIN json_each(?) AS positions ON positions.value=catalog.row_key`;
 const catalogOrderBy = 'ORDER BY positions.key IS NULL,positions.key,catalog.created_at DESC,catalog.id,catalog.row_key';
 const readCatalogOrder = (db: D1Database) => db.prepare('SELECT setting_value FROM site_settings WHERE setting_key=?').bind(catalogOrderKey).first<string>('setting_value');
@@ -437,7 +443,7 @@ export function shopPage(
                       ><strong>${item.name}</strong
                       ><small>${!filters.passList && item.is_pass ? html`<span class="admin-catalog-sku">수강권</span> · ` : ''}/${item.slug}${item.sku ? html` <span class="admin-catalog-sku">SKU ${item.sku}</span>` : ''}</small></a
                     >
-                  </div></td>
+                  </div>${filters.catalogType==='vod' && !filters.passList ? coursePassNamesLabel(item.pass_names) : ''}</td>
                   ${filters.passList ? html`<td data-label="포함 강의">${item.course_count}</td>` : ''}
                   ${showType ? html`<td data-label="유형">${tAdmin(catalogTypes[item.catalog_type ?? 'physical'] ?? '상품')}</td>` : ''}
                   <td class="admin-number" data-label="판매가">${item.course_only?(item.course_access_type==='free'?tAdmin('무료'):tAdmin('미설정')):won(item.price)}</td>
@@ -1716,7 +1722,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     let linkedCourses: ProductCourseLink[] | undefined;
     if (item?.catalog_type === 'vod' && c.get('enabledModuleIds').has('lms') && hasPermission(c.get('adminActor').role, 'lms.read')) {
       const { results } = await c.env.DB.prepare(`SELECT course.id,course.title,
-        (SELECT COUNT(*) FROM course_products other WHERE other.course_id=course.id) AS product_count
+        (SELECT COUNT(*) FROM course_products other LEFT JOIN product_vod_details detail ON detail.product_id=other.product_id WHERE other.course_id=course.id AND COALESCE(detail.is_pass,0)=0) AS product_count
         FROM course_products link JOIN courses course ON course.id=link.course_id
         WHERE link.product_id=? ORDER BY course.title,course.id`).bind(item.id).all<ProductCourseLink>();
       linkedCourses = results;
@@ -1724,7 +1730,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       if (item.is_pass && c.req.query('details') !== '1' && hasPermission(role, 'shop.manage') && hasPermission(role, 'lms.manage')) {
         return c.redirect(coursePassHref(item.id), 302);
       }
-      if (!item.is_pass && results.length === 1 && results[0].product_count === 1) {
+      if (item.catalog_type === 'vod' && !item.is_pass && results.length === 1 && results[0].product_count === 1) {
         return c.redirect(courseCatalogEditorHref(results[0].id),302);
       }
     }

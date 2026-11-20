@@ -65,7 +65,17 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     assert.match(passes, /<h2>수강권 목록<\/h2>/);
     assert.match(passes, /강의 묶음/);
     assert.doesNotMatch(passes, /개별 수강권/);
-    assert.doesNotMatch(await (await get('/admin/shop?type=vod')).text(), /강의 묶음/);
+    for (const [listPath, standaloneName] of [['/admin/shop?type=vod','개별 수강권'],['/admin/lms','강의 하나']]) {
+      const courses = await (await get(listPath)).text();
+      const rows = [...courses.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/g)].map(([row]) => row);
+      for (const name of [standaloneName, '강의 둘']) {
+        const row = rows.find(row => row.includes('<strong>' + name + '</strong'));
+        assert.ok(row, name);
+        assert.match(row, /수강권 · 강의 묶음<\/small>/);
+      }
+      assert.doesNotMatch(courses, /<strong>강의 묶음<\/strong\s*>/);
+    }
+    assert.equal((await get('/admin/shop/products/standalone?type=vod')).headers.get('location'), '/admin/lms/courses/one?from=shop');
     assert.match(edit, /href=\/admin\/shop\/passes aria-current=page/);
     assert.match(formMarkup, /href=\/admin\/shop\/passes\/new aria-current=page/);
     assert.match(formMarkup, /href=\/admin\/shop\/passes>목록으로/);
@@ -102,7 +112,7 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     assert.equal((await get('/admin/shop/products/' + id + '?type=vod')).headers.get('location'), '/admin/shop/passes/' + id);
     const singlePass = await (await get('/admin/shop/passes')).text();
     assert.match(singlePass, /강의 묶음/);
-    assert.doesNotMatch(await (await get('/admin/shop?type=vod')).text(), /강의 묶음/);
+    assert.doesNotMatch(await (await get('/admin/shop?type=vod')).text(), /<strong>강의 묶음<\/strong>/);
     assert.equal((await write(api + id, 'PATCH', { ...form, price:'12900', duration_days:'', course_ids:['one','three'] })).status, 200);
     const second = await createAdminOrder(db, env.DATA_ENCRYPTION_KEY, {
       requestId: 'c'.repeat(32), userId: user, productId: id, entryType: 'external_paid', amount: 12900, reason: '확인',

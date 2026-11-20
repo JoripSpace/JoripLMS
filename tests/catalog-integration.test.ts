@@ -161,7 +161,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.match(editor,/<h2>강의 등록<\/h2>/);assert.match(editor,/href="?\/admin\/lms"?>강의 목록/);
     assert.match(editor,/<option value="free" selected>무료 수강/);
     assert.equal((editor.match(/role="tab"/g)||[]).length,2);
-    assert.match(editor,/data-course-first-lesson/);
+    assert.match(editor,/data-lesson-add>새 차시 추가/);
     const digital=await (await get('/admin/shop/products/new?type=digital')).text();assert.match(digital,/name="product_type" value="digital"/);
     assert.match(digital,/name="digital_file"/);
     const service=await (await get('/admin/shop/products/new?type=service')).text();assert.match(service,/name="product_type" value="no_shipping"/);
@@ -183,10 +183,13 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const invalidLesson=await post('/api/admin/lms/courses',{...newCourseBody,lesson:{title:'',sort_order:'1',status:'draft',video_provider:'none'}});
     assert.equal(invalidLesson.status,400);
     assert.equal(sqlite.prepare("SELECT 1 FROM courses WHERE title='차시 포함 강의'").get(),undefined);
-    const withLesson=await post('/api/admin/lms/courses',{...newCourseBody,lesson:{title:'첫 차시',sort_order:'1',status:'draft',video_provider:'none'}});
+    const withLesson=await post('/api/admin/lms/courses',{...newCourseBody,lessons:[
+      {title:'첫 차시',sort_order:'1',status:'draft',video_provider:'none'},
+      {title:'둘째 차시',sort_order:'2',status:'published',video_provider:'none'},
+    ]});
     assert.equal(withLesson.status,201);
     const {id:newCourseId}=await withLesson.json() as {id:string};
-    assert.equal(sqlite.prepare("SELECT title FROM lessons WHERE course_id=?").get(newCourseId)?.title,'첫 차시');
+    assert.deepEqual(sqlite.prepare("SELECT title FROM lessons WHERE course_id=? ORDER BY sort_order").all(newCourseId).map(row=>row.title),['첫 차시','둘째 차시']);
     assert.equal(sqlite.prepare(`SELECT category_id FROM product_category_assignments a JOIN course_products cp ON cp.product_id=a.product_id
       WHERE cp.course_id=?`).get(newCourseId)?.category_id,vodCategoryId);
     const createProductPage = await get('/admin/shop/products/new?type=digital');
@@ -279,8 +282,9 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.deepEqual({ ...sqlite.prepare("SELECT price,catalog_type FROM products WHERE id='v'").get() }, { price: 19900, catalog_type: 'vod' });
     assert.equal(sqlite.prepare("SELECT COUNT(*) count FROM course_products WHERE product_id='v'").get()?.count, 2);
     sqlite.exec(`DELETE FROM course_products WHERE course_id='package-course' AND product_id='v';
-      INSERT INTO products(id,slug,name,price,catalog_type,created_at,updated_at) VALUES('second-vod','second-vod','같은 강의의 별도 상품',20000,'digital',1,1);
-      INSERT INTO course_products(course_id,product_id,created_at) VALUES('c','second-vod',1);`);
+      INSERT INTO products(id,slug,name,price,catalog_type,created_at,updated_at) VALUES('second-vod','second-vod','같은 강의의 별도 상품',20000,'digital',1,1),
+        ('third-vod','third-vod','공유 강의의 추가 상품',21000,'digital',1,1);
+      INSERT INTO course_products(course_id,product_id,created_at) VALUES('c','second-vod',1),('c','third-vod',1);`);
     const sharedCourseProduct = await get('/admin/shop/products/second-vod?type=vod');
     assert.equal(sharedCourseProduct.status, 200);
     assert.match(await sharedCourseProduct.text(), /name="name"\s+value="같은 강의의 별도 상품"/);

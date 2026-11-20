@@ -452,7 +452,7 @@ export const englishAdminMessages: Readonly<Record<string, string>> = {
   "관리자 화면에 표시할 언어를 선택합니다.": "Choose the language for your admin interface.",
   "WebP 리사이즈 기준": "WebP resize target",
   "강의와 함께 저장": "Save with course",
-  "첫 차시를 입력하면 강의와 함께 저장됩니다.": "Enter the first lesson to save it with the course.",
+  "추가한 차시는 강의와 함께 저장됩니다.": "Added lessons are saved with the course.",
   "첫 차시의 제목과 영상 주소를 확인해 주세요.": "Check the title and video URL for the first lesson.",
   "상품 정보": "Product details",
   "상품 기본 정보": "Product details",
