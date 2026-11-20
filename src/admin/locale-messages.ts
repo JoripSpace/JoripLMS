@@ -375,6 +375,7 @@ export const englishAdminMessages: Readonly<Record<string, string>> = {
   "조건을 초기화하거나 다른 기간을 선택하세요.": "Reset the filters or select a different date range.",
   "CSV 내려받기": "Download CSV",
   "쇼핑몰": "Store",
+  "판매 관리": "Sales Management",
   "상품 정보": "Product details",
   "상품 기본 정보": "Product details",
   "검토 및 등록": "Review and add",

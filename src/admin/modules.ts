@@ -150,7 +150,7 @@ export const adminModuleGroups: Array<{ id: AdminModuleGroup; label: string }> =
     { id: "overview", label: "운영" },
     { id: "customers", label: "고객" },
     { id: "content", label: "콘텐츠" },
-    { id: "commerce", label: "쇼핑몰" },
+    { id: "commerce", label: "판매 관리" },
     { id: "learning", label: "교육" },
     { id: "system", label: "시스템" },
   ];
@@ -285,7 +285,7 @@ export const adminNavigation: AdminNavigationItem[] = [
   },
   {
     id: "shop",
-    label: "쇼핑몰",
+    label: "판매 관리",
     href: "/admin/shop",
     match: "/admin/shop",
     moduleId: "shop",
@@ -595,7 +595,7 @@ const moduleCatalog: Array<Omit<AdminModule, "enabled">> = [
   },
   {
     id: "shop",
-    label: "쇼핑몰",
+    label: "판매 관리",
     description: "상품, 재고, 주문, 결제와 환불",
     group: "commerce",
     adminHref: "/admin/shop",

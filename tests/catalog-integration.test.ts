@@ -178,7 +178,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.equal(invalidModules.status, 400);
     const invalidResponse = await invalidModules.json() as { error: string; message: string };
     assert.equal(invalidResponse.error, 'invalid_module_configuration');
-    assert.match(invalidResponse.message, /쇼핑몰.*미디어.*필요/);
+    assert.match(invalidResponse.message, /판매 관리.*미디어.*필요/);
     const storedModules = sqlite.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'enabled_modules'").get()?.setting_value;
     assert.deepEqual(JSON.parse(String(storedModules)), ['dashboard', 'modules', 'settings', 'cases', 'media', 'shop', 'users', 'lms']);
     const visibleModules = ['media', 'shop', 'users', 'lms'];

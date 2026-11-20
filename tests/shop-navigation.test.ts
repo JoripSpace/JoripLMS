@@ -6,9 +6,9 @@ import { adminLayout, renderAdminNavigation } from '../src/admin/ui.ts';
 
 test('쇼핑몰 메뉴는 주문 상태별 처리 큐와 건수 키를 제공한다', () => {
   const shop = adminNavigation.find((item) => item.id === 'shop');
-  assert.equal(shop?.label, '쇼핑몰');
-  assert.equal(adminModuleGroups.find((group) => group.id === 'commerce')?.label, '쇼핑몰');
-  assert.equal(adminModules.find((module) => module.id === 'shop')?.label, '쇼핑몰');
+  assert.equal(shop?.label, '판매 관리');
+  assert.equal(adminModuleGroups.find((group) => group.id === 'commerce')?.label, '판매 관리');
+  assert.equal(adminModules.find((module) => module.id === 'shop')?.label, '판매 관리');
 
   const children = shop?.children ?? [];
   const expected = new Map([
@@ -45,7 +45,7 @@ test('주문 관리와 결제 설정을 묶고 상품 유형별 메뉴와 주문
   assert.match(parents[order][1], /divider-before/);
   assert.equal(parents[order + 1]?.[2], 'shop-settings');
   assert.doesNotMatch(parents[order + 1][1], /divider-before/);
-  assert.doesNotMatch(output, /<span>쇼핑몰<\/span><span class="admin-nav-chevron-wrap"/);
+  assert.doesNotMatch(output, /<span>판매 관리<\/span><span class="admin-nav-chevron-wrap"/);
   assert.doesNotMatch(output, /<span>쇼핑몰 홈<\/span>/);
   assert.doesNotMatch(output, /admin-subnav-section|admin-subnav-subsection|처리 필요|배송 진행|취소·반품·교환/);
   assert.doesNotMatch(output, /<span>(요청 처리|취소 요청|취소 완료|반품 요청|반품 진행|반품 완료|교환 요청|교환 진행|교환 완료|환불 대기|환불 완료|구매 확정)<\/span>/);
