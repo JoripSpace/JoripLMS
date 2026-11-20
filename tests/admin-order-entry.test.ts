@@ -47,6 +47,9 @@ test('manual order page renders steps, member APIs, and preserves input on failu
     const page=await (await request('/admin/shop/orders/new',{headers:{cookie:admin}})).text();
     for(const text of ['회원','상품','결제 구분','이용 기간','등록 사유','등록 요약','15,000원','기본 90일','연결된 강의 없음'])assert.ok(page.includes(text),text);
     assert.ok(page.includes('form="order-entry-form"'));
+    assert.match(page, /aria-label="상품명 또는 강의명으로 찾기"[^>]*data-product-filter/);
+    assert.match(page, /data-search="영어 vod 기초 회화"/);
+    assert.match(page, /class="order-entry-product-courses">기초 회화<\/span>/);
     assert.match(page,new RegExp(`value="${orphan}" required\\s+disabled`));
 
     assert.equal((await request('/api/admin/commerce/members?q=member',{headers:{cookie:viewer}})).status,403);

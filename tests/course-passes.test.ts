@@ -55,6 +55,8 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     assert.deepEqual(Object.values(sqlite.prepare('SELECT catalog_type,price FROM products WHERE id=?').get(id)!), ['vod', 9900]);
     assert.equal(sqlite.prepare('SELECT duration_days FROM product_vod_details WHERE product_id=?').get(id)?.duration_days, 60);
     assert.equal((await get('/admin/shop/products/' + id + '?type=vod')).headers.get('location'), '/admin/shop/passes/' + id);
+    const orderEntry = await (await get('/admin/shop/orders/new')).text();
+    assert.match(orderEntry, /data-search="강의 묶음(?=[^"]*강의 하나)(?=[^"]*강의 둘)[^"]*"/);
     const edit = await (await get('/admin/shop/passes/' + id)).text();
     assert.match(edit, /name="course_ids" value="one" checked/);
     assert.match(edit, /name="course_ids" value="two" checked/);

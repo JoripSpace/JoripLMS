@@ -3,7 +3,7 @@ import { tAdmin, adminHtml as html, formatAdminWon, adminFormatLocale } from '..
 import { periodInput } from '../lms/access.ts';
 
 export type EntryMember={id:string;name:string;email:string};
-export type EntryProduct={id:string;name:string;price:number;status:string;course_count:number;course_ids:string|null;min_days:number|null;max_days:number|null;unlimited_count:number};
+export type EntryProduct={id:string;name:string;price:number;status:string;course_count:number;course_ids:string|null;course_titles:string|null;min_days:number|null;max_days:number|null;unlimited_count:number};
 export type EntryGrant={course_id:string;title:string;starts_at:number|null;expires_at:number|null};
 export type EntryValues={productId:string;entryType:string;amount:string;starts_at:string;expires_at:string;reason:string};
 export type EntryErrors=Partial<Record<'member'|'product'|'entryType'|'amount'|'period'|'reason'|'form',string>>;
@@ -16,7 +16,7 @@ const MAX_AMOUNT=1_000_000_000;
 const REASON_PRESETS=['계좌이체 입금 확인','오프라인 현장 결제','이벤트 무료 제공','강사·운영진 제공'];
 export const emptyEntryValues:EntryValues={productId:'',entryType:'external_paid',amount:'',starts_at:'',expires_at:'',reason:''};
 
-export const ENTRY_PRODUCTS_SQL=`SELECT p.id,p.name,p.price,p.status,count(cp.course_id) course_count,group_concat(cp.course_id) course_ids,min(COALESCE(v.duration_days,c.duration_days)) min_days,max(COALESCE(v.duration_days,c.duration_days)) max_days,coalesce(sum(cp.course_id IS NOT NULL AND COALESCE(v.duration_days,c.duration_days) IS NULL),0) unlimited_count
+export const ENTRY_PRODUCTS_SQL=`SELECT p.id,p.name,p.price,p.status,count(cp.course_id) course_count,group_concat(cp.course_id) course_ids,group_concat(c.title, ' · ') course_titles,min(COALESCE(v.duration_days,c.duration_days)) min_days,max(COALESCE(v.duration_days,c.duration_days)) max_days,coalesce(sum(cp.course_id IS NOT NULL AND COALESCE(v.duration_days,c.duration_days) IS NULL),0) unlimited_count
   FROM products p LEFT JOIN course_products cp ON cp.product_id=p.id LEFT JOIN courses c ON c.id=cp.course_id LEFT JOIN product_vod_details v ON v.product_id=p.id
   WHERE p.catalog_type='vod' AND p.status!='archived' GROUP BY p.id ORDER BY p.name,p.id LIMIT 500`;
 export const ENTRY_GRANTS_SQL=`SELECT g.course_id,c.title,g.starts_at,g.expires_at FROM course_access_grants g JOIN courses c ON c.id=g.course_id
@@ -83,12 +83,12 @@ function productStep(state:EntryState){
   const {products,values,errors}=state;
   return html`<section class="panel order-entry-step" aria-labelledby="order-entry-product-title">
     ${stepHead(2,'order-entry-product-title','상품 선택')}
-    ${products.length>8?html`<input type="search" class="order-entry-filter" placeholder="상품명으로 찾기" aria-label="상품명으로 찾기" data-product-filter/>`:''}
+    ${products.length?html`<input type="search" class="order-entry-filter" placeholder="상품명 또는 강의명으로 찾기" aria-label="상품명 또는 강의명으로 찾기" maxlength="100" data-product-filter/>`:''}
     <div class="order-entry-products" role="radiogroup" aria-labelledby="order-entry-product-title"${errors.product?html` aria-describedby="order-entry-product-error"`:''}>
-      ${products.length?products.map(p=>html`<label class="order-entry-product" data-product-option data-search="${p.name.toLowerCase()}">
+      ${products.length?products.map(p=>html`<label class="order-entry-product" data-product-option data-search="${[p.name, p.course_titles].filter(Boolean).join(' ').toLowerCase()}">
         <input type="radio" name="productId" value="${p.id}" required ${(values.productId===p.id)?'checked':''} ${(!p.course_count)?'disabled':''} data-name="${p.name}" data-price="${p.price}" data-courses="${p.course_ids??''}" data-min-days="${p.min_days??''}" data-max-days="${p.max_days??''}" data-unlimited="${p.unlimited_count}"/>
         <span class="order-entry-product-name">${p.name}${p.status==='draft'?html`<em>판매 대기</em>`:''}</span>
-        <span class="order-entry-product-meta">${p.course_count}개 강의 · ${durationLabel(p)}</span>
+        <span class="order-entry-product-meta">${p.course_count}개 강의 · ${durationLabel(p)}${p.course_titles && (p.course_count > 1 || p.course_titles !== p.name) ? html`<span class="order-entry-product-courses">${p.course_titles}</span>` : ''}</span>
         <span class="order-entry-product-price">${won(p.price)}</span>
       </label>`):html`<p class="order-entry-empty">등록할 수 있는 상품이 없습니다. <a href="/admin/shop?type=vod">상품 목록</a>에서 판매 설정을 확인하세요.</p>`}
       <p class="order-entry-empty" data-product-empty hidden>검색어와 일치하는 상품이 없습니다.</p>

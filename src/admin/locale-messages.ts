@@ -1535,7 +1535,7 @@ export const englishAdminMessages: Readonly<Record<string, string>> = {
   "상품과 이용 기간을 확인해 주세요. 이용 기간은 1~3,650일 또는 무제한으로 설정할 수 있습니다.": "Please check the product and duration of use. the duration of use can be set to 1 to 3,650 days or unlimited.",
   "상품명 또는 SKU": "Product Name or SKU",
   "상품명, 상품 주소, 가격과 재고를 확인해 주세요.": "Please check the product name, product address, price and inventory.",
-  "상품명으로 찾기": "Find the product",
+  "상품명 또는 강의명으로 찾기": "Search by product or course name",
   "상품명을 2자 이상 입력해 주세요.": "Please enter the product number 2.",
   "상품명을 입력하세요": "Enter the product",
   "상품번호": "Product Number",

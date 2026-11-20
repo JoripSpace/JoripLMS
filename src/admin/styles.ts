@@ -1728,7 +1728,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .order-entry-product:has(input:disabled){cursor:not-allowed;opacity:.55}
 .admin-body .order-entry-product-name{font-weight:700;overflow-wrap:anywhere}
 .admin-body .order-entry-product-name em{margin-left:6px;padding:1px 6px;border-radius:999px;background:#f0f2f4;color:#66717d;font-size:12px;font-style:normal;font-weight:700}
-.admin-body .order-entry-product-meta{grid-column:2;color:var(--admin-muted);font-size:13px}
+.admin-body .order-entry-product-meta{grid-column:2;min-width:0;color:var(--admin-muted);font-size:13px}
+.admin-body .order-entry-product-courses{display:block;margin-top:2px;overflow-wrap:anywhere}
 .admin-body .order-entry-product-price{grid-column:3;grid-row:1/3;font-weight:750;white-space:nowrap}
 .admin-body .order-entry-segment{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .admin-body .order-entry-segment label{position:relative;cursor:pointer}
