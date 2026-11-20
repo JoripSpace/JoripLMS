@@ -152,20 +152,20 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
       </section>
       </div>
     </form>
-    <section class="panel editor-panel course-editor-panel course-lessons-panel" id="course-panel-lessons" ${panel('lessons')}>
-      <div class="panel-heading"><div><h3>영상·차시</h3>${editing ? '' : html`<p class="muted">첫 차시를 입력하면 강의와 함께 저장됩니다.</p>`}</div>${editing ? html`<span class="panel-count">${lessons.length}개</span>` : ''}</div>
-      <div class="lesson-list">${lessons.map(lesson => lessonForm(item!.id, lesson))}</div>
-      ${lessonForm(item?.id ?? '', undefined, !lessons.length, nextOrder)}
+    <section class="panel editor-panel course-editor-panel course-lessons-panel" id="course-panel-lessons" ${panel('lessons')}${editing ? html` data-lesson-batch data-course-id="${item!.id}"` : ''}>
+      <div class="panel-heading"><div><h3>영상·차시</h3>${editing ? '' : html`<p class="muted">첫 차시를 입력하면 강의와 함께 저장됩니다.</p>`}</div>${editing ? html`<div class="admin-heading-actions"><button class="button ghost" type="button" data-lesson-add>새 차시 추가</button><button class="button" type="button" data-lesson-batch-save>차시 변경사항 저장</button></div>` : ''}</div>
+      <div class="lesson-list" data-lesson-list>${lessons.map(lesson => lessonForm(item!.id, lesson))}</div>
+      ${editing ? html`<template data-lesson-template>${lessonForm(item!.id, undefined, true, nextOrder)}</template>` : lessonForm('', undefined, true, nextOrder)}
     </section>
   </div>`, fromShop ? '/admin/shop' : item ? '/admin/lms/courses/' + item.id : '/admin/lms/courses/new');
 }
 
 function lessonForm(courseId:string,item?:LessonRow,open=false,nextOrder=1){
-  const editorId='lesson-content-'+(item?.id??'new');
+  const editorId='lesson-content-'+(item?.id??(courseId ? 'batch-new' : 'new'));
   const detectedProvider=videoProviderFor(item?.video_url??'');
   const selectedProvider=detectedProvider&&lmsVideoProviders.includes(detectedProvider)?detectedProvider:'none';
   return html`<details class="lesson-item"${open?html` open`:''}>
-    <summary><div><strong>${item ? `${item.sort_order}. ${item.title}` : tAdmin('새 차시 추가')}</strong><small>${item ? `${item.status==='published'?tAdmin('공개'):tAdmin('임시저장')} · ${item.is_required?tAdmin('필수 차시'):tAdmin('선택 차시')}${item.is_preview?tAdmin(' · 무료 맛보기'):''}` : tAdmin('제목, 영상과 본문을 입력해 차시를 추가합니다.')}</small></div><span class="lesson-item-chevron" aria-hidden="true"></span></summary>
+    <summary><div><strong data-lesson-summary>${item ? `${item.sort_order}. ${item.title}` : tAdmin('새 차시 추가')}</strong><small data-lesson-state>${item ? `${item.status==='published'?tAdmin('공개'):tAdmin('임시저장')} · ${item.is_required?tAdmin('필수 차시'):tAdmin('선택 차시')}${item.is_preview?tAdmin(' · 무료 맛보기'):''}` : tAdmin('제목, 영상과 본문을 입력해 차시를 추가합니다.')}</small></div><span class="lesson-item-chevron" aria-hidden="true"></span></summary>
     <form class="lesson-editor" data-lesson-form${courseId ? '' : html` data-course-first-lesson`} data-course-id="${courseId}" data-id="${item?.id??''}">
       <div class="field-grid">
         <div class="field"><label>차시명</label><input name="title" value="${item?.title??''}" maxlength="150" required/></div>
@@ -189,7 +189,7 @@ function lessonForm(courseId:string,item?:LessonRow,open=false,nextOrder=1){
       </div>
       </div>
       <div class="field lesson-body-field"><label for="${editorId}">차시 내용</label>${richDocumentEditor(item?.content??'','content',editorId,'차시 내용',true)}</div>
-      <div class="row-actions"><button class="button small" type="submit">${item?tAdmin('차시 저장'):tAdmin(courseId?'차시 추가':'강의와 함께 저장')}</button>${item?html`<a class="button ghost small" href=${`/admin/lms/courses/${courseId}/lessons/${item.id}/assessment`}>퀴즈 편집</a><button class="button ghost small" type="button" data-lesson-delete data-course-id="${courseId}" data-id="${item.id}">${item.archived?tAdmin('보관됨'):tAdmin('삭제')}</button>`:''}</div>
+      <div class="row-actions">${courseId ? html`<button type="submit" hidden></button><a class="button ghost small" data-lesson-quiz href="${item ? `/admin/lms/courses/${courseId}/lessons/${item.id}/assessment` : '#'}"${item ? '' : html` hidden`}>퀴즈 편집</a><button class="button ghost small" type="button" data-lesson-delete data-course-id="${courseId}" data-id="${item?.id ?? ''}"${item?.archived ? html` disabled` : ''}>${item?.archived ? tAdmin('보관됨') : tAdmin('삭제')}</button>` : html`<button class="button small" type="submit">강의와 함께 저장</button>`}</div>
       <div class="form-message" data-form-message></div>
     </form>
   </details>`;
@@ -291,6 +291,47 @@ export function registerLmsAdminApi(app:Hono<AppEnv>){
     const sale=await courseSalePlan(c.env.DB,input,data);if(sale.error)return c.json({error:'invalid_sale',message:sale.error},400);input.productId=sale.productId!;const now=Date.now();const statements=[c.env.DB.prepare('UPDATE courses SET slug=?,title=?,description=?,status=?,access_type=?,image_key=?,updated_at=?,subject=?,level=?,instructor=?,duration_days=?,price_label=? WHERE id=?').bind(input.slug,input.title,input.description,input.status,input.accessType,input.imageKey||null,now,input.subject,input.level,input.instructor,input.durationDays,input.priceLabel,c.req.param('id')),auditFor(c,'course.update','course',c.req.param('id'),{status:input.status,accessType:input.accessType})];statements.push(...sale.statements!);if(input.productId)statements.push(c.env.DB.prepare(`INSERT INTO course_products(course_id,product_id,created_at) VALUES(?,?,?) ON CONFLICT(course_id,product_id) DO NOTHING`).bind(c.req.param('id'),input.productId,now));let results:D1Result[];try{results=await c.env.DB.batch(statements);}catch(error){if(isCourseSlugConflict(error))return c.json(courseSlugConflict,409);throw error;}if(!results[0].meta.changes)return c.json({error:'not_found'},404);await syncMediaUsage(c.env.DB,input.imageKey,'course',c.req.param('id'),'image');return c.json({ok:true});});
   // Enrollments keep learner history, so only courses without them are deleted; lessons, quizzes and product links go with the course.
   app.delete('/api/admin/lms/courses/:id',async c=>{const denied=requireEnabledModule(c,'lms');if(denied)return denied;const id=c.req.param('id');const course=await c.env.DB.prepare('SELECT id,title FROM courses WHERE id=?').bind(id).first<{id:string;title:string}>();if(!course)return c.json({error:'not_found',message:'강의를 찾을 수 없습니다. 목록을 새로 고쳐 주세요.'},404);const bundleMembership='SELECT 1 FROM course_products linked WHERE linked.course_id=? AND (SELECT COUNT(*) FROM course_products siblings WHERE siblings.product_id=linked.product_id)>1';if(await c.env.DB.prepare(bundleMembership).bind(id).first())return c.json({error:'course_in_pass',message:'수강권에 포함된 강의입니다. 수강권에서 먼저 제외한 뒤 삭제해 주세요.'},409);const ordered=await c.env.DB.prepare('SELECT 1 FROM order_item_course_snapshots WHERE course_id=? LIMIT 1').bind(id).first();if(ordered)return c.json({error:'course_has_orders',message:'주문 기록이 있는 강의는 삭제할 수 없습니다. 상태를 보관으로 변경해 주세요.'},409);const enrolled=await c.env.DB.prepare('SELECT COUNT(*) count FROM enrollments WHERE course_id=?').bind(id).first<{count:number}>();if(Number(enrolled?.count||0)>0)return c.json(courseHasEnrollments(Number(enrolled?.count)),409);const unenrolled='NOT EXISTS(SELECT 1 FROM enrollments WHERE course_id=?)';const results=await c.env.DB.batch([c.env.DB.prepare(`DELETE FROM lessons WHERE course_id=? AND ${unenrolled} AND NOT EXISTS(${bundleMembership})`).bind(id,id,id),c.env.DB.prepare(`DELETE FROM courses WHERE id=? AND ${unenrolled} AND NOT EXISTS(${bundleMembership})`).bind(id,id,id),c.env.DB.prepare(`DELETE FROM media_usages WHERE owner_type='course' AND owner_id=? AND NOT EXISTS(SELECT 1 FROM courses WHERE id=?)`).bind(id,id)]);if(!results[1].meta.changes){const count=await c.env.DB.prepare('SELECT COUNT(*) count FROM enrollments WHERE course_id=?').bind(id).first<{count:number}>();return c.json(courseHasEnrollments(Number(count?.count||1)),409);}await auditFor(c,'course.delete','course',id,{title:course.title}).run();return c.json({ok:true});});
+  app.post('/api/admin/lms/courses/:courseId/lessons/batch', bodyLimit({maxSize: 1_700_000}), async c => {
+    const denied = requireEnabledModule(c, 'lms');
+    if (denied) return denied;
+    const data = await readJson(c.req);
+    const courseId = c.req.param('courseId');
+    if (!Array.isArray(data.lessons) || data.lessons.length < 1 || data.lessons.length > 50) {
+      return c.json({error:'invalid_lessons', message:tAdmin('차시는 한 번에 최대 50개까지 저장할 수 있습니다.', c.get('adminLocale'))}, 400);
+    }
+    const lessons = new Map<string, { input: NonNullable<ReturnType<typeof lessonInput>>; create: boolean }>();
+    for (const raw of data.lessons) {
+      const lesson = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+      const id = typeof lesson.id === 'string' ? lesson.id : '';
+      const create = lesson.create === true;
+      const input = lessonInput(lesson);
+      if (!id || id.length > 128 || (create && !/^[a-f0-9]{32}$/.test(id)) || !input || lessons.has(id)) {
+        return c.json({error:'invalid_lesson', message:tAdmin('차시명, 순서와 영상 주소를 확인해 주세요.', c.get('adminLocale'))}, 400);
+      }
+      lessons.set(id, { input, create });
+    }
+    const db = c.env.DB;
+    if (!await db.prepare('SELECT id FROM courses WHERE id=?').bind(courseId).first()) return c.json({error:'not_found'},404);
+    const ids = [...lessons.keys()];
+    const rows = await db.prepare(`SELECT id,course_id FROM lessons WHERE id IN (${ids.map(() => '?').join(',')})`)
+      .bind(...ids).all<{id:string;course_id:string}>();
+    const existing = new Map(rows.results.map(row => [row.id, row.course_id]));
+    const statements: D1PreparedStatement[] = [];
+    const now = Date.now();
+    for (const [id, {input, create}] of lessons) {
+      if (existing.get(id) === courseId) {
+        statements.push(db.prepare('UPDATE lessons SET title=?,content=?,sort_order=?,status=?,is_required=?,is_preview=?,updated_at=?,video_url=?,duration_seconds=? WHERE id=? AND course_id=?')
+          .bind(input.title,input.content,input.sortOrder,input.status,input.required?1:0,input.preview?1:0,now,input.videoUrl,input.duration,id,courseId));
+        statements.push(auditFor(c,'lesson.update','lesson',id,{courseId}));
+      } else if (create && !existing.has(id)) {
+        statements.push(...lessonCreateStatements(c,courseId,id,input,now));
+      } else {
+        return c.json({error:'lesson_not_found', message:tAdmin('저장할 차시를 찾을 수 없습니다.', c.get('adminLocale'))},404);
+      }
+    }
+    await db.batch(statements);
+    return c.json({ok:true});
+  });
   app.post('/api/admin/lms/courses/:courseId/lessons',async c=>{const denied=requireEnabledModule(c,'lms');if(denied)return denied;const input=lessonInput(await readJson(c.req));if(!input)return c.json({error:'invalid_input'},400);const course=await c.env.DB.prepare('SELECT id FROM courses WHERE id=?').bind(c.req.param('courseId')).first();if(!course)return c.json({error:'not_found'},404);const id=randomHex(16),now=Date.now();await c.env.DB.batch(lessonCreateStatements(c,c.req.param('courseId'),id,input,now));return c.json({ok:true,id},201);});
   app.patch('/api/admin/lms/courses/:courseId/lessons/:id',async c=>{const denied=requireEnabledModule(c,'lms');if(denied)return denied;const input=lessonInput(await readJson(c.req));if(!input)return c.json({error:'invalid_input'},400);const result=await c.env.DB.prepare('UPDATE lessons SET title=?,content=?,sort_order=?,status=?,is_required=?,updated_at=?,video_url=?,duration_seconds=?,is_preview=? WHERE id=? AND course_id=?').bind(input.title,input.content,input.sortOrder,input.status,input.required?1:0,Date.now(),input.videoUrl,input.duration,input.preview?1:0,c.req.param('id'),c.req.param('courseId')).run();if(!result.meta.changes)return c.json({error:'not_found'},404);await auditFor(c,'lesson.update','lesson',c.req.param('id')).run();return c.json({ok:true});});
   app.delete('/api/admin/lms/courses/:courseId/lessons/:id',async c=>{const denied=requireEnabledModule(c,'lms');if(denied)return denied;const progress=await c.env.DB.prepare('SELECT 1 found FROM lesson_progress WHERE lesson_id=? LIMIT 1').bind(c.req.param('id')).first();if(progress){await c.env.DB.prepare(`UPDATE lessons SET archived=1,status='draft',updated_at=? WHERE id=? AND course_id=?`).bind(Date.now(),c.req.param('id'),c.req.param('courseId')).run();await auditFor(c,'lesson.archive','lesson',c.req.param('id')).run();return c.json({ok:true,archived:true});}const result=await c.env.DB.prepare('DELETE FROM lessons WHERE id=? AND course_id=?').bind(c.req.param('id'),c.req.param('courseId')).run();if(!result.meta.changes)return c.json({error:'not_found'},404);await auditFor(c,'lesson.delete','lesson',c.req.param('id')).run();return c.json({ok:true});});

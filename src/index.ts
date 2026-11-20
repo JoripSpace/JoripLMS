@@ -278,7 +278,7 @@ app.use('*', async (c, next) => {
         productMenuTypes,
         manageShop: Boolean(actor && hasPermission(actor.role, 'shop.manage')),
         manageCourses: Boolean(actor && hasPermission(actor.role, 'lms.manage')),
-        addOrder: Boolean(actor && hasPermission(actor.role, 'payments.manage') && hasPermission(actor.role, 'enrollments.manage')),
+        addOrder: Boolean(actor && hasPermission(actor.role, 'payments.manage')),
       }))))
       .replace('<!-- admin-board-post-links -->', boardPostLinks)
       .replace('</head>', `${hiddenSelectors ? `<style nonce="${adminStyleNonce}" data-admin-module-visibility>${hiddenSelectors}{display:none!important}</style>` : ''}${String(adminFavicon())}</head>`)

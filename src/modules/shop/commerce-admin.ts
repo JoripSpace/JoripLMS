@@ -4,6 +4,7 @@ import { Hono, type Context } from 'hono';
 
 import { bodyLimit } from 'hono/body-limit';
 import { requireModulePage, requirePagePermission, requireEnabledModule, requireApiPermission } from '../../admin/access.ts';
+import { hasPermission } from '../../admin/permissions.ts';
 import { adminLayout } from '../../admin/ui.ts';
 import { auditFor } from '../../admin/audit.ts';
 import { isSameOrigin, randomHex } from '../../security.ts';
@@ -20,6 +21,7 @@ const localTime=(value:unknown)=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d
 const commerceHeading=(title:string,description:string,actions:ReturnType<typeof html>)=>html`<div class="admin-page-heading"><div><h2>${tAdmin(title)}</h2><p class="muted">${tAdmin(description)}</p></div><div class="admin-heading-actions">${actions}</div></div>`;
 
 const memberPageSize = 10;
+const canGrantCourses = (c: Context<AppEnv>) => c.get('enabledModuleIds')?.has('lms') === true && hasPermission(c.get('adminActor').role, 'enrollments.manage');
 
 async function memberPage(c: Context<AppEnv>, q: string) {
   const page = Math.max(1, Math.min(10000, Number.parseInt(c.req.query('page') ?? '1', 10) || 1));
@@ -38,13 +40,13 @@ async function memberSearch(c:Context<AppEnv>){
 export function registerCommerceAdminPages(app:Hono<AppEnv>){
   app.use('/admin/shop/orders/new',bodyLimit({maxSize:16384}));
   app.use('/admin/lms/access',bodyLimit({maxSize:16384}));
-  const orderEntryDenied=async(c:Context<AppEnv>)=>await requireModulePage(c,'shop')||await requireModulePage(c,'lms')||await requirePagePermission(c,'payments.manage')||await requirePagePermission(c,'enrollments.manage');
+  const orderEntryDenied=async(c:Context<AppEnv>)=>await requireModulePage(c,'shop')||await requirePagePermission(c,'payments.manage');
   const renderOrderEntry=async(c:Context<AppEnv>,member:{q:string;members:AccessMember[];selected:AccessMember|null},values:EntryValues,errors:EntryErrors,requestId:string,status:200|400|409=200)=>{
     const [products,grants]=await Promise.all([
-      c.env.DB.prepare(ENTRY_PRODUCTS_SQL).all<EntryProduct>(),
-      member.selected?c.env.DB.prepare(ENTRY_GRANTS_SQL).bind(member.selected.id,Date.now()).all<EntryGrant>():Promise.resolve({results:[] as EntryGrant[]}),
+      c.env.DB.prepare(ENTRY_PRODUCTS_SQL).bind(Number(canGrantCourses(c))).all<EntryProduct>(),
+      member.selected&&canGrantCourses(c)?c.env.DB.prepare(ENTRY_GRANTS_SQL).bind(member.selected.id,Date.now()).all<EntryGrant>():Promise.resolve({results:[] as EntryGrant[]}),
     ]);
-    return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('주문 추가'),html`${commerceHeading('주문 추가','외부에서 결제받았거나 무료로 제공한 상품을 주문으로 기록합니다.',html`<a class="button ghost" href="/admin/shop/orders">주문 목록</a><a class="button ghost" href="/admin/lms/learning">수강생 관리</a>`)}${orderEntryBody({...member,grants:grants.results,products:products.results,values,errors,requestId})}`,'/admin/shop/orders/new')),status);
+    return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('주문 추가'),html`${commerceHeading('주문 추가','외부에서 결제받았거나 무료로 제공한 상품을 주문으로 기록합니다.',html`<a class="button ghost" href="/admin/shop/orders">주문 목록</a>${canGrantCourses(c)?html`<a class="button ghost" href="/admin/lms/learning">수강생 관리</a>`:''}`)}${orderEntryBody({...member,grants:grants.results,products:products.results,values,errors,requestId})}`,'/admin/shop/orders/new')),status);
   };
   app.get('/admin/shop/orders/new',async c=>{
     const denied=await orderEntryDenied(c);if(denied)return denied;
@@ -61,7 +63,7 @@ export function registerCommerceAdminPages(app:Hono<AppEnv>){
     if(!selected&&!errors.member)errors.member='선택한 회원을 찾을 수 없습니다. 다시 검색해 선택하세요.';
     const input=adminOrderInput({...data,starts_at:localTime(data.starts_at),expires_at:localTime(data.expires_at)});
     if(Object.keys(errors).length||!input)return retry(Object.keys(errors).length?errors:{form:'입력값을 다시 확인하세요.'},400);
-    const result=await createAdminOrder(c.env.DB,c.env.DATA_ENCRYPTION_KEY,input,c.get('adminActor').username);
+    const result=await createAdminOrder(c.env.DB,c.env.DATA_ENCRYPTION_KEY,input,c.get('adminActor').username,canGrantCourses(c));
     if(!result.body.ok)return result.status===409?retry({form:result.body.message??'이미 처리된 요청입니다.'},409,true):retry({product:result.body.message??'주문을 등록할 수 없습니다.'},400);
     await processCommerceAccessOutbox(c.env);
     await auditFor(c,'order.admin-create','order',result.body.id!,{entryType:input.entryType}).run();
@@ -109,7 +111,7 @@ export function registerCommerceAdminPages(app:Hono<AppEnv>){
 }
 
 export function registerCommerceAdminApi(app:Hono<AppEnv>){
-  const entryApiDenied=(c:Context<AppEnv>)=>requireEnabledModule(c,'shop')||requireEnabledModule(c,'lms')||requireApiPermission(c,'payments.manage')||requireApiPermission(c,'enrollments.manage');
+  const entryApiDenied=(c:Context<AppEnv>)=>requireEnabledModule(c,'shop')||requireApiPermission(c,'payments.manage');
   app.patch('/api/admin/lms/access/:id/status',async c=>{
     const denied=await requireModulePage(c,'lms')||requireApiPermission(c,'enrollments.manage');if(denied)return denied;
     const id=c.req.param('id'),data=await readJson(c.req),status=data.status;
@@ -134,13 +136,13 @@ export function registerCommerceAdminApi(app:Hono<AppEnv>){
     const id=c.req.param('id');if(!/^[a-f0-9]{32}$/.test(id))return c.json({error:'invalid_member'},400);
     const member=await c.env.DB.prepare("SELECT id,name,email FROM users WHERE id=? AND status='active'").bind(id).first<AccessMember>();
     if(!member)return c.json({error:'member_not_found',message:'활성 회원을 찾을 수 없습니다.'},404);
-    const grants=await c.env.DB.prepare(ENTRY_GRANTS_SQL).bind(id,Date.now()).all<EntryGrant>();
+    const grants=canGrantCourses(c)?await c.env.DB.prepare(ENTRY_GRANTS_SQL).bind(id,Date.now()).all<EntryGrant>():{results:[] as EntryGrant[]};
     return c.json({member,grants:grants.results.map(g=>({courseId:g.course_id,title:g.title,startsAt:g.starts_at,expiresAt:g.expires_at}))});
   });
   app.post('/api/admin/shop/admin-orders',async c=>{
-    const denied=requireEnabledModule(c,'shop')||requireEnabledModule(c,'lms')||requireApiPermission(c,'payments.manage')||requireApiPermission(c,'enrollments.manage');if(denied)return denied;
+    const denied=entryApiDenied(c);if(denied)return denied;
     const input=adminOrderInput(await readJson(c.req));if(!input)return c.json({error:'invalid_input'},400);
-    const result=await createAdminOrder(c.env.DB,c.env.DATA_ENCRYPTION_KEY,input,c.get('adminActor').username);
+    const result=await createAdminOrder(c.env.DB,c.env.DATA_ENCRYPTION_KEY,input,c.get('adminActor').username,canGrantCourses(c));
     if(result.body.ok)await processCommerceAccessOutbox(c.env);
     return c.json(result.body,result.status as 200|201|400|409);
   });

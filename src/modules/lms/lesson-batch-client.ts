@@ -1,0 +1,112 @@
+export const ADMIN_LESSON_BATCH_JS = String.raw`
+all('[data-lesson-batch]').forEach(panel => {
+  const list = one('[data-lesson-list]', panel);
+  const template = one('[data-lesson-template]', panel);
+  const save = one('[data-lesson-batch-save]', panel);
+  const add = one('[data-lesson-add]', panel);
+  const lessonForms = () => all('[data-lesson-form]', list);
+  let saving = false;
+
+  add.addEventListener('click', () => {
+    const key = crypto.randomUUID().replaceAll('-', '');
+    const fragment = template.content.cloneNode(true);
+    const form = one('[data-lesson-form]', fragment);
+    all('[id],[for]', fragment).forEach(element => {
+      for (const attr of ['id', 'for']) {
+        if (element.hasAttribute(attr)) element.setAttribute(attr, element.getAttribute(attr).replace('batch-new', key));
+      }
+    });
+    form.dataset.newLesson = key;
+    const maxOrder = Math.max(0, ...lessonForms().map(lesson => Number(one('[name=sort_order]', lesson).value) || 0));
+    one('[name=sort_order]', form).value = String(Math.min(1000000, maxOrder + 1));
+    list.append(fragment);
+    initAdminDirty(form);
+    all('[data-rich-editor]', form).forEach(initRichEditor);
+    initLessonVideo(form);
+    setAdminDirty(form, true);
+    one('[name=title]', form).focus();
+  });
+
+  const saveLessons = async () => {
+    if (saving) return;
+    const changed = lessonForms().filter(form => form.dataset.newLesson || form.classList.contains('is-dirty'));
+    if (!changed.length) {
+      notify('저장할 차시 변경사항이 없습니다.');
+      return;
+    }
+    if (changed.length > 50) {
+      showFormErrorModal(null, '차시는 한 번에 최대 50개까지 저장할 수 있습니다.');
+      return;
+    }
+    const invalid = changed.find(form => !form.checkValidity());
+    if (invalid) {
+      invalid.closest('details').open = true;
+      showFormErrorModal(invalid, '차시명, 순서와 영상 주소를 확인해 주세요.');
+      return;
+    }
+    const payload = changed.map(form => ({ ...lessonFormData(form), id: form.dataset.id || form.dataset.newLesson, create: Boolean(form.dataset.newLesson) }));
+    saving = true;
+    save.disabled = add.disabled = true;
+    showFormStatusModal(null, '차시를 저장하고 있습니다.');
+    try {
+      await request('/api/admin/lms/courses/' + encodeURIComponent(panel.dataset.courseId) + '/lessons/batch', {
+        method: 'POST', body: JSON.stringify({ lessons: payload }),
+      });
+      changed.forEach((form, index) => {
+        const data = payload[index];
+        const row = form.closest('details');
+        form.dataset.id = data.id;
+        delete form.dataset.newLesson;
+        one('[data-lesson-summary]', row).textContent = data.sort_order + '. ' + data.title.trim();
+        one('[data-lesson-state]', row).textContent = [
+          data.status === 'published' ? '공개' : '임시저장',
+          data.is_required ? '필수 차시' : '선택 차시',
+          ...(data.is_preview ? ['무료 맛보기'] : []),
+        ].join(' · ');
+        const quiz = one('[data-lesson-quiz]', form);
+        quiz.href = '/admin/lms/courses/' + encodeURIComponent(panel.dataset.courseId) + '/lessons/' + encodeURIComponent(data.id) + '/assessment';
+        quiz.hidden = false;
+        const remove = one('[data-lesson-delete]', form);
+        remove.dataset.id = data.id;
+        if (JSON.stringify(lessonFormData(form)) === JSON.stringify(Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'id' && key !== 'create')))) {
+          setAdminDirty(form, false);
+        }
+      });
+      notify('차시 변경사항을 저장했습니다.');
+    } catch (error) {
+      showFormErrorModal(null, error.message);
+    } finally {
+      saving = false;
+      save.disabled = add.disabled = false;
+    }
+  };
+  save.addEventListener('click', saveLessons);
+  panel.addEventListener('submit', event => {
+    event.preventDefault();
+    saveLessons();
+  });
+  panel.addEventListener('click', async event => {
+    const remove = event.target.closest('[data-lesson-delete]');
+    if (!remove || saving || remove.disabled) return;
+    const row = remove.closest('details');
+    if (!remove.dataset.id) {
+      row.remove();
+      return;
+    }
+    const confirmed = await confirmAdminDelete('이 차시를 삭제하시겠습니까?', undefined, () => request(
+      '/api/admin/lms/courses/' + encodeURIComponent(panel.dataset.courseId) + '/lessons/' + encodeURIComponent(remove.dataset.id),
+      {method:'DELETE',body:'{}'},
+    ).then(result => { remove.dataset.archived = String(Boolean(result.archived)); }));
+    if (!confirmed) return;
+    if (remove.dataset.archived === 'true') {
+      const form = remove.closest('form');
+      one('[name=published]', form).checked = false;
+      one('[data-lesson-state]', row).textContent = '보관됨';
+      remove.textContent = '보관됨';
+      remove.disabled = true;
+    } else {
+      row.remove();
+    }
+  });
+});
+`;

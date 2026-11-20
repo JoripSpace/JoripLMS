@@ -1694,6 +1694,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .order-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);align-items:start;gap:24px;margin-bottom:24px}
 .admin-body .order-entry-steps,.admin-body .order-entry-form{display:grid;gap:16px;min-width:0}
 .admin-body .order-entry-step{display:grid;gap:16px;margin:0;padding:24px;min-width:0}
+.admin-body [data-product-fulfillment][hidden],.admin-body [data-order-variants][hidden]{display:none}
+.admin-body .order-entry-step fieldset[data-product-fulfillment]{min-width:0;margin:0;padding:12px 0 0;border:0;border-top:1px solid var(--admin-line-soft)}
+.admin-body .order-entry-step fieldset[data-product-fulfillment] legend{padding:0 8px 0 0;font-weight:700}
 .admin-body .order-entry-step-head{display:flex;align-items:flex-start;gap:12px}
 .admin-body .order-entry-step-head h3{margin:0;color:var(--admin-ink);font-size:17px;font-weight:750;line-height:26px}
 .admin-body .order-entry-step-head p{margin:2px 0 0;color:var(--admin-muted);font-size:13px;line-height:20px}

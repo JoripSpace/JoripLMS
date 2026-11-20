@@ -24,6 +24,10 @@ all('[data-order-entry]').forEach(root => {
   const localTime = value => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ? Date.parse(value + ':00+09:00') : null;
   const product = () => one('input[name=productId]:checked', form);
   const filter = one('[data-product-filter]', form);
+  const quantity = one('[name=quantity]', form);
+  const shippingAmount = one('[name=shippingAmount]', form);
+  const variant = one('[data-entry-variant]', form);
+  let lastProduct = null;
   const entryType = () => one('input[name=entryType]:checked', form)?.value || 'external_paid';
 
   const periodText = () => {
@@ -39,13 +43,56 @@ all('[data-order-entry]').forEach(root => {
     return startLabel + ' 시작 · 강의별 기본 기간 ' + min + '~' + max + '일' + (unlimited ? ', 일부 강의 제한 없음' : '');
   };
 
+  const syncProductFields = selected => {
+    const kind = selected?.dataset.kind ?? '';
+    const shipping = selected?.dataset.shipping === '1';
+    const fields = { learning:kind==='vod', physical:kind==='physical', shipping, digital:kind==='digital' };
+    all('[data-product-fulfillment]', root).forEach(section => {
+      section.hidden = !fields[section.dataset.productFulfillment];
+    });
+    quantity.disabled = !fields.physical;
+    start.disabled = end.disabled = !fields.learning;
+    all('[data-product-fulfillment=shipping] input', form).forEach(input => { input.disabled = !shipping; });
+    shippingAmount.disabled = !shipping || entryType() === 'complimentary';
+    one('[aria-labelledby=order-entry-reason-title] .order-entry-step-no', form).textContent = fields.learning || fields.physical || fields.digital ? '5' : '4';
+    if (lastProduct !== selected) {
+      const variants = fields.physical ? JSON.parse(selected.dataset.variants || '[]') : [];
+      variant.replaceChildren();
+      if (variants.length) {
+        variant.append(el('option', '', '옵션 선택'));
+        variant.options[0].value = '';
+        variants.forEach(item => {
+          const option = el('option', '', Object.values(JSON.parse(item.options)).join(' / '));
+          option.value = item.id;
+          option.dataset.adjustment = item.adjustment;
+          variant.append(option);
+        });
+        variant.value = variant.dataset.value || '';
+        if (variant.selectedIndex < 0) variant.selectedIndex = 0;
+      }
+      delete variant.dataset.value;
+      variant.required = variants.length > 0;
+      variant.disabled = !variant.required;
+      one('[data-order-variants]', form).hidden = variant.disabled;
+      lastProduct = selected;
+    }
+    if (kind === 'digital') {
+      const days = Number(selected.dataset.downloadDays);
+      one('[data-order-download-period]', form).textContent = days ? '결제일부터 ' + days + '일' : '기간 제한 없음';
+    }
+    const count = fields.physical ? Number(quantity.value) || 1 : 1;
+    const unit = Math.max(0, Number(selected?.dataset.price || 0) + (Number(variant.selectedOptions[0]?.dataset.adjustment) || 0));
+    return unit * count + (!shippingAmount.disabled ? Number(shippingAmount.value) || 0 : 0);
+  };
+
   const sync = () => {
     const selected = product();
+    const suggestedAmount = syncProductFields(selected);
     const free = entryType() === 'complimentary';
     if (free) amount.value = '0';
-    else if (selected && !amountTouched) amount.value = selected.dataset.price;
+    else if (selected && !amountTouched) amount.value = String(suggestedAmount);
     amount.readOnly = free;
-    amountHint.textContent = free ? '무료 제공은 0원으로 기록합니다.' : selected ? '상품 정가 ' + won(selected.dataset.price) + '. 할인했다면 실제 받은 금액으로 고치세요.' : '상품을 선택하면 정가가 채워집니다.';
+    amountHint.textContent = free ? '무료 제공은 0원으로 기록합니다.' : selected ? '기본 금액 ' + won(suggestedAmount) + '. 할인했다면 실제 받은 금액으로 고치세요.' : '상품을 선택하면 정가가 채워집니다.';
     summary('product').textContent = selected ? selected.dataset.name : '선택 전';
     summary('type').textContent = free ? '무료 제공' : '외부 결제 확인';
     summary('amount').textContent = amount.value === '' ? '-' : won(amount.value);
@@ -53,7 +100,7 @@ all('[data-order-entry]').forEach(root => {
     preview.textContent = period === null ? '종료일시가 시작일시보다 늦어야 합니다.' : period || '상품을 선택하면 적용 기간이 표시됩니다.';
     preview.classList.toggle('is-invalid', period === null);
     summary('period').textContent = period || '-';
-    const duplicates = selected ? selected.dataset.courses.split(',').filter(id => ownedCourses.has(id)).map(id => ownedCourses.get(id)) : [];
+    const duplicates = selected?.dataset.kind === 'vod' ? selected.dataset.courses.split(',').filter(id => ownedCourses.has(id)).map(id => ownedCourses.get(id)) : [];
     warning.hidden = !duplicates.length;
     warning.textContent = duplicates.length ? '이미 이용 중인 강의가 포함되어 있습니다: ' + duplicates.join(', ') + '. 등록하면 수강권이 하나 더 지급됩니다.' : '';
   };
@@ -74,6 +121,8 @@ all('[data-order-entry]').forEach(root => {
     who.append(el('strong', '', member.name), el('span', '', member.email));
     const change = el('a', 'button secondary small', '변경'); change.href = location.pathname; change.dataset.memberChange = '';
     const grants = el('div', 'order-entry-member-grants', '수강권을 확인하는 중입니다.'); grants.dataset.memberGrants = '';
+    grants.dataset.productFulfillment = 'learning';
+    grants.hidden = true;
     main.append(who, change); card.append(main, grants);
     search.before(card);
     search.hidden = true; results.hidden = true;
@@ -125,7 +174,7 @@ all('[data-order-entry]').forEach(root => {
   });
   amount.addEventListener('input', () => { amountTouched = true; sync(); });
   addEventListener('pageshow', () => { one('[data-entry-submit]', root).disabled = false; });
-  [start, end].forEach(input => input.addEventListener('input', sync));
+  [start, end, quantity, shippingAmount].forEach(input => input.addEventListener('input', sync));
   all('[data-reason-preset]', form).forEach(button => button.addEventListener('click', () => {
     const text = button.dataset.reasonPreset, current = reason.value.trim();
     reason.value = current && !current.startsWith(text) ? text + ' - ' + current : current || text;

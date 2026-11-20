@@ -108,7 +108,8 @@ test('manual orders belong to orders, and disabled learning destinations are abs
   assert.match(orders,/주문 추가/);
   assert.doesNotMatch(learning,/주문 추가/);
   const disabled=String(adminLayout('주문','본문' as never,'/admin/shop/orders',new Set(['shop','users','dashboard'])));
-  assert.doesNotMatch(disabled,/주문 추가|admin-subnav-lms/);
+  assert.match(disabled,/주문 추가/);
+  assert.doesNotMatch(disabled,/admin-subnav-lms/);
 });
 
 test('the live sidebar chooses one course destination from permitted modules', () => {

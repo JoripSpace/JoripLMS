@@ -362,7 +362,7 @@ export const adminNavigation: AdminNavigationItem[] = [
         exact: true,
         countKey: "all",
       },
-      { label: "수동 주문 등록", href: "/admin/shop/orders/new", match: "/admin/shop/orders/new", moduleId: "lms" },
+      { label: "수동 주문 등록", href: "/admin/shop/orders/new", match: "/admin/shop/orders/new", moduleId: "shop" },
       {
         label: "신규 주문",
         href: "/admin/shop/orders?status=paid",
