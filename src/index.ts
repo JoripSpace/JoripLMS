@@ -19,6 +19,7 @@ import {
   adminContentPage,
   adminContentEditorPage,
   adminDashboardPage,
+  adminLandingPath,
   adminFavicon,
   adminAuditPage,
   adminInquiriesPage,
@@ -78,7 +79,7 @@ import { auditFor, auditStatement } from './admin/audit.ts';
 import { adminAuthHref, adminReturnTo, redirectToAdminAuth, requireApiPermission, requireModulePage, requirePagePermission } from './admin/access.ts';
 import { hasPermission, isSuperAdmin, permissionForModule, type AdminPermission, type AdminRole } from './admin/permissions.ts';
 import { adminNavigation, adminSettingsSections, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage, normalizeModuleIds, parseProductMenuTypes, productMenuSettingKey, readProductMenuTypes } from './admin/modules.ts';
-import { mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
+import { mediaPolicyKeys, mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
 import { ApiError } from './lib/errors.ts';
 import { sanitizeRichText } from './modules/posts/rich-text.ts';
 import { outboxStatement } from './platform/outbox.ts';
@@ -356,8 +357,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-27';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-24';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-28';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-25';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -1115,6 +1116,16 @@ app.get('/admin/onboarding', async (c) => {
 app.get('/admin', async (c) => {
   const denied = await requireAdminPage(c, 'dashboard.read');
   if (denied) return denied;
+  const role = c.get('adminActor').role;
+  const visibleModules = new Set([...c.get('enabledModuleIds')].filter(id => {
+    const permission = permissionForModule(id, 'read');
+    return !permission || hasPermission(role, permission);
+  }));
+  return c.redirect(adminLandingPath(visibleModules));
+});
+app.get('/admin/dashboard', async (c) => {
+  const denied = await requireAdminPage(c, 'dashboard.read');
+  if (denied) return denied;
   const since = Date.now() - 24 * 60 * 60_000;
   const moduleIds = c.get('enabledModuleIds');
   const [countResult, recentResult, newUsers, newPosts, newOrders, contentResult] = await Promise.all([
@@ -1483,8 +1494,7 @@ app.get('/admin/settings/:section?', async (c) => {
     'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
     'registration_enabled', 'registration_message', 'registration_email_verification_required', 'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',
-    'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif',
-    'media_duplicate_policy',
+    ...mediaPolicyKeys,
     'account_captcha_mode', 'account_captcha_strength',
   ]);
   return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminSettingsPage(currentSettings, section))));
@@ -1515,7 +1525,7 @@ app.get('/admin/media', async (c) => {
      WHERE ${where}
      ORDER BY m.created_at DESC LIMIT ? OFFSET ?`,
   ).bind(...params,pageSize,(page-1)*pageSize).all<MediaAssetRow>(),c.env.DB.prepare(`SELECT COUNT(*) count FROM media_assets m WHERE ${where}`).bind(...params).first<{count:number}>(), settings(c.env.DB, [
-    'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif', 'media_duplicate_policy',
+    ...mediaPolicyKeys,
   ])]);
   return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminMediaPage(list.results,{page,total:Number(count?.count||0),pageSize,search,mediaType,mediaUsage:usageFilter,mediaPolicy:mediaPolicyFromSettings(mediaSettings),mediaUploadOpen:c.req.query('drawer') === 'upload'}))));
 });
@@ -1606,11 +1616,8 @@ app.use('/api/admin/*', requireAdmin);
 app.get('/api/admin/media/policy', async (c) => {
   const denied = requireApiPermission(c, 'media.read');
   if (denied) return denied;
-  const mediaSettings = await settings(c.env.DB, [
-    'media_optimize_max_edge', 'media_optimize_quality',
-  ]);
-  const policy = mediaPolicyFromSettings(mediaSettings);
-  return c.json({ maxEdge: policy.optimizeMaxEdge, quality: policy.optimizeQuality });
+  const policy = mediaPolicyFromSettings(await settings(c.env.DB, mediaPolicyKeys));
+  return c.json({ ...policy, maxEdge: policy.optimizeMaxEdge, quality: policy.optimizeQuality });
 });
 app.get('/api/admin/media/library', async (c) => {
   const denied = requireApiPermission(c, 'media.read');
@@ -2421,37 +2428,36 @@ app.post('/api/admin/media', async (c) => {
   const denied = requireApiPermission(c, 'media.manage');
   if (denied) return denied;
   const mediaSettings = await settings(c.env.DB, [
-    'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif', 'media_duplicate_policy',
+    ...mediaPolicyKeys,
   ]);
   const mediaPolicy = mediaPolicyFromSettings(mediaSettings);
   const maxBytes = mediaPolicy.maxFileSizeMb * 1024 * 1024;
+  const locale = c.get('adminLocale');
+  const fileLimitMessage = tAdmin('파일당 최대 {limit}MB까지 업로드할 수 있습니다.', locale).replace('{limit}', String(mediaPolicy.maxFileSizeMb));
   const allowedFormats = [
     mediaPolicy.allowJpeg ? 'JPG' : '',
     mediaPolicy.allowPng ? 'PNG' : '',
     mediaPolicy.allowWebp ? 'WebP' : '',
     mediaPolicy.allowGif ? 'GIF (애니메이션 유지)' : '',
-    'PDF',
+    mediaPolicy.allowPdf ? 'PDF' : '',
   ].filter(Boolean).join(', ');
   const contentLength = Number(c.req.header('Content-Length') || '0');
   if (contentLength > maxBytes) {
-    return c.json({ error: 'invalid_file', message: `파일당 ${mediaPolicy.maxFileSizeMb}MB 이하 이미지를 선택해 주세요.` }, 400);
+    return c.json({ error: 'invalid_file', message: fileLimitMessage }, 400);
   }
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   if (bytes.length < 1 || bytes.length > maxBytes) {
-    return c.json({ error: 'invalid_file', message: `파일당 ${mediaPolicy.maxFileSizeMb}MB 이하 이미지를 선택해 주세요.` }, 400);
+    return c.json({ error: 'invalid_file', message: fileLimitMessage }, 400);
   }
   const isPdf = bytes.length >= 5 && String.fromCharCode(...bytes.slice(0, 5)) === '%PDF-';
   const detected = isPdf
     ? { extension: 'pdf', contentType: 'application/pdf', width: null, height: null }
     : imageType(bytes);
-  if (!detected) {
-    return c.json({ error: 'invalid_file_type', message: `${allowedFormats || '허용된 형식'} 이미지만 업로드할 수 있습니다.` }, 400);
-  }
-  if (!isPdf && !mediaTypeAllowed(mediaPolicy, detected.contentType)) {
-    return c.json({ error: 'invalid_file_type', message: `${allowedFormats || '허용된 형식'} 이미지만 업로드할 수 있습니다.` }, 400);
+  if (!detected || !mediaTypeAllowed(mediaPolicy, detected.contentType)) {
+    return c.json({ error: 'invalid_file_type', message: tAdmin('허용 파일 형식은 {formats}입니다.', locale).replace('{formats}', allowedFormats) }, 400);
   }
   if (detected.width !== null && detected.height !== null && detected.width * detected.height > mediaPolicy.maxPixels) {
-    return c.json({ error: 'image_too_large', message: `이미지 픽셀 수가 ${mediaPolicy.maxPixels / 1_000_000}MP를 넘을 수 없습니다.` }, 400);
+    return c.json({ error: 'image_too_large', message: tAdmin('이미지 최대 픽셀은 {limit}MP입니다.', locale).replace('{limit}', String(mediaPolicy.maxPixels / 1_000_000)) }, 400);
   }
   const sha256 = await digestHex(bytes);
   const duplicate = await c.env.DB.prepare(
@@ -2493,13 +2499,15 @@ app.post('/api/admin/media', async (c) => {
 app.post('/api/admin/media/:id/thumbnail', async (c) => {
   const denied = requireApiPermission(c, 'media.manage');
   if (denied) return denied;
+  const policy = mediaPolicyFromSettings(await settings(c.env.DB, mediaPolicyKeys));
+  if (!policy.generateThumbnails) return c.json({ error: 'thumbnail_disabled', message: '썸네일 생성이 꺼져 있습니다.' }, 409);
   const contentLength = Number(c.req.header('Content-Length') || '0');
   if (contentLength > 512 * 1024) return c.json({ error: 'invalid_thumbnail', message: '목록용 미리보기는 512KB 이하이어야 합니다.' }, 400);
   const asset = await c.env.DB.prepare("SELECT id FROM media_assets WHERE id=? AND status='active'").bind(c.req.param('id')).first<{ id: string }>();
   if (!asset) return c.json({ error: 'not_found' }, 404);
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   const detected = imageType(bytes);
-  if (!detected || detected.contentType !== 'image/webp' || detected.width > 480 || detected.height > 480) {
+  if (bytes.length > 512 * 1024 || !detected || detected.contentType !== 'image/webp' || Math.max(detected.width, detected.height) > policy.thumbnailMaxEdge) {
     return c.json({ error: 'invalid_thumbnail', message: '목록용 미리보기 형식이나 크기를 확인해 주세요.' }, 400);
   }
   await c.env.STORAGE.put(`site/thumbs/${asset.id}.webp`, bytes, { httpMetadata: { contentType: 'image/webp' } });
@@ -3041,8 +3049,7 @@ app.post('/api/admin/settings', async (c) => {
     'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
     'registration_enabled', 'registration_message', 'registration_email_verification_required', 'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',
-    'media_max_file_size_mb', 'media_max_pixels', 'media_optimize_max_edge', 'media_optimize_quality', 'media_allow_jpeg', 'media_allow_png', 'media_allow_webp', 'media_allow_gif',
-    'media_duplicate_policy',
+    ...mediaPolicyKeys,
     'account_captcha_mode', 'account_captcha_strength',
   ];
   const fields = allowed.filter((key) => Object.prototype.hasOwnProperty.call(data, key));
@@ -3117,17 +3124,25 @@ app.post('/api/admin/settings', async (c) => {
       if (['0', 'false', 'off', ''].includes(normalized)) return false;
       return null;
     };
-    const nextJpeg = parseMediaBoolean('media_allow_jpeg', currentMediaPolicy.allowJpeg);
-    const nextPng = parseMediaBoolean('media_allow_png', currentMediaPolicy.allowPng);
-    const nextWebp = parseMediaBoolean('media_allow_webp', currentMediaPolicy.allowWebp);
-    const nextGif = parseMediaBoolean('media_allow_gif', currentMediaPolicy.allowGif);
-    if (nextJpeg === null || nextPng === null || nextWebp === null || nextGif === null) {
-      return c.json({ error: 'invalid_input', message: '미디어 허용 형식을 확인해 주세요.' }, 400);
+    const formats = [
+      ['media_allow_jpeg', currentMediaPolicy.allowJpeg],
+      ['media_allow_png', currentMediaPolicy.allowPng],
+      ['media_allow_webp', currentMediaPolicy.allowWebp],
+      ['media_allow_gif', currentMediaPolicy.allowGif],
+      ['media_allow_pdf', currentMediaPolicy.allowPdf],
+    ] as const;
+    const toggles = [
+      ...formats,
+      ['media_convert_webp', currentMediaPolicy.convertToWebp],
+      ['media_generate_thumbnails', currentMediaPolicy.generateThumbnails],
+    ] as const;
+    for (const [key, fallback] of toggles) {
+      if (!fields.includes(key)) continue;
+      const enabled = parseMediaBoolean(key, fallback);
+      if (enabled === null) return c.json({ error: 'invalid_input', message: '미디어 업로드 설정을 확인해 주세요.' }, 400);
+      values[key] = enabled ? '1' : '0';
     }
-    for (const [key, enabled] of [['media_allow_jpeg', nextJpeg], ['media_allow_png', nextPng], ['media_allow_webp', nextWebp], ['media_allow_gif', nextGif]] as const) {
-      if (fields.includes(key)) values[key] = enabled ? '1' : '0';
-    }
-    if (!nextJpeg && !nextPng && !nextWebp && !nextGif) {
+    if (!formats.some(([key, fallback]) => parseMediaBoolean(key, fallback))) {
       return c.json({ error: 'invalid_input', message: '하나 이상의 미디어 형식을 허용해야 합니다.' }, 400);
     }
     if (fields.includes('media_max_file_size_mb')) {
@@ -3149,6 +3164,11 @@ app.post('/api/admin/settings', async (c) => {
       const value = Number(data.media_optimize_quality);
       if (!(mediaPolicyOptions().optimizeQualities as readonly number[]).includes(value)) return c.json({ error: 'invalid_input', message: 'WebP 품질을 확인해 주세요.' }, 400);
       values.media_optimize_quality = String(value);
+    }
+    if (fields.includes('media_thumbnail_max_edge')) {
+      const value = Number(data.media_thumbnail_max_edge);
+      if (!(mediaPolicyOptions().thumbnailEdges as readonly number[]).includes(value)) return c.json({ error: 'invalid_input', message: '썸네일 크기를 확인해 주세요.' }, 400);
+      values.media_thumbnail_max_edge = String(value);
     }
     if (fields.includes('media_duplicate_policy')) {
       if (data.media_duplicate_policy !== 'reuse' && data.media_duplicate_policy !== 'reject') {

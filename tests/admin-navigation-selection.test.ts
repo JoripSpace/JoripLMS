@@ -81,7 +81,7 @@ test('each nested admin page selects one specific destination',()=>{
 });
 
 test('settings destinations share one sidebar group and respect module visibility', () => {
-  const destinations = ['/admin/settings', '/admin/settings/contact', '/admin/settings/media', '/admin/operations', '/admin/modules'];
+  const destinations = ['/admin/settings', '/admin/settings/contact', '/admin/operations', '/admin/modules'];
   for (const path of destinations) {
     const { nav, current } = selection(path);
     assert.deepEqual(current, [path]);
@@ -89,6 +89,10 @@ test('settings destinations share one sidebar group and respect module visibilit
     for (const destination of destinations) assert.ok(settings.includes(`href=${destination}>`) || settings.includes(`href=${destination} `), destination);
     assert.doesNotMatch(settings, /보안/);
   }
+  const media = selection('/admin/settings/media');
+  assert.deepEqual(media.current, ['/admin/settings/media']);
+  const mediaMenu = media.nav.match(/id=admin-subnav-media[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+  assert.match(mediaMenu, /href=\/admin\/settings\/media aria-current=page/);
   const restricted = String(renderAdminNavigation('/admin/settings', new Set(['dashboard', 'settings']), { boards: [] }));
   assert.doesNotMatch(restricted, /미디어 설정|운영 상태|기능 구성/);
 });
@@ -114,7 +118,7 @@ test('the live sidebar chooses one course destination from permitted modules', (
   assert.doesNotMatch(catalog, /id=admin-subnav-shop-vod/);
   const customers = String(renderAdminNavigation('/admin/inquiries', new Set([...modules, 'forms']), { boards: [] }));
   const positions = [...customers.matchAll(/data-admin-nav-group data-module-id=([^\s>]+)/g)].map(match => match[1]);
-  assert.equal(positions[0], 'dashboard');
+  assert.ok(!positions.includes('dashboard'));
   assert.equal(positions.indexOf('forms') + 1, positions.indexOf('inquiries'));
   assert.match(customers, /admin-nav-group divider-before [^"]*" data-admin-nav-group/);
 

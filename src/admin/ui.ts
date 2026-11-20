@@ -99,7 +99,7 @@ export function adminLanguageControl() {
   const label = tAdmin('관리자 화면 언어');
   return html`<details class="admin-locale">
     <summary aria-label="${label}" title="${label}">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
         <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
       </svg>
     </summary>
@@ -257,17 +257,21 @@ function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNa
   };
   const customerIds = ['users', 'forms', 'inquiries'];
   const customerMenus = customerIds.flatMap(id => adminNavigation.filter(item => item.id === id));
-  const dashboard = adminNavigation.filter(item => item.id === 'dashboard');
   const remaining = adminNavigation
-    .filter(item => !['dashboard', 'shop', 'lms', ...customerIds].includes(item.id))
+    .filter(item => !['shop', 'lms', ...customerIds].includes(item.id))
     .map(item => item.id === 'posts' ? { ...item, children: [...(item.children ?? []), ...boardLinks] } : item);
-  const groups = [dashboard, [...products, ...learning], [orderMenu, shopSettings], customerMenus, remaining]
+  const groups = [[...products, ...learning], [orderMenu, shopSettings], customerMenus, remaining]
     .map(items => items.filter(item => enabledIds.has(item.moduleId)))
     .filter(items => items.length);
   return groups.flatMap((items, groupIndex) =>
     items.map((item, index) => ({ ...item, dividerBefore: groupIndex > 0 && index === 0 })));
 }
 
+
+export function adminLandingPath(enabledIds: ReadonlySet<string>) {
+  if (enabledIds.has('shop')) return '/admin/shop/orders';
+  return adminNavigationForRender(false, [], enabledIds)[0]?.href ?? '/admin/dashboard';
+}
 
 function adminNavigationMarkup(
   items: AdminNavigationItem[],
@@ -330,7 +334,7 @@ function legacyAdminLayout(title: string, body: ReturnType<typeof html>, active:
     return activePath === match || activePath.startsWith(`${match}/`);
   };
   const visible = (item: typeof adminNavigation[number]) => enabledIds.has(item.moduleId);
-  return html`<!doctype html><html lang="${adminLocale()}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260922-20"/>${needsRichEditor ? html`<script src="/assets/quill.js?v=2.0.3" defer></script>` : ''}<script src="/assets/site.js?v=20261021-1" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${siteConfig.adminTitle + " " + tAdmin('홈')}">${adminBrand()}</a>${adminLanguageControl()}<div class="admin-side-head-actions"><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigation.filter(visible).map(item => { const activeItem = isActive(item.id, item.match); const open = Boolean(item.children?.length && activeItem); const submenuId = `admin-subnav-${item.id}`; const childActive = (child: { match: string }) => { if (item.id === 'shop' && child.match === '/admin/shop') return activePath === '/admin/shop' || activePath.startsWith('/admin/shop/products/'); if (item.id !== 'boards') return activePath === child.match || activePath.startsWith(`${child.match}/`); if (child.match === '/admin/boards') return activePath === '/admin/boards' || /^\/admin\/boards\/[^/]+(?:\/\d+)?$/.test(activePath); if (child.match === '/admin/boards/new') return activePath === child.match; if (child.match === '/admin/boards/settings') return activePath === child.match || /^\/admin\/boards\/[^/]+\/settings$/.test(activePath); return activePath === child.match || activePath.startsWith(`${child.match}/`); }; return html`<div class="admin-nav-group ${item.dividerBefore ? 'divider-before' : ''} ${open ? 'is-open' : ''}" data-admin-nav-group data-module-id=${item.moduleId}>${item.children?.length ? html`<button class="admin-nav-parent admin-nav-toggle ${activeItem ? 'is-active' : ''}" type="button" data-admin-nav-toggle data-module-id=${item.moduleId} aria-expanded=${open ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(item.id)}<span>${tAdmin(item.label)}</span><span class="admin-nav-chevron-wrap">${adminChevron()}</span></button>` : html`<a class="admin-nav-parent ${activeItem ? 'is-active' : ''}" data-admin-nav-link data-module-id=${item.moduleId} href=${item.href} aria-current=${activeItem ? 'page' : undefined}>${adminNavIcon(item.id)}<span>${tAdmin(item.label)}</span></a>`}${item.children?.length ? html`<div class="admin-subnav" id=${submenuId} data-admin-subnav>${item.children.map(child => html`<a data-admin-nav-link data-module-id=${child.moduleId} class="admin-subnav-link ${childActive(child) ? 'is-active' : ''}" href=${child.href} aria-current=${childActive(child) ? 'page' : undefined}>${tAdmin(child.label)}</a>`)}${item.id === 'boards' ? html`<!-- admin-board-post-links -->` : ''}</div>` : ''}</div>`; })}</nav><div class="admin-side-footer"><button class="admin-side-logout" type="button" data-admin-logout>로그아웃</button></div></aside><main class="admin-main" id="admin-main"><button class="admin-menu-button admin-mobile-menu-button" type="button" data-admin-nav-open aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><div class="admin-content-frame">${body}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="${adminLocale()}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260922-20"/>${needsRichEditor ? html`<script src="/assets/quill.js?v=2.0.3" defer></script>` : ''}<script src="/assets/site.js?v=20261021-1" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${siteConfig.adminTitle + " " + tAdmin('홈')}">${adminBrand()}</a><div class="admin-side-head-actions"><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button>${adminLanguageControl()}</div></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigation.filter(visible).map(item => { const activeItem = isActive(item.id, item.match); const open = Boolean(item.children?.length && activeItem); const submenuId = `admin-subnav-${item.id}`; const childActive = (child: { match: string }) => { if (item.id === 'shop' && child.match === '/admin/shop') return activePath === '/admin/shop' || activePath.startsWith('/admin/shop/products/'); if (item.id !== 'boards') return activePath === child.match || activePath.startsWith(`${child.match}/`); if (child.match === '/admin/boards') return activePath === '/admin/boards' || /^\/admin\/boards\/[^/]+(?:\/\d+)?$/.test(activePath); if (child.match === '/admin/boards/new') return activePath === child.match; if (child.match === '/admin/boards/settings') return activePath === child.match || /^\/admin\/boards\/[^/]+\/settings$/.test(activePath); return activePath === child.match || activePath.startsWith(`${child.match}/`); }; return html`<div class="admin-nav-group ${item.dividerBefore ? 'divider-before' : ''} ${open ? 'is-open' : ''}" data-admin-nav-group data-module-id=${item.moduleId}>${item.children?.length ? html`<button class="admin-nav-parent admin-nav-toggle ${activeItem ? 'is-active' : ''}" type="button" data-admin-nav-toggle data-module-id=${item.moduleId} aria-expanded=${open ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(item.id)}<span>${tAdmin(item.label)}</span><span class="admin-nav-chevron-wrap">${adminChevron()}</span></button>` : html`<a class="admin-nav-parent ${activeItem ? 'is-active' : ''}" data-admin-nav-link data-module-id=${item.moduleId} href=${item.href} aria-current=${activeItem ? 'page' : undefined}>${adminNavIcon(item.id)}<span>${tAdmin(item.label)}</span></a>`}${item.children?.length ? html`<div class="admin-subnav" id=${submenuId} data-admin-subnav>${item.children.map(child => html`<a data-admin-nav-link data-module-id=${child.moduleId} class="admin-subnav-link ${childActive(child) ? 'is-active' : ''}" href=${child.href} aria-current=${childActive(child) ? 'page' : undefined}>${tAdmin(child.label)}</a>`)}${item.id === 'boards' ? html`<!-- admin-board-post-links -->` : ''}</div>` : ''}</div>`; })}</nav><div class="admin-side-footer"><button class="admin-side-logout" type="button" data-admin-logout>로그아웃</button></div></aside><main class="admin-main" id="admin-main"><button class="admin-menu-button admin-mobile-menu-button" type="button" data-admin-nav-open aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><div class="admin-content-frame">${body}</div></main></div></body></html>`;
   return html`<!doctype html><html lang="${adminLocale()}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260921-6"/><script src="/assets/site.js?v=20260921-6" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${siteConfig.adminTitle + " " + tAdmin('홈')}">${adminBrand()}</a>${adminLanguageControl()}<button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div><nav class="admin-nav" aria-label="관리자 메뉴">${adminNavigation.filter(visible).map(item => { const activeItem = isActive(item.id, item.match); const open = Boolean(item.children?.length && activeItem); const submenuId = `admin-subnav-${item.id}`; const childActive = (child: { match: string }) => (child.match === '/admin/boards' ? activePath === child.match : activePath === child.match || activePath.startsWith(`${child.match}/`)) || (item.id === 'boards' && (activePath === '/admin/cases' || activePath.startsWith('/admin/content'))); return html`<div class="admin-nav-group ${item.dividerBefore ? 'divider-before' : ''} ${open ? 'is-open' : ''}" data-admin-nav-group data-module-id=${item.moduleId}>${item.children?.length ? html`<button class="admin-nav-parent admin-nav-toggle ${activeItem ? 'is-active' : ''}" type="button" data-admin-nav-toggle data-module-id=${item.moduleId} aria-expanded=${open ? 'true' : 'false'} aria-controls=${submenuId}>${adminNavIcon(item.id)}<span>${tAdmin(item.label)}</span><span class="admin-nav-chevron-wrap">${adminChevron()}</span></button>` : html`<a class="admin-nav-parent ${activeItem ? 'is-active' : ''}" data-admin-nav-link data-module-id=${item.moduleId} href=${item.href} aria-current=${activeItem ? 'page' : undefined}>${adminNavIcon(item.id)}<span>${tAdmin(item.label)}</span></a>`}${item.children?.length ? html`<div class="admin-subnav" id=${submenuId} data-admin-subnav>${item.children.map(child => html`<a data-admin-nav-link data-module-id=${child.moduleId} class="admin-subnav-link ${childActive(child) ? 'is-active' : ''}" href=${child.href} aria-current=${childActive(child) ? 'page' : undefined}>${tAdmin(child.label)}</a>`)}</div>` : ''}</div>`; })}</nav><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a></aside><main class="admin-main" id="admin-main"><div class="admin-top"><div class="admin-top-title"><button class="admin-menu-button" type="button" data-admin-nav-open aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><span class="admin-top-context">${siteConfig.adminTitle}</span></div><div class="admin-top-actions"><a class="button ghost small" href="/" target="_blank" rel="noopener">사이트 보기</a><button class="button ghost small" type="button" data-admin-logout>로그아웃</button></div></div>${body}</main></div></body></html>`;
 }
 
@@ -359,7 +363,7 @@ export function renderAdminNavigation(active: string, enabledIds: ReadonlySet<st
 function unifiedAdminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string>) {
   enabledIds = currentAdminModuleIds ?? enabledIds;
   const needsRichEditor = String(body).includes('data-rich-editor');
-  return html`<!doctype html><html lang="${adminLocale()}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260922-20"/>${needsRichEditor ? html`<script src="/assets/quill.js?v=2.0.3" defer></script>` : ''}<script src="/assets/site.js?v=20260924-3" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" id="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${siteConfig.adminTitle + " " + tAdmin('홈')}">${adminBrand()}</a>${adminLanguageControl()}<div class="admin-side-head-actions"><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button></div></div><!-- admin-navigation:start -->${renderAdminNavigation(active, enabledIds)}<!-- admin-navigation:end --><div class="admin-side-footer"><button class="admin-side-logout" type="button" data-admin-logout>로그아웃</button></div></aside><main class="admin-main" id="admin-main" tabindex="-1"><button class="admin-menu-button admin-mobile-menu-button" type="button" data-admin-nav-open aria-expanded="false" aria-controls="admin-side" aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><div class="admin-content-frame">${body}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="${adminLocale()}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/site.css?v=20260922-20"/>${needsRichEditor ? html`<script src="/assets/quill.js?v=2.0.3" defer></script>` : ''}<script src="/assets/site.js?v=20260924-3" defer></script></head><body class="admin-body"><a class="skip" href="#admin-main">본문 바로가기</a><div class="admin-nav-backdrop" data-admin-nav-backdrop></div><div class="admin-shell"><aside class="admin-side" id="admin-side" data-admin-side><div class="admin-side-head"><a class="admin-brand" href="/admin" aria-label="${siteConfig.adminTitle + " " + tAdmin('홈')}">${adminBrand()}</a><div class="admin-side-head-actions"><a class="admin-site-link" href="/" target="_blank" rel="noopener"><span>사이트 보기</span>${adminExternalIcon()}</a><button class="admin-side-close" type="button" data-admin-nav-close aria-label="메뉴 닫기">${adminCloseIcon()}</button>${adminLanguageControl()}</div></div><!-- admin-navigation:start -->${renderAdminNavigation(active, enabledIds)}<!-- admin-navigation:end --><div class="admin-side-footer"><button class="admin-side-logout" type="button" data-admin-logout>로그아웃</button></div></aside><main class="admin-main" id="admin-main" tabindex="-1"><button class="admin-menu-button admin-mobile-menu-button" type="button" data-admin-nav-open aria-expanded="false" aria-controls="admin-side" aria-label="관리자 메뉴 열기">${adminMenuIcon()}</button><div class="admin-content-frame">${body}</div></main></div></body></html>`;
 }
 
 export function adminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
@@ -367,8 +371,8 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
     .replace(/<a class="admin-site-link"[^>]*>[\s\S]*?<\/a>/, '')
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
-    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-27')
-    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-24');
+    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-28')
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-25');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -388,7 +392,7 @@ export function adminDrawer(id: string, title: string, body: ReturnType<typeof h
 }
 
 function adminAuthPage(title: string, description: string, form: ReturnType<typeof html>) {
-  return html`<!doctype html><html lang="${adminLocale()}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-27"/><script src="/assets/admin.js?v=20261119-24" defer></script></head><body class="admin-body admin-auth-body">${adminLanguageControl()}<div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="${adminLocale()}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-28"/><script src="/assets/admin.js?v=20261119-25" defer></script></head><body class="admin-body admin-auth-body">${adminLanguageControl()}<div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
 }
 
 export function adminLoginPage(configured: boolean, returnTo = '/admin') {
@@ -1047,6 +1051,7 @@ function adminSettingsForm(settings: Record<string, string>, tab: string) {
       ['media_allow_png', 'PNG', policy.allowPng],
       ['media_allow_webp', 'WebP', policy.allowWebp],
       ['media_allow_gif', 'GIF (애니메이션 유지)', policy.allowGif],
+      ['media_allow_pdf', 'PDF', policy.allowPdf],
     ] as const;
     return html`<form data-admin-settings>
       <section class="settings-section">
@@ -1055,12 +1060,19 @@ function adminSettingsForm(settings: Record<string, string>, tab: string) {
         <div class="field"><label for="media_max_pixels">이미지 최대 픽셀</label><select id="media_max_pixels" name="media_max_pixels">${options.pixels.map(value => html`<option value=${value}${policy.maxPixels === value ? html` selected` : ''}>${value / 1_000_000}MP</option>`)}</select><small>가로×세로 픽셀 수 기준입니다.</small></div>
       </section>
       <section class="settings-section">
-        <div class="settings-section-heading"><div><p class="eyebrow">최적화</p><h3>이미지 최적화</h3></div></div>
+        <div class="settings-section-heading"><div><h3>이미지 최적화</h3></div></div>
+        ${adminToggle("media_convert_webp", policy.convertToWebp, tAdmin("업로드 시 WebP 변환"))}
+        <small class="settings-hint">WebP가 허용된 경우, JPG·PNG를 변환해 원본보다 작아질 때 적용합니다.</small>
         <div class="field"><label for="media_optimize_max_edge">최대 변환 크기</label><select id="media_optimize_max_edge" name="media_optimize_max_edge">${options.optimizeMaxEdges.map(value => html`<option value=${value}${policy.optimizeMaxEdge === value ? html` selected` : ''}>긴 변 ${value}px</option>`)}</select><small>JPG/PNG는 이 크기를 넘지 않도록 줄여 WebP 후보를 만들고, 더 작을 때만 사용합니다.</small></div>
         <div class="field"><label for="media_optimize_quality">WebP 품질</label><select id="media_optimize_quality" name="media_optimize_quality">${options.optimizeQualities.map(value => html`<option value=${value}${policy.optimizeQuality === value ? html` selected` : ''}>${Math.round(value * 100)}%${value === 0.82 ? tAdmin(' · 권장') : ''}</option>`)}</select><small>높을수록 선명하지만 파일 용량이 커집니다.</small></div>
       </section>
       <section class="settings-section">
-        <div class="settings-section-heading"><div><p class="eyebrow">파일 형식</p><h3>허용 형식</h3></div></div>
+        <div class="settings-section-heading"><div><h3>목록 썸네일</h3></div></div>
+        ${adminToggle("media_generate_thumbnails", policy.generateThumbnails, tAdmin("업로드 시 썸네일 생성"))}
+        <div class="field"><label for="media_thumbnail_max_edge">썸네일 최대 크기</label><select id="media_thumbnail_max_edge" name="media_thumbnail_max_edge">${options.thumbnailEdges.map(value => html`<option value=${value}${policy.thumbnailMaxEdge === value ? html` selected` : ''}>${value}px</option>`)}</select><small>새로 올리는 정지 이미지에 목록용 썸네일을 만듭니다.</small></div>
+      </section>
+      <section class="settings-section">
+        <div class="settings-section-heading"><div><h3>허용 확장자</h3></div></div>
         <div class="admin-toggle-list">${formatToggles.map(([name, label, checked]) => adminToggle(name, checked, tAdmin(label)))}</div>
         <small class="settings-hint">실제 파일 형식을 서버에서 다시 확인합니다.</small>
       </section>
@@ -1162,17 +1174,17 @@ export function adminMediaPage(items: MediaAssetRow[], options: ListOptions = {}
     policy.allowPng ? 'image/png' : '',
     policy.allowWebp ? 'image/webp' : '',
     policy.allowGif ? 'image/gif' : '',
-    'application/pdf',
+    policy.allowPdf ? 'application/pdf' : '',
   ].filter(Boolean);
   const acceptedLabel = [
     policy.allowJpeg ? 'JPG' : '',
     policy.allowPng ? 'PNG' : '',
     policy.allowWebp ? 'WebP' : '',
     policy.allowGif ? 'GIF (애니메이션 유지)' : '',
-    'PDF',
+    policy.allowPdf ? 'PDF' : '',
   ].filter(Boolean).join(', ') || tAdmin('허용된 형식 없음');
   const uploadDrawer = adminDrawer('media-upload', tAdmin('미디어 추가'), html`<form data-media-library-upload>
-    <p class="drawer-form-note">게시물과 페이지에서 사용할 파일을 업로드합니다. JPG/PNG는 WebP가 더 작을 때만 변환하고, GIF·WebP·PDF는 원본을 유지합니다.</p>
+    <p class="drawer-form-note">게시물과 페이지에서 사용할 파일을 업로드합니다.</p>
     <div class="field"><label for="media-library-file">미디어 파일</label><input id="media-library-file" type="file" accept=${acceptedTypes.join(',')} data-media-upload-file required/><small>${tAdmin(acceptedLabel)} · 파일당 최대 ${policy.maxFileSizeMb}MB · 이미지 최대 ${policy.maxPixels / 1_000_000}MP</small><p class="upload-file-state" data-media-upload-file-name role="status">선택된 파일 없음</p></div>
     <div class="form-actions"><button class="button" type="submit">업로드</button><button class="button ghost" type="button" data-admin-drawer-close>취소</button><div class="form-message" data-form-message role="status"></div></div>
   </form>`, options.mediaUploadOpen === true, '미디어', 'upload');

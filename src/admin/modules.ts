@@ -157,13 +157,6 @@ export const adminModuleGroups: Array<{ id: AdminModuleGroup; label: string }> =
 
 // 실제 업무 기능을 1차 메뉴로 노출한다. moduleId는 기존 기능 구성과 권한의 기준을 그대로 사용한다.
 export const adminNavigation: AdminNavigationItem[] = [
-  {
-    id: "dashboard",
-    label: "대시보드",
-    href: "/admin",
-    match: "/admin",
-    moduleId: "dashboard",
-  },
   {id:"forms",label:"신청 접수",href:"/admin/forms",match:"/admin/forms",moduleId:"forms"},
   {
     id: "posts",
@@ -208,6 +201,7 @@ export const adminNavigation: AdminNavigationItem[] = [
         match: "/admin/media",
         moduleId: "media",
       },
+      { label: "미디어 설정", href: "/admin/settings/media", match: "/admin/settings/media", moduleId: "settings", exact: true },
     ],
   },
   {
@@ -534,11 +528,11 @@ export const adminNavigation: AdminNavigationItem[] = [
     match: "/admin/settings",
     moduleId: "settings",
     children: [
-      ...adminSettingsSections.map(({ id, label, href }) => ({
+      ...adminSettingsSections.filter(({ id }) => id !== "media").map(({ id, label, href }) => ({
         label,
         href,
         match: href,
-        moduleId: id === "media" ? "media" : id === "captcha" ? "users" : "settings",
+        moduleId: id === "captcha" ? "users" : "settings",
         exact: true,
       })),
       { label: "운영 상태", href: "/admin/operations", match: "/admin/operations", moduleId: "operations" },

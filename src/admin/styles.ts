@@ -1796,7 +1796,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body #order-fulfillment{scroll-margin-block-start:24px}
 
 .admin-body .admin-locale{position:relative;flex:0 0 auto;margin-inline-start:auto;color:var(--admin-muted)}
-.admin-body .admin-locale summary{display:grid;place-items:center;width:32px;height:32px;border-radius:6px;list-style:none;cursor:pointer}
+.admin-body .admin-locale summary{display:grid;place-items:center;width:38px;height:38px;border-radius:6px;list-style:none;cursor:pointer}
 .admin-body .admin-locale summary::-webkit-details-marker{display:none}
 .admin-body .admin-locale summary:hover,.admin-body .admin-locale[open] summary{background:var(--admin-line-soft);color:var(--admin-ink)}
 .admin-body .admin-locale form{position:absolute;inset-block-start:calc(100% + 6px);inset-inline-end:0;z-index:10;min-width:128px;padding:4px;border:1px solid var(--admin-line);border-radius:8px;background:var(--admin-surface);box-shadow:0 6px 18px #10222d14}

@@ -67,8 +67,9 @@ test('admin locale controls language, preserves stored text, and survives a new 
     assert.equal((await setLanguage('en', '//other.test/admin', session)).headers.get('Location'), '/admin');
 
 
+    assert.equal((await get('/admin', session)).headers.get('Location'), '/admin/shop/orders');
     const pages = [
-      '/admin', '/admin/inquiries', '/admin/inquiries/settings', '/admin/boards',
+      '/admin/dashboard', '/admin/inquiries', '/admin/inquiries/settings', '/admin/boards',
       '/admin/boards/locale-board/settings', '/admin/boards/locale-board/new',
       '/admin/boards/locale-board/order', '/admin/boards/locale-board/' + post.lastInsertRowid, '/admin/posts',
       '/admin/comments', '/admin/settings', '/admin/settings/contact', '/admin/settings/media',
