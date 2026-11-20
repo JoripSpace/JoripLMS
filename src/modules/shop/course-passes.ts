@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { requireEnabledModule, requireModulePage, requirePagePermission } from '../../admin/access.ts';
 import { auditFor } from '../../admin/audit.ts';
 import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
-import { courseCatalogHref, courseCatalogEditorHref, coursePassHref } from '../../admin/modules.ts';
+import { courseCatalogEditorHref, coursePassHref, coursePassListHref } from '../../admin/modules.ts';
 import { adminLayout, richDocumentEditor } from '../../admin/ui.ts';
 import { integerValue, optionalTextValue, readJson, requiredText } from '../../lib/validation.ts';
 import { randomHex } from '../../security.ts';
@@ -14,13 +14,13 @@ const statuses = { draft: '판매 준비', active: '판매 중', archived: '보�
 type Pass = { id: string; name: string; description: string; price: number; status: keyof typeof statuses; duration_days: number | null };
 type CourseOption = { id: string; title: string; status: string; included: number };
 
-function passPage(courses: CourseOption[], pass?: Pass, created = false) {
+function passPage(courses: CourseOption[], pass?: Pass) {
   const heading = pass ? '수강권 편집' : '수강권 등록';
   const courseStates: Record<string, string> = { published: '공개', draft: '준비 중', archived: '보관' };
   return adminLayout(tAdmin(heading), html`
-    <div class="admin-breadcrumb"><a href=${courseCatalogHref}>강의 목록</a><span aria-hidden="true">/</span><span>${tAdmin(heading)}</span></div>
+    <div class="admin-breadcrumb"><a href=${coursePassListHref}>수강권 목록</a><span aria-hidden="true">/</span><span>${tAdmin(heading)}</span></div>
     <div class="admin-page-heading"><div><h2>${tAdmin(heading)}</h2><p class="muted">여러 강의를 묶어 한 번의 결제로 수강할 수 있게 합니다.</p></div>${pass ? html`<a class="button ghost" href="${'/admin/shop/products/' + encodeURIComponent(pass.id) + '?type=vod&details=1'}">상품 세부 설정</a>` : ''}</div>
-    <form method="post" data-course-pass-form data-id="${pass?.id ?? ''}"${created ? html` data-created` : ''}>
+    <form method="post" data-course-pass-form data-id="${pass?.id ?? ''}">
       <section class="panel editor-panel">
         <div class="panel-heading"><h3>포함 강의</h3></div>
         <p class="muted">유료 강의를 두 개 이상 선택하세요. 판매를 시작하려면 포함 강의가 모두 공개 상태여야 합니다.</p>
@@ -42,9 +42,9 @@ function passPage(courses: CourseOption[], pass?: Pass, created = false) {
           <div class="field"><label for="pass-status">판매 상태</label><select id="pass-status" name="status">${Object.entries(statuses).filter(([key]) => pass || key !== 'archived').map(([key, label]) => html`<option value="${key}"${key === (pass?.status ?? 'draft') ? html` selected` : ''}>${tAdmin(label)}</option>`)}</select></div>
         </div>
         <div class="field"><label for="pass-description">상품 설명</label>${richDocumentEditor(pass?.description, 'description', 'pass-description', '상품 설명')}</div>
-        <div class="form-actions"><button class="button" type="submit"${courses.length < 2 ? html` disabled` : ''}>${tAdmin(pass ? '변경사항 저장' : '수강권 등록')}</button><a class="button ghost" href=${courseCatalogHref}>목록으로</a></div>
+        <div class="form-actions"><button class="button" type="submit"${courses.length < 2 ? html` disabled` : ''}>${tAdmin(pass ? '변경사항 저장' : '수강권 등록')}</button><a class="button ghost" href=${coursePassListHref}>목록으로</a></div>
       </section>
-    </form>`, pass ? courseCatalogHref : coursePassHref());
+    </form>`, pass ? coursePassListHref : coursePassHref());
 }
 
 const bundleCheck = '(SELECT COUNT(*) FROM course_products WHERE product_id=p.id)>1';
@@ -68,7 +68,7 @@ async function renderCoursePass(c: Context<AppEnv>, id?: string) {
     FROM courses c LEFT JOIN course_products cp ON cp.course_id=c.id AND cp.product_id=?
     WHERE (c.access_type='paid' AND c.status<>'archived') OR cp.course_id IS NOT NULL
     ORDER BY included DESC,c.title,c.id`).bind(id ?? '').all<CourseOption>();
-  return c.html(withAdminLocale(c.get('adminLocale'), () => passPage(results, pass ?? undefined, c.req.query('created') === '1')));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => passPage(results, pass ?? undefined)));
 }
 
 export function registerCoursePassPages(app: Hono<AppEnv>) {

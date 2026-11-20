@@ -58,7 +58,17 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     const edit = await (await get('/admin/shop/passes/' + id)).text();
     assert.match(edit, /name="course_ids" value="one" checked/);
     assert.match(edit, /name="course_ids" value="two" checked/);
-    assert.match(await (await get('/admin/shop?type=vod')).text(), /묶음 수강권/);
+    const passes = await (await get('/admin/shop/passes?created=1')).text();
+    assert.match(passes, /data-course-pass-created/);
+    assert.match(passes, /<h2>수강권 목록<\/h2>/);
+    assert.match(passes, /강의 묶음/);
+    assert.doesNotMatch(passes, /개별 수강권/);
+    assert.doesNotMatch(await (await get('/admin/shop?type=vod')).text(), /강의 묶음/);
+    assert.match(edit, /href=\/admin\/shop\/passes aria-current=page/);
+    assert.match(formMarkup, /href=\/admin\/shop\/passes\/new aria-current=page/);
+    assert.match(formMarkup, /href=\/admin\/shop\/passes>목록으로/);
+    assert.equal((await write('/api/admin/shop/catalog/order/product%3A' + id + '?type=vod','POST',{position:1})).status,404);
+    assert.equal((await write('/api/admin/shop/catalog/order/product%3A' + id + '?type=vod&scope=passes','POST',{position:1})).status,200);
     const standalone = await (await get('/admin/lms/courses/one')).text();
     assert.match(standalone, /name="sale_price"[^>]*value="11000"/);
     assert.equal((await write('/api/admin/lms/courses/two', 'DELETE', {})).status, 409);

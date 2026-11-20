@@ -1,5 +1,12 @@
 export const englishAdminMessages: Readonly<Record<string, string>> = {
   "수강권 등록": "Create course pass",
+  "수강권 목록": "Course passes",
+  "관리자 수강권 목록에 적용됩니다.": "Applies to the admin course pass list.",
+  "수강권 이름, SKU 또는 주소": "Pass name, SKU, or URL",
+  "수강권 검색": "Search course passes",
+  "조건에 맞는 수강권이 없습니다.": "No course passes match these filters.",
+  "등록된 수강권이 없습니다.": "No course passes have been created.",
+  "여러 강의를 묶은 수강권의 판매 상태와 포함 강의를 확인합니다.": "View sale status and included courses for bundled passes.",
   "수강권 편집": "Edit course pass",
   "상품 세부 설정": "Product details settings",
   "묶음 수강권": "Course bundle",

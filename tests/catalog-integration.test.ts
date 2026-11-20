@@ -259,8 +259,9 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     sqlite.exec(`INSERT INTO courses(id,slug,title,status,access_type,created_at,updated_at)
       VALUES('package-course','package-course','패키지 두 번째 강의','published','paid',1,1);
       INSERT INTO course_products(course_id,product_id,created_at) VALUES('package-course','v',1);`);
-    const packageList = await (await get('/admin/shop?type=vod&q=VOD')).text();
-    assert.match(packageList, /href="\/admin\/shop\/products\/v\?type=vod"/);
+    const packageList = await (await get('/admin/shop/passes?q=VOD')).text();
+    assert.match(packageList, /href="\/admin\/shop\/passes\/v"/);
+    assert.doesNotMatch(await (await get('/admin/shop?type=vod&q=VOD')).text(), /\/products\/v\?type=vod/);
     assert.equal((await get('/admin/shop/products/v?type=vod')).headers.get('location'), '/admin/shop/passes/v');
     const packagePage = await get('/admin/shop/products/v?type=vod&details=1');
     assert.equal(packagePage.status, 200);

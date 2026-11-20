@@ -1,5 +1,11 @@
 export const ADMIN_COURSE_PASS_JS = String.raw`
 const coursePassForm = one('[data-course-pass-form]');
+if (one('[data-course-pass-created]')) {
+  notify('수강권을 등록했습니다.');
+  const url = new URL(location.href);
+  url.searchParams.delete('created');
+  history.replaceState(null, '', url);
+}
 if (coursePassForm) {
   let saving = false;
   const search = one('[data-pass-course-search]', coursePassForm);
@@ -11,12 +17,6 @@ if (coursePassForm) {
     });
     one('[data-pass-no-results]', coursePassForm).hidden = options.some(option => !option.hidden);
   });
-  if (coursePassForm.hasAttribute('data-created')) {
-    message(coursePassForm, '수강권을 등록했습니다.', 'success');
-    const url = new URL(location.href);
-    url.searchParams.delete('created');
-    history.replaceState(null, '', url);
-  }
   coursePassForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (saving) return;
@@ -39,7 +39,8 @@ if (coursePassForm) {
       });
       if (!id) {
         setAdminDirty(coursePassForm, false);
-        location.assign('/admin/shop/passes/' + encodeURIComponent(result.id) + '?created=1');
+        if (!result.id) throw new Error('수강권을 찾을 수 없습니다.');
+        location.assign('/admin/shop/passes?created=1');
       } else {
         message(coursePassForm, '수강권을 저장했습니다.', 'success');
       }

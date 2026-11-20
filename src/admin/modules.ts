@@ -36,8 +36,9 @@ export function productCategoriesHref(type: string) {
 }
 
 export const courseCatalogHref = productCatalogHref('vod');
+export const coursePassListHref = '/admin/shop/passes';
 export function coursePassHref(id = 'new') {
-  return '/admin/shop/passes/' + encodeURIComponent(id);
+  return coursePassListHref + '/' + encodeURIComponent(id);
 }
 
 export function courseCatalogEditorHref(courseId: string) {

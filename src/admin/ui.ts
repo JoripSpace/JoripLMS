@@ -1,6 +1,6 @@
 import { raw } from 'hono/html';
 import { adminHtml as html, adminFormatLocale, adminLocale, formatAdminWon, tAdmin } from './locale.ts';
-import { adminModules, adminNavigation, adminSettingsSections, configurableProductMenus, defaultProductMenuTypes, coursePassHref, productCatalogHref, productCategoriesHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
+import { adminModules, adminNavigation, adminSettingsSections, configurableProductMenus, defaultProductMenuTypes, coursePassHref, coursePassListHref, productCatalogHref, productCategoriesHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
 import { siteConfig } from '../site-config.ts';
 import { accountCaptchaWidget } from '../modules/users/captcha.ts';
 import { accountCaptchaModes, accountCaptchaSettings, accountCaptchaStrengths, captchaEnabled, captchaScopeKey, captchaScopes, type CaptchaScope } from '../modules/users/captcha-settings.ts';
@@ -253,6 +253,9 @@ function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNa
         { label: '강의 목록', href: productCatalogHref('vod'), match: '/admin/shop', moduleId: 'lms', catalogType: 'vod' },
         ...(permissions?.manageShop !== false && permissions?.manageCourses !== false ? [
           { label: '강의 등록', href: productRegistrationHref('vod'), match: '/admin/lms/courses/new', moduleId: 'lms', catalogType: 'vod' },
+        ] : []),
+        { label: '수강권 목록', href: coursePassListHref, match: coursePassListHref, moduleId: 'lms', exact: true },
+        ...(permissions?.manageShop !== false && permissions?.manageCourses !== false ? [
           { label: '수강권 등록', href: coursePassHref(), match: coursePassHref(), moduleId: 'lms' },
         ] : []),
       ] : []),
@@ -371,7 +374,8 @@ export function renderAdminNavigation(active: string, enabledIds: ReadonlySet<st
   const coursePage = path === '/admin/lms' || path.startsWith('/admin/lms/courses/');
   const legacyBoard = path.match(/^\/admin\/boards\/(?!new$|settings$)([a-z0-9-]+)(?:\/(?:new|order|\d+))?$/)?.[1];
   if (legacyBoard) activeUrl.searchParams.set('board', legacyBoard);
-  const activePath = legacyBoard ? '/admin/posts' : useCourseCatalog && coursePage && path !== '/admin/lms/courses/new' ? '/admin/shop'
+  const passEditor = path.startsWith(coursePassListHref + '/') && path !== coursePassHref();
+  const activePath = legacyBoard ? '/admin/posts' : passEditor ? coursePassListHref : useCourseCatalog && coursePage && path !== '/admin/lms/courses/new' ? '/admin/shop'
     : ['/admin/lms/access','/admin/lms/enrollments','/admin/lms/enrollments/new'].includes(path) ? '/admin/lms/learning' : path;
   if (useCourseCatalog && coursePage) activeUrl.searchParams.set('type', 'vod');
   const isActive = (id: string, match: string) => {
