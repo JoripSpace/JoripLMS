@@ -671,7 +671,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .history-list span,.admin-body .history-list small{color:var(--admin-muted);font-size:13px;line-height:19px;overflow-wrap:anywhere}
 .admin-body .inline-admin-form{display:flex;align-items:center;gap:8px}
 .admin-body .inline-admin-form select{height:36px;padding:0 30px 0 10px;border:1px solid var(--admin-line);border-radius:7px;background:#fff}
-.admin-body .admin-post-status-select{width:auto;max-width:100%;height:32px;min-height:32px;min-width:min(104px,100%);padding-right:26px}
+.admin-body .admin-list-status{width:auto;max-width:100%;height:32px;min-height:32px;min-width:min(104px,100%);padding:0 26px 0 10px;border:1px solid var(--admin-line);border-radius:var(--admin-control-radius);background-color:var(--admin-surface);color:var(--admin-ink);font-size:13px}
 .admin-body .admin-board-posts-table td[data-label="관리"]{white-space:nowrap}
 
 /* 메뉴와 폼을 좁은 화면에서 세로 작업 순서로 바꾼다. */
@@ -1835,7 +1835,6 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-orders-table :is(th,td).order-list-amount{text-align:right}
 .admin-body .admin-orders-table .table-title strong>span{font-size:13px;font-weight:600;white-space:nowrap}
 .admin-body .admin-orders-table .order-list-number{margin-top:2px;font-size:12px}
-.admin-body .admin-orders-table .order-list-state{display:inline-flex;align-items:center;flex-direction:column;gap:5px}
 .admin-body #order-fulfillment{scroll-margin-block-start:24px}
 
 .admin-body .admin-locale{position:relative;flex:0 0 auto;margin-inline-start:auto;color:var(--admin-muted)}

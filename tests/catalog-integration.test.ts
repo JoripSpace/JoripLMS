@@ -79,7 +79,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.match(vod, /<input type="hidden" name="type" value="vod"/);
     assert.doesNotMatch(vod, /aria-label="상품 유형"|aria-label="재고"/);
     assert.match(vod, /data-course-delete data-id=f/);
-    assert.match(vod, /data-product-archive data-id=v/);
+    assert.match(vod, /data-endpoint=\/api\/admin\/shop\/products\/v\/status/);
     assert.doesNotMatch(vod, /<th>유형<\/th>|가용 \/ 전체 재고/);
     assert.doesNotMatch(search, /data-admin-order-toggle/);
     const move='/api/admin/shop/catalog/order/product%3Av?type=vod';
@@ -97,6 +97,18 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.equal((await post('/api/admin/shop/products/v/archive',{})).status,200);
     assert.equal((await post('/api/admin/shop/products/v/archive',{})).status,200);
     assert.equal(sqlite.prepare("SELECT status FROM products WHERE id='v'").get()?.status,'archived');
+    assert.ok(sqlite.prepare("SELECT 1 FROM course_products WHERE course_id='c' AND product_id='v'").get());
+    const patch=(path:string,status:string)=>worker.fetch(new Request('https://example.test'+path,{
+      method:'PATCH',headers:{cookie,origin:'https://example.test','content-type':'application/json'},body:JSON.stringify({status}),
+    }),env,ctx);
+    assert.equal((await patch('/api/admin/shop/products/v/status','invalid')).status,400);
+    assert.equal((await patch('/api/admin/shop/products/v/status','active')).status,200);
+    const revived=sqlite.prepare("SELECT status,price,name FROM products WHERE id='v'").get()!;
+    assert.equal(revived.status,'active');
+    assert.equal(revived.price,1000);
+    assert.equal(revived.name,'VOD 검증');
+    assert.equal((await patch('/api/admin/lms/courses/f/status','archived')).status,200);
+    assert.equal(sqlite.prepare("SELECT status FROM courses WHERE id='f'").get()?.status,'archived');
     assert.ok(sqlite.prepare("SELECT 1 FROM course_products WHERE course_id='c' AND product_id='v'").get());
     const courseList=await get('/admin/lms');assert.equal(courseList.status,200);
     const courseListHtml=await courseList.text();assert.match(courseListHtml,/강좌 관리/);assert.match(courseListHtml,/유료 강좌/);assert.match(courseListHtml,/무료 강좌/);

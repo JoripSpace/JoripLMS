@@ -110,6 +110,14 @@ export function registerCommerceAdminPages(app:Hono<AppEnv>){
 
 export function registerCommerceAdminApi(app:Hono<AppEnv>){
   const entryApiDenied=(c:Context<AppEnv>)=>requireEnabledModule(c,'shop')||requireEnabledModule(c,'lms')||requireApiPermission(c,'payments.manage')||requireApiPermission(c,'enrollments.manage');
+  app.patch('/api/admin/lms/access/:id/status',async c=>{
+    const denied=await requireModulePage(c,'lms')||requireApiPermission(c,'enrollments.manage');if(denied)return denied;
+    const id=c.req.param('id'),data=await readJson(c.req),status=data.status;
+    if(status!=='active'&&status!=='revoked')return c.json({error:'invalid_status'},400);
+    const result=await changeGrant(c.env.DB,id,c.get('adminActor').username,String(data.reason??''),undefined,undefined,status);
+    if(result.status===200)await auditFor(c,'enrollment.grant-update','course_access_grant',id,{reason:data.reason,status}).run();
+    return c.json(result.body,result.status as 200|400|404|409);
+  });
   app.get('/api/admin/commerce/members',async c=>{
     const denied=entryApiDenied(c);if(denied)return denied;
     const q = (c.req.query('q') ?? '').trim().slice(0, 100);

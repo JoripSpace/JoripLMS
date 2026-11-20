@@ -2,8 +2,9 @@ import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.t
 import { Hono } from 'hono';
 
 import { bodyLimit } from 'hono/body-limit';
-import { adminLayout, adminListHeading, adminListFilters, adminSearchField, pagination, formatDate } from '../../admin/ui.ts';
+import { adminLayout, adminListStatus, adminListHeading, adminListFilters, adminSearchField, pagination, formatDate } from '../../admin/ui.ts';
 import { redirectToAdminAuth, requireEnabledModule, requireModulePage, requireApiPermission } from '../../admin/access.ts';
+import { hasPermission } from '../../admin/permissions.ts';
 import { auditFor } from '../../admin/audit.ts';
 import { requireAdmin, consumeRateLimit, rateLimitKey, isSameOrigin, decryptJson, randomHex } from '../../security.ts';
 import { readJson } from '../../lib/validation.ts';
@@ -140,7 +141,7 @@ export function registerApplicationForms(app:Hono<AppEnv>){
           <tbody>${rows.results.map(row => html`<tr>
             <td data-label="양식" class="admin-title-cell"><div class="table-title"><strong>${row.title}</strong><small>/${row.slug}</small></div></td>
             <td data-label="종류">${row.kind === 'event' ? tAdmin('행사') : tAdmin('상담')}</td>
-            <td data-label="상태"><span class="publish-state ${row.enabled ? 'on' : 'off'}">${row.enabled ? tAdmin('활성') : tAdmin('준비 중')}</span></td>
+            <td data-label="상태">${adminListStatus(String(row.enabled ? 1 : 0), row.title, { '0': '접수 닫기', '1': '접수 열기' }, hasPermission(c.get('adminActor').role, 'inquiries.manage') ? '/api/admin/forms/' + encodeURIComponent(row.id) + '/status' : '', { tone: row.enabled ? 'on' : 'off' })}</td>
             <td data-label="신청"><a class="table-action" href="/admin/forms/${row.id}/submissions">${row.submission_count}건 보기</a></td>
             <td data-label="관리"><a class="button ghost small" href="/admin/forms/${row.id}/edit">편집</a></td>
           </tr>`)}</tbody>
@@ -174,9 +175,20 @@ export function registerApplicationForms(app:Hono<AppEnv>){
   }
   app.post('/api/admin/forms',save);
   app.patch('/api/admin/forms/:id',save);
+  app.patch('/api/admin/forms/:id/status',async c=>{
+    const id=c.req.param('id'),status=String((await readJson(c.req)).status);
+    if(!['0','1'].includes(status))return c.json({error:'invalid_status'},400);
+    const result=await c.env.DB.prepare(`UPDATE forms SET enabled=?,updated_at=MAX(?,updated_at+1) WHERE id=? AND (?=0 OR TRIM(consent_text)<>'')`).bind(Number(status),Date.now(),id,Number(status)).run();
+    if(!result.meta.changes){
+      if(!await c.env.DB.prepare('SELECT id FROM forms WHERE id=?').bind(id).first())return c.json({error:'not_found'},404);
+      return c.json({error:'consent_required',message:'접수를 열려면 개인정보 수집·이용 동의 안내를 입력해 주세요.'},409);
+    }
+    await auditFor(c,'form.status','form',id,{enabled:status==='1'}).run();
+    return c.json({ok:true});
+  });
   app.patch('/api/admin/forms/submissions/:id',async c=>{
     const input=await readJson(c.req);
-    const result=await changeSubmissionStatus(c.env.DB,c.req.param('id'),String(input.status) as SubmissionStatus,String(input.note||''),c.get('adminActor').username);
+    const result=await changeSubmissionStatus(c.env.DB,c.req.param('id'),String(input.status) as SubmissionStatus,input.note === undefined ? null : String(input.note || ''),c.get('adminActor').username);
     if(result.status===200)await auditFor(c,'submission.status','submission',c.req.param('id'),{status:input.status}).run();
     return c.json(result.body,result.status as 200|400|404|409);
   });
@@ -187,7 +199,7 @@ export function registerApplicationForms(app:Hono<AppEnv>){
     if(status&&!submissionStatuses.includes(status as SubmissionStatus))return c.notFound();
     const where=`form_id=?${status?' AND status=?':''}`,values=status?[form.id,status]:[form.id];
     const [rows,count]=await Promise.all([c.env.DB.prepare(`SELECT id,status,created_at FROM form_submissions WHERE ${where} ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).bind(...values,size,(page-1)*size).all<{id:string;status:SubmissionStatus;created_at:number}>(),c.env.DB.prepare(`SELECT COUNT(*) count FROM form_submissions WHERE ${where}`).bind(...values).first<{count:number}>()]);
-    return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('신청 내역'),html`${adminListHeading(form.title+tAdmin(' 신청 내역'),tAdmin('연락처와 신청 내용은 권한을 확인한 상세 화면에서 표시합니다.'),count?.count||0,html`<a href="/admin/forms" class="button ghost">양식 목록</a>`)}<form class="panel" method="get"><label>상태<select name="status"><option value="">전체</option>${submissionStatuses.map(value=>html`<option value="${value}"${value===status?html` selected`:''}>${tAdmin(submissionLabels[value])}</option>`)}</select></label><button class="button ghost">조회</button></form><section class="panel"><table class="admin-table"><thead><tr><th>접수번호</th><th>상태</th><th>접수일</th></tr></thead><tbody>${rows.results.map(row=>html`<tr><td data-label="접수번호"><a href="/admin/forms/submissions/${row.id}">${row.id.slice(0,12)}</a></td><td data-label="상태">${tAdmin(submissionLabels[row.status])}</td><td data-label="접수일">${formatDate(row.created_at)}</td></tr>`)}</tbody></table>${!rows.results.length?html`<p class="empty">접수 내역이 없습니다.</p>`:''}${pagination(`/admin/forms/${form.id}/submissions`,{page,total:count?.count||0,pageSize:size})}</section>`,'/admin/forms')));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('신청 내역'),html`${adminListHeading(form.title+tAdmin(' 신청 내역'),tAdmin('연락처와 신청 내용은 권한을 확인한 상세 화면에서 표시합니다.'),count?.count||0,html`<a href="/admin/forms" class="button ghost">양식 목록</a>`)}<form class="panel" method="get"><label>상태<select name="status"><option value="">전체</option>${submissionStatuses.map(value=>html`<option value="${value}"${value===status?html` selected`:''}>${tAdmin(submissionLabels[value])}</option>`)}</select></label><button class="button ghost">조회</button></form><section class="panel"><table class="admin-table"><thead><tr><th>접수번호</th><th>상태</th><th>접수일</th></tr></thead><tbody>${rows.results.map(row=>html`<tr><td data-label="접수번호"><a href="/admin/forms/submissions/${row.id}">${row.id.slice(0,12)}</a></td><td data-label="상태">${adminListStatus(row.status, row.id.slice(0,12), submissionLabels, row.status !== 'cancelled' && hasPermission(c.get('adminActor').role, 'inquiries.manage') ? '/api/admin/forms/submissions/' + encodeURIComponent(row.id) : '', { confirm: { cancelled: '신청을 취소할까요?' } })}</td><td data-label="접수일">${formatDate(row.created_at)}</td></tr>`)}</tbody></table>${!rows.results.length?html`<p class="empty">접수 내역이 없습니다.</p>`:''}${pagination(`/admin/forms/${form.id}/submissions`,{page,total:count?.count||0,pageSize:size})}</section>`,'/admin/forms')));
   });
   app.get('/admin/forms/submissions/:id',async c=>{
     const denied=await requireModulePage(c,'forms');if(denied)return denied;

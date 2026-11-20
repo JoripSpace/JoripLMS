@@ -117,8 +117,8 @@ test('manual order page renders steps, member APIs, and preserves input on failu
     assert.match(shippingHtml, /수학 워크북 <span class="muted">× 1/);
     assert.match(shippingHtml, /기출 해설집 <span class="muted">× 2/);
     assert.match(shippingHtml, /외 1개 상품/);
-    assert.match(shippingHtml, /data-order-transition[^]*?name="status" value=preparing/);
-    assert.doesNotMatch(await searchOrder('수학 워크북', viewer), /data-order-transition|data-admin-select-all/);
+    assert.match(shippingHtml, /data-list-status[^]*?<option value=preparing/);
+    assert.doesNotMatch(await searchOrder('수학 워크북', viewer), /data-list-status|data-admin-select-all/);
 
     const moved = await request('/api/admin/shop/orders/' + shippingOrder + '/transition', {
       method: 'POST', headers: { cookie: admin, origin: 'https://example.test', 'content-type': 'application/json' },

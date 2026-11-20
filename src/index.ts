@@ -76,7 +76,7 @@ import {
   verifyPassword,
 } from './security.ts';
 import { auditFor, auditStatement } from './admin/audit.ts';
-import { adminAuthHref, adminReturnTo, redirectToAdminAuth, requireApiPermission, requireModulePage, requirePagePermission } from './admin/access.ts';
+import { adminAuthHref, adminReturnTo, redirectToAdminAuth, requireApiPermission, requireEnabledModule, requireModulePage, requirePagePermission } from './admin/access.ts';
 import { hasPermission, isSuperAdmin, permissionForModule, type AdminPermission, type AdminRole } from './admin/permissions.ts';
 import { adminNavigation, adminSettingsSections, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage, normalizeModuleIds, parseProductMenuTypes, productMenuSettingKey, readProductMenuTypes } from './admin/modules.ts';
 import { mediaPolicyKeys, mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
@@ -357,8 +357,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-30';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-26';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-31';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-27';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -1196,7 +1196,7 @@ app.get('/admin/inquiries', async (c) => {
        ORDER BY created_at DESC LIMIT ? OFFSET ?`,
     ).bind(...values, pageSize, (page - 1) * pageSize).all<InquiryListRow>(),
   ]);
-  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminInquiriesPage(result.results, status, search, { page, pageSize, total: Number(totalRow?.count || 0) }))));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminInquiriesPage(result.results, status, search, { page, pageSize, canManageStatus: hasPermission(c.get('adminActor').role, 'inquiries.manage'), total: Number(totalRow?.count || 0) }))));
 });
 app.get('/admin/inquiries/settings', async (c) => {
   const denied = await requireAdminPage(c, 'settings.read');
@@ -1315,6 +1315,25 @@ app.post('/admin/boards/:slug/access-products', async (c) => {
   ]);
   return c.redirect(`/admin/boards/${encodeURIComponent(board.slug)}/settings?tab=access`, 303);
 });
+app.patch('/api/admin/boards/:slug/access-products/:productId/status', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage') || requireEnabledModule(c, 'shop');
+  if (denied) return denied;
+  const board = c.req.param('slug');
+  const product = c.req.param('productId');
+  const status = String((await jsonBody(c)).status);
+  if (!['0', '1'].includes(status)) return c.json({ error: 'invalid_status' }, 400);
+  const now = Date.now();
+  const results = await c.env.DB.batch([
+    c.env.DB.prepare(`UPDATE board_product_access SET enabled=?,updated_at=? WHERE board_slug=? AND product_id=?
+      AND (?=0 OR EXISTS(SELECT 1 FROM products WHERE id=? AND status<>'archived'))`)
+      .bind(Number(status), now, board, product, Number(status), product),
+    c.env.DB.prepare('UPDATE boards SET paid_access_enabled=1,updated_at=? WHERE slug=? AND ?=1 AND changes()>0')
+      .bind(now, board, Number(status)),
+  ]);
+  if (!results[0].meta.changes) return c.json({ error: 'not_found', message:'상품을 찾을 수 없거나 보관된 상품입니다.' }, 404);
+  await auditFor(c, 'board.access_product.status', 'board', board, { product, enabled:status==='1' }).run();
+  return c.json({ ok: true });
+});
 app.post('/admin/boards/:slug/access-products/:productId/disable', async (c) => {
   const denied = await requireAdminPage(c, 'content.manage');
   if (denied) return denied;
@@ -1405,7 +1424,7 @@ async function renderAdminPostList(c: Context<AppEnv>, boardSlug = c.req.query('
     c.env.DB.prepare(`SELECT COUNT(*) count FROM posts${where}`).bind(...values).first<{ count: number }>(),
     c.env.DB.prepare(listSql).bind(...values, pageSize, (page - 1) * pageSize).all<Record<string, unknown>>(),
   ]);
-  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminBoardPostsPage(board, boards.results, result.results, { canManagePosts, page, pageSize, total: Number(totalRow?.count || 0), search, filter: status }))));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminBoardPostsPage(board, boards.results, result.results, { canManagePosts, canPublish: hasPermission(c.get('adminActor').role, 'content.publish'), page, pageSize, total: Number(totalRow?.count || 0), search, filter: status }))));
 }
 app.get('/admin/posts', (c) => renderAdminPostList(c));
 app.get('/admin/boards/:slug', (c) => renderAdminPostList(c, c.req.param('slug')));
@@ -1432,7 +1451,7 @@ app.get('/admin/comments', async (c) => {
     c.env.DB.prepare(`SELECT COUNT(*) count ${base}`).bind(...values).first<{ count: number }>(),
     c.env.DB.prepare('SELECT slug,name FROM boards WHERE enabled=1 ORDER BY name').all<{ slug: string; name: string }>(),
   ]);
-  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminCommentsPage(list.results, { page, total: Number(totalRow?.count || 0), pageSize, filter, search, commentsBoard: board, commentsBoards: boards.results }))));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminCommentsPage(list.results, { page, total: Number(totalRow?.count || 0), pageSize, filter, search, commentsBoard: board, commentsBoards: boards.results, canManageStatus: hasPermission(c.get('adminActor').role, 'content.manage'), canPublish: hasPermission(c.get('adminActor').role, 'content.publish') }))));
 });
 app.get('/admin/cases', async (c) => {
   const query = new URL(c.req.url).search;
@@ -1794,6 +1813,17 @@ app.post('/api/admin/boards', async (c) => {
   ).run();
   await auditFor(c, 'board.create', 'board', input.slug, { boardType: input.board_type }).run();
   return c.json({ ok: true, slug: input.slug }, 201);
+});
+app.patch('/api/admin/boards/:slug/status', async (c) => {
+  const denied = requireApiPermission(c, 'content.manage');
+  if (denied) return denied;
+  const slug = c.req.param('slug');
+  const status = String((await jsonBody(c)).status);
+  if (!['0', '1'].includes(status)) return c.json({ error: 'invalid_status' }, 400);
+  const result = await c.env.DB.prepare('UPDATE boards SET enabled=?,updated_at=? WHERE slug=?').bind(Number(status), Date.now(), slug).run();
+  if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
+  await auditFor(c, 'board.status', 'board', slug, { enabled: status === '1' }).run();
+  return c.json({ ok: true });
 });
 app.patch('/api/admin/boards/:slug', async (c) => {
   const denied = requireApiPermission(c, 'content.manage');

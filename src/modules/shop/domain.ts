@@ -67,6 +67,13 @@ export function paymentProviderLabel(provider: string) {
   return labels[provider] ?? '기타 결제';
 }
 
+export const returnStatusTransitions: Record<string, readonly string[]> = {
+  requested: ['approved', 'rejected', 'cancelled'],
+  approved: ['collecting', 'completed'],
+  collecting: ['received'],
+  received: ['completed'],
+};
+
 export const returnRequestStatusLabels: Record<string, string> = {
   requested: '검토 대기',
   approved: '승인',

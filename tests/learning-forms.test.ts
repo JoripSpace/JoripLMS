@@ -64,10 +64,12 @@ test('forms encrypt contact data, deduplicate retries and enforce capacity in th
     const row=sqlite.prepare('SELECT * FROM form_submissions').get()!;
     assert.equal(String(row.payload_cipher).includes('person@example.test'),false);
     assert.equal((await decryptJson<Record<string,string>>(String(row.payload_cipher),'key')).email,'person@example.test');
-    assert.equal((await changeSubmissionStatus(db,String(first.body.id),'cancelled','cancel','admin')).status,200);
+    assert.equal((await changeSubmissionStatus(db,String(first.body.id),'reviewing','internal note','admin')).status,200);
+    assert.equal((await changeSubmissionStatus(db,String(first.body.id),'cancelled',null,'admin')).status,200);
+    assert.equal(sqlite.prepare('SELECT internal_note FROM form_submissions WHERE id=?').get(String(first.body.id))?.internal_note,'internal note');
     assert.equal((await submitForm(db,form,input,'request-key-000002','key','salt')).status,201);
     assert.equal((await changeSubmissionStatus(db,String(first.body.id),'received','','admin')).status,409);
-    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM form_submission_history').get()!.n,1);
+    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM form_submission_history').get()!.n,2);
   }finally{close()}
 });
 test('form schemas reject unknown fields, stale definitions, invalid email and missing consent',async()=>{

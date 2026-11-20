@@ -31,8 +31,8 @@ test('board reorder requires permission and changes public order', async()=>{
   const allPosts = await (await request('/admin/posts','GET',undefined,cookie)).text();
   assert.match(allPosts, /<strong>Other post<\/strong>/);
   assert.match(allPosts, /<strong>First<\/strong>/);
-  assert.match(allPosts, /data-board=other-board/);
-  assert.match(allPosts, /<td data-label="상태"><select class="admin-post-status-select" data-board-post-status[^>]+data-current-status=draft[^>]*>\s*<option value=draft selected>/);
+  assert.match(allPosts, /data-endpoint=\/api\/admin\/boards\/other-board\/posts\/bulk/);
+  assert.match(allPosts, /<td data-label="상태"><select class="admin-list-status" data-list-status[^>]+data-current-status=draft[^>]*>\s*<option value=draft selected>/);
   assert.doesNotMatch(allPosts, /admin-post-status-form|admin-post-status-controls/);
   assert.match(allPosts, /<th class="admin-title-cell">게시물<\/th>/);
   assert.match(allPosts, /<td data-label="게시물" class="admin-title-cell"><a class="table-title"/);

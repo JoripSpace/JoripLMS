@@ -13,15 +13,20 @@ export async function readLearningAccess(db:D1Database,userId:string,courseId:st
 }
 
 export async function changeGrant(db:D1Database,id:string,actorId:string,reason:string,starts:unknown,expires:unknown,status:'active'|'revoked') {
-  const period=periodInput(starts,expires);
-  if(!period||reason.trim().length<2||reason.length>500)return {status:400,body:{error:'invalid_period',message:'시작·종료일과 변경 사유를 확인해 주세요.'}};
+  const statusOnly=starts===undefined&&expires===undefined;
+  const period=statusOnly?null:periodInput(starts,expires);
+  if(!statusOnly&&!period||reason.trim().length<2||reason.length>500)return {status:400,body:{error:'invalid_period',message:'시작·종료일과 변경 사유를 확인해 주세요.'}};
   const row=await db.prepare('SELECT id,starts_at,expires_at,status FROM course_access_grants WHERE id=?').bind(id).first<{id:string;starts_at:number|null;expires_at:number|null;status:string}>();
   if(!row)return {status:404,body:{error:'not_found'}};
   const now=Date.now();
-  await db.batch([
-    db.prepare('UPDATE course_access_grants SET starts_at=?,expires_at=?,status=?,updated_at=? WHERE id=?').bind(period.startsAt,period.expiresAt,status,now,id),
-    db.prepare('INSERT INTO course_access_history(id,grant_id,actor_id,reason,previous_json,next_json,created_at) VALUES(?,?,?,?,?,?,?)').bind(randomHex(16),id,actorId,reason.trim(),JSON.stringify(row),JSON.stringify({...period,status}),now),
+  const nextPeriod=period??{startsAt:row.starts_at,expiresAt:row.expires_at};
+  const results=await db.batch([
+    db.prepare('UPDATE course_access_grants SET starts_at=?,expires_at=?,status=?,updated_at=? WHERE id=? AND status=? AND starts_at IS ? AND expires_at IS ?')
+      .bind(nextPeriod.startsAt,nextPeriod.expiresAt,status,now,id,row.status,row.starts_at,row.expires_at),
+    db.prepare('INSERT INTO course_access_history(id,grant_id,actor_id,reason,previous_json,next_json,created_at) SELECT ?,?,?,?,?,?,? WHERE changes()>0')
+      .bind(randomHex(16),id,actorId,reason.trim(),JSON.stringify(row),JSON.stringify({...nextPeriod,status}),now),
   ]);
+  if(!results[0].meta.changes)return {status:409,body:{error:'status_changed',message:'다른 곳에서 수강권이 변경됐습니다. 목록을 새로고침해 주세요.'}};
   return {status:200,body:{ok:true}};
 }
 

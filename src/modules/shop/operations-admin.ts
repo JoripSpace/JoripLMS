@@ -5,7 +5,8 @@ import { requireApiPermission, requireModulePage, requirePagePermission } from '
 import { integerValue, optionalTextValue, readJson } from '../../lib/validation.ts';
 import { decryptJson, encryptJson, isSameOrigin, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
-import { legacyOrderStatus, type OrderStatus } from './domain.ts';
+import { hasPermission } from '../../admin/permissions.ts';
+import { returnStatusTransitions, legacyOrderStatus, type OrderStatus } from './domain.ts';
 import { confirmManualPayment, listCheckoutPaymentMethods } from './service.ts';
 import { decryptNicePayCredentials, validNicePayClientId } from './payment.ts';
 import { processCommerceAccessOutbox } from './entitlements.ts';
@@ -234,7 +235,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     ]);
     const status = c.req.query('status');
     const message = status === 'created' ? '옵션을 추가했습니다.' : status === 'archived' ? '옵션을 보관했습니다.' : status === 'stock' ? '옵션 재고 합계는 상품 총 재고를 넘을 수 없습니다.' : '';
-    return c.html(withAdminLocale(c.get('adminLocale'), () => variantsPage(products.results, variants.results, message)));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => variantsPage(products.results, variants.results, message, hasPermission(c.get('adminActor').role,'inventory.manage'))));
   });
 
   app.post('/admin/shop/variants', async (c) => {
@@ -282,7 +283,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     if (denied) return denied;
     const {results}=await c.env.DB.prepare(`SELECT m.id,m.zone_id,z.name zone_name,z.postal_patterns_json,m.method_type,m.name,m.fee_amount,m.free_over_amount,m.enabled FROM shipping_methods m JOIN shipping_zones z ON z.id=m.zone_id ORDER BY z.sort_order,m.sort_order,m.created_at`).all<ShippingMethodRow>();
     const status=c.req.query('status');
-    return c.html(withAdminLocale(c.get('adminLocale'), () => shippingPage(results,status==='created'?'배송 방법을 추가했습니다.':status==='disabled'?'배송 방법을 중지했습니다.':'')));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => shippingPage(results,status==='created'?'배송 방법을 추가했습니다.':status==='disabled'?'배송 방법을 중지했습니다.':'',hasPermission(c.get('adminActor').role,'shop.settings.manage'))));
   });
 
   app.post('/admin/shop/shipping',async c=>{
@@ -364,8 +365,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
       (SELECT h.previous_status FROM order_status_history h WHERE h.order_id=o.id AND h.next_status IN ('cancel_requested','return_requested','exchange_requested') ORDER BY h.created_at DESC LIMIT 1) original_status
       FROM return_requests r JOIN orders o ON o.id=r.order_id WHERE r.id=?`).bind(c.req.param('id')).first<{id:string;order_id:string;request_type:'cancel'|'return'|'exchange';status:string;workflow_status:OrderStatus;payment_status:string;payment_amount:number;refunded_amount:number;original_status:OrderStatus|null}>();
     if(!request)return c.notFound();
-    const allowed:Record<string,string[]>={requested:['approved','rejected','cancelled'],approved:['collecting','completed'],collecting:['received'],received:['completed']};
-    if(!allowed[request.status]?.includes(nextStatus))return c.text('허용되지 않은 상태 변경입니다.',409);
+    if(!returnStatusTransitions[request.status]?.includes(nextStatus))return c.text('허용되지 않은 상태 변경입니다.',409);
     let orderStatus:OrderStatus=request.workflow_status;
     if(['rejected','cancelled'].includes(nextStatus))orderStatus=request.original_status??(request.request_type==='cancel'?'pending_payment':'completed');
     if(nextStatus==='collecting'||nextStatus==='received')orderStatus=request.request_type==='return'?'return_in_progress':'exchange_in_progress';
@@ -387,7 +387,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
       c.env.DB.prepare(`INSERT INTO inventory_movements(id,product_id,variant_id,quantity_delta,reason,reference_type,reference_id,created_at) SELECT lower(hex(randomblob(16))),oi.product_id,oi.variant_id,ri.quantity,'return_restock','return_request',ri.return_request_id,? FROM return_request_items ri JOIN order_items oi ON oi.id=ri.order_item_id WHERE ri.return_request_id=?`).bind(now,request.id),
     );
     await c.env.DB.batch(statements);
-    return c.redirect('/admin/shop/returns?status=updated',303);
+    return c.req.header('accept')?.includes('application/json') ? c.json({ok:true}) : c.redirect('/admin/shop/returns?status=updated',303);
   });
 
   app.get('/admin/shop/taxes',async c=>{
@@ -424,7 +424,7 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     const now=Date.now(),result=await c.env.DB.prepare(`UPDATE order_evidence_requests SET status=?,issued_reference=?,reviewed_by=?,updated_at=?,issued_at=? WHERE id=? AND status='requested'`).bind(status,reference||null,c.get('adminActor').username,now,status==='issued'?now:null,c.req.param('id')).run();
     if(!result.meta.changes)return c.text('이미 처리되었거나 존재하지 않는 신청입니다.',409);
     await auditFor(c,'evidence.status.update','order_evidence_request',c.req.param('id'),{status}).run();
-    return c.redirect('/admin/shop/taxes?status=evidence',303);
+    return c.req.header('accept')?.includes('application/json') ? c.json({ok:true}) : c.redirect('/admin/shop/taxes?status=evidence',303);
   });
 
   app.get('/admin/shop/settings', async (c) => {
@@ -437,6 +437,36 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
 
 export function registerShopOperationsApi(app: Hono<AppEnv>) {
   app.use('/api/admin/shop/*',async(c,next)=>{if(!isSameOrigin(c))return c.json({error:'invalid_origin'},403);await next();});
+  app.patch('/api/admin/shop/variants/:id/status',async c=>{
+    const denied=await requireModulePage(c,'shop')||requireApiPermission(c,'inventory.manage');if(denied)return denied;
+    const id=c.req.param('id'),status=String((await readJson(c.req)).status);
+    if(!['active','sold_out','archived'].includes(status))return c.json({error:'invalid_status'},400);
+    const result=await c.env.DB.prepare(`UPDATE product_variants SET status=?,updated_at=? WHERE id=? AND (?<>'archived' OR reserved_quantity=0)`).bind(status,Date.now(),id,status).run();
+    if(!result.meta.changes){
+      if(!await c.env.DB.prepare('SELECT id FROM product_variants WHERE id=?').bind(id).first())return c.json({error:'not_found'},404);
+      return c.json({error:'reserved_stock',message:'예약 재고가 있는 옵션은 보관할 수 없습니다.'},409);
+    }
+    await auditFor(c,'product.variant.status','product_variant',id,{status}).run();
+    return c.json({ok:true});
+  });
+  app.patch('/api/admin/shop/shipping/:id/status',async c=>{
+    const denied=await requireModulePage(c,'shop')||requireApiPermission(c,'shop.settings.manage');if(denied)return denied;
+    const id=c.req.param('id'),status=String((await readJson(c.req)).status);
+    if(!['0','1'].includes(status))return c.json({error:'invalid_status'},400);
+    const result=await c.env.DB.prepare('UPDATE shipping_methods SET enabled=?,updated_at=? WHERE id=?').bind(Number(status),Date.now(),id).run();
+    if(!result.meta.changes)return c.json({error:'not_found'},404);
+    await auditFor(c,'shipping.method.status','shipping_method',id,{enabled:status==='1'}).run();
+    return c.json({ok:true});
+  });
+  app.patch('/api/admin/shop/taxes/rates/:id/status',async c=>{
+    const denied=await requireModulePage(c,'shop')||requireApiPermission(c,'shop.settings.manage');if(denied)return denied;
+    const id=c.req.param('id'),status=String((await readJson(c.req)).status);
+    if(!['0','1'].includes(status))return c.json({error:'invalid_status'},400);
+    const result=await c.env.DB.prepare('UPDATE tax_rates SET enabled=?,updated_at=? WHERE id=?').bind(Number(status),Date.now(),id).run();
+    if(!result.meta.changes)return c.json({error:'not_found'},404);
+    await auditFor(c,'tax.rate.status','tax_rate',id,{enabled:status==='1'}).run();
+    return c.json({ok:true});
+  });
   app.post('/api/admin/shop/settings', async (c) => {
     const denied = requireApiPermission(c, 'shop.settings.manage');
     if (denied) return denied;

@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { auditFor } from '../../admin/audit.ts';
 import { requireApiPermission, requireEnabledModule, requireModulePage } from '../../admin/access.ts';
 import { adminRoles, hasPermission, isSuperAdmin, type AdminRole } from '../../admin/permissions.ts';
-import { adminDrawer, adminLayout, adminListFilters, adminListHeading, adminSearchField, adminToggle, formatAdminDate as formatDate, pagination, renderAdminPage, richDocumentEditor } from '../../admin/ui.ts';
+import { adminDrawer, adminListStatus, adminStatusReason, adminLayout, adminListFilters, adminListHeading, adminSearchField, adminToggle, formatAdminDate as formatDate, pagination, renderAdminPage, richDocumentEditor } from '../../admin/ui.ts';
 import { readJson } from '../../lib/validation.ts';
 import { hashPassword, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
@@ -334,6 +334,7 @@ function integratedMembersPage(
   canManageUsers: boolean,
   metaFields: UserMetaField[],
   drawerMarkup: ReturnType<typeof adminDrawer> | '',
+  actorUsername: string,
 ) {
   const rows = items.map((item) => {
     const isAdmin = item.kind === 'admin';
@@ -350,7 +351,7 @@ function integratedMembersPage(
         ? html`<a class="table-action" href=${memberEditHref(search, status, kind, page, pageSize, 'admin', String(item.username))}>편집</a>`
         : html`<span class="muted">관리자</span>`
       : html`<a class="table-action" href=${memberEditHref(search, status, kind, page, pageSize, 'member', item.id)}>상세</a>`;
-    return html`<tr><td data-label="구분"><span class="status-badge">${isAdmin ? tAdmin('관리자') : tAdmin('회원')}</span></td><td data-label="회원·계정" class="admin-title-cell">${identity}</td><td data-label="역할·인증">${isAdmin ? tAdmin(adminRoleLabels[item.role as AdminRole]) : item.email_verified_at ? tAdmin('이메일 인증 완료') : tAdmin('이메일 미인증')}</td><td data-label="상태"><span class="${`publish-state ${item.status === 'active' ? 'on' : 'off'}`}">${tAdmin(displayStatus)}</span></td><td data-label="최근 로그인">${item.last_login_at ? formatDate(item.last_login_at) : tAdmin('기록 없음')}</td><td data-label="가입·생성일">${formatDate(item.created_at)}</td><td data-label="동작">${action}</td></tr>`;
+    return html`<tr><td data-label="구분"><span class="status-badge">${isAdmin ? tAdmin('관리자') : tAdmin('회원')}</span></td><td data-label="회원·계정" class="admin-title-cell">${identity}</td><td data-label="역할·인증">${isAdmin ? tAdmin(adminRoleLabels[item.role as AdminRole]) : item.email_verified_at ? tAdmin('이메일 인증 완료') : tAdmin('이메일 미인증')}</td><td data-label="상태">${adminListStatus(item.status, item.name, isAdmin ? adminStatusLabels : userStatusLabels, isAdmin ? canManageAdmins && item.username !== actorUsername ? '/api/admin/admins/' + encodeURIComponent(item.id) + '/status' : '' : canManageUsers && item.status !== 'withdrawn' ? '/api/admin/users/' + encodeURIComponent(item.id) + '/status' : '', { currentLabel: displayStatus, tone: item.status === 'active' ? 'on' : 'off', fields: isAdmin ? undefined : adminStatusReason(), confirm: isAdmin ? { disabled: '관리자 계정을 중지할까요?' } : undefined })}</td><td data-label="최근 로그인">${item.last_login_at ? formatDate(item.last_login_at) : tAdmin('기록 없음')}</td><td data-label="가입·생성일">${formatDate(item.created_at)}</td><td data-label="동작">${action}</td></tr>`;
   });
   const statuses: Array<[string, string]> = [['', '전체 상태'], ['active', '활성'], ['blocked', '차단'], ['withdrawn', '탈퇴'], ['disabled', '중지']];
   const hasFilters = Boolean(search || status || kind || pageSize !== 30);
@@ -504,6 +505,7 @@ export function registerUserAdminPages(app: Hono<AppEnv>) {
       canManageUsers,
       metaFields,
       drawerMarkup,
+      actor.username,
     ))));
   });
   app.get('/admin/users/admins', async (c) => {

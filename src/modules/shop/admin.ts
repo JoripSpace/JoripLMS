@@ -29,6 +29,7 @@ import {
   adminLayout,
   adminListFilters,
   adminListHeading,
+  adminListStatus,
   adminOrderControls,
   adminOrderHelp,
   adminOrderToggle,
@@ -319,17 +320,20 @@ function orderListStatus(item: OrderRow) {
   return { label: orderStatusLabels[item.workflow_status], tone };
 }
 
-function orderListAction(item: OrderRow, href: string) {
-  if (!item.requires_shipping) return '';
-  if (item.workflow_status === 'preparing' || item.workflow_status === 'ready_to_ship') {
-    return html`<a class="table-action" href=${href + '#order-fulfillment'}>운송장 등록</a>`;
+function orderListState(item: OrderRow, href: string, canFulfill: boolean) {
+  const current = orderListStatus(item);
+  const choices: Record<string, string> = {};
+  if (canFulfill && item.workflow_status === 'pending_payment') choices.cancelled = '주문 취소';
+  if (canFulfill && item.requires_shipping && !item.refund_pending_amount) {
+    if (item.workflow_status === 'paid') choices.preparing = '상품 준비 시작';
+    if (['preparing', 'ready_to_ship'].includes(item.workflow_status)) choices.shipped = '운송장 등록';
+    if (item.workflow_status === 'shipped') choices.completed = '배송 완료';
   }
-  const action = item.workflow_status === 'paid' ? { status: 'preparing', label: tAdmin('상품 준비 시작') }
-    : item.workflow_status === 'shipped' ? { status: 'completed', label: tAdmin('배송 완료') } : null;
-  return action ? html`<form data-order-transition data-id="${item.id}">
-    <input type="hidden" name="status" value=${action.status} />
-    <button class="table-action" type="submit" aria-label="${item.order_number + ' ' + tAdmin(action.label)}">${tAdmin(action.label)}</button>
-  </form>` : '';
+  return adminListStatus(item.workflow_status, item.order_number, choices, '/api/admin/shop/orders/' + encodeURIComponent(item.id) + '/transition', {
+    method: 'POST', currentLabel: current.label, tone: current.tone,
+    links: { shipped: href + '#order-fulfillment' },
+    confirm: { completed: '배송을 완료할까요?', cancelled: '결제 전 주문을 취소할까요?' },
+  });
 }
 
 function orderListUrl(filters: Pick<ShopFilters, "status" | "group">) {
@@ -427,17 +431,16 @@ export function shopPage(
                   <td class="admin-number" data-label="판매가">${item.course_only?(item.course_access_type==='free'?tAdmin('무료'):tAdmin('미설정')):won(item.price)}</td>
                   ${showStock ? html`<td class="admin-number" data-label="재고">${item.catalog_type === 'physical' || !item.catalog_type ? `${item.stock_quantity-item.reserved_quantity} / ${item.stock_quantity}` : '—'}</td>` : ''}
                   <td data-label="상태">
-                    <span
-                      class="${`publish-state ${item.status === "active" ? "on" : item.status === "draft" ? "pending" : "off"}`}"
-                      >${item.course_only?(item.status==='active'?(item.course_access_type==='free'?tAdmin('무료 공개'):tAdmin('판매 설정 전')):item.status==='draft'?tAdmin('준비 중'):tAdmin('보관')):productStatusLabels[item.status]}</span
-                    >
+                    ${item.course_only
+                      ? adminListStatus(item.status === 'active' ? 'published' : item.status, item.name, {draft:'준비 중',published:'공개',archived:'보관'}, filters.canManageCourses ? '/api/admin/lms/courses/' + encodeURIComponent(item.id) + '/status' : '', {currentLabel:item.status==='active'?(item.course_access_type==='free'?'무료 공개':'판매 설정 전'):undefined,tone:item.status==='active'?'on':'off'})
+                      : adminListStatus(item.status, item.name, productStatusLabels, filters.canManageShop ? '/api/admin/shop/products/' + encodeURIComponent(item.id) + '/status' : '', {tone:item.status==='active'?'on':item.status==='draft'?'pending':'off',confirm:{archived:'상품을 보관하시겠습니까?'}})}
                   </td>
                   <td data-label="수정일">${formatDate(item.updated_at)}</td>
                   <td data-label="동작">
                     <div class="table-row-actions">
                       <a class="table-action" href=${productEditHref(item)} aria-label="${item.name + tAdmin(' 편집')}">편집</a>
                       ${item.course_only && filters.canManageCourses ? html`<button class="table-action danger" type="button" data-course-delete data-id=${item.id} data-title="${item.name}" data-lessons=${item.lesson_count ?? 0} aria-label="${item.name + tAdmin(' 삭제')}">삭제</button>` : ''}
-                      ${!item.course_only && filters.canManageShop && item.status !== 'archived' ? html`<button class="table-action" type="button" data-product-archive data-id=${item.id} data-title="${item.name}" aria-label="${item.name + tAdmin(' 보관')}">보관</button>` : ''}
+
                     </div>
                   </td>
                 </tr>`,
@@ -473,7 +476,6 @@ export function shopPage(
             const href = '/admin/shop/orders/' + encodeURIComponent(item.id);
             const items = JSON.parse(item.item_preview ?? '[]') as Pick<OrderItemRow, 'product_name' | 'quantity'>[];
             const remaining = item.item_count - items.length;
-            const status = orderListStatus(item);
             return html`<tr>
               ${filters.canFulfillOrders ? html`<td data-label="선택"><input class="admin-row-check" type="checkbox" value="${item.id}" data-admin-row-select aria-label="${item.order_number + tAdmin(' 선택')}" /></td>` : ''}
               <td data-label="주문 상품" class="admin-title-cell">
@@ -486,10 +488,7 @@ export function shopPage(
               </td>
               <td data-label="구매자">${item.user_email ?? tAdmin("탈퇴 회원")}</td>
               <td data-label="주문 상태">
-                <div class="order-list-state">
-                  <span class="publish-state ${status.tone}">${tAdmin(status.label)}</span>
-                  ${filters.canFulfillOrders ? orderListAction(item, href) : ''}
-                </div>
+                ${orderListState(item, href, Boolean(filters.canFulfillOrders))}
               </td>
               <td data-label="결제 금액" class="admin-number order-list-amount">${won(item.total_amount)}</td>
               <td data-label="주문일">${formatDate(item.created_at)}</td>
@@ -1238,7 +1237,7 @@ function orderDetailPage(
   );
 }
 
-function categoriesPage(items: CategoryRow[]) {
+function categoriesPage(items: CategoryRow[], canManage = false) {
   return adminLayout(
     tAdmin("상품 카테고리"),
     html`${adminListHeading(
@@ -1300,7 +1299,7 @@ function categoriesPage(items: CategoryRow[]) {
                         </td>
                         <td data-label="슬러그">${item.slug}</td>
                         <td data-label="상품" class="admin-number">${item.product_count ?? 0}</td>
-                        <td data-label="상태">${item.enabled ? tAdmin("사용") : tAdmin("숨김")}</td>
+                        <td data-label="상태">${adminListStatus(item.enabled ? '1' : '0', item.name, {'1':'사용','0':'숨김'}, canManage ? '/api/admin/shop/categories/'+encodeURIComponent(item.id)+'/status' : '', {tone:item.enabled?'on':'off'})}</td>
                         <td data-label="정렬" class="admin-number">${item.sort_order}</td>
                       </tr>`,
                   )}
@@ -1330,6 +1329,7 @@ function refundsPage(
     created_at: number;
   }>,
   filter = "",
+  canRefund = false,
 ) {
   return adminLayout(
     tAdmin("취소·환불"),
@@ -1351,10 +1351,9 @@ function refundsPage(
                   <tr>
                     <th class="admin-title-cell">주문번호</th>
                     <th>금액</th>
-                    <th>결제수단·상태</th>
+                    <th>결제수단</th><th>환불 상태</th>
                     <th>사유</th>
                     <th>요청일</th>
-                    <th>처리</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1369,32 +1368,13 @@ function refundsPage(
                           >
                         </td>
                         <td data-label="금액">${won(item.amount)}</td>
-                        <td data-label="결제수단·상태">${tAdmin(paymentProviderLabel(item.provider))}<small>${tAdmin(refundStatusLabels[item.status] ?? item.status)}</small></td>
+                        <td data-label="결제수단">${tAdmin(paymentProviderLabel(item.provider))}</td>
+                        <td data-label="환불 상태">${adminListStatus(item.status, item.order_number, {completed:"환불 완료",failed:"환불 실패"},
+                                                  canRefund && item.provider === "manual" && item.status === "requested" ? "/api/admin/shop/refunds/"+encodeURIComponent(item.id)+"/manual-status" : "",
+                                                  {method:"POST",field:"action",currentLabel:refundStatusLabels[item.status],confirm:{completed:"실제 계좌 반환을 완료했나요?",failed:"환불 실패로 처리할까요?"}})}</td>
                         <td data-label="사유">${item.reason}</td>
                         <td data-label="요청일">
                           ${formatDate(item.created_at)}
-                        </td>
-                        <td data-label="처리">
-                          ${item.provider === "manual" &&
-                          item.status === "requested"
-                            ? html`<form data-manual-refund data-id="${item.id}">
-                                <select name="action">
-                                  <option value="completed">환불 완료</option>
-                                  <option value="failed">
-                                    환불 실패
-                                  </option></select
-                                ><button
-                                  class="button ghost small"
-                                  type="submit"
-                                >
-                                  적용
-                                </button>
-                                <div
-                                  class="form-message"
-                                  data-form-message
-                                ></div>
-                              </form>`
-                            : "-"}
                         </td>
                       </tr>`,
                   )}
@@ -1819,7 +1799,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const { results } = await c.env.DB.prepare(
       `SELECT c.id,c.name,c.slug,c.description,c.enabled,c.sort_order,COUNT(a.product_id) product_count FROM product_categories c LEFT JOIN product_category_assignments a ON a.category_id=c.id GROUP BY c.id ORDER BY c.sort_order,c.name`,
     ).all<CategoryRow>();
-    return c.html(withAdminLocale(c.get('adminLocale'), () => categoriesPage(results)));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => categoriesPage(results, hasPermission(c.get('adminActor').role, 'shop.manage'))));
   });
   app.get("/admin/shop/refunds", async (c) => {
     const denied = await requireModulePage(c, "shop");
@@ -1838,7 +1818,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       provider: string;
       created_at: number;
     }>();
-    return c.html(withAdminLocale(c.get('adminLocale'), () => refundsPage(results, filter)));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => refundsPage(results, filter, hasPermission(c.get('adminActor').role, 'payments.refund'))));
   });
   app.get("/admin/shop/settings", async (c) => {
     const denied = await requireModulePage(c, "shop");
@@ -2000,6 +1980,17 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     if (!(await write.run()).meta.changes) {
       return c.json({ error: 'order_changed', message: '목록 순서가 변경되었습니다. 새로고침 후 다시 시도하세요.' }, 409);
     }
+    return c.json({ ok: true });
+  });
+  app.patch('/api/admin/shop/products/:id/status', async c => {
+    const denied = requireEnabledModule(c, 'shop');
+    if (denied) return denied;
+    const id = c.req.param('id');
+    const status = String((await readJson(c.req)).status);
+    if (!Object.hasOwn(productStatusLabels, status)) return c.json({ error: 'invalid_status' }, 400);
+    const result = await c.env.DB.prepare('UPDATE products SET status=?,updated_at=? WHERE id=?').bind(status,Date.now(),id).run();
+    if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
+    await auditFor(c, 'product.status', 'product', id, { status }).run();
     return c.json({ ok: true });
   });
   app.post('/api/admin/shop/products/:id/archive', async c => {
@@ -2171,6 +2162,17 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       c.req.param("id"),
       "image",
     );
+    return c.json({ ok: true });
+  });
+  app.patch('/api/admin/shop/categories/:id/status', async c => {
+    const denied = requireEnabledModule(c, 'shop');
+    if (denied) return denied;
+    const id = c.req.param('id');
+    const status = String((await readJson(c.req)).status);
+    if (!['0', '1'].includes(status)) return c.json({ error: 'invalid_status' }, 400);
+    const result = await c.env.DB.prepare('UPDATE product_categories SET enabled=?,updated_at=? WHERE id=?').bind(Number(status),Date.now(),id).run();
+    if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
+    await auditFor(c, 'product_category.status', 'product_category', id, { enabled: status === '1' }).run();
     return c.json({ ok: true });
   });
   app.post("/api/admin/shop/categories", async (c) => {

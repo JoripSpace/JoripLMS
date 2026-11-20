@@ -77,15 +77,15 @@ export async function submitForm(db:D1Database,form:FormRow,input:Record<string,
   }
 }
 
-export async function changeSubmissionStatus(db:D1Database,id:string,status:SubmissionStatus,note:string,actor:string){
-  if(!submissionStatuses.includes(status)||note.length>5000)return {status:400,body:{error:'invalid_input'}};
+export async function changeSubmissionStatus(db:D1Database,id:string,status:SubmissionStatus,note:string|null,actor:string){
+  if(!submissionStatuses.includes(status)||(note?.length??0)>5000)return {status:400,body:{error:'invalid_input'}};
   const existing=await db.prepare('SELECT status,form_id FROM form_submissions WHERE id=?').bind(id).first<{status:string;form_id:string}>();
   if(!existing)return {status:404,body:{error:'not_found'}};
   // Cancelled applications must be submitted again so a reclaimed seat cannot overbook an event.
   if(existing.status==='cancelled'&&status!=='cancelled')return {status:409,body:{error:'resubmission_required',message:'취소한 신청은 새로 접수해야 합니다.'}};
   const now=Date.now();
   const results=await db.batch([
-    db.prepare('UPDATE form_submissions SET status=?,internal_note=?,updated_at=? WHERE id=? AND status=?').bind(status,note,now,id,existing.status),
+    db.prepare('UPDATE form_submissions SET status=?,internal_note=COALESCE(?,internal_note),updated_at=? WHERE id=? AND status=?').bind(status,note,now,id,existing.status),
     db.prepare(`INSERT INTO form_submission_history(id,submission_id,previous_status,next_status,actor_id,created_at) SELECT ?,?,?,?,?,? WHERE changes()>0`).bind(randomHex(16),id,existing.status,status,actor,now),
   ]);
   return results[0].meta.changes?{status:200,body:{ok:true}}:{status:409,body:{error:'status_changed'}};
