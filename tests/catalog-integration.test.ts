@@ -50,7 +50,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
 
     const all=await get('/admin/shop');assert.equal(all.status,200);const allHtml=await all.text();
     assert.match(allHtml,/class="admin-search-controls"[\s\S]*?type="submit">검색<\/button>/);
-    assert.match(allHtml,/aria-label="가격 범위"[\s\S]*?type="submit">가격 적용<\/button>/);
+    assert.doesNotMatch(allHtml, /가격 범위|가격 적용|name="(?:min|max)"/);
     assert.doesNotMatch(allHtml,/catalog-more-filters|추가 필터/);
     assert.ok(allHtml.includes('VOD 검증'));assert.ok(allHtml.includes('배송 검증'));assert.ok(allHtml.includes('무료 강의'));
     assert.ok(allHtml.includes('<span class="admin-count">'+(baseline+3)+'</span>'));
@@ -68,6 +68,14 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const inventoryHistory = await (await get('/admin/shop/inventory?view=history')).text();
     assert.match(inventoryHistory, /교재 입고/);
     assert.doesNotMatch(inventoryHistory, /data-inventory-adjust/);
+    for (const type of ['', 'physical', 'digital', 'service']) {
+      const list = await (await get('/admin/shop' + (type ? '?type=' + type : ''))).text();
+      const legacyQuery = new URLSearchParams({ min: '9999999', max: '0' });
+      if (type) legacyQuery.set('type', type);
+      const legacyList = await (await get('/admin/shop?' + legacyQuery)).text();
+      assert.doesNotMatch(legacyList, /가격 범위|가격 적용|name="(?:min|max)"|catalog-applied/);
+      assert.equal(legacyList.match(/<span class="admin-count">\d+<\/span>/)?.[0], list.match(/<span class="admin-count">\d+<\/span>/)?.[0]);
+    }
     const vod=await (await get('/admin/shop?type=vod')).text();assert.ok(vod.includes('VOD 검증'));assert.ok(vod.includes('무료 강의'));assert.ok(!vod.includes('배송 검증'));
     const search=await (await get('/admin/shop?type=vod&q=무료')).text();assert.ok(search.includes('무료 강의'));assert.ok(!search.includes('VOD 검증'));
     assert.match(vod, /data-admin-order-toggle/);
@@ -193,7 +201,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.equal(sqlite.prepare('SELECT duration_days FROM product_digital_details WHERE product_id=?').get(id)?.duration_days,30);
     const savedList=await (await get('/admin/shop?product='+id+'&created=1')).text();
     assert.match(savedList,/data-product-created/);assert.match(savedList,/카탈로그 PDF 검증/);assert.doesNotMatch(savedList,/배송 검증/);
-    const filtered=await (await get('/admin/shop?type=digital&sale=active&category='+category+'&q=DL-TEST-929&min=14000&max=16000&sort=price_asc')).text();
+    const filtered=await (await get('/admin/shop?type=digital&sale=active&category='+category+'&q=DL-TEST-929&sort=price_asc')).text();
     assert.match(filtered,/카탈로그 PDF 검증/);assert.doesNotMatch(filtered,/배송 검증|data-admin-order-toggle/);
     sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","users","lms"]' WHERE setting_key='enabled_modules'`);
     assert.equal((await get('/admin/lms')).status,200);

@@ -292,15 +292,6 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
       <div class="catalog-filter-row">
         ${adminSearchControls(adminSearchField('catalog-search',queries.q??'',tAdmin('상품명, SKU 또는 주소'),tAdmin('상품 검색')))}
         ${choices.slice(filters.catalogType ? 1 : 0,4).map(([key,label,items])=>select(key,label,items))}
-      </div>
-      <div class="catalog-filter-row">
-        <div class="catalog-price-range" role="group" aria-label="가격 범위">
-          <span>가격 (원)</span>
-          <input name="min" type="number" min="0" max="1000000000" aria-label="최소 가격" placeholder="최소" value="${queries.min??''}"/>
-          <span class="catalog-range-separator" aria-hidden="true">–</span>
-          <input name="max" type="number" min="0" max="1000000000" aria-label="최대 가격" placeholder="최대" value="${queries.max??''}"/>
-          <button class="button ghost small" type="submit">가격 적용</button>
-        </div>
         ${!filters.catalogType || filters.catalogType === 'physical' ? select(...choices[4]) : ''}
         ${reorder?html`<div class="admin-list-tools">${reorder}</div>`:''}
       </div>
@@ -309,7 +300,7 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
       ${selected.map(([key,value])=>{
         const next=new URLSearchParams(queries);
         next.delete(key);
-        const name=key==='product'?'방금 등록한 상품':key==='min'?won(Number(value))+' 이상':key==='max'?won(Number(value))+' 이하':choices.find(option=>option[0]===key)?.[2].find(option=>option[0]===value)?.[1]??value;
+        const name=key==='product'?'방금 등록한 상품':choices.find(option=>option[0]===key)?.[2].find(option=>option[0]===value)?.[1]??value;
         return html`<a href="${'/admin/shop'+(next.size?'?'+next:'')}" aria-label="${name} 필터 지우기">${name} <span aria-hidden="true">×</span></a>`;
       })}
       <a class="catalog-clear" href="${resetHref}">초기화</a>
@@ -1567,9 +1558,6 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const product=c.req.query('product')??'';
     const sort=c.req.query('sort')??'';
     const stock=c.req.query('stock')??'';
-    const amount=(key: string) => /^\d{1,10}$/.test(c.req.query(key)??'') ? integerValue(c.req.query(key),0,1_000_000_000) : null;
-    const min = catalogType === 'vod' ? null : amount('min');
-    const max = catalogType === 'vod' ? null : amount('max');
     const catalogQuery:Record<string,string>={};
     const add=(key:string,value:string,clause:string,parameters=[value])=>{
       catalogQuery[key]=value;
@@ -1583,8 +1571,6 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     if(Object.hasOwn(productStatusLabels,sale))add('sale',sale,'catalog.course_only=0 AND catalog.status=?');
     if(/^[a-f0-9]{32}$/.test(category))add('category',category,`catalog.course_only=0 AND EXISTS(SELECT 1 FROM product_category_assignments a WHERE a.product_id=catalog.id AND a.category_id=?)`);
     if(/^[a-f0-9]{32}$/.test(product))add('product',product,'catalog.course_only=0 AND catalog.id=?');
-    if(min!==null)add('min',String(min),'catalog.course_only=0 AND catalog.price>=CAST(? AS INTEGER)');
-    if(max!==null)add('max',String(max),'catalog.course_only=0 AND catalog.price<=CAST(? AS INTEGER)');
     if(stock==='out'||stock==='low')add('stock',stock,`catalog.catalog_type='physical' AND catalog.stock_quantity-catalog.reserved_quantity ${stock==='out'?'<=0':'>0 AND catalog.stock_quantity-catalog.reserved_quantity <= COALESCE((SELECT p.low_stock_threshold FROM products p WHERE p.id=catalog.id),0)'}`,[]);
     const sortOptions = {updated:'catalog.updated_at DESC',price_asc:'catalog.price ASC',price_desc:'catalog.price DESC'};
     const sortKey=Object.hasOwn(sortOptions,sort)?sort as keyof typeof sortOptions:null;
