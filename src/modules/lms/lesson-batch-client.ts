@@ -17,6 +17,39 @@ document.addEventListener('change', event => {
   (multiple ? selected : selected.slice(0, 1)).forEach(control => { control.checked = true; });
 });
 
+all('[data-quiz-form]').forEach(form => form.addEventListener('submit', () => {
+  all('[data-rich-editor]', form).forEach(editor => editor._richSync?.());
+}));
+
+document.addEventListener('click', event => {
+  const add = event.target.closest?.('[data-quiz-add-option]');
+  if (!add || add.disabled) return;
+  const question = add.closest('[data-question-index]');
+  const list = one('[data-quiz-options]', question);
+  const index = list.children.length;
+  const max = Number(add.dataset.quizAddOption);
+  if (index >= max) return;
+  const row = list.firstElementChild.cloneNode(true);
+  const letter = 'ABCDEF'[index];
+  one('.lms-option-letter', row).textContent = letter;
+  const text = one('input[type=text]', row);
+  const correct = one('[data-quiz-correct]', row);
+  const group = 'question_' + question.dataset.questionIndex + '_correct';
+  text.name = 'question_' + question.dataset.questionIndex + '_option_' + index;
+  text.value = '';
+  for (const attr of ['placeholder', 'aria-label']) {
+    text.setAttribute(attr, text.getAttribute(attr).replace(/\d+$/, String(index + 1)));
+  }
+  correct.dataset.quizCorrect = String(index);
+  correct.name = correct.type === 'checkbox' ? group + '_' + index : group;
+  correct.value = correct.type === 'checkbox' ? 'yes' : String(index);
+  correct.checked = false;
+  correct.setAttribute('aria-label', correct.getAttribute('aria-label').replace(/^[A-F]/, letter));
+  list.append(row);
+  add.disabled = list.children.length >= max;
+  text.focus();
+});
+
 all('[data-lesson-batch]').forEach(panel => {
   const list = one('[data-lesson-list]', panel);
   const template = one('[data-lesson-template]', panel);
@@ -63,9 +96,11 @@ all('[data-lesson-batch]').forEach(panel => {
         }
       });
       all('[aria-label]', question).forEach(element => element.setAttribute('aria-label', element.getAttribute('aria-label').replace('100', String(index + 1))));
+      const newQuestion = question.firstElementChild;
       questionList.append(question);
+      all('[data-rich-editor]', newQuestion).forEach(initRichEditor);
       addQuestion.disabled = questionList.children.length >= 15;
-      one('[name=question_' + index + '_prompt]', quiz).focus();
+      one('[contenteditable=true]', newQuestion)?.focus();
     });
     form.dataset.newLesson = key;
     const maxOrder = Math.max(0, ...lessonForms().map(lesson => Number(one('[name=sort_order]', lesson).value) || 0));

@@ -1,13 +1,15 @@
 import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
 import { Hono } from 'hono';
+import { raw } from 'hono/html';
+import { richTextLength, sanitizeRichText } from '../posts/rich-text.ts';
 
 import { bodyLimit } from 'hono/body-limit';
 import { auditFor } from '../../admin/audit.ts';
 import { requireEnabledModule, requireModulePage } from '../../admin/access.ts';
-import { adminLayout, formatDate } from '../../admin/ui.ts';
+import { adminLayout, formatDate, richDocumentEditor } from '../../admin/ui.ts';
 import { isSameOrigin, randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
-import { normalizeAssessmentQuestions, safeReview, type AssessmentQuestionInput, type AssessmentReview } from './assessment.ts';
+import { MAX_ASSESSMENT_OPTIONS, normalizeAssessmentQuestions, safeReview, type AssessmentQuestionInput, type AssessmentReview } from './assessment.ts';
 
 type AssessmentRow={id:string;lesson_id:string;title:string;status:'draft'|'published';pass_percent:number;max_attempts:number|null;required_to_pass:number;created_at:number;updated_at:number};
 type QuestionRow={id:string;prompt:string;type:'single'|'multiple';explanation:string;options:Array<{text:string;is_correct:number}>};
@@ -20,7 +22,7 @@ function assessmentPage(course:{id:string;title:string},lesson:{id:string;title:
     <div class="admin-page-heading"><div><h2>차시 퀴즈</h2><p class="muted">${lesson.title}의 확인 문제와 응시 결과를 관리합니다.</p></div><a class="button ghost small" href=${`/admin/lms/courses/${course.id}?tab=lessons`}>차시로 돌아가기</a></div>
     ${error?html`<p class="form-alert error" role="alert">${error}</p>`:''}
     <section class="panel editor-panel lms-assessment-editor">
-      <form method="post" action="${`/admin/lms/courses/${course.id}/lessons/${lesson.id}/assessment`}" class="lms-assessment-form">
+      <form method="post" action="${`/admin/lms/courses/${course.id}/lessons/${lesson.id}/assessment`}" class="lms-assessment-form" data-quiz-form>
         <input type="hidden" name="question_count" value="${String(questionCount)}"/>
         <div class="field-grid lms-assessment-settings">
           <div class="field"><label for="assessment-title">퀴즈 제목</label><input id="assessment-title" name="title" maxlength="120" value="${submitted?.title??assessment?.title??`${lesson.title} 확인 퀴즈`}" required/></div>
@@ -48,17 +50,24 @@ function questionEditor(question:QuestionRow|undefined,index:number,prefix='ques
   const multiple=question?.type==='multiple';
   return html`<fieldset class="lms-question" data-question-index="${String(index)}"><legend>${question?`문제 ${index+1}`:tAdmin('새 문제')}</legend>
     <input type="hidden" name="${`question_${index}_id`}" value="${question?.id??''}"/>
-    <div class="field"><label for="${`${prefix}-${index}-prompt`}">문제</label><textarea id="${`${prefix}-${index}-prompt`}" name="${`question_${index}_prompt`}" maxlength="1000" rows="3"${question?' required':''}>${question?.prompt??''}</textarea></div>
-    <div class="field-grid lms-question-settings"><div class="field"><label for="${`${prefix}-${index}-type`}">정답 방식</label><select id="${`${prefix}-${index}-type`}" name="${`question_${index}_type`}" data-quiz-answer-mode><option value="single"${question?.type!=='multiple'?' selected':''}>하나 선택</option><option value="multiple"${question?.type==='multiple'?' selected':''}>여러 개 선택</option></select></div><div class="field"><label for="${`${prefix}-${index}-explanation`}">정답 해설</label><textarea id="${`${prefix}-${index}-explanation`}" name="${`question_${index}_explanation`}" maxlength="3000" rows="2" placeholder="제출 후 학습자에게 표시합니다.">${question?.explanation??''}</textarea></div></div>
-    <div class="lms-option-list"><span class="lms-option-heading">선택지 <small>선택지 2~4개를 입력하고 정답을 표시하세요.</small></span>${Array.from({length:4},(_,optionIndex)=> {
-      const letter='ABCD'[optionIndex];
+    <div class="field"><label for="${prefix}-${index}-prompt">문제</label>${richDocumentEditor(question?.prompt,`question_${index}_prompt`,`${prefix}-${index}-prompt`,'문제')}</div>
+    <div class="field"><label for="${prefix}-${index}-type">정답 방식</label><select id="${prefix}-${index}-type" name="question_${index}_type" data-quiz-answer-mode>
+      <option value="single"${!multiple?' selected':''}>하나 선택</option><option value="multiple"${multiple?' selected':''}>여러 개 선택</option></select></div>
+    <div class="field"><label for="${prefix}-${index}-explanation">정답 해설</label>${richDocumentEditor(question?.explanation,`question_${index}_explanation`,`${prefix}-${index}-explanation`,'정답 해설')}<small>제출 후 학습자에게 표시합니다.</small></div>
+    <div class="lms-option-list">
+      <div class="lms-option-toolbar">
+        <span class="lms-option-heading">선택지 <small>선택지 2~6개를 입력하고 정답을 표시하세요.</small></span>
+        <button class="button ghost" type="button" data-quiz-add-option="${MAX_ASSESSMENT_OPTIONS}"${options.length>=MAX_ASSESSMENT_OPTIONS?' disabled':''}>선택지 추가</button>
+      </div>
+      <div class="lms-option-list" data-quiz-options>${Array.from({length:Math.max(2,options.length)},(_,optionIndex)=> {
+      const letter='ABCDEF'[optionIndex];
       const answerName=`question_${index}_correct${multiple ? '_'+optionIndex : ''}`;
       return html`<div class="lms-option">
         <span class="lms-option-letter" aria-hidden="true">${letter}</span>
         <div class="field lms-option-text"><input type="text" name="${`question_${index}_option_${optionIndex}`}" maxlength="500" aria-label="${`문제 ${index+1} 선택지 ${optionIndex+1}`}" placeholder="${`선택지 ${optionIndex+1}`}" value="${options[optionIndex]?.text??''}"/></div>
         <label class="lms-option-correct"><input type="${multiple?'checkbox':'radio'}" name="${answerName}" value="${multiple?'yes':String(optionIndex)}" data-quiz-correct="${optionIndex}" aria-label="${letter+' '+tAdmin('정답')}"${options[optionIndex]?.is_correct?' checked':''}/><span>정답</span></label>
       </div>`;
-    })}</div>
+    })}</div></div>
   </fieldset>`;
 }
 
@@ -89,11 +98,13 @@ function parseFormQuestions(data:Record<string,unknown>){
   const raw:AssessmentQuestionInput[]=[];
   for(let index=0;index<count;index++){
     const prompt=String(data[`question_${index}_prompt`]??'').trim();
-    const optionTexts=Array.from({length:4},(_,optionIndex)=>String(data[`question_${index}_option_${optionIndex}`]??'').trim());
-    const correct=Array.from({length:4},(_,optionIndex)=>optionIsCorrect(data,index,optionIndex));
+    const explanation=String(data[`question_${index}_explanation`]??'');
+    if(prompt.length>30_000||explanation.length>30_000)return null;
+    const optionTexts=Array.from({length:MAX_ASSESSMENT_OPTIONS},(_,optionIndex)=>String(data[`question_${index}_option_${optionIndex}`]??'').trim());
+    const correct=Array.from({length:MAX_ASSESSMENT_OPTIONS},(_,optionIndex)=>optionIsCorrect(data,index,optionIndex));
     if(optionTexts.some((text,optionIndex)=>!text&&correct[optionIndex]))return null;
-    if(!prompt){if(optionTexts.some(Boolean)||correct.some(Boolean))return null;continue;}
-    raw.push({prompt,type:String(data[`question_${index}_type`]??'single') as 'single'|'multiple',explanation:String(data[`question_${index}_explanation`]??''),options:optionTexts.map((text,optionIndex)=>({text,isCorrect:correct[optionIndex]}))});
+    if(!richTextLength(sanitizeRichText(prompt))){if(optionTexts.some(Boolean)||correct.some(Boolean)||richTextLength(sanitizeRichText(explanation)))return null;continue;}
+    raw.push({prompt,type:String(data[`question_${index}_type`]??'single') as 'single'|'multiple',explanation,options:optionTexts.map((text,optionIndex)=>({text,isCorrect:correct[optionIndex]}))});
   }
   return normalizeAssessmentQuestions(raw);
 }
@@ -136,16 +147,17 @@ function submittedQuestions(data:Record<string,unknown>):QuestionRow[]{
   const count=Math.max(0,Math.min(15,Number(data.question_count)||0));
   const result:QuestionRow[]=[];
   for(let index=0;index<count;index++){
-    const options=Array.from({length:4},(_,optionIndex)=>({text:String(data[`question_${index}_option_${optionIndex}`]??''),is_correct:optionIsCorrect(data,index,optionIndex)?1:0}));
+    const options=Array.from({length:MAX_ASSESSMENT_OPTIONS},(_,optionIndex)=>({text:String(data[`question_${index}_option_${optionIndex}`]??''),is_correct:optionIsCorrect(data,index,optionIndex)?1:0}));
     const prompt=String(data[`question_${index}_prompt`]??'');
-    if(!prompt.trim()&&!options.some(option=>option.text.trim()||option.is_correct))continue;
-    result.push({id:String(data[`question_${index}_id`]??''),prompt,type:String(data[`question_${index}_type`]??'single')==='multiple'?'multiple':'single',explanation:String(data[`question_${index}_explanation`]??''),options});
+    const explanation=String(data[`question_${index}_explanation`]??'');
+    if(!richTextLength(sanitizeRichText(prompt))&&!richTextLength(sanitizeRichText(explanation))&&!options.some(option=>option.text.trim()||option.is_correct))continue;
+    result.push({id:String(data[`question_${index}_id`]??''),prompt,type:String(data[`question_${index}_type`]??'single')==='multiple'?'multiple':'single',explanation,options});
   }
   return result;
 }
 
 export function registerLmsAssessmentAdminPages(app:Hono<AppEnv>){
-  app.use('/admin/lms/courses/:courseId/lessons/:lessonId/assessment',bodyLimit({maxSize:131072}));
+  app.use('/admin/lms/courses/:courseId/lessons/:lessonId/assessment',bodyLimit({maxSize:1_700_000}));
   app.get('/admin/lms/courses/:courseId/lessons/:lessonId/assessment',async c=>{
     const denied=await requireModulePage(c,'lms');if(denied)return denied;
     const [course,lesson]=await Promise.all([
@@ -192,6 +204,6 @@ export function registerLmsAssessmentAdminPages(app:Hono<AppEnv>){
     const row=await c.env.DB.prepare(`SELECT at.id,at.score,at.passed,at.created_at,at.review_json,u.name,u.email,a.id assessment_id,a.title,c.id course_id,c.title course_title,l.id lesson_id,l.title lesson_title FROM lesson_assessment_attempts at JOIN users u ON u.id=at.user_id JOIN lesson_assessments a ON a.id=at.assessment_id JOIN lessons l ON l.id=a.lesson_id JOIN courses c ON c.id=l.course_id WHERE at.id=? AND a.id=?`).bind(c.req.param('attemptId'),c.req.param('assessmentId')).first<{id:string;score:number;passed:number;created_at:number;review_json:string;name:string;email:string;assessment_id:string;title:string;course_id:string;course_title:string;lesson_id:string;lesson_title:string}>();
     if(!row)return c.notFound();
     const review=safeReview(row.review_json);
-    return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('퀴즈 답안'),html`<div class="admin-breadcrumb"><a href=${`/admin/lms/courses/${row.course_id}/lessons/${row.lesson_id}/assessment`}>${row.course_title} · ${row.lesson_title} 퀴즈</a><span>/</span><span>응시 답안</span></div><div class="admin-page-heading"><div><h2>응시 답안</h2><p class="muted">${row.name} · ${row.email} · ${formatDate(row.created_at)}</p></div><a class="button ghost small" href=${`/admin/lms/courses/${row.course_id}/lessons/${row.lesson_id}/assessment`}>퀴즈로 돌아가기</a></div><section class="panel lms-attempt-summary"><strong>${row.score}%</strong><span class=${`publish-state ${row.passed?'on':'off'}`}>${row.passed?tAdmin('통과'):tAdmin('미통과')}</span><small>${row.title}</small></section><section class="lms-review-list">${review.map((question,index)=>html`<article class="panel lms-review-question"><div class="panel-heading"><h3>${index+1}. ${question.prompt}</h3><span class=${`publish-state ${question.correct?'on':'off'}`}>${question.correct?tAdmin('정답'):tAdmin('오답')}</span></div><ul>${question.options.map(option=>html`<li class=${option.isCorrect?'is-correct':''}>${option.text}${question.selectedOptionIds.includes(option.id)?html` <strong>회원 선택</strong>`:''}${option.isCorrect?html` <strong>정답</strong>`:''}</li>`)}</ul>${question.explanation?html`<p class="lms-review-explanation">${question.explanation}</p>`:''}</article>`)}</section>`,'/admin/lms')));
+    return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin('퀴즈 답안'),html`<div class="admin-breadcrumb"><a href=${`/admin/lms/courses/${row.course_id}/lessons/${row.lesson_id}/assessment`}>${row.course_title} · ${row.lesson_title} 퀴즈</a><span>/</span><span>응시 답안</span></div><div class="admin-page-heading"><div><h2>응시 답안</h2><p class="muted">${row.name} · ${row.email} · ${formatDate(row.created_at)}</p></div><a class="button ghost small" href=${`/admin/lms/courses/${row.course_id}/lessons/${row.lesson_id}/assessment`}>퀴즈로 돌아가기</a></div><section class="panel lms-attempt-summary"><strong>${row.score}%</strong><span class=${`publish-state ${row.passed?'on':'off'}`}>${row.passed?tAdmin('통과'):tAdmin('미통과')}</span><small>${row.title}</small></section><section class="lms-review-list">${review.map((question,index)=>html`<article class="panel lms-review-question"><div class="panel-heading"><h3>${index+1}. ${tAdmin('문제')}</h3><div class="lms-quiz-rich">${raw(question.promptHtml ?? sanitizeRichText(question.prompt))}</div><span class=${`publish-state ${question.correct?'on':'off'}`}>${question.correct?tAdmin('정답'):tAdmin('오답')}</span></div><ul>${question.options.map(option=>html`<li class=${option.isCorrect?'is-correct':''}>${option.text}${question.selectedOptionIds.includes(option.id)?html` <strong>회원 선택</strong>`:''}${option.isCorrect?html` <strong>정답</strong>`:''}</li>`)}</ul>${question.explanation?html`<div class="lms-review-explanation lms-quiz-rich">${raw(question.explanationHtml ?? sanitizeRichText(question.explanation))}</div>`:''}</article>`)}</section>`,'/admin/lms')));
   });
 }

@@ -1,12 +1,24 @@
+import { richTextLength, richTextPlainText, sanitizeRichText } from '../posts/rich-text.ts';
 import { enrollmentAccessSql } from './grants.ts';
 import { canLearn, type EnrollmentPeriod } from './access.ts';
 import { randomHex } from '../../security.ts';
 import { refreshEnrollmentCompletion } from './service.ts';
 
+export const MAX_ASSESSMENT_OPTIONS = 6;
+
 export type AssessmentOption = { id:string; text:string; isCorrect:boolean };
 export type AssessmentQuestion = { id:string; prompt:string; type:'single'|'multiple'; explanation:string; options:AssessmentOption[] };
 export type AssessmentQuestionInput = { prompt:string; type:'single'|'multiple'; explanation:string; options:Array<{text:string;isCorrect:boolean}> };
-export type AssessmentReview = { questionId:string; prompt:string; type:'single'|'multiple'; selectedOptionIds:string[]; correctOptionIds:string[]; explanation:string; correct:boolean; options:Array<{id:string;text:string;isCorrect:boolean}> };
+export type AssessmentReview = { questionId:string; prompt:string; type:'single'|'multiple'; selectedOptionIds:string[]; correctOptionIds:string[]; explanation:string; promptHtml?:string; explanationHtml?:string; correct:boolean; options:Array<{id:string;text:string;isCorrect:boolean}> };
+
+function quizText(value: string) {
+  return sanitizeRichText(value).replace(/<img\b[^>]*>/gi,'');
+}
+
+function quizReviewText(prompt: string, explanation: string) {
+  const promptHtml=quizText(prompt),explanationHtml=quizText(explanation);
+  return {prompt:richTextPlainText(promptHtml),promptHtml,explanation:richTextPlainText(explanationHtml),explanationHtml};
+}
 
 export function normalizeAssessmentQuestions(value:unknown):AssessmentQuestionInput[]|null {
   if(!Array.isArray(value)||value.length>15)return null;
@@ -14,10 +26,12 @@ export function normalizeAssessmentQuestions(value:unknown):AssessmentQuestionIn
   for(const item of value){
     if(!item||typeof item!=='object'||Array.isArray(item))return null;
     const row=item as Record<string,unknown>;
-    const prompt=typeof row.prompt==='string'?row.prompt.trim():'';
+    if((typeof row.prompt==='string'&&row.prompt.length>30_000)||(typeof row.explanation==='string'&&row.explanation.length>30_000))return null;
+    const prompt=quizText(typeof row.prompt==='string'?row.prompt:'');
     const type=row.type;
-    const explanation=typeof row.explanation==='string'?row.explanation.trim():'';
-    if(prompt.length<2||prompt.length>1000||(type!=='single'&&type!=='multiple')||explanation.length>3000)return null;
+    const explanation=quizText(typeof row.explanation==='string'?row.explanation:'');
+    const promptLength=richTextLength(prompt);
+    if(promptLength<2||promptLength>1000||(type!=='single'&&type!=='multiple')||richTextLength(explanation)>3000)return null;
     if(!Array.isArray(row.options))return null;
     const options:Array<{text:string;isCorrect:boolean}>=[];
     for(const raw of row.options){
@@ -29,7 +43,7 @@ export function normalizeAssessmentQuestions(value:unknown):AssessmentQuestionIn
       options.push({text,isCorrect:option.isCorrect});
     }
     const correctCount=options.filter(option=>option.isCorrect).length;
-    if(options.length<2||options.length>6||correctCount<1||(type==='single'&&correctCount!==1))return null;
+    if(options.length<2||options.length>MAX_ASSESSMENT_OPTIONS||correctCount<1||(type==='single'&&correctCount!==1))return null;
     questions.push({prompt,type,explanation,options});
   }
   return questions;
@@ -54,7 +68,7 @@ export function gradeAssessment(questions:AssessmentQuestion[],answers:unknown,p
     const correct=expected.length===actual.length&&expected.every((id,index)=>id===actual[index]);
     if(correct)correctCount++;
     normalizedAnswers[question.id]=selectedIds;
-    review.push({questionId:question.id,prompt:question.prompt,type:question.type,selectedOptionIds:selectedIds,correctOptionIds:expected,explanation:question.explanation,correct,options:question.options.map(option=>({id:option.id,text:option.text,isCorrect:option.isCorrect}))});
+    review.push({questionId:question.id,...quizReviewText(question.prompt,question.explanation),type:question.type,selectedOptionIds:selectedIds,correctOptionIds:expected,correct,options:question.options.map(option=>({id:option.id,text:option.text,isCorrect:option.isCorrect}))});
   }
   const score=Math.round(correctCount*100/questions.length);
   return {score,passed:score>=passPercent,answers:normalizedAnswers,review};
@@ -73,7 +87,7 @@ export async function studentAssessment(db:D1Database,lessonId:string,enrollment
     id:assessment.id,title:assessment.title,passPercent:assessment.pass_percent,maxAttempts:assessment.max_attempts,
     attemptsUsed:attemptRows.length,canSubmit:assessment.max_attempts===null||attemptRows.length<assessment.max_attempts,
     latestAttempt:attemptRows[0]?{id:attemptRows[0].id,score:attemptRows[0].score,passed:!!attemptRows[0].passed,createdAt:attemptRows[0].created_at,review:safeReview(attemptRows[0].review_json)}:null,
-    questions:questions.results.map(question=>({id:question.id,prompt:question.prompt,type:question.type,options:options.results.filter(option=>option.question_id===question.id).map(option=>({id:option.id,text:option.text}))})),
+    questions:questions.results.map(question=>({id:question.id,prompt:richTextPlainText(question.prompt),promptHtml:quizText(question.prompt),type:question.type,options:options.results.filter(option=>option.question_id===question.id).map(option=>({id:option.id,text:option.text}))})),
   };
 }
 
@@ -96,5 +110,12 @@ export async function submitAssessmentAttempt(db:D1Database,userId:string,assess
 }
 
 export function safeReview(value:string){
-  try{const parsed=JSON.parse(value);return Array.isArray(parsed)?parsed as AssessmentReview[]:[];}catch{return [];}
+  try {
+    const parsed=JSON.parse(value);
+    if(!Array.isArray(parsed)) return [];
+    return (parsed as AssessmentReview[]).map(question => ({
+      ...question,
+      ...quizReviewText(question.promptHtml ?? question.prompt, question.explanationHtml ?? question.explanation),
+    }));
+  } catch { return []; }
 }

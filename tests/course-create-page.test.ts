@@ -128,7 +128,7 @@ test('새 차시의 퀴즈 설정은 차시 상태와 구분해 전송한다', (
   const quiz = { dataset: {} as { edited?: string } };
   const fields = [
     ['title', '차시 제목'], ['quiz_title', ''], ['quiz_status', 'published'], ['quiz_pass_percent', '80'],
-    ['question_0_prompt', '확인 문제'], ['question_0_option_0', '정답'],
+    ['question_0_prompt', '<p><br></p>'], ['question_0_option_0', '정답'],
   ];
   const context = {
     all: (selector: string) => selector === '[data-question-index]' ? [{}] : [],
@@ -137,13 +137,13 @@ test('새 차시의 퀴즈 설정은 차시 상태와 구분해 전송한다', (
   };
   const readLesson = vm.runInNewContext(ADMIN_CLIENT_JS.slice(start, end) + 'lessonFormData', context) as (form: object) => Record<string, unknown>;
   assert.equal(readLesson({}).quiz, undefined);
-  quiz.dataset.edited = '1';
+  fields.find(([name]) => name === 'question_0_prompt')![1] = '<p><strong>확인 문제</strong></p>';
   const data = readLesson({});
   assert.equal(data.status, 'draft');
   assert.equal(data.quiz_status, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(data.quiz)), {
     title: '차시 제목', status: 'published', pass_percent: '80', question_count: 1,
-    question_0_prompt: '확인 문제', question_0_option_0: '정답',
+    question_0_prompt: '<p><strong>확인 문제</strong></p>', question_0_option_0: '정답',
   });
 });
 

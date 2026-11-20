@@ -103,8 +103,8 @@ export type CmsLessonSummary = {id:string;title:string;sort_order:number;is_requ
 export type CmsCourseDetail = CmsCourse & {descriptionHtml?:string;lessons:CmsLessonSummary[]};
 export type CmsLearningAssessment = {
   id:string;title:string;passPercent:number;maxAttempts:number|null;attemptsUsed:number;canSubmit:boolean;
-  latestAttempt:{id:string;score:number;passed:boolean;createdAt:number;review:Array<{questionId:string;prompt:string;type:'single'|'multiple';selectedOptionIds:string[];correctOptionIds:string[];explanation:string;correct:boolean;options:Array<{id:string;text:string;isCorrect:boolean}>}>}|null;
-  questions:Array<{id:string;prompt:string;type:'single'|'multiple';options:Array<{id:string;text:string}>}>;
+  latestAttempt:{id:string;score:number;passed:boolean;createdAt:number;review:Array<{questionId:string;prompt:string;promptHtml?:string;type:'single'|'multiple';selectedOptionIds:string[];correctOptionIds:string[];explanation:string;explanationHtml?:string;correct:boolean;options:Array<{id:string;text:string;isCorrect:boolean}>}>}|null;
+  questions:Array<{id:string;prompt:string;promptHtml?:string;type:'single'|'multiple';options:Array<{id:string;text:string}>}>;
 };
 export type CmsLearningLesson = {
   id:string;courseId:string;title:string;courseSlug:string;courseTitle:string;bodyHtml:string;videoUrl:string;

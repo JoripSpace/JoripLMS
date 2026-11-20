@@ -1634,8 +1634,11 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lms-question-list>h3 span{color:var(--admin-muted);font-size:13px;font-weight:500}
 .admin-body .lms-question{display:grid;gap:18px;min-width:0;margin:0;padding:20px;border:1px solid var(--admin-line);border-radius:9px;background:#fff}
 .admin-body .lms-question>legend{padding:0 8px;color:var(--admin-ink);font-size:14px;font-weight:700}
-.admin-body .lms-question-settings{column-gap:20px;row-gap:18px}
+.admin-body .lms-question .rich-editor-surface,.admin-body .lms-question .rich-editor-source{min-height:112px}
+.admin-body .lms-quiz-rich>:first-child{margin-top:0}
+.admin-body .lms-quiz-rich>:last-child{margin-bottom:0}
 .admin-body .lms-option-list{display:grid;gap:10px;min-width:0}
+.admin-body .lms-option-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .admin-body .lms-option-heading{display:grid;gap:4px;color:var(--admin-ink);font-size:14px;font-weight:700}
 .admin-body .lms-option-heading small{color:var(--admin-muted);font-size:12px;font-weight:500}
 .admin-body .lms-option{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0}
@@ -1659,7 +1662,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lms-review-question li.is-correct{color:var(--admin-accent);font-weight:650}
 .admin-body .lms-review-explanation{margin:0;padding:12px 14px;background:#f5f7fa;border-radius:6px;line-height:1.65}
 @media(max-width:800px){.admin-body .lms-report-filters form{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-body .lms-report-filters form>.button{width:100%}}
-@media(max-width:600px){.admin-body .lms-report-filters{padding:16px}.admin-body .lms-report-filters form{grid-template-columns:minmax(0,1fr);gap:14px}.admin-body .lms-assessment-form{gap:22px}.admin-body .lms-assessment-settings,.admin-body .lms-question-settings{grid-template-columns:minmax(0,1fr)}.admin-body .lms-question{padding:16px}.admin-body .lms-option{grid-template-columns:18px 40px minmax(0,1fr);gap:8px}.admin-body .lms-attempt-summary{flex-wrap:wrap}.admin-body .lms-attempt-summary>small{width:100%;margin:0}}
+@media(max-width:600px){.admin-body .lms-report-filters{padding:16px}.admin-body .lms-report-filters form{grid-template-columns:minmax(0,1fr);gap:14px}.admin-body .lms-assessment-form{gap:22px}.admin-body .lms-assessment-settings{grid-template-columns:minmax(0,1fr)}.admin-body .lms-question{padding:16px}.admin-body .lms-option{grid-template-columns:24px minmax(0,1fr) auto;gap:6px}.admin-body .lms-option-letter{width:24px}.admin-body .lms-attempt-summary{flex-wrap:wrap}.admin-body .lms-attempt-summary>small{width:100%;margin:0}}
 
 /* Sales and learning access share a member-first workspace. */
 .admin-body .catalog-type-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}

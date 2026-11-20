@@ -88,10 +88,16 @@ test('lesson batch edit validates every row and retries new lessons without dupl
     assert.match(markup,/data-lesson-batch-save/);
     assert.match(markup,/<template data-lesson-template>[\s\S]*?<div class="row-actions lesson-actions"><button class="button ghost" type="button" data-lesson-quiz-toggle aria-expanded="false" aria-controls="lesson-content-batch-new-quiz">퀴즈 편집<\/button>[\s\S]*?<button class="button danger" type="button" data-lesson-delete/);
     assert.match(markup,/id="lesson-content-batch-new-quiz" data-lesson-quiz-draft hidden>[\s\S]*?<input type="radio" name="question_0_correct" value="0"/);
+    assert.match(markup,/name="?question_0_prompt"?[^>]*data-rich-value/);
+    assert.match(markup,/name="?question_0_explanation"?[^>]*data-rich-value/);
+    assert.match(markup,/data-quiz-add-option="6"/);
     const endpoint='/api/admin/lms/courses/batch/lessons/batch';
     const existing={id:'old',title:'Renamed',sort_order:1,status:'published',video_provider:'none'};
     const quiz={title:'Check what you learned',status:'published',pass_percent:'80',max_attempts:'2',required_to_pass:'yes',question_count:1,
-      question_0_prompt:'Pick the correct option',question_0_option_0:'Correct',question_0_correct:'0',question_0_option_1:'Incorrect'};
+      question_0_prompt:'<p><strong>Pick the correct option</strong></p><script>bad()</script>',
+      question_0_explanation:'<p><em>Look at the example</em></p>',
+      question_0_option_0:'First',question_0_option_1:'Second',question_0_option_2:'Third',
+      question_0_option_3:'Fourth',question_0_option_4:'Fifth',question_0_option_5:'Correct',question_0_correct:'5'};
     const first={id:'1'.repeat(32),create:true,title:'New lesson one',sort_order:2,status:'draft',video_provider:'none',quiz};
     const second={id:'2'.repeat(32),create:true,title:'New lesson two',sort_order:3,status:'draft',video_provider:'none'};
     const invalid=await request(endpoint,{lessons:[existing,first,{...second,quiz:{...quiz,question_0_correct:''}}]});
@@ -107,8 +113,12 @@ test('lesson batch edit validates every row and retries new lessons without dupl
     assert.equal(quizzes.length,1);
     assert.deepEqual({...quizzes[0]},{title:quiz.title,lesson_id:first.id,pass_percent:80});
     const answers=sqlite.prepare('SELECT option_text,is_correct FROM lesson_assessment_options ORDER BY sort_order').all();
-    assert.deepEqual(answers.map(row=>[row.option_text,row.is_correct]),[['Correct',1],['Incorrect',0]]);
+    assert.deepEqual(answers.map(row=>[row.option_text,row.is_correct]),[['First',0],['Second',0],['Third',0],['Fourth',0],['Fifth',0],['Correct',1]]);
     const quizPage=await request('/admin/lms/courses/batch/lessons/'+first.id+'/assessment');
-    assert.match(await quizPage.text(),/Pick the correct option/);
+    const savedMarkup=await quizPage.text();
+    assert.match(savedMarkup, /Pick the correct option/);
+    assert.match(savedMarkup, /Look at the example/);
+    assert.doesNotMatch(savedMarkup, /bad\(\)/);
+    assert.match(savedMarkup, /data-quiz-add-option="6" disabled/);
   } finally { close(); }
 });

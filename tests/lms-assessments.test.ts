@@ -83,7 +83,7 @@ test('required quiz blocks course completion and learner answer keys are withhel
       INSERT INTO courses(id,slug,title,description,status,access_type,duration_days,created_at,updated_at) VALUES('course-a','assessment-course','확인 강의','설명','published','paid',NULL,1,1);
       INSERT INTO lessons(id,course_id,title,content,sort_order,status,is_required,is_preview,video_url,duration_seconds,created_at,updated_at) VALUES('lesson-a','course-a','확인 차시','내용',1,'published',1,0,'',0,1,1);
       INSERT INTO lesson_assessments(id,lesson_id,title,status,pass_percent,max_attempts,required_to_pass,created_at,updated_at) VALUES('assessment-a','lesson-a','확인 퀴즈','published',70,2,1,1,1);
-      INSERT INTO lesson_assessment_questions(id,assessment_id,prompt,question_type,explanation,sort_order) VALUES('question-a','assessment-a','정답은?','single','첫 선택지가 맞습니다.',0);
+      INSERT INTO lesson_assessment_questions(id,assessment_id,prompt,question_type,explanation,sort_order) VALUES('question-a','assessment-a','<strong>정답은?</strong>','single','<em>첫 선택지가 맞습니다.</em>',0);
       INSERT INTO lesson_assessment_options(id,question_id,option_text,is_correct,sort_order) VALUES('option-right','question-a','첫 선택지',1,0),('option-wrong','question-a','둘째 선택지',0,1);`);
     const enrollment=await grantEnrollment(db,userId,'course-a','admin',null,'admin',null);
     const before=await studentAssessment(db,'lesson-a',enrollment.id);
@@ -93,11 +93,15 @@ test('required quiz blocks course completion and learner answer keys are withhel
     assert.equal(lessonDone.status,200);
     assert.equal((lessonDone.body as {progress:number}).progress,50);
     assert.equal(sqlite.prepare('SELECT status FROM enrollments WHERE id=?').get(enrollment.id)!.status,'active');
+    assert.equal(before?.questions[0].prompt,'정답은?');
+    assert.equal(before?.questions[0].promptHtml,'<strong>정답은?</strong>');
+    assert.doesNotMatch(JSON.stringify(before),/첫 선택지가 맞습니다\./);
     const wrong=await submitAssessmentAttempt(db,userId,'assessment-a',{ 'question-a':['option-wrong'] });
     assert.equal(wrong.status,201);
     assert.equal((wrong.body as {passed:boolean}).passed,false);
     const review=await studentAssessment(db,'lesson-a',enrollment.id);
     assert.equal((review?.latestAttempt?.review as Array<{correct:boolean}>)[0].correct,false);
+    assert.equal(review?.latestAttempt?.review[0].explanationHtml,'<em>첫 선택지가 맞습니다.</em>');
     const right=await submitAssessmentAttempt(db,userId,'assessment-a',{ 'question-a':['option-right'] });
     assert.equal(right.status,201);
     assert.equal((right.body as {passed:boolean;completed:boolean}).passed,true);
