@@ -86,7 +86,7 @@ test('lesson batch edit validates every row and retries new lessons without dupl
     const markup=await page.text();
     assert.match(markup,/data-lesson-add/);
     assert.match(markup,/data-lesson-batch-save/);
-    assert.match(markup,/<template data-lesson-template>[\s\S]*?<div class="row-actions"><button class="button ghost small" type="button" data-lesson-quiz-toggle aria-expanded="false" aria-controls="lesson-content-batch-new-quiz">퀴즈 편집<\/button>[\s\S]*?<button class="button danger small" type="button" data-lesson-delete/);
+    assert.match(markup,/<template data-lesson-template>[\s\S]*?<div class="row-actions lesson-actions"><button class="button ghost" type="button" data-lesson-quiz-toggle aria-expanded="false" aria-controls="lesson-content-batch-new-quiz">퀴즈 편집<\/button>[\s\S]*?<button class="button danger" type="button" data-lesson-delete/);
     assert.match(markup,/id="lesson-content-batch-new-quiz" data-lesson-quiz-draft hidden>[\s\S]*?<input type="radio" name="question_0_correct" value="0"/);
     const endpoint='/api/admin/lms/courses/batch/lessons/batch';
     const existing={id:'old',title:'Renamed',sort_order:1,status:'published',video_provider:'none'};

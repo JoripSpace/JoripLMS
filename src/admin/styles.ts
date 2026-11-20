@@ -1592,7 +1592,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lesson-video-settings{min-width:0;margin:0;padding:0;border:0}
 .admin-body .lesson-video-settings>legend{margin-bottom:10px;color:var(--admin-ink);font-size:14px;font-weight:700}
 .admin-body .lesson-video-options{display:flex;flex-wrap:wrap;gap:8px}
-.admin-body .lesson-video-option{position:relative;display:inline-flex;align-items:center;min-height:38px;padding:7px 12px;border:1px solid var(--admin-line);border-radius:6px;background:#fff;color:var(--admin-muted);font-size:13px;font-weight:650;cursor:pointer}
+.admin-body :is(.lesson-video-option,.lesson-actions>.button){height:auto;min-height:38px;padding:7px 12px;border-radius:6px;font-size:13px;font-weight:650;line-height:20px}
+.admin-body .lesson-video-option{position:relative;display:inline-flex;align-items:center;border:1px solid var(--admin-line);background:#fff;color:var(--admin-muted);cursor:pointer}
 .admin-body .lesson-video-option input{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .admin-body .lesson-video-option:has(input:checked){border-color:var(--admin-accent);background:var(--admin-accent-soft);color:var(--admin-ink)}
 .admin-body .lesson-video-option:focus-within{outline:3px solid #8eb4f5;outline-offset:2px}
@@ -1607,7 +1608,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-lms-video-settings>.panel{margin-top:24px}
 .admin-body .admin-lms-video-settings .admin-instruction-list{display:grid;gap:10px;margin:16px 0;padding-left:22px;line-height:1.65}
 .admin-body .admin-lms-video-settings .admin-instruction-list code{font-size:.92em}
-@media(max-width:600px){.admin-body .lesson-video-options{gap:6px}.admin-body .lesson-video-option{min-height:40px;padding:8px 10px}}
+@media(max-width:600px){.admin-body .lesson-video-options{gap:6px}.admin-body :is(.lesson-video-option,.lesson-actions>.button){min-height:40px;padding:8px 10px}}
 .admin-body .lms-learning-report{display:grid;gap:24px;min-width:0}
 .admin-body .lms-learning-report .admin-page-heading{margin-bottom:0}
 .admin-body .lms-report-table-panel .admin-table{min-width:940px}
@@ -1619,7 +1620,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lms-assessment-page{display:grid;gap:20px;min-width:0}
 .admin-body .lms-assessment-page .admin-page-heading{margin-bottom:0}
 .admin-body .lms-assessment-form{display:grid;gap:28px}
-.admin-body .lesson-editor .row-actions>.button:not(:disabled){cursor:pointer}
+.admin-body .lesson-actions>.button:not(:disabled){cursor:pointer}
+.admin-body .lesson-actions [data-lesson-delete]{margin-inline-start:auto}
 .admin-body .lesson-quiz-fields:not([hidden]){display:grid;gap:16px;padding:16px;border:1px solid var(--admin-line);border-radius:8px}
 .admin-body .lesson-quiz-fields>p{margin:0}
 .admin-body .lms-assessment-settings{column-gap:24px;row-gap:20px}
@@ -1656,7 +1658,6 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lms-review-question li{line-height:1.6}
 .admin-body .lms-review-question li.is-correct{color:var(--admin-accent);font-weight:650}
 .admin-body .lms-review-explanation{margin:0;padding:12px 14px;background:#f5f7fa;border-radius:6px;line-height:1.65}
-@media(max-width:600px){.admin-body .lesson-video-options{gap:6px}.admin-body .lesson-video-option{min-height:40px;padding:8px 10px}}
 @media(max-width:800px){.admin-body .lms-report-filters form{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-body .lms-report-filters form>.button{width:100%}}
 @media(max-width:600px){.admin-body .lms-report-filters{padding:16px}.admin-body .lms-report-filters form{grid-template-columns:minmax(0,1fr);gap:14px}.admin-body .lms-assessment-form{gap:22px}.admin-body .lms-assessment-settings,.admin-body .lms-question-settings{grid-template-columns:minmax(0,1fr)}.admin-body .lms-question{padding:16px}.admin-body .lms-option{grid-template-columns:18px 40px minmax(0,1fr);gap:8px}.admin-body .lms-attempt-summary{flex-wrap:wrap}.admin-body .lms-attempt-summary>small{width:100%;margin:0}}
 

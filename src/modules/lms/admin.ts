@@ -195,11 +195,11 @@ function lessonForm(courseId:string,item?:LessonRow,open=false,nextOrder=1){
       </div>
       </div>
       <div class="field lesson-body-field"><label for="${editorId}">차시 내용</label>${richDocumentEditor(item?.content??'','content',editorId,'차시 내용',true)}</div>
-      <div class="row-actions">${item
-        ? html`<a class="button ghost small" href="${`/admin/lms/courses/${courseId}/lessons/${item.id}/assessment`}">퀴즈 편집</a>`
-        : html`<button class="button ghost small" type="button" data-lesson-quiz-toggle aria-expanded="false" aria-controls="${editorId}-quiz">퀴즈 편집</button>`}
+      <div class="row-actions lesson-actions">${item
+        ? html`<a class="button ghost" href="${`/admin/lms/courses/${courseId}/lessons/${item.id}/assessment`}">퀴즈 편집</a>`
+        : html`<button class="button ghost" type="button" data-lesson-quiz-toggle aria-expanded="false" aria-controls="${editorId}-quiz">퀴즈 편집</button>`}
         ${courseId ? html`<button type="submit" hidden></button>` : ''}
-        <button class="button danger small" type="button" data-lesson-delete data-course-id="${courseId}" data-id="${item?.id ?? ''}"${item?.archived ? html` disabled` : ''}>${item?.archived ? tAdmin('보관됨') : tAdmin('삭제')}</button>
+        <button class="button danger" type="button" data-lesson-delete data-course-id="${courseId}" data-id="${item?.id ?? ''}"${item?.archived ? html` disabled` : ''}>${item?.archived ? tAdmin('보관됨') : tAdmin('삭제')}</button>
       </div>
       ${item ? '' : draftLessonQuiz(editorId)}
       <div class="form-message" data-form-message></div>
