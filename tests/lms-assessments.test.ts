@@ -28,7 +28,7 @@ test('learning report applies search and status filters and exports CSV',async()
   try{
     const now=Date.now();
     sqlite.exec(`INSERT INTO users(id,email,name,status,created_at,updated_at,email_verified_at) VALUES('${userId}','learner@example.test','학습자','active',${now},${now},${now});
-      INSERT INTO courses(id,slug,title,description,status,access_type,duration_days,created_at,updated_at) VALUES('course-report','report-course','보고서 강좌','설명','published','paid',NULL,${now},${now});
+      INSERT INTO courses(id,slug,title,description,status,access_type,duration_days,created_at,updated_at) VALUES('course-report','report-course','보고서 강의','설명','published','paid',NULL,${now},${now});
       INSERT INTO lessons(id,course_id,title,content,sort_order,status,is_required,is_preview,video_url,duration_seconds,created_at,updated_at) VALUES('lesson-report','course-report','보고서 차시','내용',1,'published',1,0,'',0,${now},${now});
       INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,status,setup_completed) VALUES('admin','fixture','fixture',${now},'super_admin','active',1);`);
     const enrollment=await grantEnrollment(db,userId,'course-report','admin',null,'admin',null);
@@ -40,11 +40,11 @@ test('learning report applies search and status filters and exports CSV',async()
     const request=(path:string)=>app.fetch(new Request('https://example.test'+path,{headers:{Cookie:cookie}}),environment(db),execution);
     const page=await request('/admin/lms/learning?q=learner&state=active');
     assert.equal(page.status,200);
-    const pageText=await page.text();assert.ok(pageText.includes('보고서 강좌'));assert.ok(pageText.includes('학습 중'));assert.ok(pageText.includes('CSV 다운로드'));assert.match(pageText,/value="learner"[^>]+placeholder="이름, 이메일 또는 강좌명"/);
-    const unfilteredPage=await request('/admin/lms/learning');const unfilteredHtml=await unfilteredPage.text();assert.match(unfilteredHtml,/value=""[^>]+placeholder="이름, 이메일 또는 강좌명"/);assert.doesNotMatch(unfilteredHtml,/value="placeholder=/);
+    const pageText=await page.text();assert.ok(pageText.includes('보고서 강의'));assert.ok(pageText.includes('학습 중'));assert.ok(pageText.includes('CSV 다운로드'));assert.match(pageText,/value="learner"[^>]+placeholder="이름, 이메일 또는 강의명"/);
+    const unfilteredPage=await request('/admin/lms/learning');const unfilteredHtml=await unfilteredPage.text();assert.match(unfilteredHtml,/value=""[^>]+placeholder="이름, 이메일 또는 강의명"/);assert.doesNotMatch(unfilteredHtml,/value="placeholder=/);
     const quizPage=await request('/admin/lms/courses/course-report/lessons/lesson-report/assessment');assert.equal(quizPage.status,200);const quizHtml=await quizPage.text();assert.match(quizHtml,/placeholder="비우면 제한 없음" value=""/);assert.match(quizHtml,/aria-label="문제 1 선택지 1" placeholder="선택지 1" value=""/);assert.doesNotMatch(quizHtml,/value="(?:aria-label|placeholder)=/);
     const csv=await request('/admin/lms/learning.csv?q=learner&state=active');
-    assert.equal(csv.status,200);assert.ok((csv.headers.get('Content-Type')||'').includes('text/csv'));assert.ok((await csv.text()).includes('보고서 강좌'));
+    assert.equal(csv.status,200);assert.ok((csv.headers.get('Content-Type')||'').includes('text/csv'));assert.ok((await csv.text()).includes('보고서 강의'));
     assert.ok(enrollment.id.length>0);
   }finally{close();}
 });
@@ -53,7 +53,7 @@ test('required quiz blocks course completion and learner answer keys are withhel
   const {db,sqlite,close}=memoryD1();
   try{
     sqlite.exec(`INSERT INTO users(id,email,name,status,created_at,updated_at,email_verified_at) VALUES('${userId}','learner@example.test','학습자','active',1,1,1);
-      INSERT INTO courses(id,slug,title,description,status,access_type,duration_days,created_at,updated_at) VALUES('course-a','assessment-course','확인 강좌','설명','published','paid',NULL,1,1);
+      INSERT INTO courses(id,slug,title,description,status,access_type,duration_days,created_at,updated_at) VALUES('course-a','assessment-course','확인 강의','설명','published','paid',NULL,1,1);
       INSERT INTO lessons(id,course_id,title,content,sort_order,status,is_required,is_preview,video_url,duration_seconds,created_at,updated_at) VALUES('lesson-a','course-a','확인 차시','내용',1,'published',1,0,'',0,1,1);
       INSERT INTO lesson_assessments(id,lesson_id,title,status,pass_percent,max_attempts,required_to_pass,created_at,updated_at) VALUES('assessment-a','lesson-a','확인 퀴즈','published',70,2,1,1,1);
       INSERT INTO lesson_assessment_questions(id,assessment_id,prompt,question_type,explanation,sort_order) VALUES('question-a','assessment-a','정답은?','single','첫 선택지가 맞습니다.',0);

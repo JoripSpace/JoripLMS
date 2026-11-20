@@ -88,7 +88,7 @@ export function registerCommerceAdminPages(app:Hono<AppEnv>){
       const courseId=String(data.courseId??''),requestId=String(data.requestId??'');
       const user=await c.env.DB.prepare("SELECT id FROM users WHERE id=? AND status='active'").bind(userId).first();
       const course=await c.env.DB.prepare("SELECT id,duration_days FROM courses WHERE id=? AND status!='archived'").bind(courseId).first<{id:string;duration_days:number|null}>();
-      if(!user||!course||!/^[a-f0-9]{32}$/.test(requestId))return invalid('유효한 회원과 강좌를 선택하세요.');
+      if(!user||!course||!/^[a-f0-9]{32}$/.test(requestId))return invalid('유효한 회원과 강의를 선택하세요.');
       const startsAt=period.startsAt??Date.now(),expiresAt=period.expiresAt??(course.duration_days?startsAt+course.duration_days*86400000:null);
       if(!periodInput(startsAt,expiresAt))return invalid('종료일시는 시작일시 이후로 입력하세요.');
       const result=await grantEnrollment(c.env.DB,userId,course.id,'admin',requestId,c.get('adminActor').username,null,course.duration_days,{startsAt,expiresAt});

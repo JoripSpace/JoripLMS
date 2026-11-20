@@ -35,7 +35,7 @@ all('[data-order-entry]').forEach(root => {
     const min = Number(selected.dataset.minDays) || 0, max = Number(selected.dataset.maxDays) || 0, unlimited = Number(selected.dataset.unlimited) || 0;
     if (!min && !max) return startLabel + ' 시작 · 기간 제한 없음';
     if (min === max && !unlimited) return startLabel + ' ~ ' + kst(startsAt + min * DAY) + ' (기본 ' + min + '일)';
-    return startLabel + ' 시작 · 강좌별 기본 기간 ' + min + '~' + max + '일' + (unlimited ? ', 일부 강좌 제한 없음' : '');
+    return startLabel + ' 시작 · 강의별 기본 기간 ' + min + '~' + max + '일' + (unlimited ? ', 일부 강의 제한 없음' : '');
   };
 
   const sync = () => {
@@ -54,7 +54,7 @@ all('[data-order-entry]').forEach(root => {
     summary('period').textContent = period || '-';
     const duplicates = selected ? selected.dataset.courses.split(',').filter(id => ownedCourses.has(id)).map(id => ownedCourses.get(id)) : [];
     warning.hidden = !duplicates.length;
-    warning.textContent = duplicates.length ? '이미 이용 중인 강좌가 포함되어 있습니다: ' + duplicates.join(', ') + '. 등록하면 수강권이 하나 더 지급됩니다.' : '';
+    warning.textContent = duplicates.length ? '이미 이용 중인 강의가 포함되어 있습니다: ' + duplicates.join(', ') + '. 등록하면 수강권이 하나 더 지급됩니다.' : '';
   };
 
   const renderGrants = (target, grants) => {

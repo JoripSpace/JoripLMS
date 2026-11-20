@@ -50,7 +50,7 @@ test('shared CMS screens contain generic branding and real configurable board sh
 
 test('lesson editor changes video fields by provider and validates Cloudflare Stream player URLs',()=>{
   const streamUrl='https://customer-abc123.cloudflarestream.com/0123456789abcdef0123456789abcdef/iframe';
-  const page=String(courseEditorPage({id:'course-a',slug:'course-a',title:'강좌',description:'',status:'published',access_type:'free',image_key:null,created_at:1,updated_at:1},[{id:'lesson-a',course_id:'course-a',title:'차시',content:'',sort_order:1,status:'published',archived:0,is_required:1,video_url:streamUrl,duration_seconds:60,is_preview:0,created_at:1,updated_at:1}]));
+  const page=String(courseEditorPage({id:'course-a',slug:'course-a',title:'강의',description:'',status:'published',access_type:'free',image_key:null,created_at:1,updated_at:1},[{id:'lesson-a',course_id:'course-a',title:'차시',content:'',sort_order:1,status:'published',archived:0,is_required:1,video_url:streamUrl,duration_seconds:60,is_preview:0,created_at:1,updated_at:1}]));
   assert.match(page,/name="video_provider" value="cloudflare-stream" checked/);
   assert.match(page,/name="video_cloudflare_stream_url" type="url" value="https:\/\/customer-abc123\.cloudflarestream\.com/);
   assert.match(page,/영상 설정 열기/);

@@ -277,7 +277,7 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
   if (filters.catalogType === 'vod') {
     const narrowed = Object.entries(queries).some(([key, value]) => key !== 'type' && value);
     return adminListFilters('/admin/shop',
-      adminSearchField('catalog-search',queries.q??'',tAdmin('강의명, SKU 또는 주소'),tAdmin('강좌 검색')),
+      adminSearchField('catalog-search',queries.q??'',tAdmin('강의명, SKU 또는 주소'),tAdmin('강의 검색')),
       html`<input type="hidden" name="type" value="vod"/>
         ${queries.product ? html`<input type="hidden" name="product" value="${queries.product}"/>` : ''}
         ${choices.slice(1,4).map(([key,label,items])=>select(key,label,items))}`,
@@ -891,9 +891,9 @@ ${item?.seo_description ?? ""}</textarea
           </div>
         </form>
       </section>${vod && linkedCourses ? html`<section class="panel">
-        <div class="panel-heading"><h3>연결 강좌</h3></div>
+        <div class="panel-heading"><h3>연결 강의</h3></div>
         ${linkedCourses.length ? html`<ul>${linkedCourses.map(course => html`<li><a href=${courseCatalogEditorHref(course.id) + '&tab=lessons'}>${course.title}</a></li>`)}</ul>`
-          : html`<p class="muted">연결된 강좌가 없습니다.</p>`}
+          : html`<p class="muted">연결된 강의가 없습니다.</p>`}
       </section>` : ''}
       ${item && !vod ? digitalFilePanel(item) : ''}`,
     catalogHref,

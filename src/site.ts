@@ -652,7 +652,7 @@ export function adminSetupPage() {
 
 export function adminOnboardingPage(enabledIds: ReadonlySet<string>, displayName: string) {
   const selectable = adminModules.filter((module) => !['dashboard', 'modules', 'settings'].includes(module.id));
-  return adminLayout('첫 설정', html`<div class="admin-page admin-onboarding-page"><div class="admin-page-heading"><div><p class="eyebrow">첫 설정</p><h2>관리자 첫 설정</h2><p class="muted">${displayName || '관리자'}님, 운영에 필요한 정보와 기능을 확인해 주세요.</p></div></div><section class="panel editor-panel admin-onboarding-panel"><form class="admin-onboarding-form" data-admin-onboarding><div class="field admin-onboarding-profile"><label for="onboarding-display-name">관리자 표시 이름</label><input id="onboarding-display-name" name="displayName" value="${displayName}" maxlength="80" required /></div><section class="admin-onboarding-features" aria-labelledby="onboarding-features-title"><div class="admin-onboarding-section-heading"><h3 id="onboarding-features-title">사용할 기능</h3><p>운영할 메뉴만 켜두면 관리자 화면을 더 단순하게 사용할 수 있습니다.</p></div><div class="module-check-grid">${selectable.map((module) => adminModuleToggle('modules', enabledIds.has(module.id), module.label, module.description))}</div><p class="admin-onboarding-note">쇼핑몰은 미디어, 강좌는 회원 기능이 함께 필요합니다. 기능을 끄면 관련 화면과 API도 함께 비활성화됩니다.</p></section><div class="form-actions"><button class="button" type="submit">설정 완료</button><div class="form-message" data-form-message role="status"></div></div></form></section></div>`,'/admin/onboarding', enabledIds);
+  return adminLayout('첫 설정', html`<div class="admin-page admin-onboarding-page"><div class="admin-page-heading"><div><p class="eyebrow">첫 설정</p><h2>관리자 첫 설정</h2><p class="muted">${displayName || '관리자'}님, 운영에 필요한 정보와 기능을 확인해 주세요.</p></div></div><section class="panel editor-panel admin-onboarding-panel"><form class="admin-onboarding-form" data-admin-onboarding><div class="field admin-onboarding-profile"><label for="onboarding-display-name">관리자 표시 이름</label><input id="onboarding-display-name" name="displayName" value="${displayName}" maxlength="80" required /></div><section class="admin-onboarding-features" aria-labelledby="onboarding-features-title"><div class="admin-onboarding-section-heading"><h3 id="onboarding-features-title">사용할 기능</h3><p>운영할 메뉴만 켜두면 관리자 화면을 더 단순하게 사용할 수 있습니다.</p></div><div class="module-check-grid">${selectable.map((module) => adminModuleToggle('modules', enabledIds.has(module.id), module.label, module.description))}</div><p class="admin-onboarding-note">쇼핑몰은 미디어, 강의는 회원 기능이 함께 필요합니다. 기능을 끄면 관련 화면과 API도 함께 비활성화됩니다.</p></section><div class="form-actions"><button class="button" type="submit">설정 완료</button><div class="form-message" data-form-message role="status"></div></div></form></section></div>`,'/admin/onboarding', enabledIds);
 }
 
 export function adminDashboardPage(counts: Record<string, number>, recent: InquiryListRow[], contentCounts: Record<string, number> = {}, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
@@ -1242,7 +1242,7 @@ export function adminMediaPage(items: MediaAssetRow[], options: ListOptions = {}
     <div class="form-actions"><button class="button" type="submit">업로드</button><button class="button ghost" type="button" data-admin-drawer-close>취소</button><div class="form-message" data-form-message role="status"></div></div>
   </form>`, options.mediaUploadOpen === true, '미디어', 'upload');
   return adminLayout('미디어', html`
-    ${adminListHeading('미디어', '게시물, 활동, 상품과 강좌에서 함께 사용할 파일을 관리합니다.', total, html`<a class="button ghost" href="/admin/settings?tab=media">미디어 설정</a><button class="button" type="button" data-admin-drawer-open="media-upload" aria-haspopup="dialog">미디어 추가</button>`)}
+    ${adminListHeading('미디어', '게시물, 활동, 상품과 강의에서 함께 사용할 파일을 관리합니다.', total, html`<a class="button ghost" href="/admin/settings?tab=media">미디어 설정</a><button class="button" type="button" data-admin-drawer-open="media-upload" aria-haspopup="dialog">미디어 추가</button>`)}
     ${adminListFilters('/admin/media', html`${adminSearchField('media-search', search, '파일명 또는 저장 경로 검색', '미디어 검색')}<select name="type" aria-label="파일 유형"><option value=""${!mediaType ? html` selected` : ''}>전체 유형</option><option value="image"${mediaType === 'image' ? html` selected` : ''}>이미지</option><option value="pdf"${mediaType === 'pdf' ? html` selected` : ''}>PDF</option></select><select name="usage" aria-label="사용 여부"><option value=""${!mediaUsage ? html` selected` : ''}>전체 사용처</option><option value="used"${mediaUsage === 'used' ? html` selected` : ''}>사용 중</option><option value="unused"${mediaUsage === 'unused' ? html` selected` : ''}>미사용</option></select>`, hasFilters ? '/admin/media' : '')}
     ${items.length ? html`<div class="media-library" data-media-library>${items.map((item) => {
       const name = item.original_name || item.storage_key.split('/').pop() || item.storage_key;
@@ -1296,8 +1296,8 @@ const auditActionLabels: Record<string, string> = {
   'post.revision.restore': '게시물 버전 복원',
   'product.create': '상품 등록',
   'product.update': '상품 수정',
-  'course.create': '강좌 등록',
-  'course.update': '강좌 수정',
+  'course.create': '강의 등록',
+  'course.update': '강의 수정',
   'lesson.create': '차시 등록',
   'lesson.update': '차시 수정',
   'lesson.delete': '차시 삭제',

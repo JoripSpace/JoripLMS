@@ -132,7 +132,7 @@ function resetPage(token: string, message = '') {
 }
 
 function dashboardPage(user: { name: string; email: string }, orders: number, enrollments: number) {
-  return accountShell('내 정보', html`<div class="account-heading"><h1>${user.name}님</h1><p>${user.email}</p></div><div class="account-summary"><a class="panel" href="/account/orders" aria-label=${`주문 내역 ${orders}건 보기`} style="color:inherit;text-decoration:none"><span>주문 내역</span><strong>${orders}건</strong></a><section class="panel"><span>수강 중인 강좌</span><strong>${enrollments}개</strong></section></div><form method="post" action="/account/logout"><button class="button ghost" type="submit">로그아웃</button></form>`);
+  return accountShell('내 정보', html`<div class="account-heading"><h1>${user.name}님</h1><p>${user.email}</p></div><div class="account-summary"><a class="panel" href="/account/orders" aria-label=${`주문 내역 ${orders}건 보기`} style="color:inherit;text-decoration:none"><span>주문 내역</span><strong>${orders}건</strong></a><section class="panel"><span>수강 중인 강의</span><strong>${enrollments}개</strong></section></div><form method="post" action="/account/logout"><button class="button ghost" type="submit">로그아웃</button></form>`);
 }
 
 async function formData(c: { req: { parseBody: () => Promise<Record<string, string | File | (string | File)[]>> } }) {

@@ -9,7 +9,7 @@ import type { AppEnv } from '../src/types.ts';
 
 const course = { id: 'c'.repeat(32), slug: 'sat', title: 'SAT "입문"', description: '', status: 'draft', access_type: 'free', image_key: null, created_at: 1, updated_at: 1, lesson_count: 3, enrollment_count: 0 } as Parameters<typeof coursesPage>[0][number];
 
-test('강좌 목록의 각 행에 편집과 삭제 버튼을 둔다', () => {
+test('강의 목록의 각 행에 편집과 삭제 버튼을 둔다', () => {
   const page = String(coursesPage([course], 1, 1, 30));
   assert.match(page, /<div class="table-row-actions"><a class="table-action" href="?\/admin\/lms\/courses\/c{32}"?>편집<\/a><button class="table-action danger" type="button" data-course-delete data-id="c{32}" data-title="SAT &quot;입문&quot;" data-lessons="3" data-enrollments="0">삭제<\/button><\/div>/);
   assert.match(ADMIN_STYLES, /\.admin-body \.admin-table td\{[^}]*text-align:center/);
@@ -43,7 +43,7 @@ function deleteApi(state: { course: boolean; enrollments: number }) {
   return { send, runs };
 }
 
-test('수강 기록이 없는 강좌는 차시와 함께 삭제한다', async () => {
+test('수강 기록이 없는 강의는 차시와 함께 삭제한다', async () => {
   const { send, runs } = deleteApi({ course: true, enrollments: 0 });
   const response = await send();
   assert.equal(response.status, 200);
@@ -57,27 +57,27 @@ test('수강 기록이 없는 강좌는 차시와 함께 삭제한다', async ()
   assert.ok(runs.some(run => run.sql.includes('audit') && run.args.includes('course.delete')));
 });
 
-test('수강 기록이 있는 강좌는 삭제하지 않고 보관을 안내한다', async () => {
+test('수강 기록이 있는 강의는 삭제하지 않고 보관을 안내한다', async () => {
   const { send, runs } = deleteApi({ course: true, enrollments: 2 });
   const response = await send();
   assert.equal(response.status, 409);
   const body = await response.json() as { error: string; message: string };
   assert.equal(body.error, 'course_has_enrollments');
-  assert.match(body.message, /수강 기록이 있는 강좌\(2명\)는 삭제할 수 없습니다.*보관/);
+  assert.match(body.message, /수강 기록이 있는 강의\(2명\)는 삭제할 수 없습니다.*보관/);
   assert.equal(runs.length, 0);
 });
 
-test('없는 강좌는 404를 돌려준다', async () => {
+test('없는 강의는 404를 돌려준다', async () => {
   const { send } = deleteApi({ course: false, enrollments: 0 });
   assert.equal((await send()).status, 404);
 });
 
-test('삭제 버튼은 확인창에서 강좌명과 차시 수를 보여주고 성공하면 목록을 새로 고친다', async () => {
+test('삭제 버튼은 확인창에서 강의명과 차시 수를 보여주고 성공하면 목록을 새로 고친다', async () => {
   const start = ADMIN_CLIENT_JS.indexOf("all('[data-course-delete]')");
   assert.ok(start > 0);
   const end = ADMIN_CLIENT_JS.indexOf('\n', start);
   let click: (() => Promise<void>) | undefined;
-  const button = { dataset: { id: course.id, title: '강좌A', lessons: '3', enrollments: '0' }, disabled: false, addEventListener(_: string, handler: typeof click) { click = handler; } };
+  const button = { dataset: { id: course.id, title: '강의A', lessons: '3', enrollments: '0' }, disabled: false, addEventListener(_: string, handler: typeof click) { click = handler; } };
   const calls: string[] = [];
   const context = {
     all: () => [button], encodeURIComponent,
@@ -87,28 +87,28 @@ test('삭제 버튼은 확인창에서 강좌명과 차시 수를 보여주고 �
   };
   vm.runInNewContext(ADMIN_CLIENT_JS.slice(start, end), context);
   await click!();
-  assert.equal(calls[0], "'강좌A' 강좌를 삭제하시겠습니까?");
+  assert.equal(calls[0], "'강의A' 강의를 삭제하시겠습니까?");
   assert.match(calls[1], /차시 3개.*함께 삭제.*복구할 수 없습니다/);
   assert.equal(calls[2], 'DELETE /api/admin/lms/courses/' + course.id);
   assert.equal(calls[3], 'reload');
   assert.equal(button.disabled, true);
 });
 
-test('강좌 편집 기본 정보 탭 오른쪽 아래에 강좌 삭제 버튼을 두고 새 강좌 등록에는 두지 않는다', () => {
+test('강의 편집 기본 정보 탭 오른쪽 아래에 강의 삭제 버튼을 두고 새 강의 등록에는 두지 않는다', () => {
   const lessons = [{ id: 'l1' }, { id: 'l2' }] as Parameters<typeof courseEditorPage>[1];
   const page = String(courseEditorPage(course, lessons));
   const basic = page.slice(page.indexOf('id="course-panel-basic"'), page.indexOf('id="course-panel-lessons"'));
-  assert.match(basic, /<div class="course-editor-danger-actions">\s*<button class="button danger small" type="button" data-course-delete data-id="c{32}" data-title="SAT &quot;입문&quot;" data-lessons="2" data-redirect="\/admin\/lms">강좌 삭제<\/button>\s*<\/div>\s*<\/section>\s*<section /);
+  assert.match(basic, /<div class="course-editor-danger-actions">\s*<button class="button danger small" type="button" data-course-delete data-id="c{32}" data-title="SAT &quot;입문&quot;" data-lessons="2" data-redirect="\/admin\/lms">강의 삭제<\/button>\s*<\/div>\s*<\/section>\s*<section /);
   assert.ok(!String(courseEditorPage()).includes('data-course-delete'));
   assert.match(ADMIN_STYLES, /\.admin-body \.course-editor-danger-actions\{display:flex;justify-content:flex-end;[^}]*\}/);
 });
 
-test('편집 화면에서 강좌를 삭제하면 변경 표시를 지우고 강좌 목록으로 이동한다', async () => {
+test('편집 화면에서 강의를 삭제하면 변경 표시를 지우고 강의 목록으로 이동한다', async () => {
   const start = ADMIN_CLIENT_JS.indexOf("all('[data-course-delete]')");
   const end = ADMIN_CLIENT_JS.indexOf('\n', start);
   let click: (() => Promise<void>) | undefined;
   const form = { id: 'course-form' };
-  const button = { dataset: { id: course.id, title: '강좌A', lessons: '2', redirect: '/admin/lms' }, disabled: false, closest: () => form, addEventListener(_: string, handler: typeof click) { click = handler; } };
+  const button = { dataset: { id: course.id, title: '강의A', lessons: '2', redirect: '/admin/lms' }, disabled: false, closest: () => form, addEventListener(_: string, handler: typeof click) { click = handler; } };
   const calls: string[] = [];
   const context = {
     all: () => [button], encodeURIComponent,

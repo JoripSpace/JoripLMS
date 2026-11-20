@@ -16,7 +16,7 @@ type AttemptRow={id:string;name:string;email:string;score:number;passed:number;c
 function assessmentPage(course:{id:string;title:string},lesson:{id:string;title:string;status:string},assessment:AssessmentRow|null,questions:QuestionRow[],attempts:AttemptRow[],error='',submitted?:{title:string;status:string;passPercent:string;maxAttempts:string;required:boolean;questionCount:number}){
   const questionCount=Math.min(15,Math.max(1,submitted?.questionCount??questions.length+1));
   return adminLayout(tAdmin('차시 퀴즈'),html`<div class="lms-assessment-page">
-    <div class="admin-breadcrumb"><a href="/admin/lms">강좌·수강</a><span>/</span><a href=${`/admin/lms/courses/${course.id}?tab=lessons`}>${course.title}</a><span>/</span><span>${lesson.title} 퀴즈</span></div>
+    <div class="admin-breadcrumb"><a href="/admin/lms">강의·수강</a><span>/</span><a href=${`/admin/lms/courses/${course.id}?tab=lessons`}>${course.title}</a><span>/</span><span>${lesson.title} 퀴즈</span></div>
     <div class="admin-page-heading"><div><h2>차시 퀴즈</h2><p class="muted">${lesson.title}의 확인 문제와 응시 결과를 관리합니다.</p></div><a class="button ghost small" href=${`/admin/lms/courses/${course.id}?tab=lessons`}>차시로 돌아가기</a></div>
     ${error?html`<p class="form-alert error" role="alert">${error}</p>`:''}
     <section class="panel editor-panel lms-assessment-editor">
@@ -28,7 +28,7 @@ function assessmentPage(course:{id:string;title:string},lesson:{id:string;title:
           <div class="field"><label for="assessment-attempts">응시 횟수 제한</label><input id="assessment-attempts" name="max_attempts" type="number" min="1" max="50" placeholder="비우면 제한 없음" value="${submitted?.maxAttempts??assessment?.max_attempts??''}"/><small>모든 응시 결과는 회원별로 기록됩니다.</small></div>
           <div class="field"><label for="assessment-status">공개 상태</label><select id="assessment-status" name="status"><option value="draft"${(submitted?.status??assessment?.status)!=='published'?' selected':''}>임시 저장</option><option value="published"${(submitted?.status??assessment?.status)==='published'?' selected':''}>공개</option></select></div>
         </div>
-        <label class="lms-assessment-required"><input type="checkbox" name="required_to_pass" value="yes"${submitted?.required??!!assessment?.required_to_pass?' checked':''}/> 통과해야 강좌 수료 처리</label>
+        <label class="lms-assessment-required"><input type="checkbox" name="required_to_pass" value="yes"${submitted?.required??!!assessment?.required_to_pass?' checked':''}/> 통과해야 강의 수료 처리</label>
         <p class="muted lms-assessment-note">필수 퀴즈는 통과 점수 이상을 받아야 수료 진도에 반영됩니다. 공개 퀴즈만 학습자에게 표시됩니다.</p>
         <div class="lms-question-list"><h3>문제 구성 <span>${questions.length}문제</span></h3>
           ${questions.map((question,index)=>questionEditor(question,index))}

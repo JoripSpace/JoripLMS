@@ -740,8 +740,8 @@ export const ADMIN_THEME = String.raw`
   .admin-body .admin-table td:before{content:attr(data-label);display:block;flex:0 0 auto;color:var(--admin-muted);font-size:13px;line-height:19px;font-weight:700;text-align:left;white-space:nowrap}
   .admin-body .admin-table td:first-child,.admin-body .admin-table td.admin-title-cell{display:block;text-align:left}
   .admin-body .admin-table td:first-child:before{display:none}
-  .admin-body .admin-table td[data-label="문의"],.admin-body .admin-table td[data-label="콘텐츠"],.admin-body .admin-table td[data-label="사례"],.admin-body .admin-table td[data-label="회원"],.admin-body .admin-table td[data-label="강좌"],.admin-body .admin-table td[data-label="게시물"]{display:block;text-align:left}
-  .admin-body .admin-table td[data-label="문의"]:before,.admin-body .admin-table td[data-label="콘텐츠"]:before,.admin-body .admin-table td[data-label="사례"]:before,.admin-body .admin-table td[data-label="회원"]:before,.admin-body .admin-table td[data-label="강좌"]:before,.admin-body .admin-table td[data-label="게시물"]:before{display:none}
+  .admin-body .admin-table td[data-label="문의"],.admin-body .admin-table td[data-label="콘텐츠"],.admin-body .admin-table td[data-label="사례"],.admin-body .admin-table td[data-label="회원"],.admin-body .admin-table td[data-label="강의"],.admin-body .admin-table td[data-label="게시물"]{display:block;text-align:left}
+  .admin-body .admin-table td[data-label="문의"]:before,.admin-body .admin-table td[data-label="콘텐츠"]:before,.admin-body .admin-table td[data-label="사례"]:before,.admin-body .admin-table td[data-label="회원"]:before,.admin-body .admin-table td[data-label="강의"]:before,.admin-body .admin-table td[data-label="게시물"]:before{display:none}
   .admin-body .admin-table .table-title{max-width:none}
   .admin-body .admin-table .table-title strong{font-size:15px;line-height:21px;white-space:normal}
   .admin-body .admin-table .table-title small{font-size:13px;line-height:19px;white-space:normal}

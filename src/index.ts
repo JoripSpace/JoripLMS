@@ -358,8 +358,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-35';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-29';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-36';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-30';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -1758,7 +1758,7 @@ app.get('/api/admin/media/:id/details', async (c) => {
     const fieldLabel = isPost
       ? usage.field_name === 'featured' ? '대표 이미지' : usage.field_name === 'body' ? '본문 이미지' : usage.field_name
       : isProduct ? '상품 이미지'
-        : isCourse ? '강좌 이미지'
+        : isCourse ? '강의 이미지'
           : usage.field_name;
     const title = usage.post_title || usage.product_name || usage.course_title || `${usage.owner_type} #${usage.owner_id}`;
     const context = isPost

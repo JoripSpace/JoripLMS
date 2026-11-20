@@ -13,18 +13,18 @@ test('강의 목록의 등록 버튼은 옆 패널 대신 전체 화면 등록 �
   assert.ok(!page.includes('id="course-create"'));
 });
 
-test('새 강좌 주소는 자동 생성되고 편집에서 주소를 바꿀 수 있다', () => {
+test('새 강의 주소는 자동 생성되고 편집에서 주소를 바꿀 수 있다', () => {
   const page = String(courseEditorPage());
   assert.match(page, /<h2>강의 등록<\/h2>/);
   assert.doesNotMatch(page, /name="slug"/);
   assert.match(page, /data-course-save>강의 등록/);
   assert.equal((page.match(/role="tab"/g)||[]).length,2);
   assert.match(page,/data-course-first-lesson/);
-  const editing = String(courseEditorPage({ id: 'c'.repeat(32), slug: 'course', title: '강좌', description: '', status: 'draft', access_type: 'free', image_key: null, created_at: 1, updated_at: 1 }));
+  const editing = String(courseEditorPage({ id: 'c'.repeat(32), slug: 'course', title: '강의', description: '', status: 'draft', access_type: 'free', image_key: null, created_at: 1, updated_at: 1 }));
   assert.match(editing, /<input id="course-slug" name="slug" value="course" pattern="\[a-z0-9-\]\+" required\/>/);
 });
 
-test('강좌명에서 영문 주소를 만들고 영문이 없으면 course를 쓴다', () => {
+test('강의명에서 영문 주소를 만들고 영문이 없으면 course를 쓴다', () => {
   assert.equal(courseSlugFromTitle('SAT Reading & Writing 입문반'), 'sat-reading-writing');
   assert.equal(courseSlugFromTitle('  TOEFL  실전 2026 '), 'toefl-2026');
   assert.equal(courseSlugFromTitle('토플 기초반'), 'course');
@@ -41,16 +41,16 @@ test('중복 주소는 -2, -3으로 증가하고 길이를 제한한다', async 
   assert.ok(long.endsWith('-2'));
 });
 
-test('강좌 입력 오류는 고칠 항목을 한국어로 알려준다', () => {
+test('강의 입력 오류는 고칠 항목을 한국어로 알려준다', () => {
   const base = { title: 'SAT 입문반', description: '', status: 'draft', access_type: 'free', image_key: '', product_id: '' };
   assert.equal(courseInputResult({ ...base, slug: '' }, true).input?.slug, '');
-  assert.match(courseInputResult({ ...base, slug: '' }, false).message ?? '', /강좌 주소를 입력/);
+  assert.match(courseInputResult({ ...base, slug: '' }, false).message ?? '', /강의 주소를 입력/);
   assert.match(courseInputResult({ ...base, slug: 'https://vimeo.com/123' }, true).message ?? '', /영문 소문자, 숫자, 하이픈.*영상 주소는 차시/);
-  assert.match(courseInputResult({ ...base, slug: 'ok', title: 'A' }, true).message ?? '', /강좌명/);
+  assert.match(courseInputResult({ ...base, slug: 'ok', title: 'A' }, true).message ?? '', /강의명/);
   assert.equal(courseInputResult({ ...base, slug: 'sat-basic' }, true).input?.slug, 'sat-basic');
 });
 
-test('강좌를 새로 등록하면 차시 구성 탭으로 이동한다', () => {
+test('강의를 새로 등록하면 차시 구성 탭으로 이동한다', () => {
   assert.ok(ADMIN_CLIENT_JS.includes("location.href='/admin/lms/courses/'+result.id+'?tab=lessons&created=1'"));
 });
 
@@ -71,7 +71,7 @@ function courseApi() {
   return { send, inserted };
 }
 
-test('주소를 비우고 등록하면 강좌명으로 주소를 만들고 겹치면 번호를 붙인다', async () => {
+test('주소를 비우고 등록하면 강의명으로 주소를 만들고 겹치면 번호를 붙인다', async () => {
   const { send, inserted } = courseApi();
   const base = { title: 'SAT Reading & Writing 입문반', description: '', status: 'draft', access_type: 'free', image_key: '', product_id: '', slug: '' };
   assert.equal((await send('POST', '/api/admin/lms/courses', base)).status, 201);
@@ -84,7 +84,7 @@ test('직접 입력한 주소가 겹치거나 형식이 틀리면 이유를 알�
   const base = { title: 'SAT 입문반', description: '', status: 'draft', access_type: 'free', image_key: '', product_id: '' };
   const conflict = await send('POST', '/api/admin/lms/courses', { ...base, slug: 'sat-reading-writing' });
   assert.equal(conflict.status, 409);
-  assert.match((await conflict.json() as { message: string }).message, /이미 사용 중인 강좌 주소/);
+  assert.match((await conflict.json() as { message: string }).message, /이미 사용 중인 강의 주소/);
   const invalid = await send('POST', '/api/admin/lms/courses', { ...base, slug: 'https://vimeo.com/123' });
   assert.equal(invalid.status, 400);
   assert.match((await invalid.json() as { message: string }).message, /영상 주소는 차시 구성 탭/);
@@ -92,7 +92,7 @@ test('직접 입력한 주소가 겹치거나 형식이 틀리면 이유를 알�
   assert.equal(update.status, 409);
 });
 
-test('강좌를 새로 등록하면 이동하기 전에 저장 전 변경 표시를 지워 나가기 경고가 뜨지 않는다', async () => {
+test('강의를 새로 등록하면 이동하기 전에 저장 전 변경 표시를 지워 나가기 경고가 뜨지 않는다', async () => {
   const start = ADMIN_CLIENT_JS.indexOf('const courseForm=');
   const end = ADMIN_CLIENT_JS.indexOf("\nall('[data-lesson-form]')", start);
   const calls: string[] = [];
@@ -108,7 +108,7 @@ test('강좌를 새로 등록하면 이동하기 전에 저장 전 변경 표시
   const location = { set href(value: string) { calls.push('navigate:' + value); } };
   const context = {
     one: (selector: string) => selector === '[data-course-form]' ? form : null,
-    FormData: class { constructor() { return [['title', '강좌']]; } }, Object, JSON, location,
+    FormData: class { constructor() { return [['title', '강의']]; } }, Object, JSON, location,
     request: async () => ({ id: 'abc' }), setAdminDirty: (_: unknown, dirty: boolean) => calls.push('dirty:' + dirty),
     message: () => calls.push('message'), notify: () => calls.push('notify'),
   };

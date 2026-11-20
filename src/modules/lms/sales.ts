@@ -20,7 +20,7 @@ export async function courseSalePlan(db:D1Database,input:CourseSale,data:Record<
     if(!product)return {error:'배송 없는 판매 상품을 선택해 주세요.'};
     if(editingSale)statements.push(db.prepare('UPDATE products SET price=?,status=?,updated_at=? WHERE id=?').bind(price,status,Date.now(),productId));
   }else{
-    if(price===null)return {error:'유료 강좌는 판매 가격을 입력해 주세요.'};
+    if(price===null)return {error:'유료 강의는 판매 가격을 입력해 주세요.'};
     productId=randomHex(16);const now=Date.now();
     statements.push(db.prepare(`INSERT INTO products(id,slug,name,description,price,stock_quantity,status,image_key,catalog_type,created_at,updated_at) VALUES(?,?,?,?,?,0,?,?,'vod',?,?)`).bind(productId,'vod-'+productId,input.title,input.description,price,status,input.imageKey||null,now,now));
     statements.push(db.prepare("UPDATE products SET catalog_type='vod' WHERE id=?").bind(productId));

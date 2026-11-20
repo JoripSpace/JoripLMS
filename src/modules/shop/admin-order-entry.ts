@@ -51,7 +51,7 @@ export function orderEntryErrors(data:Record<string,unknown>):EntryErrors{
 
 const fieldError=(id:string,message?:string)=>message?html`<small class="order-entry-error" id="${id}">${tAdmin(message)}</small>`:'';
 const stepHead=(no:number,id:string,title:string,hint?:string)=>html`<div class="order-entry-step-head"><span class="order-entry-step-no" aria-hidden="true">${no}</span><div><h3 id="${id}">${tAdmin(title)}</h3>${hint?html`<p>${tAdmin(hint)}</p>`:''}</div></div>`;
-const durationLabel=(p:EntryProduct)=>!p.course_count?'연결된 강좌 없음':p.unlimited_count===p.course_count?'기본 기간 제한 없음':p.min_days===p.max_days&&!p.unlimited_count?`기본 ${p.min_days}일`:'강좌별 기본 기간';
+const durationLabel=(p:EntryProduct)=>!p.course_count?'연결된 강의 없음':p.unlimited_count===p.course_count?'기본 기간 제한 없음':p.min_days===p.max_days&&!p.unlimited_count?`기본 ${p.min_days}일`:'강의별 기본 기간';
 
 function memberCard(member:EntryMember,grants:EntryGrant[]){
   return html`<div class="order-entry-member" data-member-card><div class="order-entry-member-main"><div><strong data-member-name>${member.name}</strong><span data-member-email>${member.email}</span></div><a class="button secondary small" href="${PATH}" data-member-change>변경</a></div><div class="order-entry-member-grants" data-member-grants>${grantList(grants)}</div></div>`;
@@ -88,7 +88,7 @@ function productStep(state:EntryState){
       ${products.length?products.map(p=>html`<label class="order-entry-product" data-product-option data-search="${p.name.toLowerCase()}">
         <input type="radio" name="productId" value="${p.id}" required ${(values.productId===p.id)?'checked':''} ${(!p.course_count)?'disabled':''} data-name="${p.name}" data-price="${p.price}" data-courses="${p.course_ids??''}" data-min-days="${p.min_days??''}" data-max-days="${p.max_days??''}" data-unlimited="${p.unlimited_count}"/>
         <span class="order-entry-product-name">${p.name}${p.status==='draft'?html`<em>판매 대기</em>`:''}</span>
-        <span class="order-entry-product-meta">${p.course_count}개 강좌 · ${durationLabel(p)}</span>
+        <span class="order-entry-product-meta">${p.course_count}개 강의 · ${durationLabel(p)}</span>
         <span class="order-entry-product-price">${won(p.price)}</span>
       </label>`):html`<p class="order-entry-empty">등록할 수 있는 상품이 없습니다. <a href="/admin/shop?type=vod">상품 목록</a>에서 판매 설정을 확인하세요.</p>`}
       <p class="order-entry-empty" data-product-empty hidden>검색어와 일치하는 상품이 없습니다.</p>
@@ -116,7 +116,7 @@ function paymentStep(state:EntryState){
 function periodStep(state:EntryState){
   const {values,errors}=state;
   return html`<section class="panel order-entry-step" aria-labelledby="order-entry-period-title">
-    ${stepHead(4,'order-entry-period-title','이용 기간','한국시간 기준입니다. 비워두면 지금 시작하고 강좌 기본 기간을 적용합니다.')}
+    ${stepHead(4,'order-entry-period-title','이용 기간','한국시간 기준입니다. 비워두면 지금 시작하고 강의 기본 기간을 적용합니다.')}
     <div class="field-grid">
       <div class="field"><label for="order-entry-starts">시작일시</label><input id="order-entry-starts" type="datetime-local" name="starts_at" value="${values.starts_at}" data-period-start/></div>
       <div class="field"><label for="order-entry-expires">종료일시</label><input id="order-entry-expires" type="datetime-local" name="expires_at" value="${values.expires_at}" aria-invalid="${errors.period?'true':'false'}"${errors.period?html` aria-describedby="order-entry-period-error"`:''} data-period-end/></div>

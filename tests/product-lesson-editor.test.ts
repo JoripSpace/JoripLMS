@@ -32,7 +32,7 @@ test('switching product type hides fields without deleting their values', () => 
 });
 
 test('lessons render as collapsible editors with unique rich text controls and publish switches', () => {
-  const item={id:'c'.repeat(32),title:'강좌',slug:'course',status:'published',access_type:'paid'} as Parameters<typeof courseEditorPage>[0];
+  const item={id:'c'.repeat(32),title:'강의',slug:'course',status:'published',access_type:'paid'} as Parameters<typeof courseEditorPage>[0];
   const lessons=[{id:'d'.repeat(32),title:'차시',content:'<p><strong>학습 내용</strong></p>',status:'published',sort_order:1,is_required:1,is_preview:0}] as Parameters<typeof courseEditorPage>[1];
   const page=String(courseEditorPage(item,lessons));
   assert.equal((page.match(/<details class="lesson-item">/g)||[]).length,2);
@@ -63,7 +63,7 @@ test('course purchase enrollment has no separate switch and legacy module ids re
 });
 
 test('course editing exposes separate refreshable tabs and keeps every settings field in its form', () => {
-  const item={id:'c'.repeat(32),title:'강좌',slug:'course',status:'published',access_type:'paid'} as Parameters<typeof courseEditorPage>[0];
+  const item={id:'c'.repeat(32),title:'강의',slug:'course',status:'published',access_type:'paid'} as Parameters<typeof courseEditorPage>[0];
   const page=String(courseEditorPage(item,[],{tab:'lessons'}));
   assert.equal((page.match(/role="tab"/g)||[]).length,2);
   assert.match(page,/id="?course-tab-lessons"?[^>]*aria-selected="?true"?/);
@@ -79,7 +79,7 @@ test('course tabs switch panels without replacing inputs and support keyboard na
   const ids=['basic','lessons'];
   const tabs=ids.map(id=>({dataset:{courseTab:id},attrs:{} as Record<string,string>,tabIndex:0,focused:false,handlers:{} as Record<string,Function>,setAttribute(key:string,value:string){this.attrs[key]=value},addEventListener(key:string,handler:Function){this.handlers[key]=handler},focus(){this.focused=true}}));
   const panels=ids.map(id=>({dataset:{coursePanel:id},hidden:false}));
-  const settings={dataset:{id:'existing'},hidden:false,value:'저장 전 강좌명'},save={hidden:false};
+  const settings={dataset:{id:'existing'},hidden:false,value:'저장 전 강의명'},save={hidden:false};
   let url:URL|undefined;
   const start=ADMIN_CLIENT_JS.indexOf('const courseEditorTabs=');
   const end=ADMIN_CLIENT_JS.indexOf('\n',start);
@@ -92,5 +92,5 @@ test('course tabs switch panels without replacing inputs and support keyboard na
   tabs[1].handlers.keydown({key:'ArrowLeft',preventDefault(){}});
   assert.equal(settings.hidden,false);
   assert.equal(tabs[0].focused,true);
-  assert.equal(settings.value,'저장 전 강좌명');
+  assert.equal(settings.value,'저장 전 강의명');
 });

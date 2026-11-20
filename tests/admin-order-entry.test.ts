@@ -32,7 +32,7 @@ test('admin client script with the order entry enhancement parses',()=>{
 test('manual order page renders steps, member APIs, and preserves input on failure',async()=>{
   const {db,sqlite,close}=memoryD1();try{
     sqlite.exec(`INSERT INTO users(id,email,name,created_at,updated_at) VALUES('${user}','member@example.test','김"회원<b>',1,1);
-      INSERT INTO products(id,slug,name,price,stock_quantity,catalog_type,created_at,updated_at) VALUES('${product}','vod','영어 VOD',15000,0,'digital',1,1),('${orphan}','orphan','강좌 없는 VOD',9000,0,'digital',1,1);
+      INSERT INTO products(id,slug,name,price,stock_quantity,catalog_type,created_at,updated_at) VALUES('${product}','vod','영어 VOD',15000,0,'digital',1,1),('${orphan}','orphan','강의 없는 VOD',9000,0,'digital',1,1);
       UPDATE products SET catalog_type='vod';
       INSERT INTO courses(id,slug,title,status,duration_days,created_at,updated_at) VALUES('${course}','course','기초 회화','published',90,1,1);
       INSERT INTO course_products(course_id,product_id,created_at) VALUES('${course}','${product}',1);
@@ -45,7 +45,7 @@ test('manual order page renders steps, member APIs, and preserves input on failu
     const request=(path:string,init:RequestInit={})=>worker.fetch(new Request('https://example.test'+path,init),env,ctx);
 
     const page=await (await request('/admin/shop/orders/new',{headers:{cookie:admin}})).text();
-    for(const text of ['회원','상품','결제 구분','이용 기간','등록 사유','등록 요약','15,000원','기본 90일','연결된 강좌 없음'])assert.ok(page.includes(text),text);
+    for(const text of ['회원','상품','결제 구분','이용 기간','등록 사유','등록 요약','15,000원','기본 90일','연결된 강의 없음'])assert.ok(page.includes(text),text);
     assert.ok(page.includes('form="order-entry-form"'));
     assert.match(page,new RegExp(`value="${orphan}" required\\s+disabled`));
 

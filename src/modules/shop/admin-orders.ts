@@ -25,7 +25,7 @@ export async function createAdminOrder(db:D1Database,encryptionKey:string,input:
     db.prepare("SELECT id,name,sku,price FROM products WHERE id=? AND catalog_type='vod' AND status!='archived'").bind(input.productId).first<{id:string;name:string;sku:string|null;price:number}>(),
     db.prepare('SELECT cp.course_id,c.duration_days FROM course_products cp JOIN courses c ON c.id=cp.course_id WHERE cp.product_id=?').bind(input.productId).all<{course_id:string;duration_days:number|null}>(),
   ]);
-  if(!user||!product||!courses.results.length)return {status:400,body:{error:'invalid_order',message:'활성 회원과 강좌가 연결된 VOD 상품을 선택해 주세요.'}};
+  if(!user||!product||!courses.results.length)return {status:400,body:{error:'invalid_order',message:'활성 회원과 강의가 연결된 VOD 상품을 선택해 주세요.'}};
   const now=Date.now(),id=randomHex(16),itemId=randomHex(16),number=`ADM-${now}-${id.slice(0,6)}`;
   const customer=await encryptJson({name:user.name,email:user.email,phone:'',postalCode:'',address:'',addressDetail:''},encryptionKey);
   try{

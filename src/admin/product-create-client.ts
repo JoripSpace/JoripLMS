@@ -117,6 +117,6 @@ if (one('[data-course-created]')) {
   url.searchParams.delete('created');
   history.replaceState(history.state, '', url);
   one('#course-panel-lessons summary')?.focus();
-  showFormStatusModal(null, '강좌를 등록했습니다. 첫 차시의 제목과 영상 주소를 입력하세요.', 'success');
+  showFormStatusModal(null, '강의를 등록했습니다. 첫 차시의 제목과 영상 주소를 입력하세요.', 'success');
 }
 `;

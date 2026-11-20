@@ -276,7 +276,7 @@ function cartPage(items: CartRow[], settings: ShopSettings, paymentMethods: Chec
               <div class="cart-product-list">${items.map((item) => html`
                 <article class="cart-product-row">
                   <div class="cart-product-icon" aria-hidden="true">${item.requires_shipping ? '📦' : '▶'}</div>
-                  <div class="cart-product-info"><span class="cart-product-type">${item.requires_shipping ? '배송 상품' : item.product_type === 'course' ? '온라인 강좌' : '디지털 상품'}</span><strong>${item.name}</strong>${item.sku ? html`<small>상품번호 ${item.sku}</small>` : ''}<span class="cart-product-price">${won(item.price)} <small>· 1개</small></span></div>
+                  <div class="cart-product-info"><span class="cart-product-type">${item.requires_shipping ? '배송 상품' : item.product_type === 'course' ? '온라인 강의' : '디지털 상품'}</span><strong>${item.name}</strong>${item.sku ? html`<small>상품번호 ${item.sku}</small>` : ''}<span class="cart-product-price">${won(item.price)} <small>· 1개</small></span></div>
                   <div class="cart-product-actions"><form method="post" action="/cart/items/update"><input type="hidden" name="productId" value=${item.id}/><label for=${`cart-${item.id}`}>수량</label><div class="cart-quantity-control"><input id=${`cart-${item.id}`} name="quantity" type="number" min="1" max="99" value=${String(item.quantity)} required/><button class="button ghost small" type="submit">변경</button></div></form><form method="post" action="/cart/items/remove"><input type="hidden" name="productId" value=${item.id}/><button class="text-link" type="submit">삭제</button></form></div>
                   <strong class="cart-line-total">${won(item.price * item.quantity)}</strong>
                 </article>` )}</div>
@@ -295,7 +295,7 @@ function cartPage(items: CartRow[], settings: ShopSettings, paymentMethods: Chec
             <button class="button cart-submit" type="submit"${paymentMethods.length ? '' : ' disabled'}>${won(totals.total)} 주문 요청하기</button>
             <p class="cart-stock-note">주문 후 설정된 결제 기한 동안 재고가 예약됩니다.</p>
           </form>
-        </div>` : html`<section class="panel cart-empty"><span class="cart-empty-icon" aria-hidden="true">🛒</span><h2>장바구니가 비어 있습니다</h2><p>관심 있는 강좌를 담고 수강 신청을 이어가세요.</p><a class="button" href="/shop">강좌 둘러보기</a></section>`}
+        </div>` : html`<section class="panel cart-empty"><span class="cart-empty-icon" aria-hidden="true">🛒</span><h2>장바구니가 비어 있습니다</h2><p>관심 있는 강의를 담고 수강 신청을 이어가세요.</p><a class="button" href="/shop">강의 둘러보기</a></section>`}
     </section>`,
   );
 }

@@ -39,7 +39,7 @@ type UserRow = {
 
 const userStatusLabels = { active: '정상', blocked: '차단', withdrawn: '탈퇴' } as const;
 const adminRoleLabels: Record<AdminRole, string> = {
-  super_admin: '최고 관리자', owner: '최고 관리자(이전 역할)', manager: '운영 관리자', editor: '콘텐츠 운영', support: '문의·회원 운영', commerce: '상품·주문 운영', instructor: '강좌 운영', viewer: '조회 전용',
+  super_admin: '최고 관리자', owner: '최고 관리자(이전 역할)', manager: '운영 관리자', editor: '콘텐츠 운영', support: '문의·회원 운영', commerce: '상품·주문 운영', instructor: '강의 운영', viewer: '조회 전용',
 };
 
 type MemberListRow = {

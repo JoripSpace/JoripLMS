@@ -26,7 +26,7 @@ function seedMemberOrder(sqlite: ReturnType<typeof memoryD1>['sqlite']) {
     .run(orderId, 'EP-ORDER-001', 'member-orders', now, now);
   sqlite.prepare(`INSERT INTO order_items(id,order_id,product_name,unit_price,quantity)
     VALUES(?,?,?,10000,1)`)
-    .run(itemId, orderId, '샘플 온라인 강좌');
+    .run(itemId, orderId, '샘플 온라인 강의');
   sqlite.prepare(`INSERT INTO payments(id,order_id,provider,provider_payment_id,status,amount,created_at,updated_at)
     VALUES(?,?,'manual',?,'requested',10000,?,?)`)
     .run(paymentId, orderId, `bank_${orderId}`, now, now);
@@ -88,7 +88,7 @@ test('관리자 요청 큐는 무통장 입금 대기, 요청 상태, 사유를 
   const page = returnsPage([], [], [{
     id: 'a'.repeat(32), order_id: 'b'.repeat(32), order_number: 'EP-ORDER-002',
     request_type: 'cancel', status: 'requested', reason_code: 'customer_change',
-    reason_detail: '취소하고 싶습니다.', return_shipping_fee: 0, item_summary: '강좌 × 1',
+    reason_detail: '취소하고 싶습니다.', return_shipping_fee: 0, item_summary: '강의 × 1',
     provider: 'manual', payment_status: 'requested', refund_pending_amount: 0, created_at: Date.now(),
   }]);
   assert.match(String(page), /입금 대기/);

@@ -300,7 +300,7 @@ export async function createCheckout(
     }
     const {results:courseMappings}=await env.DB.prepare(`SELECT cp.product_id,c.status FROM course_products cp JOIN courses c ON c.id=cp.course_id WHERE cp.product_id IN (${placeholders})`).bind(...productIds).all<{product_id:string;status:string}>();
     if(products.some(product=>product.catalog_type==='vod'&&(!courseMappings.some(mapping=>mapping.product_id===product.id)||courseMappings.some(mapping=>mapping.product_id===product.id&&mapping.status!=='published')))){
-      const result={error:'course_unavailable',message:'판매 강좌의 공개 상태를 확인해 주세요.'};await completeIdempotency(env.DB,scope,idempotencyKey,409,result);return {status:409,body:result};
+      const result={error:'course_unavailable',message:'판매 강의의 공개 상태를 확인해 주세요.'};await completeIdempotency(env.DB,scope,idempotencyKey,409,result);return {status:409,body:result};
     }
     const accessProductIds = new Set(accessMappings.map((mapping) => mapping.product_id));
     if (input.items.some((item) => accessProductIds.has(item.productId)

@@ -511,7 +511,7 @@ export const adminNavigation: AdminNavigationItem[] = [
     dividerBefore: true,
     children: [
       {
-        label: "강좌·판매",
+        label: "강의·판매",
         href: "/admin/lms",
         match: "/admin/lms",
         moduleId: "lms",
@@ -608,7 +608,7 @@ const moduleCatalog: Array<Omit<AdminModule, "enabled">> = [
   {
     id: "lms",
     label: "강의 관리",
-    description: "강좌, 차시, 수강과 진도",
+    description: "강의, 차시, 수강과 진도",
     group: "learning",
     adminHref: "/admin/lms",
   },
