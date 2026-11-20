@@ -1536,6 +1536,7 @@ export const englishAdminMessages: Readonly<Record<string, string>> = {
   "상품명 또는 SKU": "Product Name or SKU",
   "상품명, 상품 주소, 가격과 재고를 확인해 주세요.": "Please check the product name, product address, price and inventory.",
   "상품명 또는 강의명으로 찾기": "Search by product or course name",
+  "주문할 상품을 선택해 주세요.": "Select a product for this order.",
   "상품명을 2자 이상 입력해 주세요.": "Please enter the product number 2.",
   "상품명을 입력하세요": "Enter the product",
   "상품번호": "Product Number",

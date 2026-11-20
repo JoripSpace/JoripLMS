@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { Hono } from 'hono';
 import { memoryD1 } from './support/sqlite.ts';
 import worker from '../src/index.ts';
@@ -29,6 +30,31 @@ test('admin client script with the order entry enhancement parses',()=>{
   assert.doesNotThrow(()=>new Function(ADMIN_CLIENT_JS));
 });
 
+test('product search starts empty, shows matches, and keeps the selected product visible', () => {
+  const start = ADMIN_CLIENT_JS.indexOf('  const filterProducts = () => {');
+  const stop = ADMIN_CLIENT_JS.indexOf("  filter?.addEventListener('input', filterProducts);", start);
+  assert.ok(start > 0 && stop > start);
+  const filter = { value: '' };
+  const noResults = { hidden: true };
+  const pass = { dataset: { search: '강의 수강권 sat reading' }, hidden: true, input: { checked: false } };
+  const other = { dataset: { search: 'ielts 입문반' }, hidden: true, input: { checked: false } };
+  const update = vm.runInNewContext(ADMIN_CLIENT_JS.slice(start, stop) + 'filterProducts', {
+    filter, form: {}, all: () => [pass, other], one: (selector: string, option?: typeof pass) => selector === 'input' ? option?.input : noResults,
+  }) as () => void;
+  update();
+  assert.deepEqual([pass.hidden, other.hidden, noResults.hidden], [true, true, true]);
+  filter.value = '  SAT Reading  ';
+  update();
+  assert.deepEqual([pass.hidden, other.hidden, noResults.hidden], [false, true, true]);
+  pass.input.checked = true;
+  filter.value = '';
+  update();
+  assert.deepEqual([pass.hidden, other.hidden, noResults.hidden], [false, true, true]);
+  filter.value = '없는 강의';
+  update();
+  assert.deepEqual([pass.hidden, other.hidden, noResults.hidden], [false, true, false]);
+});
+
 test('manual order page renders steps, member APIs, and preserves input on failure',async()=>{
   const {db,sqlite,close}=memoryD1();try{
     sqlite.exec(`INSERT INTO users(id,email,name,created_at,updated_at) VALUES('${user}','member@example.test','김"회원<b>',1,1);
@@ -48,9 +74,9 @@ test('manual order page renders steps, member APIs, and preserves input on failu
     for(const text of ['회원','상품','결제 구분','이용 기간','등록 사유','등록 요약','15,000원','기본 90일','연결된 강의 없음'])assert.ok(page.includes(text),text);
     assert.ok(page.includes('form="order-entry-form"'));
     assert.match(page, /aria-label="상품명 또는 강의명으로 찾기"[^>]*data-product-filter/);
-    assert.match(page, /data-search="영어 vod 기초 회화"/);
+    assert.match(page, /data-search="영어 vod 기초 회화" hidden/);
     assert.match(page, /class="order-entry-product-courses">기초 회화<\/span>/);
-    assert.match(page,new RegExp(`value="${orphan}" required\\s+disabled`));
+    assert.match(page,new RegExp(`value="${orphan}"\\s+disabled`));
 
     assert.equal((await request('/api/admin/commerce/members?q=member',{headers:{cookie:viewer}})).status,403);
     const search=await (await request("/api/admin/commerce/members?q=member",{headers:{cookie:admin}})).json() as {members:{id:string}[]};
@@ -79,7 +105,7 @@ test('manual order page renders steps, member APIs, and preserves input on failu
     assert.ok(failedHtml.includes('role="alert"'));
     assert.ok(failedHtml.includes('무료 제공은 0원으로 등록합니다.'));
     assert.ok(failedHtml.includes('이벤트 제공 메모'),'reason is preserved');
-    assert.match(failedHtml,new RegExp(`value="${product}" required\\s+checked`),'product stays selected');
+    assert.match(failedHtml,new RegExp(`value="${product}"\\s+checked`),'product stays selected');
     assert.ok(failedHtml.includes(`name="requestId" value="${requestId}"`),'request id is reused for an idempotent retry');
     assert.ok(failedHtml.includes(`name="userId" value="${user}"`));
     assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get()!.n,0);

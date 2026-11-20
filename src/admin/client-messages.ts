@@ -315,6 +315,7 @@ export const adminClientTranslations: ReadonlyArray<readonly [string, string, st
   ["er-grants', ","'수강권을 확인하는 중입니다.'","); grants.da","수강권을 확인하는 중입니다.","string"],
   ["xtContent = ","'수강권 정보를 불러오지 못했습니다. 등록은 계속할 수 있습니다.'","; }\n    (pro","수강권 정보를 불러오지 못했습니다. 등록은 계속할 수 있습니다.","string"],
   ["xtContent = ","'선택 전'",";\n      sear","선택 전","string"],
+  ["Modal(form, ","'주문할 상품을 선택해 주세요.'",");\n        r","주문할 상품을 선택해 주세요.","string"],
   ["try-error', ","'주문을 등록할 회원을 먼저 선택하세요.'","));\n    one(","주문을 등록할 회원을 먼저 선택하세요.","string"],
   [" {\n  notify(","'수강권을 등록했습니다.'",");\n  const u","수강권을 등록했습니다.","string"],
   ["sePassForm, ","'유료 강의를 2개 이상, 50개 이하로 선택해 주세요.'",");\n      ret","유료 강의를 2개 이상, 50개 이하로 선택해 주세요.","string"],

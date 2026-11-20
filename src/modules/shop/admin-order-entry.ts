@@ -85,13 +85,13 @@ function productStep(state:EntryState){
     ${stepHead(2,'order-entry-product-title','상품 선택')}
     ${products.length?html`<input type="search" class="order-entry-filter" placeholder="상품명 또는 강의명으로 찾기" aria-label="상품명 또는 강의명으로 찾기" maxlength="100" data-product-filter/>`:''}
     <div class="order-entry-products" role="radiogroup" aria-labelledby="order-entry-product-title"${errors.product?html` aria-describedby="order-entry-product-error"`:''}>
-      ${products.length?products.map(p=>html`<label class="order-entry-product" data-product-option data-search="${[p.name, p.course_titles].filter(Boolean).join(' ').toLowerCase()}">
-        <input type="radio" name="productId" value="${p.id}" required ${(values.productId===p.id)?'checked':''} ${(!p.course_count)?'disabled':''} data-name="${p.name}" data-price="${p.price}" data-courses="${p.course_ids??''}" data-min-days="${p.min_days??''}" data-max-days="${p.max_days??''}" data-unlimited="${p.unlimited_count}"/>
+      ${products.length?products.map(p=>html`<label class="order-entry-product" data-product-option data-search="${[p.name, p.course_titles].filter(Boolean).join(' ').toLowerCase()}"${values.productId === p.id ? '' : html` hidden`}>
+        <input type="radio" name="productId" value="${p.id}" ${(values.productId===p.id)?'checked':''} ${(!p.course_count)?'disabled':''} data-name="${p.name}" data-price="${p.price}" data-courses="${p.course_ids??''}" data-min-days="${p.min_days??''}" data-max-days="${p.max_days??''}" data-unlimited="${p.unlimited_count}"/>
         <span class="order-entry-product-name">${p.name}${p.status==='draft'?html`<em>판매 대기</em>`:''}</span>
         <span class="order-entry-product-meta">${p.course_count}개 강의 · ${durationLabel(p)}${p.course_titles && (p.course_count > 1 || p.course_titles !== p.name) ? html`<span class="order-entry-product-courses">${p.course_titles}</span>` : ''}</span>
         <span class="order-entry-product-price">${won(p.price)}</span>
       </label>`):html`<p class="order-entry-empty">등록할 수 있는 상품이 없습니다. <a href="/admin/shop?type=vod">상품 목록</a>에서 판매 설정을 확인하세요.</p>`}
-      <p class="order-entry-empty" data-product-empty hidden>검색어와 일치하는 상품이 없습니다.</p>
+      <p class="order-entry-empty" data-product-empty role="status" hidden>검색어와 일치하는 상품이 없습니다.</p>
     </div>
     ${fieldError('order-entry-product-error',errors.product)}
   </section>`;

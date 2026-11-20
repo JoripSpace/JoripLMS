@@ -23,6 +23,7 @@ all('[data-order-entry]').forEach(root => {
   const kst = time => new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul' }).format(new Date(time));
   const localTime = value => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ? Date.parse(value + ':00+09:00') : null;
   const product = () => one('input[name=productId]:checked', form);
+  const filter = one('[data-product-filter]', form);
   const entryType = () => one('input[name=entryType]:checked', form)?.value || 'external_paid';
 
   const periodText = () => {
@@ -86,7 +87,7 @@ all('[data-order-entry]').forEach(root => {
       renderGrants(grants, data.grants);
       ownedCourses = new Map(data.grants.map(grant => [grant.courseId, grant.title])); sync();
     } catch (error) { grants.textContent = '수강권 정보를 불러오지 못했습니다. 등록은 계속할 수 있습니다.'; }
-    (product() || one('input[name=productId]:not(:disabled)', form))?.focus();
+    (product() || filter)?.focus();
   };
 
   memberStep.addEventListener('click', event => {
@@ -103,16 +104,22 @@ all('[data-order-entry]').forEach(root => {
     }
   });
 
-  const filter = one('[data-product-filter]', form);
-  filter?.addEventListener('input', () => {
-    const q = filter.value.trim().toLowerCase();
-    let shown = 0;
-    all('[data-product-option]', form).forEach(option => { const match = !q || option.dataset.search.includes(q) || one('input', option).checked; option.hidden = !match; if (match) shown++; });
-    one('[data-product-empty]', form).hidden = shown > 0;
-  });
+  const filterProducts = () => {
+    if (!filter) return;
+    const query = filter.value.trim().toLowerCase();
+    let hasMatch = false;
+    all('[data-product-option]', form).forEach(option => {
+      const matches = Boolean(query) && option.dataset.search.includes(query);
+      option.hidden = !matches && !one('input', option).checked;
+      hasMatch ||= matches;
+    });
+    one('[data-product-empty]', form).hidden = !query || hasMatch;
+  };
+  filter?.addEventListener('input', filterProducts);
   filter?.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
 
   form.addEventListener('change', event => {
+    if (event.target.name === 'productId') filterProducts();
     if (event.target.name === 'productId' || event.target.name === 'entryType' && event.target.value === 'external_paid') { amountTouched = false; amount.value = ''; }
     sync();
   });
@@ -125,7 +132,16 @@ all('[data-order-entry]').forEach(root => {
     reason.focus(); reason.setSelectionRange(reason.value.length, reason.value.length);
   }));
   form.addEventListener('submit', event => {
-    if (memberInput.value) { setAdminDirty(form, false); one('[data-entry-submit]', root).disabled = true; return; }
+    if (memberInput.value) {
+      if (!product()) {
+        event.preventDefault();
+        showFormErrorModal(form, '주문할 상품을 선택해 주세요.');
+        return;
+      }
+      setAdminDirty(form, false);
+      one('[data-entry-submit]', root).disabled = true;
+      return;
+    }
     event.preventDefault();
     if (!one('#order-entry-member-error')) memberStep.append(el('small', 'order-entry-error', '주문을 등록할 회원을 먼저 선택하세요.'));
     one('#order-entry-member-error, .order-entry-error', memberStep).id = 'order-entry-member-error';
