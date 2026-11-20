@@ -1603,12 +1603,6 @@ export const ADMIN_THEME = String.raw`
 @media(max-width:600px){.admin-body .lesson-video-options{gap:6px}.admin-body .lesson-video-option{min-height:40px;padding:8px 10px}}
 .admin-body .lms-learning-report{display:grid;gap:24px;min-width:0}
 .admin-body .lms-learning-report .admin-page-heading{margin-bottom:0}
-.admin-body .lms-report-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:0;border:1px solid var(--admin-line);border-radius:10px;background:#fff}
-.admin-body .lms-report-summary>div{display:grid;align-content:start;gap:6px;min-width:0;padding:18px 20px;border-right:1px solid var(--admin-line-soft)}
-.admin-body .lms-report-summary>div:last-child{border-right:0}
-.admin-body .lms-report-summary span{color:var(--admin-muted);font-size:13px;font-weight:650}
-.admin-body .lms-report-summary strong{color:var(--admin-ink);font-size:25px;line-height:1.2;font-variant-numeric:tabular-nums}
-.admin-body .lms-report-summary small{color:var(--admin-muted);font-size:12px}
 .admin-body .lms-report-table-panel .admin-table{min-width:940px}
 @media(max-width:760px){
  .admin-body .lms-learning-report{gap:20px}
@@ -1650,8 +1644,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lms-review-question li.is-correct{color:var(--admin-accent);font-weight:650}
 .admin-body .lms-review-explanation{margin:0;padding:12px 14px;background:#f5f7fa;border-radius:6px;line-height:1.65}
 @media(max-width:600px){.admin-body .lesson-video-options{gap:6px}.admin-body .lesson-video-option{min-height:40px;padding:8px 10px}}
-@media(max-width:800px){.admin-body .lms-report-filters form{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-body .lms-report-filters form>.button{width:100%}.admin-body .lms-report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-body .lms-report-summary>div:nth-child(2){border-right:0}.admin-body .lms-report-summary>div:nth-child(-n+2){border-bottom:1px solid var(--admin-line-soft)}}
-@media(max-width:600px){.admin-body .lms-report-filters{padding:16px}.admin-body .lms-report-filters form{grid-template-columns:minmax(0,1fr);gap:14px}.admin-body .lms-report-summary>div{padding:14px}.admin-body .lms-assessment-form{gap:22px}.admin-body .lms-assessment-settings,.admin-body .lms-question-settings{grid-template-columns:minmax(0,1fr)}.admin-body .lms-question{padding:16px}.admin-body .lms-option{grid-template-columns:18px 40px minmax(0,1fr);gap:8px}.admin-body .lms-attempt-summary{flex-wrap:wrap}.admin-body .lms-attempt-summary>small{width:100%;margin:0}}
+@media(max-width:800px){.admin-body .lms-report-filters form{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-body .lms-report-filters form>.button{width:100%}}
+@media(max-width:600px){.admin-body .lms-report-filters{padding:16px}.admin-body .lms-report-filters form{grid-template-columns:minmax(0,1fr);gap:14px}.admin-body .lms-assessment-form{gap:22px}.admin-body .lms-assessment-settings,.admin-body .lms-question-settings{grid-template-columns:minmax(0,1fr)}.admin-body .lms-question{padding:16px}.admin-body .lms-option{grid-template-columns:18px 40px minmax(0,1fr);gap:8px}.admin-body .lms-attempt-summary{flex-wrap:wrap}.admin-body .lms-attempt-summary>small{width:100%;margin:0}}
 
 /* Sales and learning access share a member-first workspace. */
 .admin-body .catalog-type-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}

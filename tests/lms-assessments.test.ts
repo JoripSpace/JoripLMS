@@ -45,6 +45,33 @@ test('learning report applies search and status filters and exports CSV',async()
     const quizPage=await request('/admin/lms/courses/course-report/lessons/lesson-report/assessment');assert.equal(quizPage.status,200);const quizHtml=await quizPage.text();assert.match(quizHtml,/placeholder="비우면 제한 없음" value=""/);assert.match(quizHtml,/aria-label="문제 1 선택지 1" placeholder="선택지 1" value=""/);assert.doesNotMatch(quizHtml,/value="(?:aria-label|placeholder)=/);
     const csv=await request('/admin/lms/learning.csv?q=learner&state=active');
     assert.equal(csv.status,200);assert.ok((csv.headers.get('Content-Type')||'').includes('text/csv'));assert.ok((await csv.text()).includes('보고서 강의'));
+    assert.doesNotMatch(unfilteredHtml, /lms-report-summary|수강생 현황 요약/);
+    const day = 86_400_000;
+    const fixtures = [
+      { id: 'stalled', title: '정체 강의', enrolledAt: now - 20 * day, expiresAt: null, status: 'active' },
+      { id: 'expiring', title: '임박 강의', enrolledAt: now, expiresAt: now + day, status: 'active' },
+      { id: 'completed', title: '수료 강의', enrolledAt: now, expiresAt: null, status: 'completed' },
+      { id: 'expired', title: '만료 강의', enrolledAt: now - 2 * day, expiresAt: now - day, status: 'active' },
+      { id: 'cancelled', title: '취소 강의', enrolledAt: now, expiresAt: null, status: 'cancelled' },
+    ];
+    for (const sample of fixtures) {
+      sqlite.prepare("INSERT INTO courses(id,slug,title,status,access_type,created_at,updated_at) VALUES(?,?,?,'published','paid',?,?)")
+        .run(sample.id, sample.id, sample.title, now, now);
+      const entry = await grantEnrollment(db, userId, sample.id, 'admin', null, 'admin', null, null,
+        { startsAt: sample.enrolledAt, expiresAt: sample.expiresAt });
+      sqlite.prepare('UPDATE enrollments SET status=?,enrolled_at=? WHERE id=?').run(sample.status, sample.enrolledAt, entry.id);
+    }
+    const attention = await (await request('/admin/lms/learning?q=learner&state=attention')).text();
+    assert.match(attention, /value=attention selected/);
+    const table = attention.match(/<tbody>([\s\S]*?)<\/tbody>/)?.[1] ?? '';
+    assert.match(table, /정체 강의/);
+    assert.match(table, /임박 강의/);
+    assert.doesNotMatch(table, /보고서 강의|수료 강의|만료 강의|취소 강의/);
+    const finished = await (await request('/admin/lms/learning.csv?q=learner&state=finished')).text();
+    assert.match(finished, /수료 강의/);
+    assert.match(finished, /만료 강의/);
+    assert.match(finished, /취소 강의/);
+    assert.doesNotMatch(finished, /보고서 강의|정체 강의|임박 강의/);
     assert.ok(enrollment.id.length>0);
   }finally{close();}
 });
