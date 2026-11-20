@@ -2,7 +2,7 @@
 export const CMS_THEME = String.raw`
 .admin-body{--admin-canvas:#f4f6f5;--admin-ink:#203c4b;--admin-muted:#647780;--admin-line:#d8e2e1;--admin-line-soft:#eaf0ee;--admin-accent:#1c5364;--admin-accent-strong:#123e4e;--admin-accent-soft:#e8f1ee;--admin-sidebar-width:248px;--admin-control-height:44px;--admin-type-body:15px;--admin-radius:12px}
 .admin-body .admin-side{--admin-nav-inset:12px;padding:0;background:#fff;border-right:1px solid var(--admin-line);color:var(--admin-ink)}
-.admin-body .admin-side-head{position:relative;justify-content:center;min-height:60px;flex-basis:60px;border-bottom-color:var(--admin-line-soft);padding:0 var(--admin-nav-inset)}
+.admin-body .admin-side-head{position:relative;justify-content:flex-start;min-height:60px;flex-basis:60px;border-bottom-color:var(--admin-line-soft);padding:0 var(--admin-nav-inset)}
 .admin-body .admin-side-head-actions,.admin-body .admin-side-head>.admin-side-close{position:absolute;inset-inline-end:var(--admin-nav-inset);margin:0}
 .admin-body .admin-brand{grid-template-columns:32px minmax(0,1fr);gap:10px;color:var(--admin-ink)}
 .admin-body .admin-brand-symbol{width:32px;height:32px;object-fit:contain}
@@ -108,7 +108,7 @@ export const CMS_THEME = String.raw`
 @media(max-width:1080px){
  .admin-body .admin-side:not(.is-open){visibility:hidden}
  .admin-body .admin-side{height:100dvh;min-height:100dvh}
- .admin-body .admin-side-head{padding-inline:calc(44px + var(--admin-nav-inset))}
+ .admin-body .admin-side-head{padding-inline-end:calc(44px + var(--admin-nav-inset))}
  .admin-body .admin-subnav-link{min-height:44px}
  .admin-body .admin-mobile-menu-button,.admin-body .admin-side-close{min-width:44px;min-height:44px}
 }

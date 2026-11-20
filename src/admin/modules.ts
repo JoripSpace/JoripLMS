@@ -85,8 +85,24 @@ export type AdminNavigationChild = {
   countTone?: "neutral" | "progress" | "warning" | "danger";
 };
 
+export const adminLandingSettingKey = 'admin_landing_page';
+
+export const adminLandingPages = [
+  { id: 'orders', moduleId: 'shop', label: '주문 관리', href: '/admin/shop/orders' },
+  { id: 'courses', moduleId: 'lms', label: '강의 목록', href: '/admin/lms' },
+  { id: 'students', moduleId: 'lms', label: '수강생 관리', href: '/admin/lms/learning' },
+  { id: 'posts', moduleId: 'posts', label: '게시글 관리', href: '/admin/posts' },
+  { id: 'boards', moduleId: 'posts', label: '게시판 관리', href: '/admin/boards' },
+  { id: 'members', moduleId: 'users', label: '회원 목록', href: '/admin/users' },
+  { id: 'forms', moduleId: 'forms', label: '신청 접수', href: '/admin/forms' },
+  { id: 'inquiries', moduleId: 'inquiries', label: '고객 문의', href: '/admin/inquiries' },
+  { id: 'media', moduleId: 'media', label: '미디어 목록', href: '/admin/media' },
+  { id: 'settings', moduleId: 'settings', label: '기본 설정', href: '/admin/settings' },
+  { id: 'dashboard', moduleId: 'dashboard', label: '대시보드', href: '/admin/dashboard' },
+] as const;
+
 export const adminSettingsSections = [
-  { id: "general", label: "기본 설정", href: "/admin/settings", description: "연락처와 상담 운영 정보" },
+  { id: "general", label: "기본 설정", href: "/admin/settings", description: "관리자 첫 페이지와 연락처를 설정합니다." },
   { id: "language", label: "언어 설정", href: "/admin/settings/language", description: "관리자 화면에 표시할 언어를 선택합니다." },
   { id: "contact", label: "상담 채널", href: "/admin/settings/contact", description: "카카오톡과 방문 안내" },
   { id: "media", label: "미디어 설정", href: "/admin/settings/media", description: "업로드 형식, 최적화와 파일 제한" },

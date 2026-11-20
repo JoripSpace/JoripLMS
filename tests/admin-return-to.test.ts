@@ -19,7 +19,9 @@ test('admin login keeps the original page and query through sign-in and onboardi
     const insert = sqlite.prepare("INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,status,setup_completed) VALUES(?,?,?,1,'super_admin','active',?)");
     insert.run('configured', account.salt, account.hash, 1);
     insert.run('new-admin', account.salt, account.hash, 0);
-    sqlite.exec(`INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules','["dashboard","media","shop","modules","settings"]',1) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value;`);
+    sqlite.prepare("INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,status,setup_completed) VALUES(?,?,?,1,'editor','active',1)")
+      .run('editor', account.salt, account.hash);
+    sqlite.exec(`INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('enabled_modules','["dashboard","media","shop","posts","modules","settings"]',1) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value;`);
     const origin = 'https://example.test';
     const env = { DB: db, STORAGE: {} as R2Bucket, SESSION_HASH_SALT: 'test', DATA_ENCRYPTION_KEY: 'test' };
     const ctx = { waitUntil() {}, passThroughOnException() {} } as ExecutionContext;
@@ -41,6 +43,30 @@ test('admin login keeps the original page and query through sign-in and onboardi
     const cookie = signedIn.headers.get('set-cookie')!.split(';')[0];
     assert.equal((await get(loginUrl, cookie)).headers.get('location'), target);
     assert.equal((await get(target, cookie)).status, 200);
+
+    assert.equal((await get('/admin', cookie)).headers.get('location'), '/admin/shop/orders');
+    assert.match(await (await get('/admin/settings', cookie)).text(), /<select id="admin-landing-page" name="admin_landing_page"/);
+    assert.equal((await post('/api/admin/settings', { admin_landing_page: '//other.example' }, cookie)).status, 400);
+    assert.equal((await post('/api/admin/settings', { admin_landing_page: 'posts' }, cookie)).status, 200);
+    assert.match(await (await get('/admin/settings', cookie)).text(), /<option value="posts" selected>게시글 관리/);
+    assert.equal((await get('/admin', cookie)).headers.get('location'), '/admin/posts');
+    assert.equal((await get(loginUrl, cookie)).headers.get('location'), target);
+
+    const editorSignIn = await post('/api/admin/login', { username: 'editor', password: 'fixture-password-2026' });
+    assert.equal((await editorSignIn.json() as { redirectTo: string }).redirectTo, '/admin');
+    const editorCookie = editorSignIn.headers.get('set-cookie')!.split(';')[0];
+    assert.equal((await get('/admin', editorCookie)).headers.get('location'), '/admin/posts');
+    assert.equal((await post('/api/admin/settings', { admin_landing_page: 'orders' }, editorCookie)).status, 403);
+    assert.equal((await post('/api/admin/settings', { admin_landing_page: 'orders' }, cookie)).status, 200);
+    assert.equal((await get('/admin', editorCookie)).headers.get('location'), '/admin/posts');
+
+    assert.equal((await post('/api/admin/settings', { admin_landing_page: 'posts' }, cookie)).status, 200);
+    sqlite.prepare("UPDATE site_settings SET setting_value=? WHERE setting_key='enabled_modules'")
+      .run('["dashboard","media","shop","modules","settings"]');
+    assert.equal((await get('/admin', cookie)).headers.get('location'), '/admin/shop/orders');
+    assert.match(await (await get('/admin/settings', cookie)).text(), /<option value="posts" selected>게시글 관리 · 현재 사용 불가/);
+    assert.equal((await post('/api/admin/settings', { admin_landing_page: '' }, cookie)).status, 200);
+    assert.equal((await get('/admin', cookie)).headers.get('location'), '/admin/shop/orders');
 
     const incomplete = await post('/api/admin/login', { username: 'new-admin', password: 'fixture-password-2026', returnTo: target });
     assert.equal(incomplete.status, 200);

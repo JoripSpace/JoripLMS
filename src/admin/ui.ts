@@ -1,6 +1,6 @@
 import { raw } from 'hono/html';
 import { adminHtml as html, adminFormatLocale, adminLocale, formatAdminWon, tAdmin } from './locale.ts';
-import { adminModules, adminNavigation, adminSettingsSections, configurableProductMenus, defaultProductMenuTypes, coursePassHref, coursePassListHref, productCatalogHref, productCategoriesHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
+import { adminLandingPages, adminLandingSettingKey, courseCatalogHref, adminModules, adminNavigation, adminSettingsSections, configurableProductMenus, defaultProductMenuTypes, coursePassHref, coursePassListHref, productCatalogHref, productCategoriesHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
 import { siteConfig } from '../site-config.ts';
 import { accountCaptchaWidget } from '../modules/users/captcha.ts';
 import { accountCaptchaModes, accountCaptchaSettings, accountCaptchaStrengths, captchaEnabled, captchaScopeKey, captchaScopes, type CaptchaScope } from '../modules/users/captcha-settings.ts';
@@ -293,7 +293,11 @@ function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNa
 }
 
 
-export function adminLandingPath(enabledIds: ReadonlySet<string>) {
+export function adminLandingPath(enabledIds: ReadonlySet<string>, preferredPage?: string) {
+  const preferred = adminLandingPages.find(page => page.id === preferredPage);
+  if (preferred && enabledIds.has(preferred.moduleId)) {
+    return preferred.id === 'courses' && enabledIds.has('shop') ? courseCatalogHref : preferred.href;
+  }
   if (enabledIds.has('shop')) return '/admin/shop/orders';
   return adminNavigationForRender(false, [], enabledIds)[0]?.href ?? '/admin/dashboard';
 }
@@ -1056,7 +1060,7 @@ function legacyContentForm() {
   return '';
 }
 
-function adminSettingsForm(settings: Record<string, string>, tab: string) {
+function adminSettingsForm(settings: Record<string, string>, tab: string, enabledIds?: ReadonlySet<string>) {
   if (tab === 'language') {
     const locale = adminLocale();
     return html`${settings.language_saved === '1' ? html`<span data-admin-language-saved hidden></span>` : ''}
@@ -1131,14 +1135,25 @@ function adminSettingsForm(settings: Record<string, string>, tab: string) {
   const fields = tab === 'contact'
     ? html`<div class="field-grid admin-settings-grid"><div class="field"><label for="kakao_url">카카오톡 채널 URL</label><input id="kakao_url" name="kakao_url" type="url" value="${settings.kakao_url ?? ''}" placeholder="https://pf.kakao.com/..." /><small>카카오톡 상담 버튼에 연결할 주소입니다.</small></div><div class="field"><label for="map_url">지도 URL</label><input id="map_url" name="map_url" type="url" value="${settings.map_url ?? ''}" placeholder="https://map.naver.com/..." /><small>사무소 위치 안내 버튼에 연결할 주소입니다.</small></div></div>`
       : html`<div class="field-grid admin-settings-grid"><div class="field"><label for="phone">전화번호</label><input id="phone" name="phone" value="${settings.phone ?? ''}" placeholder="02-0000-0000" /></div><div class="field"><label for="email">이메일</label><input id="email" name="email" type="email" value="${settings.email ?? ''}" placeholder="office@example.com" /></div><div class="field full"><label for="office_hours">상담 가능 시간</label><input id="office_hours" name="office_hours" value="${settings.office_hours ?? ''}" placeholder="평일 09:00~18:00" /></div></div>`;
-  return html`<form data-admin-settings><section class="settings-section settings-fields-section">${fields}</section><div class="form-actions"><button class="button" type="submit">변경사항 저장</button><div class="form-message" data-form-message></div></div></form>`;
+  const landingPage = settings[adminLandingSettingKey] ?? '';
+  const landingField = tab === 'general' && enabledIds ? html`<section class="settings-section settings-fields-section">
+    <div class="field">
+      <label for="admin-landing-page">관리자 첫 페이지</label>
+      <select id="admin-landing-page" name="${adminLandingSettingKey}" aria-describedby="admin-landing-help">
+        <option value="">자동 선택</option>
+        ${adminLandingPages.filter(page => enabledIds.has(page.moduleId) || page.id === landingPage).map(page => html`<option value="${page.id}"${page.id === landingPage ? html` selected` : ''}>${tAdmin(page.label)}${enabledIds.has(page.moduleId) ? '' : tAdmin(' · 현재 사용 불가')}</option>`)}
+      </select>
+      <small id="admin-landing-help">관리자 홈과 일반 로그인에 적용됩니다. 선택한 화면에 접근할 수 없으면 사용 가능한 메뉴가 열립니다.</small>
+    </div>
+  </section>` : '';
+  return html`<form data-admin-settings>${landingField}<section class="settings-section settings-fields-section">${fields}</section><div class="form-actions"><button class="button" type="submit">변경사항 저장</button><div class="form-message" data-form-message></div></div></form>`;
 }
 
-export function adminSettingsPage(settings: Record<string, string>, section: typeof adminSettingsSections[number]) {
+export function adminSettingsPage(settings: Record<string, string>, section: typeof adminSettingsSections[number], enabledIds?: ReadonlySet<string>) {
   const { id, label, href, description } = section;
   return adminLayout(tAdmin(label), html`<div class="admin-page admin-settings-page">
     <div class="admin-page-heading"><div><h2>${tAdmin(label)}</h2><p class="muted">${tAdmin(description)}</p></div></div>
-    <section class="panel editor-panel settings-panel">${adminSettingsForm(settings, id)}</section>
+    <section class="panel editor-panel settings-panel">${adminSettingsForm(settings, id, enabledIds)}</section>
   </div>`, href);
 }
 

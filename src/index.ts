@@ -78,7 +78,7 @@ import {
 import { auditFor, auditStatement } from './admin/audit.ts';
 import { adminAuthHref, adminReturnTo, redirectToAdminAuth, requireApiPermission, requireEnabledModule, requireModulePage, requirePagePermission } from './admin/access.ts';
 import { hasPermission, isSuperAdmin, permissionForModule, type AdminPermission, type AdminRole } from './admin/permissions.ts';
-import { adminNavigation, adminSettingsSections, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage, normalizeModuleIds, parseProductMenuTypes, productMenuSettingKey, readProductMenuTypes } from './admin/modules.ts';
+import { adminLandingPages, adminLandingSettingKey, adminNavigation, adminSettingsSections, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage, normalizeModuleIds, parseProductMenuTypes, productMenuSettingKey, readProductMenuTypes } from './admin/modules.ts';
 import { mediaPolicyKeys, mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
 import { ApiError } from './lib/errors.ts';
 import { sanitizeRichText } from './modules/posts/rich-text.ts';
@@ -1124,7 +1124,8 @@ app.get('/admin', async (c) => {
     const permission = permissionForModule(id, 'read');
     return !permission || hasPermission(role, permission);
   }));
-  return c.redirect(adminLandingPath(visibleModules));
+  const preferredPage = (await settings(c.env.DB, [adminLandingSettingKey]))[adminLandingSettingKey];
+  return c.redirect(adminLandingPath(visibleModules, preferredPage));
 });
 app.get('/admin/dashboard', async (c) => {
   const denied = await requireAdminPage(c, 'dashboard.read');
@@ -1517,6 +1518,7 @@ app.get('/admin/settings/:section?', async (c) => {
   if (!section || (sectionId && section.id === 'general')) return c.notFound();
   if (section.id === 'media' && !c.get('enabledModuleIds').has('media')) return c.notFound();
   const currentSettings = await settings(c.env.DB, [
+    adminLandingSettingKey,
     'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
     'registration_enabled', 'registration_message', 'registration_email_verification_required', 'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',
@@ -1524,7 +1526,7 @@ app.get('/admin/settings/:section?', async (c) => {
     ...captchaSettingsKeys,
   ]);
   currentSettings[captchaScopeKey('admin_login')] ??= c.env.ALTCHA_SECRET?.trim() ? '1' : '0';
-  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminSettingsPage(currentSettings, section))));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminSettingsPage(currentSettings, section, c.get('enabledModuleIds')))));
 });
 app.get('/admin/media', async (c) => {
   const denied = await requireAdminPage(c, 'media.read');
@@ -3100,6 +3102,7 @@ app.post('/api/admin/settings', async (c) => {
   if (denied) return denied;
   const data = await jsonBody(c);
   const allowed = [
+    adminLandingSettingKey,
     'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
     'registration_enabled', 'registration_message', 'registration_email_verification_required', 'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',
@@ -3110,6 +3113,13 @@ app.post('/api/admin/settings', async (c) => {
   if (!fields.length) return c.json({ ok: true });
   const current = await settings(c.env.DB, allowed);
   const values: Record<string, string> = {};
+  if (fields.includes(adminLandingSettingKey)) {
+    const page = data[adminLandingSettingKey];
+    if (typeof page !== 'string' || (page !== '' && !adminLandingPages.some(option => option.id === page))) {
+      return c.json({ error: 'invalid_admin_landing_page', message: tAdmin('관리자 첫 페이지를 다시 선택해 주세요.', c.get('adminLocale')) }, 400);
+    }
+    values[adminLandingSettingKey] = page;
+  }
   for (const [key, options] of Object.entries({ account_captcha_mode: accountCaptchaModes, account_captcha_strength: accountCaptchaStrengths })) {
     if (!fields.includes(key)) continue;
     const value = data[key];
