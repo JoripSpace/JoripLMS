@@ -116,7 +116,7 @@ test('the live sidebar chooses one course destination from permitted modules', (
   assert.doesNotMatch(catalog, /id=admin-subnav-lms(?: |>|&gt;)/);
   assert.match(catalog, /href=\/admin\/lms\/courses\/new\?from=shop aria-current=page/);
   const learning = catalog.match(/id=admin-subnav-lms-operations[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
-  assert.deepEqual([...learning.matchAll(/<span>([^<]+)<\/span>/g)].map(match => match[1]), ['강의 목록', '강의 등록', '카테고리', '수강생 관리']);
+  assert.deepEqual([...learning.matchAll(/<span>([^<]+)<\/span>/g)].map(match => match[1]), ['강의 목록', '강의 등록', '수강권 등록', '카테고리', '수강생 관리']);
   assert.doesNotMatch(catalog, /id=admin-subnav-shop-vod/);
   const customers = String(renderAdminNavigation('/admin/inquiries', new Set([...modules, 'forms']), { boards: [] }));
   const positions = [...customers.matchAll(/data-admin-nav-group data-module-id=([^\s>]+)/g)].map(match => match[1]);

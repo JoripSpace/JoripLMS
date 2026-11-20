@@ -36,6 +36,9 @@ export function productCategoriesHref(type: string) {
 }
 
 export const courseCatalogHref = productCatalogHref('vod');
+export function coursePassHref(id = 'new') {
+  return '/admin/shop/passes/' + encodeURIComponent(id);
+}
 
 export function courseCatalogEditorHref(courseId: string) {
   return '/admin/lms/courses/' + encodeURIComponent(courseId) + '?from=shop';

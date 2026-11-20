@@ -16,8 +16,8 @@ const MAX_AMOUNT=1_000_000_000;
 const REASON_PRESETS=['계좌이체 입금 확인','오프라인 현장 결제','이벤트 무료 제공','강사·운영진 제공'];
 export const emptyEntryValues:EntryValues={productId:'',entryType:'external_paid',amount:'',starts_at:'',expires_at:'',reason:''};
 
-export const ENTRY_PRODUCTS_SQL=`SELECT p.id,p.name,p.price,p.status,count(cp.course_id) course_count,group_concat(cp.course_id) course_ids,min(c.duration_days) min_days,max(c.duration_days) max_days,coalesce(sum(cp.course_id IS NOT NULL AND c.duration_days IS NULL),0) unlimited_count
-  FROM products p LEFT JOIN course_products cp ON cp.product_id=p.id LEFT JOIN courses c ON c.id=cp.course_id
+export const ENTRY_PRODUCTS_SQL=`SELECT p.id,p.name,p.price,p.status,count(cp.course_id) course_count,group_concat(cp.course_id) course_ids,min(COALESCE(v.duration_days,c.duration_days)) min_days,max(COALESCE(v.duration_days,c.duration_days)) max_days,coalesce(sum(cp.course_id IS NOT NULL AND COALESCE(v.duration_days,c.duration_days) IS NULL),0) unlimited_count
+  FROM products p LEFT JOIN course_products cp ON cp.product_id=p.id LEFT JOIN courses c ON c.id=cp.course_id LEFT JOIN product_vod_details v ON v.product_id=p.id
   WHERE p.catalog_type='vod' AND p.status!='archived' GROUP BY p.id ORDER BY p.name,p.id LIMIT 500`;
 export const ENTRY_GRANTS_SQL=`SELECT g.course_id,c.title,g.starts_at,g.expires_at FROM course_access_grants g JOIN courses c ON c.id=g.course_id
   WHERE g.user_id=? AND g.status='active' AND (g.expires_at IS NULL OR g.expires_at>?) ORDER BY c.title,g.id LIMIT 50`;

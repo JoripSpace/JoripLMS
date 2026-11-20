@@ -51,7 +51,7 @@ test('수강 기록이 없는 강의는 차시와 함께 삭제한다', async ()
   const remove = runs.find(run => run.sql.startsWith('DELETE FROM courses'));
   assert.ok(remove, 'course delete statement');
   assert.match(remove.sql, /WHERE id=\? AND NOT EXISTS\(SELECT 1 FROM enrollments WHERE course_id=\?\)/);
-  assert.deepEqual(remove.args, [course.id, course.id]);
+  assert.deepEqual(remove.args, [course.id, course.id, course.id]);
   assert.ok(runs.some(run => /^DELETE FROM lessons WHERE course_id=\? AND NOT EXISTS\(SELECT 1 FROM enrollments WHERE course_id=\?\)/.test(run.sql)));
   assert.ok(runs.some(run => run.sql.startsWith('DELETE FROM media_usages') && run.args.includes(course.id)));
   assert.ok(runs.some(run => run.sql.includes('audit') && run.args.includes('course.delete')));

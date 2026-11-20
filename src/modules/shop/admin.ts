@@ -7,7 +7,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from 'hono/body-limit';
 import { categoryIdsExist, readProductCategoryOptions } from './categories.ts';
 import { productCreatePage } from './product-create.ts';
-import { adminProductKinds, courseCatalogCreateHref, courseCatalogEditorHref, freeCourseCatalogCreateHref, productCatalogHref, productCategoriesHref, productRegistrationHref } from '../../admin/modules.ts';
+import { adminProductKinds, courseCatalogCreateHref, courseCatalogEditorHref, freeCourseCatalogCreateHref, coursePassHref, productCatalogHref, productCategoriesHref, productRegistrationHref } from '../../admin/modules.ts';
 import { auditFor } from "../../admin/audit.ts";
 import {
   requireApiPermission,
@@ -16,6 +16,7 @@ import {
   requirePagePermission,
 } from "../../admin/access.ts";
 import { richTextLength, sanitizeRichText } from "../posts/rich-text.ts";
+import { coursePassHasUnavailableCourses, registerCoursePassApi, registerCoursePassPages } from './course-passes.ts';
 import { syncMediaUsage } from "../../admin/media.ts";
 import { hasPermission } from "../../admin/permissions.ts";
 import {
@@ -67,6 +68,7 @@ import {
 
 type ProductRow = {
   id: string;
+  course_count?: number;
   sku: string | null;
   slug: string;
   name: string;
@@ -138,9 +140,10 @@ const catalogOrderKey = 'admin_catalog_order';
 const catalogRowKey = (item: Pick<ProductRow, 'id' | 'course_only'>) => (item.course_only ? 'course:' : 'product:') + item.id;
 const catalogSql = (learningEnabled: boolean) => `
   SELECT p.id,p.sku,p.slug,p.name,p.description,p.price,p.stock_quantity,p.reserved_quantity,p.status,p.image_key,p.created_at,p.updated_at,p.catalog_type,
-    0 course_only,NULL course_access_type,0 lesson_count,'product:'||p.id row_key FROM products p
+    0 course_only,NULL course_access_type,0 lesson_count,'product:'||p.id row_key,
+    (SELECT COUNT(*) FROM course_products cp WHERE cp.product_id=p.id) course_count FROM products p
   ${learningEnabled ? `UNION ALL SELECT c.id,NULL,c.slug,c.title,c.description,0,0,0,CASE c.status WHEN 'published' THEN 'active' WHEN 'archived' THEN 'archived' ELSE 'draft' END,c.image_key,c.created_at,c.updated_at,'vod',1,c.access_type,
-    (SELECT count(*) FROM lessons l WHERE l.course_id=c.id),'course:'||c.id FROM courses c WHERE NOT EXISTS(SELECT 1 FROM course_products cp WHERE cp.course_id=c.id)` : ''}`;
+    (SELECT count(*) FROM lessons l WHERE l.course_id=c.id),'course:'||c.id,0 FROM courses c WHERE NOT EXISTS(SELECT 1 FROM course_products cp WHERE cp.course_id=c.id)` : ''}`;
 const catalogOrderJoin = `LEFT JOIN json_each(?) AS positions ON positions.value=catalog.row_key`;
 const catalogOrderBy = 'ORDER BY positions.key IS NULL,positions.key,catalog.created_at DESC,catalog.id,catalog.row_key';
 const readCatalogOrder = (db: D1Database) => db.prepare('SELECT setting_value FROM site_settings WHERE setting_key=?').bind(catalogOrderKey).first<string>('setting_value');
@@ -426,7 +429,7 @@ export function shopPage(
                       class="table-title"
                       href="${productEditHref(item)}"
                       ><strong>${item.name}</strong
-                      ><small>/${item.slug}${item.sku ? html` <span class="admin-catalog-sku">SKU ${item.sku}</span>` : ''}</small></a
+                      ><small>${(item.course_count ?? 0) > 1 ? html`<span class="admin-catalog-sku">묶음 수강권</span> · ` : ''}/${item.slug}${item.sku ? html` <span class="admin-catalog-sku">SKU ${item.sku}</span>` : ''}</small></a
                     >
                   </div></td>
                   ${showType ? html`<td data-label="유형">${tAdmin(catalogTypes[item.catalog_type ?? 'physical'] ?? '상품')}</td>` : ''}
@@ -512,6 +515,7 @@ export function shopPage(
         selected === "products"
           ? html`${canReorder ? adminOrderToggle() : ''}
               ${productCreateUrl && filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? tAdmin('유료 강의 등록') : tAdmin('상품 등록')}</a>` : ''}
+              ${filters.catalogType === 'vod' && filters.canManageShop && filters.canManageCourses ? html`<a class="button ghost" href=${coursePassHref()}>수강권 등록</a>` : ''}
               ${filters.catalogType === 'vod' && filters.canManageCourses ? html`<a class="button ghost" href="${freeCourseCatalogCreateHref}">무료 강의 등록</a>` : ''}`
           : html`<a class="button" href="/admin/shop/orders/new">주문 추가</a>`,
       )}
@@ -1471,6 +1475,7 @@ function shopSettingsPage(settings: ShopSettings) {
 }
 
 export function registerShopAdminPages(app: Hono<AppEnv>) {
+  registerCoursePassPages(app);
   registerCommerceAdminPages(app);
   registerDigitalAdminPages(app);
   const renderShopList = async (c: Context<AppEnv>, forcedView?: "orders") => {
@@ -1704,6 +1709,10 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         FROM course_products link JOIN courses course ON course.id=link.course_id
         WHERE link.product_id=? ORDER BY course.title,course.id`).bind(item.id).all<ProductCourseLink>();
       linkedCourses = results;
+      const role = c.get('adminActor').role;
+      if (results.length > 1 && c.req.query('details') !== '1' && hasPermission(role, 'shop.manage') && hasPermission(role, 'lms.manage')) {
+        return c.redirect(coursePassHref(item.id), 302);
+      }
       if (results.length === 1 && results[0].product_count === 1) {
         return c.redirect(courseCatalogEditorHref(results[0].id),302);
       }
@@ -1928,6 +1937,7 @@ function physicalProductStatement(db:D1Database,id:string,input:NonNullable<Retu
 const inputCatalogType=(input:NonNullable<ReturnType<typeof productInput>>)=>input.productType==='physical'?'physical':input.productType==='digital'?'digital':'service';
 
 export function registerShopAdminApi(app: Hono<AppEnv>) {
+  registerCoursePassApi(app);
   app.post('/api/admin/shop/catalog/order/:id', async c => {
     const denied = requireEnabledModule(c, 'shop');
     if (denied) return denied;
@@ -1979,6 +1989,9 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     const id = c.req.param('id');
     const status = String((await readJson(c.req)).status);
     if (!Object.hasOwn(productStatusLabels, status)) return c.json({ error: 'invalid_status' }, 400);
+    if (status === 'active' && await coursePassHasUnavailableCourses(c.env.DB, id)) {
+      return c.json({ error: 'courses_not_published', message: tAdmin('판매를 시작하려면 포함 강의를 모두 유료 공개 상태로 설정해 주세요.', c.get('adminLocale')) }, 400);
+    }
     const result = await c.env.DB.prepare('UPDATE products SET status=?,updated_at=? WHERE id=?').bind(status,Date.now(),id).run();
     if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
     await auditFor(c, 'product.status', 'product', id, { status }).run();
@@ -2095,6 +2108,9 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     const vod = current.catalog_type === 'vod' || Boolean(linkedCourse);
     if (!(await categoryIdsExist(c.env.DB,input.categoryIds,vod?'vod':inputCatalogType(input))))
       return c.json({ error: 'invalid_categories' }, 400);
+    if (vod && input.status === 'active' && await coursePassHasUnavailableCourses(c.env.DB, c.req.param('id'))) {
+      return c.json({ error: 'courses_not_published', message: tAdmin('판매를 시작하려면 포함 강의를 모두 유료 공개 상태로 설정해 주세요.', c.get('adminLocale')) }, 400);
+    }
     if (vod && input.productType === 'physical') return c.json({error:'vod_requires_digital_type',message:'VOD 수강 상품은 배송 상품으로 변경할 수 없습니다.'},409);
     const delta = input.stock - current.stock_quantity,
       now = Date.now();

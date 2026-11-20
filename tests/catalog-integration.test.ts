@@ -261,7 +261,8 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
       INSERT INTO course_products(course_id,product_id,created_at) VALUES('package-course','v',1);`);
     const packageList = await (await get('/admin/shop?type=vod&q=VOD')).text();
     assert.match(packageList, /href="\/admin\/shop\/products\/v\?type=vod"/);
-    const packagePage = await get('/admin/shop/products/v?type=vod');
+    assert.equal((await get('/admin/shop/products/v?type=vod')).headers.get('location'), '/admin/shop/passes/v');
+    const packagePage = await get('/admin/shop/products/v?type=vod&details=1');
     assert.equal(packagePage.status, 200);
     const packageHtml = await packagePage.text();
     assert.match(packageHtml, /name="name"\s+value="VOD 검증"/);

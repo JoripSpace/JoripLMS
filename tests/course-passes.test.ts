@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Hono } from 'hono';
+import { createAdminOrder } from '../src/modules/shop/admin-orders.ts';
+import { issueAdminSession } from '../src/security.ts';
+import type { AppEnv } from '../src/types.ts';
+import worker from '../src/index.ts';
+import { memoryD1 } from './support/sqlite.ts';
+
+test('course passes validate sales, preserve standalone prices and snapshot each ordered course', async () => {
+  const { db, sqlite, close } = memoryD1();
+  const user = 'a'.repeat(32);
+  try {
+    sqlite.exec(`INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES ('enabled_modules','["dashboard","users","media","shop","lms","settings"]',1)
+      ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value;
+      INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,status,setup_completed)
+        VALUES ('admin','fixture','fixture',1,'super_admin','active',1),('viewer','fixture','fixture',1,'viewer','active',1);
+      INSERT INTO users(id,email,name,created_at,updated_at) VALUES ('${user}','member@example.test','Member',1,1);
+      INSERT INTO courses(id,slug,title,status,access_type,duration_days,created_at,updated_at) VALUES
+        ('one','one','강의 하나','published','paid',30,1,1),
+        ('two','two','강의 둘','published','paid',NULL,1,1),
+        ('three','three','강의 셋','draft','paid',90,1,1),
+        ('free','free','무료 강의','published','free',NULL,1,1);
+      INSERT INTO products(id,slug,name,price,catalog_type,status,created_at,updated_at)
+        VALUES ('standalone','standalone','개별 수강권',11000,'vod','active',1,1);
+      INSERT INTO course_products(course_id,product_id,created_at) VALUES ('one','standalone',1);`);
+    const env = { DB: db, STORAGE: {} as R2Bucket, SESSION_HASH_SALT: 'test', DATA_ENCRYPTION_KEY: 'test' };
+    const ctx = { waitUntil() {}, passThroughOnException() {} } as ExecutionContext;
+    const login = new Hono<AppEnv>();
+    login.get('/:username', async c => { await issueAdminSession(c, c.req.param('username')); return c.text('ok'); });
+    const cookieFor = async (username: string) => (await login.fetch(new Request('https://example.test/' + username), env, ctx)).headers.get('set-cookie')!.split(';')[0];
+    const admin = await cookieFor('admin');
+    const viewer = await cookieFor('viewer');
+    const get = (path: string, cookie = admin) => worker.fetch(new Request('https://example.test' + path, { headers: { cookie } }), env, ctx);
+    const write = (path: string, method: string, data: object, cookie = admin) => worker.fetch(new Request('https://example.test' + path, {
+      method, headers: { cookie, origin: 'https://example.test', 'content-type': 'application/json' }, body: JSON.stringify(data),
+    }), env, ctx);
+    const page = '/admin/shop/passes/new';
+    const api = '/api/admin/shop/passes/';
+    const form = { name: '강의 묶음', description: '<p><strong>강의 안내</strong></p>', price: '9900', duration_days: '60', status: 'active', course_ids: ['one','two'] };
+    assert.equal((await get(page, viewer)).status, 403);
+    assert.equal((await write(api + 'new', 'POST', form, viewer)).status, 403);
+    const formMarkup = await (await get(page)).text();
+    assert.match(formMarkup, /수강권 등록/);
+    assert.match(formMarkup, /name="course_ids" value="one"/);
+    assert.doesNotMatch(formMarkup, /name="course_ids" value="free"/);
+    assert.match(formMarkup, /data-rich-editor/);
+    for (const invalid of [{course_ids:['one','one']}, {course_ids:['one','free']}, {course_ids:['one','three']}, {course_ids:['one','missing']}, {duration_days:'0'}]) {
+      assert.equal((await write(api + 'new', 'POST', { ...form, ...invalid })).status, 400);
+    }
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM products WHERE name='강의 묶음'").get()?.n, 0);
+    const created = await write(api + 'new', 'POST', form);
+    assert.equal(created.status, 201, await created.clone().text());
+    const { id } = await created.json() as { id: string };
+    assert.deepEqual(Object.values(sqlite.prepare('SELECT catalog_type,price FROM products WHERE id=?').get(id)!), ['vod', 9900]);
+    assert.equal(sqlite.prepare('SELECT duration_days FROM product_vod_details WHERE product_id=?').get(id)?.duration_days, 60);
+    assert.equal((await get('/admin/shop/products/' + id + '?type=vod')).headers.get('location'), '/admin/shop/passes/' + id);
+    const edit = await (await get('/admin/shop/passes/' + id)).text();
+    assert.match(edit, /name="course_ids" value="one" checked/);
+    assert.match(edit, /name="course_ids" value="two" checked/);
+    assert.match(await (await get('/admin/shop?type=vod')).text(), /묶음 수강권/);
+    const standalone = await (await get('/admin/lms/courses/one')).text();
+    assert.match(standalone, /name="sale_price"[^>]*value="11000"/);
+    assert.equal((await write('/api/admin/lms/courses/two', 'DELETE', {})).status, 409);
+
+    const first = await createAdminOrder(db, env.DATA_ENCRYPTION_KEY, {
+      requestId: 'b'.repeat(32), userId: user, productId: id, entryType: 'external_paid', amount: 9900, reason: '확인',
+      startsAt: null, expiresAt: null,
+    }, 'admin');
+    assert.equal(first.status, 201);
+    const snapshot = (orderId: unknown) => sqlite.prepare(`SELECT course_id,duration_days FROM order_item_course_snapshots s
+      JOIN order_items i ON i.id=s.order_item_id WHERE i.order_id=? ORDER BY course_id`).all(String(orderId)).map(Object.values);
+    assert.deepEqual(snapshot(first.body.id), [['one', 60], ['two', 60]]);
+
+    sqlite.exec("UPDATE courses SET status='published' WHERE id='three'");
+    assert.equal((await write(api + id, 'PATCH', { ...form, price:'12900', duration_days:'', course_ids:['one','three'] })).status, 200);
+    assert.deepEqual(snapshot(first.body.id), [['one', 60], ['two', 60]]);
+    const second = await createAdminOrder(db, env.DATA_ENCRYPTION_KEY, {
+      requestId: 'c'.repeat(32), userId: user, productId: id, entryType: 'external_paid', amount: 12900, reason: '확인',
+      startsAt: null, expiresAt: null,
+    }, 'admin');
+    assert.equal(second.status, 201);
+    assert.deepEqual(snapshot(second.body.id), [['one', 30], ['three', 90]]);
+  } finally {
+    close();
+  }
+});

@@ -1,6 +1,6 @@
 import { raw } from 'hono/html';
 import { adminHtml as html, adminFormatLocale, adminLocale, formatAdminWon, tAdmin } from './locale.ts';
-import { adminModules, adminNavigation, adminSettingsSections, configurableProductMenus, defaultProductMenuTypes, productCatalogHref, productCategoriesHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
+import { adminModules, adminNavigation, adminSettingsSections, configurableProductMenus, defaultProductMenuTypes, coursePassHref, productCatalogHref, productCategoriesHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
 import { siteConfig } from '../site-config.ts';
 import { accountCaptchaWidget } from '../modules/users/captcha.ts';
 import { accountCaptchaModes, accountCaptchaSettings, accountCaptchaStrengths, captchaEnabled, captchaScopeKey, captchaScopes, type CaptchaScope } from '../modules/users/captcha-settings.ts';
@@ -253,6 +253,7 @@ function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNa
         { label: '강의 목록', href: productCatalogHref('vod'), match: '/admin/shop', moduleId: 'lms', catalogType: 'vod' },
         ...(permissions?.manageShop !== false && permissions?.manageCourses !== false ? [
           { label: '강의 등록', href: productRegistrationHref('vod'), match: '/admin/lms/courses/new', moduleId: 'lms', catalogType: 'vod' },
+          { label: '수강권 등록', href: coursePassHref(), match: coursePassHref(), moduleId: 'lms' },
         ] : []),
       ] : []),
       ...(!useCourseCatalog ? [

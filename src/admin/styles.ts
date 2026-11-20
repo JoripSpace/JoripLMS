@@ -1565,6 +1565,11 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-information-panels:not([hidden]){display:grid;gap:16px}
 .admin-body .course-category-fields{min-width:0;padding:0;border:0}
 .admin-body .course-category-options{display:flex;flex-wrap:wrap;gap:8px 16px}
+.admin-body .course-pass-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:8px}
+.admin-body .course-pass-option{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;min-width:0;border:1px solid var(--admin-line);border-radius:var(--admin-control-radius)}
+.admin-body .course-pass-option[hidden]{display:none}
+.admin-body .course-pass-option .check-row{min-width:0;margin:0;overflow-wrap:anywhere}
+.admin-body .course-pass-option small{display:block;color:var(--admin-muted)}
 .admin-body .course-editor-panel>.panel-heading{margin-bottom:24px}
 .admin-body .course-editor-panel>.field-grid{column-gap:24px;row-gap:20px}
 .admin-body .course-editor-panel>.field-grid>.field{margin:0}
