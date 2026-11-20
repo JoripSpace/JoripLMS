@@ -40,8 +40,8 @@ test('learning report applies search and status filters and exports CSV',async()
     const request=(path:string)=>app.fetch(new Request('https://example.test'+path,{headers:{Cookie:cookie}}),environment(db),execution);
     const page=await request('/admin/lms/learning?q=learner&state=active');
     assert.equal(page.status,200);
-    const pageText=await page.text();assert.ok(pageText.includes('보고서 강좌'));assert.ok(pageText.includes('학습 중'));assert.ok(pageText.includes('CSV 다운로드'));assert.match(pageText,/placeholder="이름, 이메일, 강좌명" value="learner"/);
-    const unfilteredPage=await request('/admin/lms/learning');const unfilteredHtml=await unfilteredPage.text();assert.match(unfilteredHtml,/placeholder="이름, 이메일, 강좌명" value=""/);assert.doesNotMatch(unfilteredHtml,/value="placeholder=/);
+    const pageText=await page.text();assert.ok(pageText.includes('보고서 강좌'));assert.ok(pageText.includes('학습 중'));assert.ok(pageText.includes('CSV 다운로드'));assert.match(pageText,/value="learner"[^>]+placeholder="이름, 이메일 또는 강좌명"/);
+    const unfilteredPage=await request('/admin/lms/learning');const unfilteredHtml=await unfilteredPage.text();assert.match(unfilteredHtml,/value=""[^>]+placeholder="이름, 이메일 또는 강좌명"/);assert.doesNotMatch(unfilteredHtml,/value="placeholder=/);
     const quizPage=await request('/admin/lms/courses/course-report/lessons/lesson-report/assessment');assert.equal(quizPage.status,200);const quizHtml=await quizPage.text();assert.match(quizHtml,/placeholder="비우면 제한 없음" value=""/);assert.match(quizHtml,/aria-label="문제 1 선택지 1" placeholder="선택지 1" value=""/);assert.doesNotMatch(quizHtml,/value="(?:aria-label|placeholder)=/);
     const csv=await request('/admin/lms/learning.csv?q=learner&state=active');
     assert.equal(csv.status,200);assert.ok((csv.headers.get('Content-Type')||'').includes('text/csv'));assert.ok((await csv.text()).includes('보고서 강좌'));

@@ -12,13 +12,14 @@ export async function readLearningAccess(db:D1Database,userId:string,courseId:st
   return row;
 }
 
-export async function changeGrant(db:D1Database,id:string,actorId:string,reason:string,starts:unknown,expires:unknown,status:'active'|'revoked') {
+export async function changeGrant(db:D1Database,id:string,actorId:string,reason:string,starts:unknown,expires:unknown,status?:'active'|'revoked') {
   const statusOnly=starts===undefined&&expires===undefined;
   const period=statusOnly?null:periodInput(starts,expires);
   if(!statusOnly&&!period||reason.trim().length<2||reason.length>500)return {status:400,body:{error:'invalid_period',message:'시작·종료일과 변경 사유를 확인해 주세요.'}};
-  const row=await db.prepare('SELECT id,starts_at,expires_at,status FROM course_access_grants WHERE id=?').bind(id).first<{id:string;starts_at:number|null;expires_at:number|null;status:string}>();
+  const row=await db.prepare('SELECT id,starts_at,expires_at,status FROM course_access_grants WHERE id=?').bind(id).first<{id:string;starts_at:number|null;expires_at:number|null;status:'active'|'revoked'}>();
   if(!row)return {status:404,body:{error:'not_found'}};
   const now=Date.now();
+  status ??= row.status;
   const nextPeriod=period??{startsAt:row.starts_at,expiresAt:row.expires_at};
   const results=await db.batch([
     db.prepare('UPDATE course_access_grants SET starts_at=?,expires_at=?,status=?,updated_at=? WHERE id=? AND status=? AND starts_at IS ? AND expires_at IS ?')

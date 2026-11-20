@@ -606,50 +606,47 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-save-modal-message{margin:8px 0 22px;color:var(--admin-muted);font-size:14px;line-height:22px;text-align:center}
 .admin-body .admin-save-modal-panel .button{width:100%;text-align:center}
 .admin-body .form-status-modal.is-progress .form-status-modal-backdrop{
-  background:rgba(10,16,24,.32);
+  background:rgba(10,16,24,.16);
   backdrop-filter:none;
   -webkit-backdrop-filter:none;
 }
 .admin-body .form-status-modal.is-progress .form-status-modal-panel{
   display:grid;
-  grid-template-columns:20px minmax(0,1fr);
+  grid-template-columns:18px minmax(0,1fr);
   align-items:center;
-  column-gap:14px;
-  row-gap:3px;
-  width:min(340px,100%);
-  padding:18px 20px;
+  gap:10px;
+  width:max-content;
+  max-width:min(420px,100%);
+  padding:13px 17px;
   border-color:var(--admin-line);
-  border-radius:12px;
+  border-radius:10px;
   background:var(--admin-surface);
   box-shadow:0 12px 32px rgba(10,16,24,.16);
   text-align:start;
 }
 .admin-body .form-status-modal.is-progress .form-status-modal-icon{
-  grid-row:1 / span 2;
-  width:20px;
-  height:20px;
+  width:18px;
+  height:18px;
   margin:0;
   background:transparent;
   color:var(--admin-accent);
 }
 .admin-body .form-status-modal.is-progress .form-status-modal-spinner{
-  width:20px;
-  height:20px;
+  width:18px;
+  height:18px;
   border-width:2px;
   border-color:var(--admin-line);
   border-top-color:currentColor;
 }
 .admin-body .form-status-modal.is-progress .form-status-modal-title{
   color:var(--admin-ink);
-  font-size:15px;
-  line-height:21px;
-  font-weight:700;
+  font-size:14px;
+  line-height:20px;
+  font-weight:650;
+  overflow-wrap:anywhere;
 }
 .admin-body .form-status-modal.is-progress .form-status-modal-message{
-  margin:0;
-  color:var(--admin-muted);
-  font-size:13px;
-  line-height:19px;
+  display:none;
 }
 .admin-body .admin-delete-confirm{width:min(420px,calc(100vw - 32px));max-width:calc(100vw - 32px);margin:auto;padding:26px;border:1px solid var(--admin-line);border-radius:14px;color:var(--admin-ink);background:#fff;box-shadow:0 24px 60px rgba(10,16,24,.18)}
 .admin-body .admin-delete-confirm::backdrop{background:rgba(10,16,24,.5);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
@@ -1536,7 +1533,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lesson-item>summary>div{display:grid;gap:6px;min-width:0}
 .admin-body .lesson-item>summary strong{font-size:15px;line-height:1.5;overflow-wrap:anywhere}
 .admin-body .lesson-item>summary small{color:var(--admin-muted);font-size:13px}
-.admin-body .lesson-item-action{flex:none;color:var(--admin-accent);font-size:13px;font-weight:700}
+.admin-body .lesson-item-chevron{flex:none;width:8px;height:8px;margin:0 4px 4px 0;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);color:var(--admin-muted)}
+.admin-body .lesson-item[open] .lesson-item-chevron{margin-bottom:0;transform:rotate(225deg)}
 .admin-body .lesson-item[open]>summary{border-bottom:1px solid var(--admin-line);background:#f8fafb}
 .admin-body .lesson-item .lesson-editor{display:grid;gap:24px;margin:0;padding:24px;border:0}
 .admin-body .lesson-editor>.field-grid{column-gap:24px;row-gap:20px}
@@ -1561,11 +1559,11 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-editor-panel>.field-grid{column-gap:24px;row-gap:20px}
 .admin-body .course-editor-panel>.field-grid>.field{margin:0}
 .admin-body .course-editor-panel .image-preview-box{max-width:480px;margin-bottom:24px}
-.admin-body .course-create-shell{max-width:880px}
 .admin-body .course-create-shell .course-settings-form{display:grid;gap:16px}
 .admin-body .course-create-shell .course-editor-panel>.panel-heading{margin-bottom:16px}
 .admin-body .course-create-optional summary{color:var(--admin-ink);font-weight:700;cursor:pointer}
 .admin-body .course-create-optional>div{margin-top:12px}
+.admin-body .course-editor-panel>.course-create-optional{margin-top:16px;padding-top:14px;border-top:1px solid var(--admin-line-soft)}
 .admin-body .course-create-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
 .admin-body .course-create-actions .form-message{margin:0;color:var(--admin-danger)}
 @media(max-width:600px){.admin-body .course-editor-tabs{gap:6px}.admin-body .course-editor-tabs button{padding:9px 12px;font-size:13px}}
@@ -1582,8 +1580,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lesson-video-block{display:grid;gap:16px;min-width:0}
 .admin-body .lesson-editor .lesson-video-details-grid{align-items:start;column-gap:24px}
 .admin-body .lesson-video-details-grid .lesson-video-provider-panel{margin-top:0}
-.admin-body .lesson-editor:has(input[name=video_provider][value=none]:checked) .lesson-video-details-grid{grid-template-columns:minmax(0,1fr)}
-.admin-body .lesson-editor:has(input[name=video_provider][value=none]:checked) .lesson-video-provider-panels{display:none}
+.admin-body .lesson-editor:has(input[name=video_provider][value=none]:checked) .lesson-video-details-grid{display:none}
 .admin-body .lesson-video-provider-panel small{display:block;margin-top:0;color:var(--admin-muted);line-height:1.6}
 .admin-body .lesson-video-provider-panel small a{color:var(--admin-accent);font-weight:650}
 .admin-body .lesson-editor:has(input[name=video_provider][value=vimeo]:checked) [data-video-provider-panel=vimeo],.admin-body .lesson-editor:has(input[name=video_provider][value=youtube]:checked) [data-video-provider-panel=youtube],.admin-body .lesson-editor:has(input[name=video_provider][value="cloudflare-stream"]:checked) [data-video-provider-panel="cloudflare-stream"]{display:grid;gap:8px;align-content:start}
@@ -1599,16 +1596,12 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lms-report-summary span{color:var(--admin-muted);font-size:13px;font-weight:650}
 .admin-body .lms-report-summary strong{color:var(--admin-ink);font-size:25px;line-height:1.2;font-variant-numeric:tabular-nums}
 .admin-body .lms-report-summary small{color:var(--admin-muted);font-size:12px}
-.admin-body .lms-report-filters{padding:18px 20px}
-.admin-body .lms-report-filters form{display:grid;grid-template-columns:minmax(180px,1.3fr) minmax(150px,1fr) minmax(140px,.8fr) auto;align-items:end;gap:16px}
-.admin-body .lms-report-filters .field{min-width:0;margin:0}
-.admin-body .lms-report-result-count{margin:0 0 12px;color:var(--admin-muted);font-size:13px;font-weight:650}
 .admin-body .lms-report-table-panel .admin-table{min-width:940px}
 @media(max-width:760px){
  .admin-body .lms-learning-report{gap:20px}
  .admin-body .lms-report-table-panel .admin-table{min-width:0}
 }
-.admin-body .lms-report-table-panel .admin-table td[data-label="수강기간"] span,.admin-body .lms-report-table-panel .admin-table td[data-label="수강기간"] small{display:block}
+.admin-body .lms-report-table-panel .admin-table td[data-label="수강 기간"] span,.admin-body .lms-report-table-panel .admin-table td[data-label="수강 기간"] small{display:block}
 .admin-body .lms-assessment-page{display:grid;gap:20px;min-width:0}
 .admin-body .lms-assessment-page .admin-page-heading{margin-bottom:0}
 .admin-body .lms-assessment-form{display:grid;gap:28px}
@@ -1661,12 +1654,10 @@ export const ADMIN_THEME = String.raw`
 .admin-body [data-member-results] [data-member-more]{margin:10px 14px}
 .admin-body .member-picker-empty{padding:14px;margin:0;color:var(--admin-muted)}
 .admin-body .order-entry [data-member-results]:not([hidden]){margin-top:8px;border:1px solid var(--admin-line);border-radius:8px}
-.admin-body .access-management{max-width:1120px}
 .admin-body .access-section-heading,.admin-body .access-member-summary{padding:18px 20px}
 .admin-body .access-section-heading h3,.admin-body .access-member-summary h3,.admin-body .access-dialog-heading h3{margin:0;font-size:18px}
 .admin-body .access-section-heading p,.admin-body .access-member-summary p,.admin-body .access-dialog-heading p{margin:4px 0 0;color:var(--admin-muted);overflow-wrap:anywhere}
-.admin-body .access-member-search .admin-list-filters{padding:0 20px 18px;min-height:0}
-.admin-body .access-member-search:not(:has(.access-search-results)) .admin-list-filters{border-bottom:0}
+.admin-body .access-member-search:has(.access-search-results[hidden]) .admin-list-filters{border-bottom:0}
 .admin-body .access-member-summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--admin-line)}
 .admin-body .access-member-actions,.admin-body .access-dialog-actions{display:flex;flex-wrap:wrap;gap:8px}
 .admin-body .access-member-result{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 20px;color:var(--admin-ink);border-bottom:1px solid var(--admin-line-soft)}
@@ -1674,8 +1665,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .access-member-result:hover{background:var(--admin-accent-soft)}
 .admin-body .access-member-result:focus-visible{outline:2px solid var(--admin-accent);outline-offset:-2px}
 .admin-body .access-member-result>span:last-child{color:var(--admin-accent);font-size:13px;font-weight:650;white-space:nowrap}
-.admin-body .access-member-result>span:first-child,.admin-body .access-course,.admin-body .access-period{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
-.admin-body .access-course small,.admin-body .access-period span+span,.admin-body .access-member-result small{color:var(--admin-muted)}
+.admin-body .access-member-result>span:first-child,.admin-body .access-period{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.admin-body .access-period span+span,.admin-body .access-member-result small{color:var(--admin-muted)}
 .admin-body .access-unavailable{padding:12px 20px;margin:0;border-top:1px solid var(--admin-line)}
 .admin-body .access-dialog{box-sizing:border-box;width:min(560px,calc(100% - 32px));max-height:calc(100% - 32px);padding:22px;border:1px solid var(--admin-line);border-radius:var(--admin-radius);background:#fff;color:var(--admin-ink)}
 .admin-body .access-dialog::backdrop{background:rgba(18,25,33,.55)}
@@ -1684,10 +1675,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .access-dialog .field{margin:0;min-width:0}
 .admin-body .access-timezone{margin:0;font-size:13px}
 .admin-body .access-dialog-actions{justify-content:flex-end;padding-top:6px}
-.admin-body .access-form-error{margin:0;color:#9b2828}
 @media(max-width:600px){
  .admin-body .access-section-heading,.admin-body .access-member-summary,.admin-body .access-member-result{padding:14px}
- .admin-body .access-member-search .admin-list-filters{padding:0 14px 14px}
  .admin-body .access-dialog{padding:16px}
  .admin-body .access-dialog .field-grid{grid-template-columns:minmax(0,1fr)}
 }

@@ -5,6 +5,8 @@ import { html } from "hono/html";
 import { hashOpaqueToken, isSameOrigin, randomHex, readUserSession } from "../../security.ts";
 import { formatDate, layout } from "../../site.ts";
 import type { AppEnv } from "../../types.ts";
+import { captchaEnabled } from '../users/captcha-settings.ts';
+import { accountCaptchaWidget, createAccountCaptcha, readCaptchaSettings, verifyAccountCaptcha } from '../users/captcha.ts';
 import { processCommerceAccessOutbox } from "./entitlements.ts";
 import { legacyOrderStatus, orderStatusLabels, orderTotals, paymentStatusLabel, returnRequestStatusLabels, type OrderStatus } from "./domain.ts";
 import { decryptNicePayCredentials } from "./payment.ts";
@@ -246,7 +248,7 @@ function productPage(
   );
 }
 
-function cartPage(items: CartRow[], settings: ShopSettings, paymentMethods: CheckoutPaymentMethod[], message = "") {
+function cartPage(items: CartRow[], settings: ShopSettings, paymentMethods: CheckoutPaymentMethod[], message = "", captchaSettings: Record<string,string> = {}) {
   const requiresShipping = items.some((item) => Boolean(item.requires_shipping));
   const totals = orderTotals(
     items.map((item) => ({
@@ -289,6 +291,7 @@ function cartPage(items: CartRow[], settings: ShopSettings, paymentMethods: Chec
             <section class="cart-form-section"><div class="cart-panel-heading"><div><span class="cart-step-number">03</span><h2>결제수단</h2></div></div><p class="cart-section-hint">사용할 결제수단을 선택해 주세요.</p>${paymentMethods.length ? html`<div class="checkout-payment-methods">${paymentMethods.map((method) => html`<label class="checkout-payment-method"><input type="radio" name="paymentProvider" value=${method.provider} required/><span class="checkout-payment-radio" aria-hidden="true"></span><span><strong>${method.label}</strong><small>${method.description}</small></span></label>`)}</div>` : html`<div class="cart-no-payment-method"><strong>현재 선택할 수 있는 결제수단이 없습니다.</strong><p>잠시 후 다시 시도하거나 고객센터로 문의해 주세요.</p></div>`}</section>
             <details class="cart-evidence"><summary>현금영수증·세금계산서 신청 <span>선택 사항</span></summary><div class="field-grid"><div class="field"><label for="evidence-type">증빙 종류</label><select id="evidence-type" name="evidenceType"><option value="">신청 안 함</option><option value="cash_receipt">현금영수증</option><option value="tax_invoice">세금계산서</option></select></div><div class="field"><label for="evidence-id">휴대폰 또는 사업자번호</label><input id="evidence-id" name="evidenceIdentifier" maxlength="40" placeholder="숫자와 하이픈"/></div><div class="field full"><label for="evidence-email">수신 이메일</label><input id="evidence-email" name="evidenceEmail" type="email" maxlength="254"/></div></div></details>
             <p class="cart-terms-note">주문 요청 시 이용약관과 환불 정책에 동의한 것으로 처리됩니다.</p>
+            ${paymentMethods.length ? accountCaptchaWidget(captchaSettings, 'order') : ''}
             <button class="button cart-submit" type="submit"${paymentMethods.length ? '' : ' disabled'}>${won(totals.total)} 주문 요청하기</button>
             <p class="cart-stock-note">주문 후 설정된 결제 기한 동안 재고가 예약됩니다.</p>
           </form>
@@ -975,6 +978,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
         await readShopSettings(c.env.DB),
         await listCheckoutPaymentMethods(c.env),
         message,
+        await readCaptchaSettings(c.env.DB),
       ),
     );
   });
@@ -1049,6 +1053,12 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
     if (!items.length)
       return c.html(cartPage([], settings, await listCheckoutPaymentMethods(c.env), "장바구니가 비어 있습니다."), 409);
     const body = await c.req.parseBody();
+    const captchaSettings = await readCaptchaSettings(c.env.DB);
+    if (captchaEnabled(captchaSettings, 'order')) {
+      const captcha = await createAccountCaptcha(c.env, captchaSettings, 'order');
+      const error = !captcha ? '현재 주문 확인을 진행할 수 없습니다.' : !(await verifyAccountCaptcha(c, captcha, body.altcha)) ? '자동 주문 방지 확인을 완료해 주세요.' : '';
+      if (error) return c.html(cartPage(items, settings, await listCheckoutPaymentMethods(c.env), error, captchaSettings), captcha ? 400 : 503);
+    }
     const result = await createCheckout(
       c.env,
       owner.userId,
@@ -1106,6 +1116,7 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
           (result.body as { message?: string }).message ||
             "주문을 생성하지 못했습니다.",
         ),
+        captchaSettings,
       ),
       result.status as 400 | 409,
     );

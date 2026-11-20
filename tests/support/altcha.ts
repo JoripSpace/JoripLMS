@@ -7,8 +7,8 @@ import type { AppEnv } from '../../src/types.ts';
 
 const context = { waitUntil() {}, passThroughOnException() {} } as ExecutionContext;
 
-export async function solveAccountChallenge(env: AppEnv['Bindings'], expectedCost?: number) {
-  const response = await worker.fetch(new Request('https://example.test/account/altcha/challenge'), env, context);
+export async function solveAccountChallenge(env: AppEnv['Bindings'], expectedCost?: number, path = '/account/altcha/challenge') {
+  const response = await worker.fetch(new Request('https://example.test' + path), env, context);
   assert.equal(response.status, 200);
   assert.match(response.headers.get('Cache-Control') || '', /no-store/);
   const challenge = await response.json() as Challenge;

@@ -4,7 +4,7 @@ export const adminProductKinds = [
   { key: 'physical', label: '배송 상품', description: '교재나 굿즈처럼 배송이 필요한 상품' },
   { key: 'digital', label: '다운로드 상품', description: 'PDF 교재나 학습 자료처럼 구매 후 내려받는 파일' },
   { key: 'service', label: '서비스', description: '상담이나 첨삭처럼 배송 없이 제공하는 서비스' },
-  { key: 'vod', label: 'VOD 강좌' },
+  { key: 'vod', label: 'vod 강좌' },
 ] as const;
 
 export const configurableProductMenus = adminProductKinds.filter(kind => kind.key !== 'vod');
@@ -81,7 +81,7 @@ export const adminSettingsSections = [
   { id: "general", label: "기본 설정", href: "/admin/settings", description: "연락처와 상담 운영 정보" },
   { id: "contact", label: "상담 채널", href: "/admin/settings/contact", description: "카카오톡과 방문 안내" },
   { id: "media", label: "미디어 설정", href: "/admin/settings/media", description: "업로드 형식, 최적화와 파일 제한" },
-  { id: "captcha", label: "봇 방지", href: "/admin/settings/captcha", description: "회원 로그인과 회원가입의 ALTCHA 검증을 설정합니다." },
+  { id: "captcha", label: "봇 방지", href: "/admin/settings/captcha", description: "ALTCHA 적용 구간과 검증 방식을 설정합니다." },
 ] as const;
 
 export type AdminNavigationItem = {
@@ -532,7 +532,7 @@ export const adminNavigation: AdminNavigationItem[] = [
         label,
         href,
         match: href,
-        moduleId: id === "captcha" ? "users" : "settings",
+        moduleId: "settings",
         exact: true,
       })),
       { label: "운영 상태", href: "/admin/operations", match: "/admin/operations", moduleId: "operations" },

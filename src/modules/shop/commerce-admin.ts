@@ -95,9 +95,9 @@ export function registerCommerceAdminPages(app:Hono<AppEnv>){
       if(result.created)await auditFor(c,'enrollment.grant','enrollment',result.id,{reason,courseId}).run();
     }else if(data.action==='update'){
       const grantId=String(data.grantId??''),status=String(data.status??'');
-      if(!['active','revoked'].includes(status))return invalid('권한 상태를 확인하세요.');
+      if(status&&!['active','revoked'].includes(status))return invalid('권한 상태를 확인하세요.');
       const grant=await c.env.DB.prepare('SELECT id FROM course_access_grants WHERE id=? AND user_id=?').bind(grantId,userId).first();if(!grant)return wantsJson ? c.json({ error: 'not_found', message: '수강권을 찾을 수 없습니다.' }, 404) : c.notFound();
-      const result=await changeGrant(c.env.DB,grantId,c.get('adminActor').username,reason,period.startsAt,period.expiresAt,status as 'active'|'revoked');
+      const result=await changeGrant(c.env.DB,grantId,c.get('adminActor').username,reason,period.startsAt,period.expiresAt,status ? status as 'active'|'revoked' : undefined);
       if(result.status!==200)return invalid('기간과 변경 사유를 확인하세요.');
       await auditFor(c,'enrollment.grant-update','course_access_grant',grantId,{reason,status}).run();
     }else return invalid('처리 항목을 확인하세요.');

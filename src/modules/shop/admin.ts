@@ -262,7 +262,6 @@ type ShopFilters = {
 
 function catalogControls(filters: ShopFilters, reorder: unknown) {
   const queries = filters.catalogQuery ?? {};
-  const showPriceRange = filters.catalogType !== 'vod';
   const choices = [
     ['type','상품 유형',Object.entries(catalogTypes).filter(([key])=>key!=='vod'||filters.learningEnabled!==false)],
     ['sale','판매 상태',Object.entries(productStatusLabels)],
@@ -274,6 +273,15 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
     <select name="${key}" aria-label="${tAdmin(label)}"><option value="">${tAdmin(label)} · ${key==='sort'?tAdmin('목록 순서'):tAdmin('전체')}</option>
       ${items.map(([value,name])=>html`<option value="${value}"${value===queries[key]?html` selected`:''}>${key === 'category' ? name : tAdmin(name)}</option>`)}
     </select>`;
+  if (filters.catalogType === 'vod') {
+    const narrowed = Object.entries(queries).some(([key, value]) => key !== 'type' && value);
+    return adminListFilters('/admin/shop',
+      adminSearchField('catalog-search',queries.q??'',tAdmin('강좌명, SKU 또는 주소'),tAdmin('강좌 검색')),
+      html`<input type="hidden" name="type" value="vod"/>
+        ${queries.product ? html`<input type="hidden" name="product" value="${queries.product}"/>` : ''}
+        ${choices.slice(1,4).map(([key,label,items])=>select(key,label,items))}`,
+      narrowed ? productCatalogHref('vod') : '', reorder);
+  }
   const selected = Object.entries(queries).filter(([key,value])=>value && key !== 'type');
   const resetHref = filters.catalogType ? productCatalogHref(filters.catalogType) : '/admin/shop';
   return html`<div class="catalog-controls">
@@ -284,17 +292,17 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
         ${adminSearchControls(adminSearchField('catalog-search',queries.q??'',tAdmin('상품명, SKU 또는 주소'),tAdmin('상품 검색')))}
         ${choices.slice(filters.catalogType ? 1 : 0,4).map(([key,label,items])=>select(key,label,items))}
       </div>
-      ${showPriceRange || reorder ? html`<div class="catalog-filter-row">
-        ${showPriceRange ? html`<div class="catalog-price-range" role="group" aria-label="가격 범위">
+      <div class="catalog-filter-row">
+        <div class="catalog-price-range" role="group" aria-label="가격 범위">
           <span>가격 (원)</span>
           <input name="min" type="number" min="0" max="1000000000" aria-label="최소 가격" placeholder="최소" value="${queries.min??''}"/>
           <span class="catalog-range-separator" aria-hidden="true">–</span>
           <input name="max" type="number" min="0" max="1000000000" aria-label="최대 가격" placeholder="최대" value="${queries.max??''}"/>
           <button class="button ghost small" type="submit">가격 적용</button>
-        </div>` : ''}
+        </div>
         ${!filters.catalogType || filters.catalogType === 'physical' ? select(...choices[4]) : ''}
         ${reorder?html`<div class="admin-list-tools">${reorder}</div>`:''}
-      </div>` : ''}
+      </div>
     </form>
     ${selected.length?html`<div class="catalog-applied" aria-label="적용된 필터">
       ${selected.map(([key,value])=>{
@@ -504,10 +512,10 @@ export function shopPage(
     selected === "orders" ? tAdmin("주문 관리") : listTitle,
     html`${adminListHeading(
         selected === "orders" ? tAdmin("주문 관리") : listTitle,
-        selected === "orders" ? tAdmin("상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다.") : tAdmin("판매 상품을 찾고 가격, 판매 상태와 재고를 확인합니다."),
+        selected === "orders" ? tAdmin("상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다.") : filters.catalogType === 'vod' ? tAdmin('강좌의 가격과 판매 상태를 확인합니다.') : tAdmin("판매 상품을 찾고 가격, 판매 상태와 재고를 확인합니다."),
         total,
         selected === "products"
-          ? html`${productCreateUrl && filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? tAdmin('유료 VOD 등록') : tAdmin('상품 등록')}</a>` : ''}
+          ? html`${productCreateUrl && filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? tAdmin('유료 vod 등록') : tAdmin('상품 등록')}</a>` : ''}
               ${filters.catalogType === 'vod' && filters.canManageCourses ? html`<a class="button ghost" href="${freeCourseCatalogCreateHref}">무료 강좌 등록</a>` : ''}`
           : html`<a class="button" href="/admin/shop/orders/new">주문 추가</a>`,
       )}
@@ -553,7 +561,7 @@ export function productEditorPage(
   return adminLayout(
     editing ? tAdmin("상품 편집") : tAdmin("상품 등록"),
     html`<div class="admin-breadcrumb">
-        <a href=${catalogHref}>${vod ? tAdmin("VOD 강좌 목록") : tAdmin("상품")}</a><span>/</span
+        <a href=${catalogHref}>${vod ? tAdmin("vod 강좌 목록") : tAdmin("상품")}</a><span>/</span
         ><span>${editing ? item?.name : tAdmin("새 상품")}</span>
       </div>
       <div class="admin-editor-heading">

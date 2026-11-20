@@ -1,6 +1,6 @@
 import { postSlugValue } from './lib/validation.ts';
 import { parseAdminLocale, readAdminLocale, saveAdminLocale, tAdmin, withAdminLocale } from './admin/locale.ts';
-import { accountCaptchaModes, accountCaptchaStrengths } from './modules/users/captcha-settings.ts';
+import { accountCaptchaModes, accountCaptchaStrengths, captchaEnabled, captchaScopeKey, captchaScopes, captchaSettingsKeys, type CaptchaScope } from './modules/users/captcha-settings.ts';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
@@ -92,7 +92,8 @@ import {
   testInquirySmtpConnection,
 } from './platform/email.ts';
 import { registerUserAdminApi, registerUserAdminPages } from './modules/users/admin.ts';
-import { accountCaptchaStyleHash, registerUserPublicRoutes } from './modules/users/public.ts';
+import { registerUserPublicRoutes } from './modules/users/public.ts';
+import { accountCaptchaStyleHash, captchaChallenge, createAccountCaptcha, readCaptchaSettings, verifyAccountCaptcha } from './modules/users/captcha.ts';
 import { registerShopAdminApi, registerShopAdminCmsPages, registerShopAdminPages } from './modules/shop/admin.ts';
 import { registerShopOperationsApi, registerShopOperationsPages } from './modules/shop/operations-admin.ts';
 import { registerShopPublicRoutes } from './modules/shop/public.ts';
@@ -172,12 +173,13 @@ app.use('*', async (c, next) => {
   const isCmsDeliveryRequest = path === '/api/cms/v1' || path.startsWith('/api/cms/v1/');
   const isAdminAsset = path.startsWith('/assets/') || path.startsWith('/media/') || path === '/favicon.svg' || path === '/favicon.ico' || path === '/health';
   const isPublicModuleRequest = /^\/(?:account|shop|cart|courses)(?:\/|$)/.test(path) || /^\/api\/payments(?:\/|$)/.test(path);
-  const isAllowedRequest = isAdminRequest || isCmsDeliveryRequest || isAdminAsset || isPublicModuleRequest || path === '/';
+  const isAltchaChallenge = path === '/altcha/challenge';
+  const isAllowedRequest = isAdminRequest || isCmsDeliveryRequest || isAdminAsset || isPublicModuleRequest || isAltchaChallenge || path === '/';
   const blockedPublicGet = !isAllowedRequest && c.req.method === 'GET' && !path.startsWith('/api/');
   if (!isAllowedRequest && !blockedPublicGet) {
     return c.json({ error: 'not_found' }, 404);
   }
-  const needsModuleContext = isAdminRequest || isCmsDeliveryRequest
+  const needsModuleContext = isAdminRequest || isCmsDeliveryRequest || isAltchaChallenge
     || path.startsWith('/account') || path.startsWith('/shop') || path.startsWith('/cart')
     || path.startsWith('/courses') || path.startsWith('/api/payments') || path.startsWith('/media/attachments/');
   const [enabledModules, shellActor] = await Promise.all([
@@ -322,7 +324,7 @@ app.use('*', async (c, next) => {
   c.header('X-Frame-Options', 'DENY');
   const fontSources = path.startsWith('/admin') ? "'self' https://cdn.jsdelivr.net" : "'self'";
   const tossCheckout = path.startsWith('/shop/payments/toss/');
-  const altchaAccountPage = path === '/account/login' || path === '/account/register';
+  const altchaAccountPage = ['/account/login', '/account/register', '/admin/login', '/cart', '/shop/checkout'].includes(path);
   const scriptSources = [
     "'self'",
     altchaAccountPage ? 'https://cdn.jsdelivr.net' : '',
@@ -357,8 +359,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-32';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-27';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-33';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-28';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -1098,7 +1100,9 @@ app.get('/admin/login', async (c) => {
   const configured = Boolean(
     await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first(),
   );
-  return c.html(withAdminLocale(c.get('adminLocale'), () => adminLoginPage(configured, returnTo)));
+  const captchaSettings = await readCaptchaSettings(c.env.DB);
+  captchaSettings[captchaScopeKey('admin_login')] ??= c.env.ALTCHA_SECRET?.trim() ? '1' : '0';
+  return c.html(withAdminLocale(c.get('adminLocale'), () => adminLoginPage(configured, returnTo, captchaSettings)));
 });
 app.get('/admin/setup', async (c) => {
   const configured = Boolean(await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first());
@@ -1508,14 +1512,14 @@ app.get('/admin/settings/:section?', async (c) => {
   const section = adminSettingsSections.find(section => section.id === (sectionId || 'general'));
   if (!section || (sectionId && section.id === 'general')) return c.notFound();
   if (section.id === 'media' && !c.get('enabledModuleIds').has('media')) return c.notFound();
-  if (section.id === 'captcha' && !c.get('enabledModuleIds').has('users')) return c.notFound();
   const currentSettings = await settings(c.env.DB, [
     'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
     'registration_enabled', 'registration_message', 'registration_email_verification_required', 'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',
     ...mediaPolicyKeys,
-    'account_captcha_mode', 'account_captcha_strength',
+    ...captchaSettingsKeys,
   ]);
+  currentSettings[captchaScopeKey('admin_login')] ??= c.env.ALTCHA_SECRET?.trim() ? '1' : '0';
   return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminSettingsPage(currentSettings, section))));
 });
 app.get('/admin/media', async (c) => {
@@ -1581,29 +1585,45 @@ registerShopPublicRoutes(app);
 registerLmsPublicRoutes(app);
 
 app.use('/api/admin/*', bodyLimit({ maxSize: 55 * 1024 * 1024 }));
-app.post('/api/admin/login', async (c) => {
-  if (!isSameOrigin(c)) return c.json({ error: 'invalid_origin' }, 403);
-  if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, 'admin-login'), 5, 15 * 60_000))) {
-    return c.json({ error: 'login_failed' }, 401);
+app.get('/altcha/challenge', async c => {
+  const scope = c.req.query('scope');
+  if (scope !== 'admin_login' && scope !== 'order') return c.notFound();
+  if (scope === 'order' && !c.get('enabledModuleIds').has('shop')) return c.notFound();
+  return captchaChallenge(c, await readCaptchaSettings(c.env.DB), scope);
+});
+
+async function adminLogin(c: Context<AppEnv>, native: boolean) {
+  const captchaSettings = await readCaptchaSettings(c.env.DB);
+  const secretConfigured = Boolean(c.env.ALTCHA_SECRET?.trim());
+  captchaSettings[captchaScopeKey('admin_login')] ??= secretConfigured ? '1' : '0';
+  let returnTo = '/admin';
+  const fail = (error: string, message: string, status: 400 | 401 | 403 | 503) => native
+    ? c.html(withAdminLocale(c.get('adminLocale'), () => adminLoginPage(true, returnTo, captchaSettings, message)), status)
+    : c.json({ error, ...(error.startsWith('captcha_') ? { message } : {}) }, status);
+  if (!isSameOrigin(c)) return fail('invalid_origin', '요청 출처를 확인할 수 없습니다.', 403);
+  const data = native ? await c.req.parseBody() : await jsonBody(c);
+  returnTo = adminReturnTo(data.returnTo);
+  if (captchaEnabled(captchaSettings, 'admin_login', secretConfigured)) {
+    const captcha = await createAccountCaptcha(c.env, captchaSettings, 'admin_login');
+    if (!captcha) return fail('captcha_unavailable', 'ALTCHA 연결을 확인해 주세요.', 503);
+    if (!(await verifyAccountCaptcha(c, captcha, data.altcha))) return fail('captcha_failed', '자동 로그인 방지 확인을 완료해 주세요.', 400);
   }
-  const data = await jsonBody(c);
+  const badCredentials = () => fail('login_failed', '아이디 또는 비밀번호를 확인해 주세요.', 401);
+  if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, 'admin-login'), 5, 15 * 60_000))) return badCredentials();
   const account = await c.env.DB.prepare(
     'SELECT username,password_salt,password_hash,role,status,setup_completed FROM admin_accounts WHERE username=?',
-  )
-    .bind(String(data.username || ''))
-    .first<{ username: string; password_salt: string; password_hash: string; role: AdminRole; status: 'active' | 'disabled'; setup_completed: number }>();
-  if (!account) return c.json({ error: 'admin_not_configured' }, 503);
-  if (account.status !== 'active') return c.json({ error: 'account_disabled' }, 403);
-  if (!(await verifyPassword(String(data.password || ''), account.password_salt, account.password_hash))) {
-    return c.json({ error: 'login_failed' }, 401);
-  }
-  if (!(await issueAdminSession(c, account.username, account.password_hash))) return c.json({ error: 'login_failed' }, 401);
+  ).bind(String(data.username || '')).first<{ username: string; password_salt: string; password_hash: string; role: AdminRole; status: 'active' | 'disabled'; setup_completed: number }>();
+  if (!account) return badCredentials();
+  if (account.status !== 'active') return fail('account_disabled', '중지된 관리자 계정입니다.', 403);
+  if (!(await verifyPassword(String(data.password || ''), account.password_salt, account.password_hash))) return badCredentials();
+  if (!(await issueAdminSession(c, account.username, account.password_hash))) return badCredentials();
   await c.env.DB.prepare('UPDATE admin_accounts SET last_login_at=?,interface_locale=COALESCE(interface_locale,?) WHERE username=?').bind(Date.now(), c.get('adminLocale'), account.username).run();
   const onboardingRequired = account.setup_completed !== 1;
-  const returnTo = adminReturnTo(data.returnTo);
   const redirectTo = onboardingRequired ? adminAuthHref('/admin/onboarding', returnTo) : returnTo;
-  return c.json({ ok: true, onboardingRequired, redirectTo });
-});
+  return native ? c.redirect(redirectTo, 303) : c.json({ ok: true, onboardingRequired, redirectTo });
+}
+app.post('/admin/login', bodyLimit({ maxSize: 16 * 1024 }), c => adminLogin(c, true));
+app.post('/api/admin/login', bodyLimit({ maxSize: 16 * 1024 }), c => adminLogin(c, false));
 
 app.post('/api/admin/setup', async (c) => {
   if (!isSameOrigin(c)) return c.json({ error: 'invalid_origin' }, 403);
@@ -3080,7 +3100,7 @@ app.post('/api/admin/settings', async (c) => {
     'registration_enabled', 'registration_message', 'registration_email_verification_required', 'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',
     ...mediaPolicyKeys,
-    'account_captcha_mode', 'account_captcha_strength',
+    ...captchaSettingsKeys,
   ];
   const fields = allowed.filter((key) => Object.prototype.hasOwnProperty.call(data, key));
   if (!fields.length) return c.json({ ok: true });
@@ -3092,6 +3112,14 @@ app.post('/api/admin/settings', async (c) => {
     if (typeof value !== 'string' || !Object.hasOwn(options, value)) {
       return c.json({ error: 'invalid_input', message: 'ALTCHA 검증 방식과 강도를 확인해 주세요.' }, 400);
     }
+    values[key] = value;
+  }
+  for (const name of Object.keys(captchaScopes)) {
+    const key = captchaScopeKey(name as CaptchaScope);
+    if (!fields.includes(key)) continue;
+    const value = data[key];
+    if (value !== '0' && value !== '1') return c.json({ error: 'invalid_input' }, 400);
+    if (value === '1' && !c.env.ALTCHA_SECRET?.trim()) return c.json({ error: 'captcha_unavailable', message: 'ALTCHA 연결을 확인해 주세요.' }, 409);
     values[key] = value;
   }
   const email = fields.includes('email') ? optionalText(data.email, 254) : '';

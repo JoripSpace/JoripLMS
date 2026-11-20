@@ -13,13 +13,11 @@ if (accessManagement) {
       if (!dialog) return;
       const form = one('[data-access-form]', dialog);
       form.reset();
-      one('[data-access-error]', form).hidden = true;
       if (trigger.dataset.accessOpen === 'edit') {
         for (const [field, value] of Object.entries({
           grantId: trigger.dataset.grantId,
           starts_at: trigger.dataset.startsAt,
           expires_at: trigger.dataset.expiresAt,
-          status: trigger.dataset.grantStatus,
         })) form.elements.namedItem(field).value = value;
         one('[data-access-subject]', dialog).textContent = trigger.dataset.grantTitle;
       }
@@ -30,7 +28,6 @@ if (accessManagement) {
     const dialog = form.closest('dialog');
     const submit = one('button[type="submit"]', form);
     const cancel = one('[data-access-close]', form);
-    const errorText = one('[data-access-error]', form);
     cancel.addEventListener('click', () => dialog.close());
     dialog.addEventListener('cancel', event => {
       if (submit.disabled) event.preventDefault();
@@ -38,7 +35,6 @@ if (accessManagement) {
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (submit.disabled) return;
-      errorText.hidden = true;
       submit.disabled = cancel.disabled = true;
       try {
         const result = await request(form.getAttribute('action'), {
@@ -50,9 +46,8 @@ if (accessManagement) {
         dialog.close();
         location.assign(result.redirect);
       } catch (error) {
-        errorText.textContent = error.message;
-        errorText.hidden = false;
         submit.disabled = cancel.disabled = false;
+        showFormErrorModal(form, error.message);
       }
     });
   }

@@ -131,7 +131,7 @@ test('ALTCHA secret이 없으면 회원가입과 challenge 발급을 닫는다',
 });
 
 test('관리자 ALTCHA 설정이 회원 로그인·회원가입과 챌린지 생성에 반영된다', async () => {
-  const { env, close } = setup(false);
+  const { env, sqlite, close } = setup(false);
   try {
     const request = (path: string, init?: RequestInit) => worker.fetch(new Request('https://example.test' + path, init), env, context);
     const password = 'FixtureAdminPassword123!';
@@ -144,7 +144,7 @@ test('관리자 ALTCHA 설정이 회원 로그인·회원가입과 챌린지 생
     const cookie = setupAdmin.headers.get('Set-Cookie')!.split(';')[0];
     const onboarding = await request('/api/admin/onboarding', {
       method: 'POST', headers: { ...headers, Cookie: cookie },
-      body: JSON.stringify({ displayName: '관리자', modules: ['users', 'settings'] }),
+      body: JSON.stringify({ displayName: '관리자', modules: ['users', 'settings', 'media', 'shop'] }),
     });
     assert.equal(onboarding.status, 200);
 
@@ -169,6 +169,55 @@ test('관리자 ALTCHA 설정이 회원 로그인·회원가입과 챌린지 생
     const challenge = await request('/account/altcha/challenge');
     assert.equal(challenge.status, 200);
     assert.equal((await challenge.json() as { parameters: { cost: number } }).parameters.cost, 10_000);
+
+    for (const scope of ['admin_login', 'member_login', 'registration', 'order']) {
+      assert.match(settingsHtml, new RegExp(`name="?account_captcha_${scope}"?`));
+    }
+    assert.equal((await save({ account_captcha_order: 'yes' })).status, 400);
+    assert.equal((await save({ account_captcha_mode: 'onload', account_captcha_strength: 'light',
+      account_captcha_admin_login: '1', account_captcha_member_login: '0', account_captcha_registration: '0', account_captcha_order: '1' })).status, 200);
+    for (const path of ['/account/login', '/account/register']) {
+      assert.doesNotMatch(await (await request(path)).text(), /altcha-widget/);
+    }
+    const adminPage = await request('/admin/login');
+    assert.match(await adminPage.text(), /<altcha-widget[^>]*scope=admin_login/);
+    assert.match(adminPage.headers.get('Content-Security-Policy') || '', /worker-src 'self' blob:/);
+    const nativeLogin = (altcha = '') => request('/admin/login', {
+      method: 'POST', headers: { Origin: headers.Origin },
+      body: new URLSearchParams({ username: 'fixture-admin', password, returnTo: '/admin/boards', altcha }),
+    });
+    const missingProof = await nativeLogin();
+    assert.equal(missingProof.status, 400);
+    assert.match(await missingProof.text(), /data-admin-login-error/);
+    const orderProof = await solveAccountChallenge(env, 2_500, '/altcha/challenge?scope=order');
+    assert.equal((await nativeLogin(orderProof)).status, 400);
+    sqlite.exec(`INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('shop_guest_checkout','1',1)
+      ON CONFLICT(setting_key) DO UPDATE SET setting_value='1';
+      INSERT INTO products(id,slug,name,price,stock_quantity,status,catalog_type,created_at,updated_at)
+      VALUES('captcha-product','captcha-product','교재',1000,3,'active','physical',1,1);`);
+    const add = await request('/cart/items', {
+      method: 'POST', headers: { Origin: headers.Origin },
+      body: new URLSearchParams({ productId: 'captcha-product', quantity: '1' }),
+    });
+    assert.equal(add.status, 303);
+    const cartCookie = add.headers.get('Set-Cookie')!.split(';')[0];
+    const checkout = (altcha = '') => request('/shop/checkout', {
+      method: 'POST', headers: { Origin: headers.Origin, Cookie: cartCookie },
+      body: new URLSearchParams({ altcha }),
+    });
+    const blockedOrder = await checkout();
+    assert.equal(blockedOrder.status, 400);
+    assert.match(await blockedOrder.text(), /자동 주문 방지 확인을 완료해 주세요/);
+    assert.doesNotMatch(await (await checkout(orderProof)).text(), /자동 주문 방지 확인을 완료해 주세요/);
+    const adminProof = await solveAccountChallenge(env, 2_500, '/altcha/challenge?scope=admin_login');
+    const signedIn = await nativeLogin(adminProof);
+    assert.equal(signedIn.status, 303);
+    assert.equal(signedIn.headers.get('Location'), '/admin/boards');
+    assert.ok(signedIn.headers.get('Set-Cookie'));
+    assert.equal((await nativeLogin(adminProof)).status, 400);
+    assert.equal((await save({ account_captcha_admin_login: '0', account_captcha_order: '0' })).status, 200);
+    assert.equal((await request('/altcha/challenge?scope=order')).status, 404);
+    assert.equal((await nativeLogin()).status, 303);
   } finally {
     close();
   }

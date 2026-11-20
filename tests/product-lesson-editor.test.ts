@@ -41,6 +41,8 @@ test('lessons render as collapsible editors with unique rich text controls and p
   assert.ok(page.includes('lesson-content-'+lessons![0].id));
   assert.ok(page.includes('lesson-content-new'));
   assert.ok(page.includes('/assets/quill.js'));
+  assert.match(page, /name="duration_seconds"[^>]* disabled/);
+  assert.doesNotMatch(page, /lesson-item-action/);
 });
 
 test('lesson rich text preserves existing images while document editor keeps its default policy', () => {
@@ -62,17 +64,19 @@ test('course purchase enrollment has no separate switch and legacy module ids re
 
 test('course editing exposes separate refreshable tabs and keeps every settings field in its form', () => {
   const item={id:'c'.repeat(32),title:'강좌',slug:'course',status:'published',access_type:'paid'} as Parameters<typeof courseEditorPage>[0];
-  const page=String(courseEditorPage(item,[],[],'','lessons'));
-  assert.equal((page.match(/role="tab"/g)||[]).length,5);
+  const page=String(courseEditorPage(item,[],{tab:'lessons'}));
+  assert.equal((page.match(/role="tab"/g)||[]).length,3);
   assert.match(page,/id="?course-tab-lessons"?[^>]*aria-selected="?true"?/);
   assert.match(page,/id="course-panel-basic"[^>]* hidden/);
   assert.doesNotMatch(page,/id="course-panel-lessons"[^>]* hidden/);
-  assert.ok(page.includes('name="title"') && page.includes('name="product_id"') && page.includes('name="image_key"'));
+  assert.ok(page.includes('name="title"') && page.includes('name="image_key"'));
+  assert.doesNotMatch(page,/name="product_id"|course-tab-students|분류·강사·등록 안내/);
+  assert.match(page,/\/admin\/lms\/learning\?course=/);
   assert.ok(!page.includes('admin-inspector'));
 });
 
 test('course tabs switch panels without replacing inputs and support keyboard navigation', () => {
-  const ids=['basic','access','image','lessons','students'];
+  const ids=['basic','access','lessons'];
   const tabs=ids.map(id=>({dataset:{courseTab:id},attrs:{} as Record<string,string>,tabIndex:0,focused:false,handlers:{} as Record<string,Function>,setAttribute(key:string,value:string){this.attrs[key]=value},addEventListener(key:string,handler:Function){this.handlers[key]=handler},focus(){this.focused=true}}));
   const panels=ids.map(id=>({dataset:{coursePanel:id},hidden:false}));
   const settings={hidden:false,value:'저장 전 강좌명'},save={hidden:false};
@@ -80,13 +84,13 @@ test('course tabs switch panels without replacing inputs and support keyboard na
   const start=ADMIN_CLIENT_JS.indexOf('const courseEditorTabs=');
   const end=ADMIN_CLIENT_JS.indexOf('\n',start);
   vm.runInNewContext(ADMIN_CLIENT_JS.slice(start,end),{one:(selector:string)=>selector==='[data-course-editor]'?{}:selector==='[data-course-settings-form]'?settings:save,all:(selector:string)=>selector==='[data-course-tab]'?tabs:panels,location:{href:'https://example.com/admin/lms/courses/123'},URL,history:{replaceState:(_a:unknown,_b:string,next:URL)=>{url=next}}});
-  tabs[3].handlers.click();
+  tabs[2].handlers.click();
   assert.equal(settings.hidden,true);
   assert.equal(save.hidden,true);
-  assert.deepEqual(panels.map(panel=>panel.hidden),[true,true,true,false,true]);
+  assert.deepEqual(panels.map(panel=>panel.hidden),[true,true,false]);
   assert.equal(url?.searchParams.get('tab'),'lessons');
-  tabs[3].handlers.keydown({key:'ArrowLeft',preventDefault(){}});
+  tabs[2].handlers.keydown({key:'ArrowLeft',preventDefault(){}});
   assert.equal(settings.hidden,false);
-  assert.equal(tabs[2].focused,true);
+  assert.equal(tabs[1].focused,true);
   assert.equal(settings.value,'저장 전 강좌명');
 });

@@ -2,7 +2,8 @@ import { raw } from 'hono/html';
 import { adminHtml as html, adminFormatLocale, adminLocale, formatAdminWon, tAdmin } from './locale.ts';
 import { adminModules, adminNavigation, adminSettingsSections, configurableProductMenus, defaultProductMenuTypes, productCatalogHref, productRegistrationHref, fixedAdminModules, retainedAdminModules, moduleLabel, moduleRequirements, type AdminNavigationChild, type AdminNavigationItem } from './modules.ts';
 import { siteConfig } from '../site-config.ts';
-import { accountCaptchaModes, accountCaptchaSettings, accountCaptchaStrengths } from '../modules/users/captcha-settings.ts';
+import { accountCaptchaWidget } from '../modules/users/captcha.ts';
+import { accountCaptchaModes, accountCaptchaSettings, accountCaptchaStrengths, captchaEnabled, captchaScopeKey, captchaScopes, type CaptchaScope } from '../modules/users/captcha-settings.ts';
 import { sanitizeRichText } from '../modules/posts/rich-text.ts';
 import type { ActivityRow, AuditLogRow, InquiryListRow, InquiryRow, InquiryStatus, MediaAssetRow } from '../types.ts';
 import type { BoardRow } from '../modules/posts/boards.ts';
@@ -401,8 +402,8 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
     .replace(/<a class="admin-site-link"[^>]*>[\s\S]*?<\/a>/, '')
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
-    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-32')
-    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-27');
+    .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-33')
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261119-28');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -422,11 +423,11 @@ export function adminDrawer(id: string, title: string, body: ReturnType<typeof h
 }
 
 function adminAuthPage(title: string, description: string, form: ReturnType<typeof html>) {
-  return html`<!doctype html><html lang="${adminLocale()}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-32"/><script src="/assets/admin.js?v=20261119-27" defer></script></head><body class="admin-body admin-auth-body">${adminLanguageControl()}<div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
+  return html`<!doctype html><html lang="${adminLocale()}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${title} | ${siteConfig.adminTitle}</title><link rel="stylesheet" href="/assets/admin.css?v=20261119-33"/><script src="/assets/admin.js?v=20261119-28" defer></script></head><body class="admin-body admin-auth-body">${adminLanguageControl()}<div class="admin-auth-shell"><main class="admin-auth-main"><div class="admin-auth-form"><div class="admin-auth-brand"><img src=${ADMIN_ICON_DATA_URL} width="32" height="32" alt=""/><span>JoripCMS</span></div><h1>${title}</h1><p class="admin-auth-description">${description}</p>${form}</div></main></div></body></html>`;
 }
 
-export function adminLoginPage(configured: boolean, returnTo = '/admin') {
-  return adminAuthPage(tAdmin('관리자 로그인'), tAdmin('등록한 관리자 계정으로 로그인해 주세요.'), html`<form data-admin-login><input type="hidden" name="returnTo" value="${returnTo}"/>${configured ? '' : html`<div class="admin-auth-notice">아직 등록된 관리자가 없습니다.<br/><a href="/admin/setup">첫 관리자 계정 등록하기</a></div>`}<div class="field"><label for="admin-username">아이디</label><input id="admin-username" name="username" autocomplete="username" required ${configured ? undefined : 'disabled'} /></div><div class="field"><label for="admin-password">비밀번호</label><input id="admin-password" name="password" type="password" autocomplete="current-password" required ${configured ? undefined : 'disabled'} /></div><button class="button full-button" type="submit" ${configured ? undefined : 'disabled'}>로그인</button><div class="form-message" data-form-message role="status" aria-live="polite"></div></form><p class="admin-auth-footer"><a href="/">홈페이지로 돌아가기</a></p>`);
+export function adminLoginPage(configured: boolean, returnTo = '/admin', captchaSettings: Record<string,string> = {}, error = '') {
+  return adminAuthPage(tAdmin('관리자 로그인'), tAdmin('등록한 관리자 계정으로 로그인해 주세요.'), html`<form method="post" action="/admin/login" data-admin-login><input type="hidden" name="returnTo" value="${returnTo}"/>${configured ? '' : html`<div class="admin-auth-notice">아직 등록된 관리자가 없습니다.<br/><a href="/admin/setup">첫 관리자 계정 등록하기</a></div>`}<div class="field"><label for="admin-username">아이디</label><input id="admin-username" name="username" autocomplete="username" required ${configured ? undefined : 'disabled'} /></div><div class="field"><label for="admin-password">비밀번호</label><input id="admin-password" name="password" type="password" autocomplete="current-password" required ${configured ? undefined : 'disabled'} /></div>${configured ? accountCaptchaWidget(captchaSettings, 'admin_login', adminLocale()) : ''}<button class="button full-button" type="submit" ${configured ? undefined : 'disabled'}>로그인</button>${error ? html`<span data-admin-login-error=${tAdmin(error)} hidden></span>` : ''}<div class="form-message" data-form-message role="status" aria-live="polite"></div></form><p class="admin-auth-footer"><a href="/">홈페이지로 돌아가기</a></p>`);
 }
 
 export function adminSetupPage() {
@@ -859,8 +860,8 @@ export function adminBoardEditorPage(
 }
 
 /* 목록 화면 공통 골격: 제목 옆 건수 → 우측 액션, 그리고 한 장의 목록 카드 안에 필터·표·페이지 이동을 둔다. */
-export function adminListHeading(title: string, description: string, total: number, actions: unknown = '') {
-  return html`<div class="admin-page-heading"><div><div class="admin-list-title"><h2>${tAdmin(title)}</h2><span class="admin-count">${total}</span></div>${description ? html`<p class="muted">${tAdmin(description)}</p>` : ''}</div>${actions ? html`<div class="admin-heading-actions">${actions}</div>` : ''}</div>`;
+export function adminListHeading(title: string, description: string, total: number | null, actions: unknown = '') {
+  return html`<div class="admin-page-heading"><div><div class="admin-list-title"><h2>${tAdmin(title)}</h2>${total === null ? '' : html`<span class="admin-count">${total}</span>`}</div>${description ? html`<p class="muted">${tAdmin(description)}</p>` : ''}</div>${actions ? html`<div class="admin-heading-actions">${actions}</div>` : ''}</div>`;
 }
 export function adminOrderToggle() {
   return html`<button class="button ghost small admin-order-toggle" type="button" data-admin-order-toggle aria-pressed="false">순서 편집</button>`;
@@ -1065,7 +1066,16 @@ function adminSettingsForm(settings: Record<string, string>, tab: string) {
     const { mode, strength } = accountCaptchaSettings(settings);
     return html`<form data-admin-settings>
       <section class="settings-section settings-fields-section">
-        <div class="settings-section-heading"><div><h3>ALTCHA</h3><p>회원 로그인과 회원가입에 항상 적용됩니다.</p></div></div>
+        <div class="settings-section-heading"><div><h3>적용 구간</h3><p>자동 입력을 차단할 화면을 선택하세요.</p></div></div>
+        <div class="field-grid admin-settings-grid">
+          ${Object.entries(captchaScopes).map(([id,label]) => {
+            const scope=id as CaptchaScope, key=captchaScopeKey(scope), enabled=captchaEnabled(settings,scope);
+            return html`<div class="field"><label for=${key}>${tAdmin(label)}</label><select id=${key} name=${key}><option value="1"${enabled?html` selected`:''}>사용</option><option value="0"${enabled?'':html` selected`}>사용 안 함</option></select></div>`;
+          })}
+        </div>
+      </section>
+      <section class="settings-section settings-fields-section">
+        <div class="settings-section-heading"><div><h3>검증 설정</h3></div></div>
         <div class="field-grid admin-settings-grid">
           <div class="field"><label for="account_captcha_mode">검증 방식</label>
             <select id="account_captcha_mode" name="account_captcha_mode">${Object.entries(accountCaptchaModes).map(([value, label]) => html`<option value="${value}"${mode === value ? html` selected` : ''}>${tAdmin(label)}</option>`)}</select>

@@ -1,6 +1,6 @@
 import { tAdmin, adminHtml as html } from '../../admin/locale.ts';
 
-import { adminLayout, adminListStatus, adminSearchControls, adminSearchField, adminStatusReason, formatDate } from '../../admin/ui.ts';
+import { adminLayout, adminListHeading, adminListStatus, adminSearchControls, adminSearchField, adminStatusReason, formatDate } from '../../admin/ui.ts';
 
 export type AccessMember = { id: string; name: string; email: string };
 export type AccessGrant = {
@@ -56,7 +56,7 @@ function accessDates(update: boolean) {
 
 function accessDialog(member: AccessMember, courses: { id: string; title: string }[], requestId: string, q: string, update = false) {
   const mode = update ? 'edit' : 'new';
-  const title = update ? tAdmin('수강권 변경') : tAdmin('수강권 부여');
+  const title = update ? tAdmin('수강 기간 변경') : tAdmin('수강권 부여');
   return html`<dialog class="access-dialog" data-access-dialog="${mode}" aria-labelledby="${mode}-access-title">
     <div class="access-dialog-heading"><h3 id="${mode}-access-title">${title}</h3><p class="muted" data-access-subject>${member.name || member.email}</p></div>
     <form method="post" action="${accessPath}" data-access-form>
@@ -68,9 +68,7 @@ function accessDialog(member: AccessMember, courses: { id: string; title: string
         <div class="field"><label for="access-course">강좌</label><select id="access-course" name="courseId" required autofocus><option value="">강좌 선택</option>${courses.map(course => html`<option value="${course.id}">${course.title}</option>`)}</select></div>`}
       <p class="muted access-timezone">한국 시간 기준</p>
       ${accessDates(update)}
-      ${update ? html`<div class="field"><label for="access-status">권한 상태</label><select id="access-status" name="status"><option value="active">사용</option><option value="revoked">회수</option></select></div>` : ''}
       <div class="field"><label for="${mode}-access-reason">${update ? tAdmin('변경 사유') : tAdmin('부여 사유')}</label><input id="${mode}-access-reason" name="reason" required minlength="2" maxlength="500"/></div>
-      <p class="access-form-error" data-access-error role="alert" hidden></p>
       <div class="access-dialog-actions"><button class="button ghost" type="button" data-access-close>취소</button><button class="button" type="submit">${update ? tAdmin('변경 저장') : tAdmin('수강권 부여')}</button></div>
     </form>
   </dialog>`;
@@ -82,10 +80,10 @@ function grantsTable(grants: AccessGrant[]) {
     <thead><tr><th class="admin-title-cell">강좌</th><th>수강 기간</th><th>상태</th><th><span class="skip">관리</span></th></tr></thead>
     <tbody>${grants.map(grant => {
       const state = grantStatus(grant, now);
-      return html`<tr><td data-label="강좌" class="admin-title-cell"><div class="access-course"><strong>${grant.title}</strong><small>${sources[grant.source_type] ?? grant.source_type}${grant.order_number ? ' · ' + grant.order_number : ''}</small></div></td>
+      return html`<tr><td data-label="강좌" class="admin-title-cell"><div class="table-title"><strong>${grant.title}</strong><small>${sources[grant.source_type] ?? grant.source_type}${grant.order_number ? ' · ' + grant.order_number : ''}</small></div></td>
         <td data-label="수강 기간"><div class="access-period"><span>${grant.starts_at === null ? tAdmin('즉시 시작') : formatDate(grant.starts_at)}</span><span>${grant.expires_at === null ? tAdmin('종료일 없음') : '~ ' + formatDate(grant.expires_at)}</span></div></td>
         <td data-label="상태">${adminListStatus(grant.status,grant.title,{active:'사용',revoked:'회수'},'/api/admin/lms/access/'+encodeURIComponent(grant.id)+'/status',{ currentLabel:state.label,tone:state.tone,fields:adminStatusReason() })}</td>
-        <td data-label="관리"><button class="button ghost small" type="button" data-access-open="edit" aria-haspopup="dialog" aria-label="${grant.title} 수강권 변경" data-grant-id="${grant.id}" data-grant-title="${grant.title}" data-starts-at="${localValue(grant.starts_at)}" data-expires-at="${localValue(grant.expires_at)}" data-grant-status="${grant.status}">변경</button></td></tr>`;
+        <td data-label="관리"><button class="table-action" type="button" data-access-open="edit" aria-haspopup="dialog" aria-label="${grant.title} 수강 기간 변경" data-grant-id="${grant.id}" data-grant-title="${grant.title}" data-starts-at="${localValue(grant.starts_at)}" data-expires-at="${localValue(grant.expires_at)}">기간 편집</button></td></tr>`;
     })}</tbody>
   </table></div>`;
 }
@@ -95,9 +93,9 @@ export function accessManagementPage({ q, members, selected, courses, grants, sa
   grants: AccessGrant[]; saved: boolean; canRegisterOrder: boolean; requestId: string;
 }) {
   return adminLayout(tAdmin('수강 권한 관리'), html`<div class="access-management">
-    <header class="admin-page-heading"><div><h2>수강 권한 관리</h2><p>회원별 수강권과 이용 기간을 확인합니다.</p></div><div class="admin-heading-actions">
+    ${adminListHeading(tAdmin('수강 권한 관리'), tAdmin('회원별 수강권 상태와 이용 기간을 관리합니다.'), selected ? grants.length : null, html`
       <a class="button ghost" href="/admin/lms/learning">수강생 관리</a>
-      ${canRegisterOrder ? html`<a class="button ghost" href="/admin/shop/orders/new">수동 주문 등록</a>` : ''}</div></header>
+      ${canRegisterOrder ? html`<a class="button ghost" href="/admin/shop/orders/new">수동 주문 등록</a>` : ''}`)}
     ${saved ? html`<span data-access-saved hidden></span>` : ''}
     ${selected ? html`<section class="panel admin-list-panel access-rights" aria-labelledby="access-rights-title">
       <header class="access-member-summary"><div><h3 id="access-rights-title">${selected.name || selected.email}님의 수강권</h3>${selected.name ? html`<p>${selected.email}</p>` : ''}</div>

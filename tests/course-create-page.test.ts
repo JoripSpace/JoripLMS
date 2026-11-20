@@ -13,16 +13,14 @@ test('강좌 목록의 등록 버튼은 옆 패널 대신 전체 화면 등록 �
   assert.ok(!page.includes('id="course-create"'));
 });
 
-test('새 강좌 등록 화면은 주소를 선택 입력으로 두고 영상은 차시에서 입력한다고 안내한다', () => {
+test('새 강좌 주소는 자동 생성되고 편집에서 주소를 바꿀 수 있다', () => {
   const page = String(courseEditorPage());
   assert.match(page, /<h2>강좌 등록<\/h2>/);
-  assert.match(page, /<input id="course-slug" name="slug" value="" pattern="\[a-z0-9-\]\+" placeholder="[^"]+"\/>/);
-  assert.ok(page.includes('비워 두면 강좌명으로 자동 생성합니다'));
+  assert.doesNotMatch(page, /name="slug"/);
   assert.ok(page.includes('저장하고 차시 추가'));
   assert.doesNotMatch(page, /role="tablist"/);
   const editing = String(courseEditorPage({ id: 'c'.repeat(32), slug: 'course', title: '강좌', description: '', status: 'draft', access_type: 'free', image_key: null, created_at: 1, updated_at: 1 }));
-  assert.match(editing, /<input id="course-slug" name="slug" value="course" pattern="\[a-z0-9-\]\+" placeholder="[^"]+" required\/>/);
-  assert.ok(!editing.includes('비워 두면 강좌명으로 자동 생성합니다'));
+  assert.match(editing, /<input id="course-slug" name="slug" value="course" pattern="\[a-z0-9-\]\+" required\/>/);
 });
 
 test('강좌명에서 영문 주소를 만들고 영문이 없으면 course를 쓴다', () => {
@@ -58,7 +56,7 @@ test('강좌를 새로 등록하면 차시 구성 탭으로 이동한다', () =>
 function courseApi() {
   const slugs = new Set(['sat-reading-writing']);
   const inserted: string[] = [];
-  const statement = (sql: string) => ({ sql, args: [] as unknown[], bind(...args: unknown[]) { this.args = args; return this; }, async all() { const prefix = String(this.args[1] ?? ''); return { results: [...slugs].filter(slug => slug.startsWith(prefix)).map(slug => ({ slug })) }; }, async run() { return { meta: { changes: 1 } }; }, async first() { return sql==='SELECT id FROM courses WHERE id=?'?{id:this.args[0]}:null; } });
+  const statement = (sql: string) => ({ sql, args: [] as unknown[], bind(...args: unknown[]) { this.args = args; return this; }, async all() { const prefix = String(this.args[1] ?? ''); return { results: [...slugs].filter(slug => slug.startsWith(prefix)).map(slug => ({ slug })) }; }, async run() { return { meta: { changes: 1 } }; }, async first() { return sql.includes('FROM courses c WHERE c.id=?')?{id:this.args[0]}:null; } });
   const db = { prepare: statement, async batch(statements: Array<{ sql: string; args: unknown[] }>) {
     const [first] = statements;
     if (first.sql.startsWith('INSERT INTO courses')) { const slug = String(first.args[1]); if (slugs.has(slug)) throw new Error('D1_ERROR: UNIQUE constraint failed: courses.slug: SQLITE_CONSTRAINT'); slugs.add(slug); inserted.push(slug); }

@@ -18,7 +18,7 @@ import type { AppEnv } from '../../types.ts';
 import { siteConfig } from '../../site-config.ts';
 import { grantEnrollment, setEnrollmentStatus, setEnrollmentPeriod } from './service.ts';
 
-type CourseRow={id:string;slug:string;title:string;description:string;status:'draft'|'published'|'archived';access_type:'free'|'paid';image_key:string|null;created_at:number;updated_at:number;lesson_count?:number;enrollment_count?:number;subject?:string;level?:string;instructor?:string;duration_days?:number|null;price_label?:string;product_price?:number;product_status?:string};
+type CourseRow={id:string;slug:string;title:string;description:string;status:'draft'|'published'|'archived';access_type:'free'|'paid';image_key:string|null;created_at:number;updated_at:number;lesson_count?:number;enrollment_count?:number;subject?:string;level?:string;instructor?:string;duration_days?:number|null;price_label?:string;product_price?:number;product_status?:string;linked_course_count?:number};
 type LessonRow={id:string;course_id:string;title:string;content:string;sort_order:number;status:'draft'|'published';archived:number;is_required:number;video_url?:string;duration_seconds?:number;is_preview?:number;created_at:number;updated_at:number};
 const courseStatusLabels={draft:'임시저장',published:'공개',archived:'보관'} as const;
 const lmsVideoProviders:readonly VideoProvider[]=(siteConfig as typeof siteConfig & {lmsVideoProviders?:readonly VideoProvider[]}).lmsVideoProviders??['youtube','vimeo'];
@@ -73,63 +73,97 @@ function cloudflareStreamSettingsPage(settings:CloudflareStreamSigningKey|null,s
   </div>`,'/admin/lms');
 }
 
-export function courseEditorPage(item?:CourseRow,lessons:LessonRow[]=[],products:Array<{id:string;name:string}>=[],linkedProductId='',requestedTab='basic',created=false,canSell=false,fromShop=false,freeFromShop=false){
-  const editing=Boolean(item),formId='course-editor-form';
-  const listHref=fromShop?courseCatalogHref:'/admin/lms';
-  const listLabel=fromShop?tAdmin('상품 목록'):tAdmin('강좌 목록');
-  const newCourseFromShop=fromShop&&!editing;
-  const newVod=newCourseFromShop&&!freeFromShop;
-  const createTitle=newCourseFromShop?(newVod?tAdmin('VOD 강좌 등록'):tAdmin('무료 강좌 등록')):tAdmin('강좌 등록');
-  const paid=newVod||item?.access_type==='paid';
-  const tabs=[['basic','강좌 정보'],['lessons','영상·차시'],['access','수강·판매 설정'],['image','대표 이미지'],['students','수강생']];
-  const activeTab=tabs.some(([id])=>id===requestedTab)?requestedTab:'basic';
-  const settingsTab=!editing||['basic','access','image'].includes(activeTab);
-  const panel=(id:string)=>editing?html`role="tabpanel" aria-labelledby=${'course-tab-'+id} data-course-panel=${id}${activeTab===id?'':html` hidden`}`:'';
-  const imageFields=html`<div class="image-preview-box ${item?.image_key?'':'is-empty'}" data-image-preview>${item?.image_key?html`<img class="image-preview" src=${`/media/${item.image_key}`} alt="현재 강좌 이미지"/>`:''}<span class="image-preview-empty">대표 이미지 없음</span></div>
-    <div class="field upload-field"><label for="course-file">이미지 파일</label><div class="upload-row"><input id="course-file" type="file" accept="image/jpeg,image/png,image/webp" data-image-file/><button class="button ghost small" type="button" data-image-upload>업로드</button></div></div>
-    <div class="field"><label for="course-image">이미지 키</label><input id="course-image" name="image_key" value="${item?.image_key??''}"/></div>`;
-  return adminLayout(editing?tAdmin('강좌 편집'):createTitle,html`<div class="course-editor-shell ${editing?'':'course-create-shell'}" data-course-editor>
-    <div class="admin-breadcrumb"><a href="${listHref}">${tAdmin(listLabel)}</a><span>/</span>${newVod?html`<span>상품 등록</span><span>/</span>`:''}<span>${editing?item?.title:createTitle}</span></div>
-    <div class="admin-editor-heading"><div><h2>${editing?item?.title:createTitle}</h2>${editing?'':html`<p>${newVod?tAdmin('강좌 정보와 판매 가격을 저장한 뒤 영상을 추가합니다.'):newCourseFromShop?tAdmin('강좌 정보를 저장한 뒤 영상을 추가합니다.'):tAdmin('강좌 정보와 수강 방식을 저장한 뒤 영상을 추가합니다.')}</p>`}</div>${editing?html`<div class="admin-editor-heading-actions">${!fromShop&&paid&&linkedProductId&&canSell?html`<a class="button ghost" href="${'/admin/shop?product='+encodeURIComponent(linkedProductId)}">상품 목록에서 보기</a>`: ''}<button class="button" type="submit" form=${formId} data-course-save${settingsTab?'':html` hidden`}>변경사항 저장</button></div>`:''}</div>
-    ${created?html`<span data-course-created hidden></span>`:''}
-    ${editing?html`<nav class="course-editor-tabs" role="tablist" aria-label="강좌 편집 항목">${tabs.map(([id,label])=>html`<button id=${`course-tab-${id}`} type="button" role="tab" data-course-tab=${id} aria-controls=${`course-panel-${id}`} aria-selected=${activeTab===id?'true':'false'} tabindex=${activeTab===id?'0':'-1'}>${tAdmin(label)}</button>`)}</nav>`:''}
-    <form id=${formId} class="admin-editor-form course-settings-form" data-course-form data-course-settings-form${fromShop?html` data-course-from-shop`:''} data-id="${item?.id??''}"${settingsTab?'':html` hidden`}>
-      <div class="form-message admin-editor-top-message" data-form-message role="status" aria-live="polite"></div>
+type CourseEditorOptions = { tab?: string; created?: boolean; canSell?: boolean; fromShop?: boolean; freeFromShop?: boolean };
+
+export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
+  tab = 'basic', created = false, canSell = false, fromShop = false, freeFromShop = false,
+}: CourseEditorOptions = {}) {
+  const editing = Boolean(item);
+  const formId = 'course-editor-form';
+  const listHref = fromShop ? courseCatalogHref : '/admin/lms';
+  const newVod = fromShop && !editing && !freeFromShop;
+  const createTitle = fromShop ? tAdmin(newVod ? 'vod 강좌 등록' : '무료 강좌 등록') : tAdmin('강좌 등록');
+  const paid = newVod || item?.access_type === 'paid';
+  const sharedSale = (item?.linked_course_count ?? 0) > 1;
+  const tabs = [['basic', '강좌 정보'], ['access', '수강·판매 설정'], ['lessons', '차시 구성']];
+  const activeTab = tabs.some(([id]) => id === tab) ? tab : 'basic';
+  const settingsTab = activeTab !== 'lessons';
+  const panel = (id: string) => editing ? html`role="tabpanel" aria-labelledby=${'course-tab-' + id} data-course-panel=${id}${activeTab === id ? '' : html` hidden`}` : '';
+  const nextOrder = Math.min(1_000_000, Math.max(0, ...lessons.map(lesson => lesson.sort_order)) + 1);
+  return adminLayout(editing ? tAdmin('강좌 편집') : createTitle, html`<div class="course-editor-shell ${editing ? '' : 'course-create-shell'}" data-course-editor>
+    <div class="admin-breadcrumb"><a href=${listHref}>${tAdmin(fromShop ? 'vod 강좌 목록' : '강좌 목록')}</a><span>/</span><span>${item?.title ?? createTitle}</span></div>
+    <div class="admin-editor-heading"><div><h2>${item?.title ?? createTitle}</h2>
+      ${editing ? '' : html`<p>강좌를 저장하면 차시를 추가할 수 있습니다.</p>`}
+    </div>${editing ? html`<div class="admin-editor-heading-actions">
+      <a class="button ghost" href=${'/admin/lms/learning?course=' + encodeURIComponent(item!.id)}>수강생 보기</a>
+      <button class="button" type="submit" form=${formId} data-course-save${settingsTab ? '' : html` hidden`}>변경사항 저장</button>
+    </div>` : ''}</div>
+    ${created ? html`<span data-course-created hidden></span>` : ''}
+    ${editing ? html`<nav class="course-editor-tabs" role="tablist" aria-label="강좌 편집 항목">${tabs.map(([id, label]) => html`
+      <button id=${'course-tab-' + id} type="button" role="tab" data-course-tab=${id} aria-controls=${'course-panel-' + id}
+        aria-selected=${activeTab === id ? 'true' : 'false'} tabindex=${activeTab === id ? '0' : '-1'}>${tAdmin(label)}</button>`)}</nav>` : ''}
+    <form id=${formId} class="admin-editor-form course-settings-form" data-course-form data-course-settings-form${fromShop ? html` data-course-from-shop` : ''} data-id="${item?.id ?? ''}"${settingsTab ? '' : html` hidden`}>
       <section class="panel editor-panel course-editor-panel" id="course-panel-basic" ${panel('basic')}>
         <div class="panel-heading"><h3>강좌 정보</h3></div>
-        <div class="field"><label for="course-title">강좌명</label><input id="course-title" name="title" value="${item?.title??''}" maxlength="150" placeholder="강좌명을 입력하세요" required/></div>
-        <div class="field"><label for="course-description">강좌 설명</label><textarea id="course-description" name="description" maxlength="10000" placeholder="강좌 설명을 입력하세요">${item?.description??''}</textarea></div>
-        <div class="field"><label for="course-slug">강좌 주소 (영문)</label><input id="course-slug" name="slug" value="${item?.slug??''}" pattern="[a-z0-9-]+" placeholder="예: sat-reading-basic"${editing?html` required`:''}/><small>사이트의 /courses/강좌주소 에 쓰입니다. 영문 소문자, 숫자, 하이픈만 쓸 수 있습니다.${editing?'':tAdmin(' 비워 두면 강좌명으로 자동 생성합니다.')}</small></div>
-        ${editing?html`<div class="course-editor-danger-actions"><button class="button danger small" type="button" data-course-delete data-id="${item!.id}" data-title="${item!.title}" data-lessons="${String(lessons.length)}" data-redirect="${listHref}">강좌 삭제</button></div>`:''}
+        <div class="field"><label for="course-title">강좌명</label><input id="course-title" name="title" value="${item?.title ?? ''}" maxlength="150" required/></div>
+        <div class="field"><label for="course-description">강좌 설명</label><textarea id="course-description" name="description" maxlength="10000">${item?.description ?? ''}</textarea></div>
+        <details class="course-create-optional"><summary>대표 이미지</summary><div>
+          <div class="image-preview-box ${item?.image_key ? '' : 'is-empty'}" data-image-preview>${item?.image_key ? html`<img class="image-preview" src=${'/media/' + item.image_key} alt="현재 강좌 이미지"/>` : ''}<span class="image-preview-empty">대표 이미지 없음</span></div>
+          <div class="field upload-field"><label for="course-file">이미지 파일</label><div class="upload-row"><input id="course-file" type="file" accept="image/jpeg,image/png,image/webp" data-image-file/><button class="button ghost small" type="button" data-image-upload>업로드</button></div></div>
+          <input type="hidden" name="image_key" value="${item?.image_key ?? ''}"/>
+        </div></details>
+        ${editing ? html`<details class="course-create-optional"><summary>강좌 주소</summary><div class="field">
+          <label for="course-slug">주소 (영문)</label><input id="course-slug" name="slug" value="${item!.slug}" pattern="[a-z0-9-]+" required/>
+          <small>공개 강좌 페이지 주소에 쓰입니다. 주소를 바꾸면 기존 링크도 바뀝니다.</small>
+        </div></details><div class="course-editor-danger-actions">
+          <button class="button danger small" type="button" data-course-delete data-id="${item!.id}" data-title="${item!.title}" data-lessons="${String(lessons.length)}" data-redirect="${listHref}">강좌 삭제</button>
+        </div>` : ''}
       </section>
       <section class="panel editor-panel course-editor-panel" id="course-panel-access" ${panel('access')}>
         <div class="panel-heading"><h3>수강·판매 설정</h3></div>
         <div class="field-grid">
-        ${newCourseFromShop?html`<input type="hidden" name="access_type" value="${newVod?'paid':'free'}"/>`:html`<div class="field"><label for="course-access">수강 방식</label><select id="course-access" name="access_type" required>${!editing&&canSell?html`<option value="" selected disabled>수강 방식 선택</option>`:''}<option value="free"${!paid&&(editing||!canSell)?html` selected`:''}>무료 수강</option>${canSell||paid?html`<option value="paid"${paid?html` selected`:''}>유료 판매</option>`:''}</select>${canSell?html`<small>유료 강좌를 저장하면 판매 상품도 함께 등록됩니다.</small>`: ''}</div>`}
-        <div class="field"><label for="course-status">강좌 공개 상태</label><select id="course-status" name="status">${Object.entries(courseStatusLabels).map(([value,label])=>html`<option value=${value}${(item?.status??'draft')===value?html` selected`:''}>${tAdmin(label)}</option>`)}</select></div>
-        <div class="field full course-sale-fields" data-course-sale-fields${paid?'':html` hidden`}><div class="field-grid"><div class="field"><label for="course-sale-price">판매 가격 (원)</label><input id="course-sale-price" name="sale_price" type="number" min="0" max="1000000000" value="${newVod?'':String(item?.product_price??0)}"${newVod?html` required`:''}/></div><div class="field"><label for="course-sale-status">판매 상태</label><select id="course-sale-status" name="sale_status"><option value="draft"${item?.product_status==='draft'||!item?.product_status?html` selected`:''}>판매 준비</option><option value="active"${item?.product_status==='active'?html` selected`:''}>판매 중</option><option value="archived"${item?.product_status==='archived'?html` selected`:''}>판매 종료</option></select></div></div><details><summary>기존 상품·패키지에 연결</summary><div class="field"><label for="course-product">연결할 판매 상품</label><select id="course-product" name="product_id"><option value="">이 강좌의 상품을 자동 생성</option>${products.map(product=>html`<option value=${product.id}${linkedProductId===product.id?html` selected`:''}>${product.name}</option>`)}</select><small>여러 강좌를 같은 상품에 연결하면 패키지가 됩니다. 위 가격·판매 상태는 연결된 상품 전체에 적용됩니다.</small></div></details></div>${courseExtraFields(item)}</div>
+          ${fromShop && !editing ? html`<input type="hidden" name="access_type" value="${paid ? 'paid' : 'free'}"/>` : html`<div class="field"><label for="course-access">수강 방식</label>
+            <select id="course-access" name="access_type"><option value="free"${paid ? '' : html` selected`}>무료 수강</option>${canSell || paid ? html`<option value="paid"${paid ? html` selected` : ''}>유료 판매</option>` : ''}</select>
+          </div>`}
+          <div class="field"><label for="course-status">강좌 공개 상태</label><select id="course-status" name="status">${Object.entries(courseStatusLabels).map(([value, label]) => html`<option value=${value}${(item?.status ?? 'draft') === value ? html` selected` : ''}>${tAdmin(label)}</option>`)}</select>
+            <small>공개로 바꾸면 사이트에 강좌가 표시됩니다.</small></div>
+          <div class="field"><label for="course-duration">수강기간 (일)</label>
+            <input id="course-duration" name="duration_days" type="number" min="1" max="3650" value="${String(item?.duration_days ?? '')}"/>
+            <small>비워 두면 기간 제한이 없습니다. 변경한 기간은 새 수강생부터 적용됩니다.</small>
+          </div>
+          ${canSell ? html`<div class="field full course-sale-fields" data-course-sale-fields${paid ? '' : html` hidden`}>
+            ${sharedSale ? html`<p>이 판매 상품에는 여러 강좌가 연결되어 있습니다. 상품 편집에서 공통 가격과 판매 상태를 변경할 수 있습니다.</p>` : html`<div class="field-grid">
+              <div class="field"><label for="course-sale-price">판매 가격 (원)</label>
+                <input id="course-sale-price" name="sale_price" type="number" min="0" max="1000000000" value="${item?.product_price ?? ''}"${paid ? html` required` : html` disabled`}/></div>
+              <div class="field"><label for="course-sale-status">판매 상태</label><select id="course-sale-status" name="sale_status"${paid ? '' : html` disabled`}>
+                <option value="draft"${item?.product_status === 'draft' || !item?.product_status ? html` selected` : ''}>판매 준비</option>
+                <option value="active"${item?.product_status === 'active' ? html` selected` : ''}>판매 중</option>
+                <option value="archived"${item?.product_status === 'archived' ? html` selected` : ''}>판매 종료</option>
+              </select><small>유료 강좌는 강좌가 공개이고 판매 상태가 판매 중일 때 구매할 수 있습니다.</small></div>
+            </div>`}
+          </div>` : ''}
+        </div>
       </section>
-      ${editing?html`<section class="panel editor-panel course-editor-panel image-panel" id="course-panel-image" ${panel('image')}>
-        <div class="panel-heading"><h3>대표 이미지</h3></div>${imageFields}
-      </section>`:html`<details class="panel editor-panel course-editor-panel course-create-optional"><summary>대표 이미지 추가 (선택)</summary><div>${imageFields}</div></details>`}
-      ${editing?'':html`<div class="course-create-actions"><button class="button" type="submit">저장하고 차시 추가</button></div>`}
+      ${editing ? '' : html`<div class="course-create-actions"><button class="button" type="submit">저장하고 차시 추가</button></div>`}
     </form>
-    ${editing?html`<section class="panel editor-panel course-editor-panel course-lessons-panel" id="course-panel-lessons" role="tabpanel" aria-labelledby="course-tab-lessons" data-course-panel="lessons"${activeTab==='lessons'?'':html` hidden`}><div class="panel-heading"><div><h3>차시 구성</h3><p class="muted">차시를 펼쳐 편집하세요. 숫자가 작은 차시부터 표시됩니다.</p></div><span class="panel-count">${lessons.length}개</span></div><div class="lesson-list">${lessons.map(lesson=>lessonForm(item!.id,lesson))}</div>${lessonForm(item!.id,undefined,!lessons.length)}</section>
-    <section class="panel editor-panel course-editor-panel" id="course-panel-students" role="tabpanel" aria-labelledby="course-tab-students" data-course-panel="students"${activeTab==='students'?'':html` hidden`}><div class="panel-heading"><div><h3>수강생 관리</h3><p class="muted">회원 검색으로 수강권을 부여하고 구매 출처별 기간을 관리합니다.</p></div></div><div class="form-actions"><a class="button" href="/admin/lms/access">수강권 부여</a><a class="button ghost" href="${'/admin/lms/learning?course='+encodeURIComponent(item!.id)}">수강생 관리</a>${canSell?html`<a class="button ghost" href="/admin/shop/orders/new">수동 주문 등록</a>`: ''}</div></section>`:''}
-  </div>`,fromShop?'/admin/shop':item?`/admin/lms/courses/${item.id}`:'/admin/lms/courses/new');
+    ${editing ? html`<section class="panel editor-panel course-editor-panel course-lessons-panel" id="course-panel-lessons" ${panel('lessons')}>
+      <div class="panel-heading"><h3>차시 구성</h3><span class="panel-count">${lessons.length}개</span></div>
+      <div class="lesson-list">${lessons.map(lesson => lessonForm(item!.id, lesson))}</div>
+      ${lessonForm(item!.id, undefined, !lessons.length, nextOrder)}
+    </section>` : ''}
+  </div>`, fromShop ? '/admin/shop' : item ? '/admin/lms/courses/' + item.id : '/admin/lms/courses/new');
 }
 
-
-function lessonForm(courseId:string,item?:LessonRow,open=false){
+function lessonForm(courseId:string,item?:LessonRow,open=false,nextOrder=1){
   const editorId='lesson-content-'+(item?.id??'new');
   const detectedProvider=videoProviderFor(item?.video_url??'');
   const selectedProvider=detectedProvider&&lmsVideoProviders.includes(detectedProvider)?detectedProvider:'none';
   return html`<details class="lesson-item"${open?html` open`:''}>
-    <summary><div><strong>${item ? `${item.sort_order}. ${item.title}` : tAdmin('새 차시 추가')}</strong><small>${item ? `${item.status==='published'?tAdmin('공개'):tAdmin('임시저장')} · ${item.is_required?tAdmin('필수 차시'):tAdmin('선택 차시')}${item.is_preview?tAdmin(' · 무료 맛보기'):''}` : tAdmin('제목, 영상과 본문을 입력해 차시를 추가합니다.')}</small></div><span class="lesson-item-action">${item?tAdmin('편집'):tAdmin('추가')}</span></summary>
+    <summary><div><strong>${item ? `${item.sort_order}. ${item.title}` : tAdmin('새 차시 추가')}</strong><small>${item ? `${item.status==='published'?tAdmin('공개'):tAdmin('임시저장')} · ${item.is_required?tAdmin('필수 차시'):tAdmin('선택 차시')}${item.is_preview?tAdmin(' · 무료 맛보기'):''}` : tAdmin('제목, 영상과 본문을 입력해 차시를 추가합니다.')}</small></div><span class="lesson-item-chevron" aria-hidden="true"></span></summary>
     <form class="lesson-editor" data-lesson-form data-course-id="${courseId}" data-id="${item?.id??''}">
       <div class="field-grid">
         <div class="field"><label>차시명</label><input name="title" value="${item?.title??''}" maxlength="150" required/></div>
-        <div class="field"><label>정렬 순서</label><input name="sort_order" type="number" min="0" max="1000000" value="${String(item?.sort_order??0)}" required/></div>
+        <div class="field"><label>정렬 순서</label><input name="sort_order" type="number" min="0" max="1000000" value="${String(item?.sort_order??nextOrder)}" required/></div>
       </div>
       <div class="lesson-publish-options">${adminToggle('published',item?.status==='published',tAdmin('차시 공개'))}${adminToggle('is_required',item?.is_required!==0,tAdmin('수료에 필요한 필수 차시'))}${adminToggle('is_preview',item?.is_preview===1,tAdmin('로그인 없이 공개하는 맛보기'))}</div>
       <div class="lesson-video-block">
@@ -143,9 +177,9 @@ function lessonForm(courseId:string,item?:LessonRow,open=false){
             const help=provider==='cloudflare-stream'
               ? html`<small>Cloudflare Stream의 iframe 주소를 붙여넣으세요. 재생에는 서명 키 설정이 필요합니다. <a href="/admin/lms/video-settings">영상 설정 열기</a></small>`
               : html`<small>${tAdmin(videoProviderLabels[provider])}의 공유 또는 재생 주소를 붙여넣으세요.</small>`;
-            return html`<div class="field lesson-video-provider-panel" data-video-provider-panel="${provider}"><label for="${inputId}">${tAdmin(videoProviderLabels[provider])} 영상 주소</label><input id="${inputId}" name="${inputName}" type="url" value="${value}" maxlength="500" placeholder="${provider==='cloudflare-stream'?tAdmin('https://customer-….cloudflarestream.com/영상ID/iframe'):provider==='vimeo'?'https://vimeo.com/…':'https://www.youtube.com/watch?v=…'}"/>${help}</div>`;
+            return html`<div class="field lesson-video-provider-panel" data-video-provider-panel="${provider}"><label for="${inputId}">${tAdmin(videoProviderLabels[provider])} 영상 주소</label><input id="${inputId}" name="${inputName}" type="url" value="${value}" maxlength="500"${selectedProvider===provider?html` required`:html` disabled`} placeholder="${provider==='cloudflare-stream'?tAdmin('https://customer-….cloudflarestream.com/영상ID/iframe'):provider==='vimeo'?'https://vimeo.com/…':'https://www.youtube.com/watch?v=…'}"/>${help}</div>`;
           })}</div>
-        <div class="field"><label>영상 길이 (초)</label><input name="duration_seconds" type="number" min="0" max="86400" value="${String(item?.duration_seconds??0)}"/></div>
+        <div class="field"><label>영상 길이 (초)</label><input name="duration_seconds" type="number" min="0" max="86400" value="${String(item?.duration_seconds??0)}"${selectedProvider==='none'?html` disabled`: ''}/></div>
       </div>
       </div>
       <div class="field lesson-body-field"><label for="${editorId}">차시 내용</label>${richDocumentEditor(item?.content??'','content',editorId,'차시 내용',true)}</div>
@@ -177,7 +211,31 @@ export function registerLmsAdminPages(app:Hono<AppEnv>){registerLmsAssessmentAdm
   return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => coursesPage(list.results,page,Number(count?.count??0),pageSize,search,access,hasPermission(c.get('adminActor').role,'lms.manage')))));
 });
 const fromShop = (c: Context<AppEnv>) => c.req.query('from') === 'shop' && c.get('enabledModuleIds').has('shop') && hasPermission(c.get('adminActor').role, 'shop.read');
-app.get('/admin/lms/courses/new',async c=>{const denied=await requireModulePage(c,'lms');if(denied)return denied;const products=await c.env.DB.prepare(`SELECT id,name FROM products WHERE status!='archived' ORDER BY name`).all<{id:string;name:string}>();return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => courseEditorPage(undefined,[],products.results,'',c.req.query('tab')??'basic',false,c.get('enabledModuleIds')?.has('shop')??false,fromShop(c),c.req.query('access')==='free'))));});app.get('/admin/lms/courses/:id/enrollments',async c=>{const denied=await requireModulePage(c,'lms');if(denied)return denied;const course=await c.env.DB.prepare(`SELECT c.*,(SELECT p.price FROM products p JOIN course_products cp ON cp.product_id=p.id WHERE cp.course_id=c.id ORDER BY p.id LIMIT 1) product_price,(SELECT p.status FROM products p JOIN course_products cp ON cp.product_id=p.id WHERE cp.course_id=c.id ORDER BY p.id LIMIT 1) product_status FROM courses c WHERE c.id=?`).bind(c.req.param('id')).first<CourseRow>();if(!course)return c.notFound();const page=Math.max(1,Number.parseInt(c.req.query('page')||'1',10)||1),pageSize=30;const[list,count]=await Promise.all([c.env.DB.prepare(`SELECT e.id,u.name,u.email,e.status,e.enrolled_at,e.starts_at,e.expires_at,COUNT(DISTINCT CASE WHEN l.is_required=1 THEN l.id END) lesson_count,COUNT(DISTINCT CASE WHEN l.is_required=1 AND lp.completed_at IS NOT NULL THEN l.id END) completed_count FROM enrollments e JOIN users u ON u.id=e.user_id LEFT JOIN lessons l ON l.course_id=e.course_id AND l.status='published' AND l.archived=0 LEFT JOIN lesson_progress lp ON lp.enrollment_id=e.id AND lp.lesson_id=l.id WHERE e.course_id=? GROUP BY e.id ORDER BY e.enrolled_at DESC LIMIT ? OFFSET ?`).bind(course.id,pageSize,(page-1)*pageSize).all<{id:string;name:string;email:string;status:string;enrolled_at:number;starts_at:number|null;expires_at:number|null;completed_count:number;lesson_count:number}>(),c.env.DB.prepare('SELECT COUNT(*) count FROM enrollments WHERE course_id=?').bind(course.id).first<{count:number}>()]);return c.html(withAdminLocale(c.get('adminLocale'), () => enrollmentsPage(course,list.results,page,Number(count?.count||0),pageSize,hasPermission(c.get('adminActor').role,'lms.manage'))));});app.get('/admin/lms/courses/:id',async c=>{const denied=await requireModulePage(c,'lms');if(denied)return denied;const[item,lessonResult,productResult,linked]=await Promise.all([c.env.DB.prepare('SELECT c.*,(SELECT p.price FROM products p JOIN course_products cp ON cp.product_id=p.id WHERE cp.course_id=c.id ORDER BY p.id LIMIT 1) product_price,(SELECT p.status FROM products p JOIN course_products cp ON cp.product_id=p.id WHERE cp.course_id=c.id ORDER BY p.id LIMIT 1) product_status FROM courses c WHERE c.id=?').bind(c.req.param('id')).first<CourseRow>(),c.env.DB.prepare('SELECT * FROM lessons WHERE course_id=? ORDER BY archived,sort_order,created_at').bind(c.req.param('id')).all<LessonRow>(),c.env.DB.prepare(`SELECT id,name FROM products WHERE status!='archived' ORDER BY name`).all<{id:string;name:string}>(),c.env.DB.prepare(`SELECT product_id FROM course_products WHERE course_id=? ORDER BY product_id`).bind(c.req.param('id')).first<{product_id:string}>()]);return item?c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => courseEditorPage(item,lessonResult.results,productResult.results,linked?.product_id??'',c.req.query('tab')??'basic',c.req.query('created')==='1',c.get('enabledModuleIds')?.has('shop')??false,fromShop(c))))):c.notFound();});}
+app.get('/admin/lms/courses/new',async c=>{
+  const denied=await requireModulePage(c,'lms');if(denied)return denied;
+  const canSell=c.get('enabledModuleIds').has('shop')&&hasPermission(c.get('adminActor').role,'shop.manage');
+  const freeFromShop=c.req.query('access')==='free';
+  const shopEntry=fromShop(c)&&(canSell||freeFromShop);
+  return c.html(withAdminLocale(c.get('adminLocale'),()=>renderAdminPage(c.get('enabledModuleIds'),()=>courseEditorPage(undefined,[],{canSell,fromShop:shopEntry,freeFromShop}))));
+});
+app.get('/admin/lms/courses/:id/enrollments',async c=>{const denied=await requireModulePage(c,'lms');if(denied)return denied;const course=await c.env.DB.prepare(`SELECT c.*,(SELECT p.price FROM products p JOIN course_products cp ON cp.product_id=p.id WHERE cp.course_id=c.id ORDER BY p.id LIMIT 1) product_price,(SELECT p.status FROM products p JOIN course_products cp ON cp.product_id=p.id WHERE cp.course_id=c.id ORDER BY p.id LIMIT 1) product_status FROM courses c WHERE c.id=?`).bind(c.req.param('id')).first<CourseRow>();if(!course)return c.notFound();const page=Math.max(1,Number.parseInt(c.req.query('page')||'1',10)||1),pageSize=30;const[list,count]=await Promise.all([c.env.DB.prepare(`SELECT e.id,u.name,u.email,e.status,e.enrolled_at,e.starts_at,e.expires_at,COUNT(DISTINCT CASE WHEN l.is_required=1 THEN l.id END) lesson_count,COUNT(DISTINCT CASE WHEN l.is_required=1 AND lp.completed_at IS NOT NULL THEN l.id END) completed_count FROM enrollments e JOIN users u ON u.id=e.user_id LEFT JOIN lessons l ON l.course_id=e.course_id AND l.status='published' AND l.archived=0 LEFT JOIN lesson_progress lp ON lp.enrollment_id=e.id AND lp.lesson_id=l.id WHERE e.course_id=? GROUP BY e.id ORDER BY e.enrolled_at DESC LIMIT ? OFFSET ?`).bind(course.id,pageSize,(page-1)*pageSize).all<{id:string;name:string;email:string;status:string;enrolled_at:number;starts_at:number|null;expires_at:number|null;completed_count:number;lesson_count:number}>(),c.env.DB.prepare('SELECT COUNT(*) count FROM enrollments WHERE course_id=?').bind(course.id).first<{count:number}>()]);return c.html(withAdminLocale(c.get('adminLocale'), () => enrollmentsPage(course,list.results,page,Number(count?.count||0),pageSize,hasPermission(c.get('adminActor').role,'lms.manage'))));});app.get('/admin/lms/courses/:id',async c=>{
+  const denied=await requireModulePage(c,'lms');if(denied)return denied;
+  const id=c.req.param('id');
+  const [item, lessons]=await Promise.all([
+    c.env.DB.prepare(`SELECT c.*,p.price product_price,p.status product_status,
+      (SELECT COUNT(*) FROM course_products linked WHERE linked.product_id=p.id) linked_course_count
+      FROM courses c LEFT JOIN products p ON p.id=(SELECT cp.product_id FROM course_products cp WHERE cp.course_id=c.id ORDER BY cp.product_id LIMIT 1)
+      WHERE c.id=?`).bind(id).first<CourseRow>(),
+    c.env.DB.prepare('SELECT * FROM lessons WHERE course_id=? ORDER BY archived,sort_order,created_at').bind(id).all<LessonRow>(),
+  ]);
+  if(!item)return c.notFound();
+  const tab=c.req.query('tab');
+  if(tab==='students')return c.redirect('/admin/lms/learning?course='+encodeURIComponent(id),302);
+  const canSell=c.get('enabledModuleIds').has('shop')&&hasPermission(c.get('adminActor').role,'shop.manage');
+  return c.html(withAdminLocale(c.get('adminLocale'),()=>renderAdminPage(c.get('enabledModuleIds'),()=>courseEditorPage(item,lessons.results,{
+    tab,created:c.req.query('created')==='1',canSell,fromShop:fromShop(c),
+  }))));
+});}
 
 type CourseInput={slug:string;title:string;description:string;status:string;accessType:string;imageKey:string;productId:string}&NonNullable<ReturnType<typeof courseExtraInput>>;
 const courseInputError=(message:string)=>({message});
@@ -188,7 +246,7 @@ export async function uniqueCourseSlug(db:D1Database,base:string){const prefix=b
 const isCourseSlugConflict=(error:unknown)=>/UNIQUE constraint failed: courses\.slug/i.test(String(error)+String((error as {cause?:unknown})?.cause??''));
 const courseSlugConflict={error:'slug_conflict',message:'이미 사용 중인 강좌 주소입니다. 다른 주소를 입력해 주세요.'};
 const courseHasEnrollments=(count:number)=>({error:'course_has_enrollments',message:`수강 기록이 있는 강좌(${count}명)는 삭제할 수 없습니다. 수강생의 학습 기록을 보존하려면 강좌 편집에서 상태를 '보관'으로 바꿔 주세요.`});
-function lessonInput(data:Record<string,unknown>){const title=requiredText(data.title,2,150),content=optionalTextValue(data.content,30000),sortOrder=integerValue(data.sort_order,0,1_000_000),status=String(data.status||''),required=data.is_required===true||data.is_required==='true';if(!title||content===null||sortOrder===null||!['draft','published'].includes(status))return null;const providerValue=String(data.video_provider??'');let videoUrl='';if(providerValue&&providerValue!=='none'){if(!lmsVideoProviders.includes(providerValue as VideoProvider))return null;const raw=optionalTextValue(data[videoProviderFieldName(providerValue as VideoProvider)],500);if(raw===null||!raw||videoProviderFor(raw)!==providerValue||!videoEmbed(raw,[providerValue as VideoProvider]))return null;videoUrl=raw;}else if(data.video_provider===undefined&&data.video_url!==undefined){const raw=optionalTextValue(data.video_url,500);if(raw===null)return null;if(raw){const provider=videoProviderFor(raw);if(!provider||!lmsVideoProviders.includes(provider)||!videoEmbed(raw,lmsVideoProviders))return null;videoUrl=raw;}}const duration=integerValue(data.duration_seconds??0,0,86400),preview=data.is_preview===true||data.is_preview==='true';if(duration===null)return null;return{title,content,sortOrder,status,required,videoUrl,duration,preview};}
+function lessonInput(data:Record<string,unknown>){const title=requiredText(data.title,2,150),content=optionalTextValue(data.content,30000),sortOrder=integerValue(data.sort_order,0,1_000_000),status=String(data.status||''),required=data.is_required===true||data.is_required==='true';if(!title||content===null||sortOrder===null||!['draft','published'].includes(status))return null;const providerValue=String(data.video_provider??'');let videoUrl='';if(providerValue&&providerValue!=='none'){if(!lmsVideoProviders.includes(providerValue as VideoProvider))return null;const raw=optionalTextValue(data[videoProviderFieldName(providerValue as VideoProvider)],500);if(raw===null||!raw||videoProviderFor(raw)!==providerValue||!videoEmbed(raw,[providerValue as VideoProvider]))return null;videoUrl=raw;}else if(data.video_provider===undefined&&data.video_url!==undefined){const raw=optionalTextValue(data.video_url,500);if(raw===null)return null;if(raw){const provider=videoProviderFor(raw);if(!provider||!lmsVideoProviders.includes(provider)||!videoEmbed(raw,lmsVideoProviders))return null;videoUrl=raw;}}const duration=videoUrl?integerValue(data.duration_seconds??0,0,86400):0,preview=data.is_preview===true||data.is_preview==='true';if(duration===null)return null;return{title,content,sortOrder,status,required,videoUrl,duration,preview};}
 
 export function registerLmsAdminApi(app:Hono<AppEnv>){
   app.patch('/api/admin/lms/enrollments/:id/period',async c=>{const denied=requireEnabledModule(c,'lms')||requireApiPermission(c,'enrollments.manage');if(denied)return denied;const data=await readJson(c.req);const result=await setEnrollmentPeriod(c.env.DB,c.req.param('id'),data.starts_at,data.expires_at,c.get('adminActor').username,String(data.reason||''));if(result.status===200)await auditFor(c,'enrollment.period','enrollment',c.req.param('id')).run();return c.json(result.body,result.status as 200|400|404);});
@@ -202,7 +260,17 @@ export function registerLmsAdminApi(app:Hono<AppEnv>){
     await auditFor(c,'course.status','course',id,{status}).run();
     return c.json({ok:true});
   });
-  app.patch('/api/admin/lms/courses/:id',async c=>{const denied=requireEnabledModule(c,'lms');if(denied)return denied;const data=await readJson(c.req);const{input,message}=courseInputResult(data,false);if(!input)return c.json({error:'invalid_input',message},400);const found=await c.env.DB.prepare('SELECT id FROM courses WHERE id=?').bind(c.req.param('id')).first();if(!found)return c.json({error:'not_found'},404);if(input.accessType==='paid'){const saleDenied=requireEnabledModule(c,'shop');if(saleDenied)return saleDenied;}const sale=await courseSalePlan(c.env.DB,input,data);if(sale.error)return c.json({error:'invalid_sale',message:sale.error},400);input.productId=sale.productId!;const now=Date.now();const statements=[c.env.DB.prepare('UPDATE courses SET slug=?,title=?,description=?,status=?,access_type=?,image_key=?,updated_at=?,subject=?,level=?,instructor=?,duration_days=?,price_label=? WHERE id=?').bind(input.slug,input.title,input.description,input.status,input.accessType,input.imageKey||null,now,input.subject,input.level,input.instructor,input.durationDays,input.priceLabel,c.req.param('id')),auditFor(c,'course.update','course',c.req.param('id'),{status:input.status,accessType:input.accessType})];statements.push(...sale.statements!);if(input.productId)statements.push(c.env.DB.prepare(`INSERT INTO course_products(course_id,product_id,created_at) VALUES(?,?,?) ON CONFLICT(course_id,product_id) DO NOTHING`).bind(c.req.param('id'),input.productId,now));let results:D1Result[];try{results=await c.env.DB.batch(statements);}catch(error){if(isCourseSlugConflict(error))return c.json(courseSlugConflict,409);throw error;}if(!results[0].meta.changes)return c.json({error:'not_found'},404);await syncMediaUsage(c.env.DB,input.imageKey,'course',c.req.param('id'),'image');return c.json({ok:true});});
+  app.patch('/api/admin/lms/courses/:id',async c=>{const denied=requireEnabledModule(c,'lms');if(denied)return denied;const data=await readJson(c.req);
+    const current=await c.env.DB.prepare(`SELECT c.id,c.access_type,c.subject,c.level,c.instructor,c.price_label,
+      (SELECT product_id FROM course_products WHERE course_id=c.id ORDER BY product_id LIMIT 1) product_id FROM courses c WHERE c.id=?`)
+      .bind(c.req.param('id')).first<{id:string;access_type:string;subject:string;level:string;instructor:string;price_label:string;product_id:string|null}>();
+    if(!current)return c.json({error:'not_found'},404);
+    const {input,message}=courseInputResult({...current,...data},false);
+    if(!input)return c.json({error:'invalid_input',message},400);
+    if(input.accessType==='paid'&&(current.access_type!=='paid'||data.sale_price!==undefined||data.product_id!==undefined||!input.productId)){
+      const saleDenied=requireEnabledModule(c,'shop');if(saleDenied)return saleDenied;
+    }
+    const sale=await courseSalePlan(c.env.DB,input,data);if(sale.error)return c.json({error:'invalid_sale',message:sale.error},400);input.productId=sale.productId!;const now=Date.now();const statements=[c.env.DB.prepare('UPDATE courses SET slug=?,title=?,description=?,status=?,access_type=?,image_key=?,updated_at=?,subject=?,level=?,instructor=?,duration_days=?,price_label=? WHERE id=?').bind(input.slug,input.title,input.description,input.status,input.accessType,input.imageKey||null,now,input.subject,input.level,input.instructor,input.durationDays,input.priceLabel,c.req.param('id')),auditFor(c,'course.update','course',c.req.param('id'),{status:input.status,accessType:input.accessType})];statements.push(...sale.statements!);if(input.productId)statements.push(c.env.DB.prepare(`INSERT INTO course_products(course_id,product_id,created_at) VALUES(?,?,?) ON CONFLICT(course_id,product_id) DO NOTHING`).bind(c.req.param('id'),input.productId,now));let results:D1Result[];try{results=await c.env.DB.batch(statements);}catch(error){if(isCourseSlugConflict(error))return c.json(courseSlugConflict,409);throw error;}if(!results[0].meta.changes)return c.json({error:'not_found'},404);await syncMediaUsage(c.env.DB,input.imageKey,'course',c.req.param('id'),'image');return c.json({ok:true});});
   // Enrollments keep learner history, so only courses without them are deleted; lessons, quizzes and product links go with the course.
   app.delete('/api/admin/lms/courses/:id',async c=>{const denied=requireEnabledModule(c,'lms');if(denied)return denied;const id=c.req.param('id');const course=await c.env.DB.prepare('SELECT id,title FROM courses WHERE id=?').bind(id).first<{id:string;title:string}>();if(!course)return c.json({error:'not_found',message:'강좌를 찾을 수 없습니다. 목록을 새로 고쳐 주세요.'},404);const ordered=await c.env.DB.prepare('SELECT 1 FROM order_item_course_snapshots WHERE course_id=? LIMIT 1').bind(id).first();if(ordered)return c.json({error:'course_has_orders',message:'주문 기록이 있는 강좌는 삭제할 수 없습니다. 상태를 보관으로 변경해 주세요.'},409);const enrolled=await c.env.DB.prepare('SELECT COUNT(*) count FROM enrollments WHERE course_id=?').bind(id).first<{count:number}>();if(Number(enrolled?.count||0)>0)return c.json(courseHasEnrollments(Number(enrolled?.count)),409);const unenrolled='NOT EXISTS(SELECT 1 FROM enrollments WHERE course_id=?)';const results=await c.env.DB.batch([c.env.DB.prepare(`DELETE FROM lessons WHERE course_id=? AND ${unenrolled}`).bind(id,id),c.env.DB.prepare(`DELETE FROM courses WHERE id=? AND ${unenrolled}`).bind(id,id),c.env.DB.prepare(`DELETE FROM media_usages WHERE owner_type='course' AND owner_id=? AND NOT EXISTS(SELECT 1 FROM courses WHERE id=?)`).bind(id,id)]);if(!results[1].meta.changes){const count=await c.env.DB.prepare('SELECT COUNT(*) count FROM enrollments WHERE course_id=?').bind(id).first<{count:number}>();return c.json(courseHasEnrollments(Number(count?.count||1)),409);}await auditFor(c,'course.delete','course',id,{title:course.title}).run();return c.json({ok:true});});
   app.post('/api/admin/lms/courses/:courseId/lessons',async c=>{const denied=requireEnabledModule(c,'lms');if(denied)return denied;const input=lessonInput(await readJson(c.req));if(!input)return c.json({error:'invalid_input'},400);const course=await c.env.DB.prepare('SELECT id FROM courses WHERE id=?').bind(c.req.param('courseId')).first();if(!course)return c.json({error:'not_found'},404);const id=randomHex(16),now=Date.now();await c.env.DB.batch([c.env.DB.prepare('INSERT INTO lessons(id,course_id,title,content,sort_order,status,is_required,created_at,updated_at,video_url,duration_seconds,is_preview) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,c.req.param('courseId'),input.title,input.content,input.sortOrder,input.status,input.required?1:0,now,now,input.videoUrl,input.duration,input.preview?1:0),auditFor(c,'lesson.create','lesson',id,{courseId:c.req.param('courseId')})]);return c.json({ok:true,id},201);});
@@ -262,20 +330,5 @@ export function registerLmsAdminCmsPages(app: Hono<AppEnv>) {
 
 
 
-function courseExtraFields(item?:CourseRow) {
-  return html`<div class="field full">
-    <label for="course-duration">수강기간 (일)</label>
-    <input id="course-duration" name="duration_days" type="number" min="1" max="3650" value="${String(item?.duration_days??'')}"/>
-    <small>비워 두면 기간 제한이 없습니다. 기간을 바꾸면 새로 등록하는 수강생부터 적용됩니다.</small>
-  </div>
-  <details class="field full course-create-optional"><summary>분류·강사·등록 안내 (선택)</summary>
-    <div class="field-grid">
-      <div class="field"><label for="course-subject">과목·분류</label><input id="course-subject" name="subject" value="${item?.subject??''}" maxlength="100"/></div>
-      <div class="field"><label for="course-level">수준</label><input id="course-level" name="level" value="${item?.level??''}" maxlength="100"/></div>
-      <div class="field"><label for="course-instructor">강사</label><input id="course-instructor" name="instructor" value="${item?.instructor??''}" maxlength="200"/></div>
-      <div class="field"><label for="course-price-note">가격·등록 안내</label><input id="course-price-note" name="price_label" maxlength="150" value="${item?.price_label??''}"/></div>
-    </div>
-  </details>`;
-}
 function courseExtraInput(data:Record<string,unknown>){const subject=optionalTextValue(data.subject,100),level=optionalTextValue(data.level,100),instructor=optionalTextValue(data.instructor,200),priceLabel=optionalTextValue(data.price_label,150),durationDays=data.duration_days===undefined||data.duration_days===null||data.duration_days===''?null:integerValue(data.duration_days,1,3650);if(subject===null||level===null||instructor===null||priceLabel===null||(durationDays===null&&data.duration_days!==undefined&&data.duration_days!==null&&data.duration_days!==''))return null;return{subject,level,instructor,priceLabel,durationDays};}
 function periodEditor(item:{id:string;starts_at:number|null;expires_at:number|null}){return html`<details><summary>기간 설정·연장</summary><form data-enrollment-period data-id="${item.id}"><label>시작<input name="starts_at" type="datetime-local" data-time-value="${item.starts_at?new Date(item.starts_at).toISOString():''}"/></label><label>종료<input name="expires_at" type="datetime-local" data-time-value="${item.expires_at?new Date(item.expires_at).toISOString():''}"/></label><small>브라우저 현지 시간 기준. 종료를 비우면 기간 제한 없음.</small><input name="reason" required minlength="2" maxlength="500" placeholder="변경 사유"/><button class="button ghost small">기간 저장</button><div data-form-message></div></form></details>`;}

@@ -115,6 +115,18 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const filteredCourses=await (await get('/admin/lms?access=free&q='+encodeURIComponent('무료'))).text();
     assert.match(filteredCourses,/무료 강좌/);assert.doesNotMatch(filteredCourses,/유료 강좌/);
     const oldEditor=await get('/admin/shop/products/v');assert.equal(oldEditor.headers.get('location'),'/admin/lms/courses/c?from=shop');
+    const previousStudents=await get('/admin/lms/courses/c?tab=students');
+    assert.equal(previousStudents.headers.get('location'),'/admin/lms/learning?course=c');
+    sqlite.prepare("UPDATE courses SET instructor='기존 강사',subject='기존 분류' WHERE id='c'").run();
+    const editedCourse=await worker.fetch(new Request('https://example.test/api/admin/lms/courses/c',{
+      method:'PATCH', headers:{cookie,origin:'https://example.test','content-type':'application/json'},
+      body:JSON.stringify({title:'유료 강좌 제목',slug:'paid-course',status:'published',access_type:'paid',sale_price:'1200',sale_status:'active'}),
+    }),env,ctx);
+    assert.equal(editedCourse.status,200);
+    assert.equal(sqlite.prepare("SELECT instructor FROM courses WHERE id='c'").get()?.instructor,'기존 강사');
+    assert.equal(sqlite.prepare("SELECT subject FROM courses WHERE id='c'").get()?.subject,'기존 분류');
+    assert.equal(sqlite.prepare("SELECT price FROM products WHERE id='v'").get()?.price,1200);
+    assert.equal(sqlite.prepare("SELECT count(*) AS count FROM course_products WHERE course_id='c'").get()?.count,1);
     const picker = await get('/admin/shop/products/new');
     assert.equal(picker.headers.get('location'), '/admin/shop');
     for (const type of ['physical','digital','service']) {
@@ -126,10 +138,10 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.equal((await get('/admin/lms/enrollments')).headers.get('location'), '/admin/lms/learning');
     const newVod=await get('/admin/shop/products/new?type=vod');assert.equal(newVod.headers.get('location'),'/admin/lms/courses/new?from=shop');
     const vodEditor = await (await get('/admin/lms/courses/new?from=shop')).text();
-    assert.match(vodEditor, /<h2>VOD 강좌 등록<\/h2>/);
+    assert.match(vodEditor, /<h2>vod 강좌 등록<\/h2>/);
     assert.match(vodEditor, /name="access_type" value="paid"/);
     assert.match(vodEditor, /name="sale_price"[^>]* required/);
-    assert.match(vodEditor, /href="\/admin\/shop\?type=vod">상품 목록/);
+    assert.match(vodEditor, /href="?\/admin\/shop\?type=vod"?>vod 강좌 목록/);
     assert.doesNotMatch(vodEditor, /수강 방식 선택/);
     const freeEditor = await (await get('/admin/lms/courses/new?from=shop&access=free')).text();
     assert.match(freeEditor, /<h2>무료 강좌 등록<\/h2>/);
@@ -137,8 +149,8 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.match(freeEditor, /data-admin-server-navigation/);
     assert.doesNotMatch(freeEditor, /id=admin-subnav-lms(?: |>|&gt;)/);
     const editor=await (await get('/admin/lms/courses/new')).text();
-    assert.match(editor,/<h2>강좌 등록<\/h2>/);assert.match(editor,/href="\/admin\/lms">강좌 목록/);
-    assert.match(editor,/<option value="" selected disabled>수강 방식 선택/);assert.match(editor,/저장하고 차시 추가/);
+    assert.match(editor,/<h2>강좌 등록<\/h2>/);assert.match(editor,/href="?\/admin\/lms"?>강좌 목록/);
+    assert.match(editor,/<option value="free" selected>무료 수강/);assert.match(editor,/저장하고 차시 추가/);
     assert.doesNotMatch(editor,/role="tablist"/);
     const digital=await (await get('/admin/shop/products/new?type=digital')).text();assert.match(digital,/name="product_type" value="digital"/);
     assert.match(digital,/name="digital_file"/);

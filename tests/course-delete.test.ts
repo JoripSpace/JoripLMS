@@ -98,7 +98,7 @@ test('강좌 편집 기본 정보 탭 오른쪽 아래에 강좌 삭제 버튼�
   const lessons = [{ id: 'l1' }, { id: 'l2' }] as Parameters<typeof courseEditorPage>[1];
   const page = String(courseEditorPage(course, lessons));
   const basic = page.slice(page.indexOf('id="course-panel-basic"'), page.indexOf('id="course-panel-access"'));
-  assert.match(basic, /<div class="course-editor-danger-actions"><button class="button danger small" type="button" data-course-delete data-id="c{32}" data-title="SAT &quot;입문&quot;" data-lessons="2" data-redirect="\/admin\/lms">강좌 삭제<\/button><\/div>\s*<\/section>\s*<section /);
+  assert.match(basic, /<div class="course-editor-danger-actions">\s*<button class="button danger small" type="button" data-course-delete data-id="c{32}" data-title="SAT &quot;입문&quot;" data-lessons="2" data-redirect="\/admin\/lms">강좌 삭제<\/button>\s*<\/div>\s*<\/section>\s*<section /);
   assert.ok(!String(courseEditorPage()).includes('data-course-delete'));
   assert.match(ADMIN_STYLES, /\.admin-body \.course-editor-danger-actions\{display:flex;justify-content:flex-end;[^}]*\}/);
 });

@@ -126,13 +126,15 @@ test('member details edit the profile without unlinking records or keeping old l
     assert.equal((await adminRequest('admins/support', { username: 'support', displayName: '운영 관리자', role: 'manager' })).status, 200);
     assert.equal(sqlite.prepare("SELECT role FROM admin_accounts WHERE username='support'").get()!.role, 'manager');
     assert.equal((await adminRequest('admins/admin', { username: 'admin', displayName: '관리자', role: 'manager' })).status, 409);
-    assert.equal((await adminRequest('login', { username: 'support', password: newPassword }, '', 'POST')).status, 200);
+    const supportProof = await solveAccountChallenge(env, undefined, '/altcha/challenge?scope=admin_login');
+    assert.equal((await adminRequest('login', { username: 'support', password: newPassword, altcha: supportProof }, '', 'POST')).status, 200);
 
     sqlite.prepare("UPDATE admin_accounts SET password_salt=?,password_hash=? WHERE username='admin'").run(salt, hash);
     assert.equal((await adminRequest('password', { ...credentials, currentPassword: 'incorrect' }, adminCookie, 'POST')).status, 401);
     assert.equal((await adminRequest('password', { ...credentials, currentPassword: password }, adminCookie, 'POST')).status, 200);
     assert.equal(sqlite.prepare("SELECT 1 FROM admin_sessions WHERE admin_username='admin'").get(), undefined);
-    assert.equal((await adminRequest('login', { username: 'admin', password: newPassword }, '', 'POST')).status, 200);
+    const adminProof = await solveAccountChallenge(env, undefined, '/altcha/challenge?scope=admin_login');
+    assert.equal((await adminRequest('login', { username: 'admin', password: newPassword, altcha: adminProof }, '', 'POST')).status, 200);
   } finally {
     close();
   }
