@@ -6,18 +6,18 @@ import { ADMIN_CLIENT_JS } from '../src/admin/client.ts';
 import { courseEditorPage, coursesPage, courseInputResult, courseSlugFromTitle, uniqueCourseSlug, registerLmsAdminApi } from '../src/modules/lms/admin.ts';
 import type { AppEnv } from '../src/types.ts';
 
-test('강좌 목록의 등록 버튼은 옆 패널 대신 전체 화면 등록 페이지로 이동한다', () => {
+test('강의 목록의 등록 버튼은 옆 패널 대신 전체 화면 등록 페이지로 이동한다', () => {
   const page = String(coursesPage([], 1, 0, 30));
-  assert.match(page, /<a class="button" href="\/admin\/lms\/courses\/new">강좌 등록<\/a>/);
+  assert.match(page, /<a class="button" href="\/admin\/lms\/courses\/new">강의 등록<\/a>/);
   assert.ok(!page.includes('data-admin-drawer-open="course-create"'));
   assert.ok(!page.includes('id="course-create"'));
 });
 
 test('새 강좌 주소는 자동 생성되고 편집에서 주소를 바꿀 수 있다', () => {
   const page = String(courseEditorPage());
-  assert.match(page, /<h2>강좌 등록<\/h2>/);
+  assert.match(page, /<h2>강의 등록<\/h2>/);
   assert.doesNotMatch(page, /name="slug"/);
-  assert.match(page, /data-course-save>강좌 등록/);
+  assert.match(page, /data-course-save>강의 등록/);
   assert.equal((page.match(/role="tab"/g)||[]).length,2);
   assert.match(page,/data-course-first-lesson/);
   const editing = String(courseEditorPage({ id: 'c'.repeat(32), slug: 'course', title: '강좌', description: '', status: 'draft', access_type: 'free', image_key: null, created_at: 1, updated_at: 1 }));

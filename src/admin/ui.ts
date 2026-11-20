@@ -250,16 +250,16 @@ function adminNavigationForRender(useCourseCatalog: boolean, boardLinks: AdminNa
     ...lms, id: 'lms-operations', label: '강의 관리', href: '/admin/lms/learning', match: '/admin/lms/learning', dividerBefore: false,
     children: [
       ...(useCourseCatalog ? [
-        { label: 'vod 강좌 목록', href: productCatalogHref('vod'), match: '/admin/shop', moduleId: 'lms', catalogType: 'vod' },
-        { label: '카테고리', href: productCategoriesHref('vod'), match: '/admin/shop/categories', moduleId: 'shop', catalogType: 'vod' },
+        { label: '강의 목록', href: productCatalogHref('vod'), match: '/admin/shop', moduleId: 'lms', catalogType: 'vod' },
         ...(permissions?.manageShop !== false && permissions?.manageCourses !== false ? [
-          { label: 'vod 강좌 등록', href: productRegistrationHref('vod'), match: '/admin/lms/courses/new', moduleId: 'lms', catalogType: 'vod' },
+          { label: '강의 등록', href: productRegistrationHref('vod'), match: '/admin/lms/courses/new', moduleId: 'lms', catalogType: 'vod' },
         ] : []),
       ] : []),
       ...(!useCourseCatalog ? [
-        { label: '강좌 목록', href: '/admin/lms', match: '/admin/lms', moduleId: 'lms' },
-        ...(permissions?.manageCourses === false ? [] : [{ label: '강좌 등록', href: '/admin/lms/courses/new', match: '/admin/lms/courses/new', moduleId: 'lms' }]),
+        { label: '강의 목록', href: '/admin/lms', match: '/admin/lms', moduleId: 'lms' },
+        ...(permissions?.manageCourses === false ? [] : [{ label: '강의 등록', href: '/admin/lms/courses/new', match: '/admin/lms/courses/new', moduleId: 'lms' }]),
       ] : []),
+      ...(useCourseCatalog ? [{ label: '카테고리', href: productCategoriesHref('vod'), match: '/admin/shop/categories', moduleId: 'shop', catalogType: 'vod' }] : []),
       { label: '수강생 관리', href: '/admin/lms/learning', match: '/admin/lms/learning', moduleId: 'lms' },
     ],
   }] : [];

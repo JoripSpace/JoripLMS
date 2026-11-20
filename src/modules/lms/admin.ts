@@ -29,8 +29,8 @@ const videoProviderFieldName=(provider:VideoProvider)=>`video_${provider.replace
 
 export function coursesPage(items:CourseRow[],page:number,total:number,pageSize:number,search='',access='',canManage=false) {
   const filtered=Boolean(search||access);
-  return adminLayout(tAdmin('강좌 관리'),html`
-    ${adminListHeading(tAdmin('강좌 관리'),tAdmin('강좌를 만들고 영상·차시, 수강 방식과 판매 조건을 관리합니다.'),total,html`<a class="button" href="/admin/lms/courses/new">강좌 등록</a>${lmsVideoProviders.includes('cloudflare-stream')?html`<a class="button ghost" href="/admin/lms/video-settings">영상 설정</a>`:''}`)}
+  return adminLayout(tAdmin('강의 목록'),html`
+    ${adminListHeading(tAdmin('강의 목록'),tAdmin('강좌를 만들고 영상·차시, 수강 방식과 판매 조건을 관리합니다.'),total,html`<a class="button" href="/admin/lms/courses/new">강의 등록</a>${lmsVideoProviders.includes('cloudflare-stream')?html`<a class="button ghost" href="/admin/lms/video-settings">영상 설정</a>`:''}`)}
     <section class="panel admin-list-panel">
       ${adminListFilters('/admin/lms',adminSearchField('course-search',search,tAdmin('강좌명 또는 주소'),tAdmin('강좌 검색')), html`<select name="access" aria-label="수강 방식"><option value="">모든 수강 방식</option><option value="free"${access==='free'?html` selected`:''}>무료 수강</option><option value="paid"${access==='paid'?html` selected`:''}>유료 판매</option></select>`,filtered?'/admin/lms':'')}
       ${items.length?html`<div class="admin-table-wrap"><table class="admin-table">
@@ -83,32 +83,32 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
   const formId = 'course-editor-form';
   const listHref = fromShop ? courseCatalogHref : '/admin/lms';
   const newVod = fromShop && !editing && !freeFromShop;
-  const createTitle = fromShop ? tAdmin(newVod ? 'vod 강좌 등록' : '무료 강좌 등록') : tAdmin('강좌 등록');
+  const createTitle = tAdmin(fromShop && freeFromShop ? '무료 강의 등록' : '강의 등록');
   const paid = newVod || item?.access_type === 'paid';
   const sharedSale = (item?.linked_course_count ?? 0) > 1;
-  const tabs = [['basic', '강좌 정보'], ['lessons', '영상·차시']];
+  const tabs = [['basic', '강의 정보'], ['lessons', '영상·차시']];
   const activeTab = tabs.some(([id]) => id === tab) ? tab : 'basic';
   const settingsTab = activeTab !== 'lessons';
   const panel = (id: string) => html`role="tabpanel" aria-labelledby=${'course-tab-' + id} data-course-panel=${id}${activeTab === id ? '' : html` hidden`}`;
   const nextOrder = Math.min(1_000_000, Math.max(0, ...lessons.map(lesson => lesson.sort_order)) + 1);
-  return adminLayout(editing ? tAdmin('강좌 편집') : createTitle, html`<div class="course-editor-shell ${editing ? '' : 'course-create-shell'}" data-course-editor>
-    <div class="admin-breadcrumb"><a href=${listHref}>${tAdmin(fromShop ? 'vod 강좌 목록' : '강좌 목록')}</a><span>/</span><span>${item?.title ?? createTitle}</span></div>
+  return adminLayout(editing ? tAdmin('강의 편집') : createTitle, html`<div class="course-editor-shell ${editing ? '' : 'course-create-shell'}" data-course-editor>
+    <div class="admin-breadcrumb"><a href=${listHref}>${tAdmin('강의 목록')}</a><span>/</span><span>${item?.title ?? createTitle}</span></div>
     <div class="admin-editor-heading"><div><h2>${item?.title ?? createTitle}</h2></div>
       <div class="admin-editor-heading-actions">
         ${editing ? html`<a class="button ghost" href=${'/admin/lms/learning?course=' + encodeURIComponent(item!.id)}>수강생 보기</a>` : ''}
-        <button class="button" type="submit" form=${formId} data-course-save${editing && !settingsTab ? html` hidden` : ''}>${tAdmin(editing?'변경사항 저장':'강좌 등록')}</button>
+        <button class="button" type="submit" form=${formId} data-course-save${editing && !settingsTab ? html` hidden` : ''}>${tAdmin(editing?'변경사항 저장':'강의 등록')}</button>
       </div>
     </div>
     ${created ? html`<span data-course-created hidden></span>` : ''}
-    <nav class="course-editor-tabs" role="tablist" aria-label="강좌 편집 항목">${tabs.map(([id, label]) => html`
+    <nav class="course-editor-tabs" role="tablist" aria-label="강의 편집 항목">${tabs.map(([id, label]) => html`
       <button id=${'course-tab-' + id} type="button" role="tab" data-course-tab=${id} aria-controls=${'course-panel-' + id}
         aria-selected=${activeTab === id ? 'true' : 'false'} tabindex=${activeTab === id ? '0' : '-1'}>${tAdmin(label)}</button>`)}</nav>
     <form id=${formId} class="admin-editor-form course-settings-form" data-course-form data-course-settings-form${fromShop ? html` data-course-from-shop` : ''} data-id="${item?.id ?? ''}"${settingsTab ? '' : html` hidden`}>
       <div class="course-information-panels" id="course-panel-basic" ${panel('basic')}>
       <section class="panel editor-panel course-editor-panel">
-        <div class="panel-heading"><h3>강좌 정보</h3></div>
-        <div class="field"><label for="course-title">강좌명</label><input id="course-title" name="title" value="${item?.title ?? ''}" maxlength="150" required/></div>
-        <div class="field"><label for="course-description">강좌 설명</label><textarea id="course-description" name="description" maxlength="10000">${item?.description ?? ''}</textarea></div>
+        <div class="panel-heading"><h3>강의 정보</h3></div>
+        <div class="field"><label for="course-title">강의명</label><input id="course-title" name="title" value="${item?.title ?? ''}" maxlength="150" required/></div>
+        <div class="field"><label for="course-description">강의 설명</label><textarea id="course-description" name="description" maxlength="10000">${item?.description ?? ''}</textarea></div>
         <details class="course-create-optional"><summary>대표 이미지</summary><div>
           <div class="image-preview-box ${item?.image_key ? '' : 'is-empty'}" data-image-preview>${item?.image_key ? html`<img class="image-preview" src=${'/media/' + item.image_key} alt="현재 강좌 이미지"/>` : ''}<span class="image-preview-empty">대표 이미지 없음</span></div>
           <div class="field upload-field"><label for="course-file">이미지 파일</label><div class="upload-row"><input id="course-file" type="file" accept="image/jpeg,image/png,image/webp" data-image-file/><button class="button ghost small" type="button" data-image-upload>업로드</button></div></div>

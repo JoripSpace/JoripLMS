@@ -4,7 +4,7 @@ export const adminProductKinds = [
   { key: 'physical', label: '배송 상품', description: '교재나 굿즈처럼 배송이 필요한 상품' },
   { key: 'digital', label: '다운로드 상품', description: 'PDF 교재나 학습 자료처럼 구매 후 내려받는 파일' },
   { key: 'service', label: '서비스', description: '상담이나 첨삭처럼 배송 없이 제공하는 서비스' },
-  { key: 'vod', label: 'vod 강좌' },
+  { key: 'vod', label: '강의' },
 ] as const;
 
 export const configurableProductMenus = adminProductKinds.filter(kind => kind.key !== 'vod');
@@ -504,7 +504,7 @@ export const adminNavigation: AdminNavigationItem[] = [
   },
   {
     id: "lms",
-    label: "강좌 관리",
+    label: "강의 관리",
     href: "/admin/lms",
     match: "/admin/lms",
     moduleId: "lms",
