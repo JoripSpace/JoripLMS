@@ -84,13 +84,14 @@ test('each nested admin page selects one specific destination',()=>{
 });
 
 test('settings destinations share one sidebar group and respect module visibility', () => {
-  const destinations = ['/admin/settings', '/admin/settings/language', '/admin/settings/contact', '/admin/operations', '/admin/modules'];
+  const destinations = ['/admin/settings', '/admin/settings/language', '/admin/settings/contact', '/admin/settings/captcha', '/admin/operations', '/admin/modules'];
   for (const path of destinations) {
     const { nav, current } = selection(path);
     assert.deepEqual(current, [path]);
     const settings = nav.match(/id=admin-subnav-settings[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
     for (const destination of destinations) assert.ok(settings.includes(`href=${destination}>`) || settings.includes(`href=${destination} `), destination);
-    assert.doesNotMatch(settings, /보안/);
+    assert.match(settings, /href=\/admin\/settings\/captcha[^>]*><span>보안 설정<\/span>/);
+    assert.doesNotMatch(settings, /href=\/admin\/settings\/security(?:[ >])|봇 방지/);
   }
   const media = selection('/admin/settings/media');
   assert.deepEqual(media.current, ['/admin/settings/media']);
