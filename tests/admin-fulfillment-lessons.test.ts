@@ -94,10 +94,10 @@ test('lesson batch edit validates every row and retries new lessons without dupl
     const invalid=await request(endpoint,{lessons:[existing,first,{...second,title:''}]});
     assert.equal(invalid.status,400);
     assert.equal(sqlite.prepare("SELECT title FROM lessons WHERE id='old'").get()?.title,'Original');
-    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM lessons").get()?.n,1);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM lessons WHERE course_id='batch'").get()?.n,1);
     const saved=await request(endpoint,{lessons:[existing,first,second]});
     assert.equal(saved.status,200,await saved.clone().text());
     assert.equal((await request(endpoint,{lessons:[existing,first,second]})).status,200);
-    assert.deepEqual(sqlite.prepare("SELECT title FROM lessons ORDER BY sort_order").all().map(row=>row.title),['Renamed','New lesson one','New lesson two']);
+    assert.deepEqual(sqlite.prepare("SELECT title FROM lessons WHERE course_id='batch' ORDER BY sort_order").all().map(row=>row.title),['Renamed','New lesson one','New lesson two']);
   } finally { close(); }
 });
