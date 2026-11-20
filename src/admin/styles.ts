@@ -1637,9 +1637,12 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lms-option-list{display:grid;gap:10px;min-width:0}
 .admin-body .lms-option-heading{display:grid;gap:4px;color:var(--admin-ink);font-size:14px;font-weight:700}
 .admin-body .lms-option-heading small{color:var(--admin-muted);font-size:12px;font-weight:500}
-.admin-body .lms-option{display:grid;grid-template-columns:18px 52px minmax(0,1fr);align-items:center;gap:10px;min-width:0;color:var(--admin-muted);font-size:12px}
-.admin-body .lms-option input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--admin-accent)}
-.admin-body .lms-option input:not([type=checkbox]){min-width:0;width:100%}
+.admin-body .lms-option{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0}
+.admin-body .lms-option-letter{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;background:var(--admin-line-soft);color:var(--admin-muted);font-size:12px;font-weight:700}
+.admin-body .lms-option-text input{width:100%;min-height:var(--admin-control-height)}
+.admin-body .lms-option-correct{display:flex;align-items:center;gap:6px;min-height:var(--admin-control-height);padding:0 9px;border:1px solid var(--admin-line);border-radius:var(--admin-control-radius);color:var(--admin-muted);font-size:13px;cursor:pointer;white-space:nowrap}
+.admin-body .lms-option-correct:has(input:checked){border-color:var(--admin-accent);background:var(--admin-accent-soft);color:var(--admin-accent-strong);font-weight:700}
+.admin-body .lms-option-correct input{width:16px;height:16px;margin:0;accent-color:var(--admin-accent)}
 .admin-body .lms-assessment-attempts{display:grid;gap:16px}
 .admin-body .lms-assessment-attempts>.panel-heading{margin:0}
 .admin-body .lms-assessment-attempts .admin-table{min-width:680px}

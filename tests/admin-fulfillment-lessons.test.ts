@@ -86,14 +86,15 @@ test('lesson batch edit validates every row and retries new lessons without dupl
     const markup=await page.text();
     assert.match(markup,/data-lesson-add/);
     assert.match(markup,/data-lesson-batch-save/);
-    assert.match(markup,/<template data-lesson-template>[\s\S]*?data-lesson-quiz-draft>[\s\S]*?퀴즈 편집/);
+    assert.match(markup,/<template data-lesson-template>[\s\S]*?<template data-lesson-quiz-link><a class="button ghost small">퀴즈 편집<\/a><\/template>/);
+    assert.match(markup,/data-lesson-quiz-draft>[\s\S]*?<input type="radio" name="question_0_correct" value="0"/);
     const endpoint='/api/admin/lms/courses/batch/lessons/batch';
     const existing={id:'old',title:'Renamed',sort_order:1,status:'published',video_provider:'none'};
     const quiz={title:'Check what you learned',status:'published',pass_percent:'80',max_attempts:'2',required_to_pass:'yes',question_count:1,
-      question_0_prompt:'Pick the correct option',question_0_option_0:'Correct',question_0_correct_0:'yes',question_0_option_1:'Incorrect'};
+      question_0_prompt:'Pick the correct option',question_0_option_0:'Correct',question_0_correct:'0',question_0_option_1:'Incorrect'};
     const first={id:'1'.repeat(32),create:true,title:'New lesson one',sort_order:2,status:'draft',video_provider:'none',quiz};
     const second={id:'2'.repeat(32),create:true,title:'New lesson two',sort_order:3,status:'draft',video_provider:'none'};
-    const invalid=await request(endpoint,{lessons:[existing,first,{...second,quiz:{...quiz,question_0_correct_0:''}}]});
+    const invalid=await request(endpoint,{lessons:[existing,first,{...second,quiz:{...quiz,question_0_correct:''}}]});
     assert.equal(invalid.status,400);
     assert.equal((await invalid.json() as { error: string }).error,'invalid_lesson_quiz');
     assert.equal(sqlite.prepare("SELECT title FROM lessons WHERE id='old'").get()?.title,'Original');

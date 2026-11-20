@@ -195,7 +195,9 @@ function lessonForm(courseId:string,item?:LessonRow,open=false,nextOrder=1){
       </div>
       </div>
       <div class="field lesson-body-field"><label for="${editorId}">차시 내용</label>${richDocumentEditor(item?.content??'','content',editorId,'차시 내용',true)}</div>
-      <div class="row-actions"><a class="button ghost small" data-lesson-quiz href="${item ? `/admin/lms/courses/${courseId}/lessons/${item.id}/assessment` : '#'}"${item ? '' : html` hidden`}>퀴즈 편집</a>${courseId ? html`<button type="submit" hidden></button><button class="button ghost small" type="button" data-lesson-delete data-course-id="${courseId}" data-id="${item?.id ?? ''}"${item?.archived ? html` disabled` : ''}>${item?.archived ? tAdmin('보관됨') : tAdmin('삭제')}</button>` : html`<button class="button ghost small" type="button" data-lesson-delete>삭제</button>`}</div>
+      <div class="row-actions">${item
+        ? html`<a class="button ghost small" href="${`/admin/lms/courses/${courseId}/lessons/${item.id}/assessment`}">퀴즈 편집</a>`
+        : html`<template data-lesson-quiz-link><a class="button ghost small">퀴즈 편집</a></template>`}${courseId ? html`<button type="submit" hidden></button><button class="button ghost small" type="button" data-lesson-delete data-course-id="${courseId}" data-id="${item?.id ?? ''}"${item?.archived ? html` disabled` : ''}>${item?.archived ? tAdmin('보관됨') : tAdmin('삭제')}</button>` : html`<button class="button ghost small" type="button" data-lesson-delete>삭제</button>`}</div>
       ${item ? '' : draftLessonQuiz(editorId)}
       <div class="form-message" data-form-message></div>
     </form>

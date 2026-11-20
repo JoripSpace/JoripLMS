@@ -1,4 +1,22 @@
 export const ADMIN_LESSON_BATCH_JS = String.raw`
+document.addEventListener('change', event => {
+  const mode = event.target;
+  if (!mode.matches?.('[data-quiz-answer-mode]')) return;
+  const question = mode.closest('[data-question-index]');
+  const controls = all('[data-quiz-correct]', question);
+  const selected = controls.filter(control => control.checked);
+  const multiple = mode.value === 'multiple';
+  const group = 'question_' + question.dataset.questionIndex + '_correct';
+  controls.forEach(control => {
+    const option = control.dataset.quizCorrect;
+    control.checked = false;
+    control.type = multiple ? 'checkbox' : 'radio';
+    control.name = multiple ? group + '_' + option : group;
+    control.value = multiple ? 'yes' : option;
+  });
+  (multiple ? selected : selected.slice(0, 1)).forEach(control => { control.checked = true; });
+});
+
 all('[data-lesson-batch]').forEach(panel => {
   const list = one('[data-lesson-list]', panel);
   const template = one('[data-lesson-template]', panel);
@@ -92,9 +110,12 @@ all('[data-lesson-batch]').forEach(panel => {
           data.is_required ? '필수 차시' : '선택 차시',
           ...(data.is_preview ? ['무료 맛보기'] : []),
         ].join(' · ');
-        const quiz = one('[data-lesson-quiz]', form);
-        quiz.href = '/admin/lms/courses/' + encodeURIComponent(panel.dataset.courseId) + '/lessons/' + encodeURIComponent(data.id) + '/assessment';
-        quiz.hidden = false;
+        const quizLink = one('[data-lesson-quiz-link]', form);
+        if (quizLink) {
+          const link = quizLink.content.firstElementChild.cloneNode(true);
+          link.href = '/admin/lms/courses/' + encodeURIComponent(panel.dataset.courseId) + '/lessons/' + encodeURIComponent(data.id) + '/assessment';
+          quizLink.replaceWith(link);
+        }
         const remove = one('[data-lesson-delete]', form);
         remove.dataset.id = data.id;
         if (unchanged) setAdminDirty(form, false);

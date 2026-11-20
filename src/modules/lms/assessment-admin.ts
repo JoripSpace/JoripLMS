@@ -45,11 +45,20 @@ function assessmentPage(course:{id:string;title:string},lesson:{id:string;title:
 
 function questionEditor(question:QuestionRow|undefined,index:number,prefix='question'){
   const options=question?.options??[];
+  const multiple=question?.type==='multiple';
   return html`<fieldset class="lms-question" data-question-index="${String(index)}"><legend>${question?`문제 ${index+1}`:tAdmin('새 문제')}</legend>
     <input type="hidden" name="${`question_${index}_id`}" value="${question?.id??''}"/>
     <div class="field"><label for="${`${prefix}-${index}-prompt`}">문제</label><textarea id="${`${prefix}-${index}-prompt`}" name="${`question_${index}_prompt`}" maxlength="1000" rows="3"${question?' required':''}>${question?.prompt??''}</textarea></div>
-    <div class="field-grid lms-question-settings"><div class="field"><label for="${`${prefix}-${index}-type`}">정답 방식</label><select id="${`${prefix}-${index}-type`}" name="${`question_${index}_type`}"><option value="single"${question?.type!=='multiple'?' selected':''}>하나 선택</option><option value="multiple"${question?.type==='multiple'?' selected':''}>여러 개 선택</option></select></div><div class="field"><label for="${`${prefix}-${index}-explanation`}">정답 해설</label><textarea id="${`${prefix}-${index}-explanation`}" name="${`question_${index}_explanation`}" maxlength="3000" rows="2" placeholder="제출 후 학습자에게 표시합니다.">${question?.explanation??''}</textarea></div></div>
-    <div class="lms-option-list"><span class="lms-option-heading">선택지 <small>정답 표시를 체크하세요. 최소 2개, 최대 4개.</small></span>${Array.from({length:4},(_,optionIndex)=>html`<label class="lms-option"><input type="checkbox" name="${`question_${index}_correct_${optionIndex}`}" value="yes"${options[optionIndex]?.is_correct?' checked':''}/><span>정답</span><input name="${`question_${index}_option_${optionIndex}`}" maxlength="500" aria-label="${`문제 ${index+1} 선택지 ${optionIndex+1}`}" placeholder="${`선택지 ${optionIndex+1}`}" value="${options[optionIndex]?.text??''}"/></label>`)}</div>
+    <div class="field-grid lms-question-settings"><div class="field"><label for="${`${prefix}-${index}-type`}">정답 방식</label><select id="${`${prefix}-${index}-type`}" name="${`question_${index}_type`}" data-quiz-answer-mode><option value="single"${question?.type!=='multiple'?' selected':''}>하나 선택</option><option value="multiple"${question?.type==='multiple'?' selected':''}>여러 개 선택</option></select></div><div class="field"><label for="${`${prefix}-${index}-explanation`}">정답 해설</label><textarea id="${`${prefix}-${index}-explanation`}" name="${`question_${index}_explanation`}" maxlength="3000" rows="2" placeholder="제출 후 학습자에게 표시합니다.">${question?.explanation??''}</textarea></div></div>
+    <div class="lms-option-list"><span class="lms-option-heading">선택지 <small>선택지 2~4개를 입력하고 정답을 표시하세요.</small></span>${Array.from({length:4},(_,optionIndex)=> {
+      const letter='ABCD'[optionIndex];
+      const answerName=`question_${index}_correct${multiple ? '_'+optionIndex : ''}`;
+      return html`<div class="lms-option">
+        <span class="lms-option-letter" aria-hidden="true">${letter}</span>
+        <div class="field lms-option-text"><input type="text" name="${`question_${index}_option_${optionIndex}`}" maxlength="500" aria-label="${`문제 ${index+1} 선택지 ${optionIndex+1}`}" placeholder="${`선택지 ${optionIndex+1}`}" value="${options[optionIndex]?.text??''}"/></div>
+        <label class="lms-option-correct"><input type="${multiple?'checkbox':'radio'}" name="${answerName}" value="${multiple?'yes':String(optionIndex)}" data-quiz-correct="${optionIndex}" aria-label="${letter+' '+tAdmin('정답')}"${options[optionIndex]?.is_correct?' checked':''}/><span>정답</span></label>
+      </div>`;
+    })}</div>
   </fieldset>`;
 }
 
@@ -72,6 +81,11 @@ export function draftLessonQuiz(editorId: string) {
   </details>`;
 }
 
+function optionIsCorrect(data:Record<string,unknown>, question:number, option:number) {
+  const key=`question_${question}_correct`;
+  return data[key]===String(option) || data[key+'_'+option]==='yes';
+}
+
 function parseFormQuestions(data:Record<string,unknown>){
   const count=Number(data.question_count);
   if(!Number.isInteger(count)||count<1||count>15)return null;
@@ -79,7 +93,7 @@ function parseFormQuestions(data:Record<string,unknown>){
   for(let index=0;index<count;index++){
     const prompt=String(data[`question_${index}_prompt`]??'').trim();
     const optionTexts=Array.from({length:4},(_,optionIndex)=>String(data[`question_${index}_option_${optionIndex}`]??'').trim());
-    const correct=Array.from({length:4},(_,optionIndex)=>data[`question_${index}_correct_${optionIndex}`]==='yes');
+    const correct=Array.from({length:4},(_,optionIndex)=>optionIsCorrect(data,index,optionIndex));
     if(optionTexts.some((text,optionIndex)=>!text&&correct[optionIndex]))return null;
     if(!prompt){if(optionTexts.some(Boolean)||correct.some(Boolean))return null;continue;}
     raw.push({prompt,type:String(data[`question_${index}_type`]??'single') as 'single'|'multiple',explanation:String(data[`question_${index}_explanation`]??''),options:optionTexts.map((text,optionIndex)=>({text,isCorrect:correct[optionIndex]}))});
@@ -125,7 +139,7 @@ function submittedQuestions(data:Record<string,unknown>):QuestionRow[]{
   const count=Math.max(0,Math.min(15,Number(data.question_count)||0));
   const result:QuestionRow[]=[];
   for(let index=0;index<count;index++){
-    const options=Array.from({length:4},(_,optionIndex)=>({text:String(data[`question_${index}_option_${optionIndex}`]??''),is_correct:data[`question_${index}_correct_${optionIndex}`]==='yes'?1:0}));
+    const options=Array.from({length:4},(_,optionIndex)=>({text:String(data[`question_${index}_option_${optionIndex}`]??''),is_correct:optionIsCorrect(data,index,optionIndex)?1:0}));
     const prompt=String(data[`question_${index}_prompt`]??'');
     if(!prompt.trim()&&!options.some(option=>option.text.trim()||option.is_correct))continue;
     result.push({id:String(data[`question_${index}_id`]??''),prompt,type:String(data[`question_${index}_type`]??'single')==='multiple'?'multiple':'single',explanation:String(data[`question_${index}_explanation`]??''),options});
