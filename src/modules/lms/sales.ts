@@ -16,9 +16,9 @@ export async function courseSalePlan(db:D1Database,input:CourseSale,data:Record<
   if(editingSale&&(price===null||!['draft','active','archived'].includes(status)))return {error:'판매 가격과 판매 상태를 확인해 주세요.'};
   let productId=input.productId;
   if(productId){
-    const product=await db.prepare("SELECT id,(SELECT COUNT(*) FROM course_products WHERE product_id=products.id) AS course_count FROM products WHERE id=? AND catalog_type!='physical'").bind(productId).first<{id:string;course_count:number}>();
+    const product=await db.prepare("SELECT id,COALESCE((SELECT is_pass FROM product_vod_details WHERE product_id=products.id),0) AS is_pass FROM products WHERE id=? AND catalog_type!='physical'").bind(productId).first<{id:string;is_pass:number}>();
     if(!product)return {error:'배송 없는 판매 상품을 선택해 주세요.'};
-    if (product.course_count > 1 && (editingSale || categoryIds !== undefined)) return {error:'묶음 수강권의 판매 조건은 수강권 편집에서 변경해 주세요.'};
+    if (product.is_pass && (editingSale || categoryIds !== undefined)) return {error:'수강권의 판매 조건은 수강권 편집에서 변경해 주세요.'};
     if(editingSale)statements.push(db.prepare('UPDATE products SET price=?,status=?,updated_at=? WHERE id=?').bind(price,status,Date.now(),productId));
   }else{
     if(price===null)return {error:'유료 강의는 판매 가격을 입력해 주세요.'};

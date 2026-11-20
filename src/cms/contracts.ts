@@ -100,7 +100,7 @@ export type CmsCourse = {
   access_type:string;subject:string;level:string;instructor:string;duration_days:number|null;price_label:string;lesson_count?:number;
 };
 export type CmsLessonSummary = {id:string;title:string;sort_order:number;is_required:number;is_preview:number;duration_seconds:number};
-export type CmsCourseDetail = CmsCourse & {lessons:CmsLessonSummary[]};
+export type CmsCourseDetail = CmsCourse & {descriptionHtml?:string;lessons:CmsLessonSummary[]};
 export type CmsLearningAssessment = {
   id:string;title:string;passPercent:number;maxAttempts:number|null;attemptsUsed:number;canSubmit:boolean;
   latestAttempt:{id:string;score:number;passed:boolean;createdAt:number;review:Array<{questionId:string;prompt:string;type:'single'|'multiple';selectedOptionIds:string[];correctOptionIds:string[];explanation:string;correct:boolean;options:Array<{id:string;text:string;isCorrect:boolean}>}>}|null;

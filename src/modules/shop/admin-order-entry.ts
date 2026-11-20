@@ -4,7 +4,7 @@ import { adminProductKinds } from '../../admin/modules.ts';
 import { periodInput } from '../lms/access.ts';
 
 export type EntryMember={id:string;name:string;email:string};
-export type EntryProduct={id:string;name:string;price:number;status:string;course_count:number;course_ids:string|null;course_titles:string|null;catalog_type:string;requires_shipping:number;digital_file_id:string|null;digital_duration_days:number|null;variants:string;min_days:number|null;max_days:number|null;unlimited_count:number};
+export type EntryProduct={id:string;name:string;price:number;status:string;course_count:number;is_pass:number;course_ids:string|null;course_titles:string|null;catalog_type:string;requires_shipping:number;digital_file_id:string|null;digital_duration_days:number|null;variants:string;min_days:number|null;max_days:number|null;unlimited_count:number};
 export type EntryGrant={course_id:string;title:string;starts_at:number|null;expires_at:number|null};
 export type EntryValues={productId:string;entryType:string;amount:string;starts_at:string;expires_at:string;reason:string;quantity:string;variantId:string;shippingAmount:string;recipient:string;phone:string;postalCode:string;address:string};
 export type EntryErrors=Partial<Record<'member'|'product'|'entryType'|'amount'|'period'|'reason'|'form',string>>;
@@ -17,7 +17,7 @@ const MAX_AMOUNT=1_000_000_000;
 const REASON_PRESETS=['계좌이체 입금 확인','오프라인 현장 결제','이벤트 무료 제공','강사·운영진 제공'];
 export const emptyEntryValues:EntryValues={productId:'',entryType:'external_paid',amount:'',starts_at:'',expires_at:'',reason:'',quantity:'1',variantId:'',shippingAmount:'',recipient:'',phone:'',postalCode:'',address:''};
 
-export const ENTRY_PRODUCTS_SQL=`SELECT p.id,p.name,p.price,p.status,count(cp.course_id) course_count,group_concat(cp.course_id) course_ids,group_concat(c.title, ' · ') course_titles,p.catalog_type,p.requires_shipping,p.digital_file_id,p.digital_duration_days,
+export const ENTRY_PRODUCTS_SQL=`SELECT p.id,p.name,p.price,p.status,count(cp.course_id) course_count,group_concat(cp.course_id) course_ids,group_concat(c.title, ' · ') course_titles,p.catalog_type,COALESCE(v.is_pass,0) is_pass,p.requires_shipping,p.digital_file_id,p.digital_duration_days,
   (SELECT json_group_array(json_object('id',pv.id,'options',pv.option_values_json,'adjustment',pv.price_adjustment)) FROM product_variants pv WHERE pv.product_id=p.id AND pv.status='active') variants,min(COALESCE(v.duration_days,c.duration_days)) min_days,max(COALESCE(v.duration_days,c.duration_days)) max_days,coalesce(sum(cp.course_id IS NOT NULL AND COALESCE(v.duration_days,c.duration_days) IS NULL),0) unlimited_count
   FROM product_catalog p LEFT JOIN course_products cp ON cp.product_id=p.id LEFT JOIN courses c ON c.id=cp.course_id LEFT JOIN product_vod_details v ON v.product_id=p.id
   WHERE p.status!='archived' AND (p.catalog_type<>'vod' OR ?) GROUP BY p.id ORDER BY p.name,p.id LIMIT 500`;
@@ -83,7 +83,7 @@ function memberStep(state:EntryState){
 }
 
 function productKind(product:EntryProduct) {
-  return product.catalog_type === 'vod' && product.course_count > 1 ? '묶음 수강권' : adminProductKinds.find(kind=>kind.key===product.catalog_type)?.label ?? '상품';
+  return product.is_pass ? '수강권' : adminProductKinds.find(kind=>kind.key===product.catalog_type)?.label ?? '상품';
 }
 
 function productStep(state:EntryState){

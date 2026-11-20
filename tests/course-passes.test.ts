@@ -42,10 +42,10 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     assert.equal((await write(api + 'new', 'POST', form, viewer)).status, 403);
     const formMarkup = await (await get(page)).text();
     assert.match(formMarkup, /수강권 등록/);
-    assert.match(formMarkup, /name="course_ids" value="one"/);
-    assert.doesNotMatch(formMarkup, /name="course_ids" value="free"/);
+    assert.match(formMarkup, /data-pass-option\s+data-id="one"/);
+    assert.doesNotMatch(formMarkup, /data-pass-option\s+data-id="(?:free|three)"/);
     assert.match(formMarkup, /data-rich-editor/);
-    for (const invalid of [{course_ids:['one','one']}, {course_ids:['one','free']}, {course_ids:['one','three']}, {course_ids:['one','missing']}, {duration_days:'0'}]) {
+    for (const invalid of [{course_ids:[]}, {course_ids:['one','free']}, {course_ids:['one','three']}, {course_ids:['one','missing']}, {duration_days:'0'}]) {
       assert.equal((await write(api + 'new', 'POST', { ...form, ...invalid })).status, 400);
     }
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM products WHERE name='강의 묶음'").get()?.n, 0);
@@ -58,8 +58,8 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     const orderEntry = await (await get('/admin/shop/orders/new')).text();
     assert.match(orderEntry, /data-search="강의 묶음(?=[^"]*강의 하나)(?=[^"]*강의 둘)[^"]*"/);
     const edit = await (await get('/admin/shop/passes/' + id)).text();
-    assert.match(edit, /name="course_ids" value="one" checked/);
-    assert.match(edit, /name="course_ids" value="two" checked/);
+    assert.match(edit, /name="course_ids" value="one"/);
+    assert.match(edit, /name="course_ids" value="two"/);
     const passes = await (await get('/admin/shop/passes?created=1')).text();
     assert.match(passes, /data-course-pass-created/);
     assert.match(passes, /<h2>수강권 목록<\/h2>/);
@@ -76,6 +76,13 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     const bundledCourse = await (await get('/admin/lms/courses/two')).text();
     assert.match(bundledCourse, /class="editor-note course-bundle-note"><strong>이 강의는 묶음 수강권으로 판매됩니다\.<\/strong>/);
     assert.ok(bundledCourse.includes('/admin/shop/passes/' + id));
+    assert.match(standalone, /data-rich-editor[\s\S]*?name=description/);
+    const savedCourse = await write('/api/admin/lms/courses/one', 'PATCH', {title:'강의 하나',slug:'one',status:'published',access_type:'paid',description:'<p><strong>강의 소개</strong></p>',duration_days:30});
+    assert.equal(savedCourse.status, 200);
+    const courseResponse = await get('/api/cms/v1/courses/one');
+    const courseData = (await courseResponse.json() as {data:{description:string;descriptionHtml:string}}).data;
+    assert.equal(courseData.description, '강의 소개');
+    assert.equal(courseData.descriptionHtml, '<p><strong>강의 소개</strong></p>');
     assert.equal((await write('/api/admin/lms/courses/two', 'DELETE', {})).status, 409);
 
     const first = await createAdminOrder(db, env.DATA_ENCRYPTION_KEY, {
@@ -90,12 +97,23 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     sqlite.exec("UPDATE courses SET status='published' WHERE id='three'");
     assert.equal((await write(api + id, 'PATCH', { ...form, price:'12900', duration_days:'', course_ids:['one','three'] })).status, 200);
     assert.deepEqual(snapshot(first.body.id), [['one', 60], ['two', 60]]);
+    const single = await write(api + id, 'PATCH', { ...form, course_ids:['one'] });
+    assert.equal(single.status, 200);
+    assert.equal((await get('/admin/shop/products/' + id + '?type=vod')).headers.get('location'), '/admin/shop/passes/' + id);
+    const singlePass = await (await get('/admin/shop/passes')).text();
+    assert.match(singlePass, /강의 묶음/);
+    assert.doesNotMatch(await (await get('/admin/shop?type=vod')).text(), /강의 묶음/);
+    assert.equal((await write(api + id, 'PATCH', { ...form, price:'12900', duration_days:'', course_ids:['one','three'] })).status, 200);
     const second = await createAdminOrder(db, env.DATA_ENCRYPTION_KEY, {
       requestId: 'c'.repeat(32), userId: user, productId: id, entryType: 'external_paid', amount: 12900, reason: '확인',
       startsAt: null, expiresAt: null,
     }, 'admin');
     assert.equal(second.status, 201);
     assert.deepEqual(snapshot(second.body.id), [['one', 30], ['three', 90]]);
+    const singleCreate = await write(api + 'new', 'POST', {...form,name:'단일 강의 수강권',course_ids:['one']});
+    assert.equal(singleCreate.status, 201);
+    const singleCreated = await singleCreate.json() as {id:string};
+    assert.equal(sqlite.prepare('SELECT is_pass FROM product_vod_details WHERE product_id=?').get(singleCreated.id)?.is_pass, 1);
   } finally {
     close();
   }

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { decryptJson, readUserSession, requireUser, isSameOrigin } from '../../security.ts';
-import { sanitizeRichText } from '../posts/rich-text.ts';
+import { richTextPlainText, sanitizeRichText } from '../posts/rich-text.ts';
 import { cloudflareStreamSignedEmbed, videoEmbed, videoProviderFor, type CloudflareStreamSigningKey, type VideoProvider } from '../../cms/video.ts';
 import { canLearn, enrollmentState, type EnrollmentPeriod } from './access.ts';
 import { updateLessonProgress, grantEnrollment } from './service.ts';
@@ -11,6 +11,7 @@ import type { AppEnv } from '../../types.ts';
 import { siteConfig } from '../../site-config.ts';
 
 const lmsVideoProviders:readonly VideoProvider[]=(siteConfig as typeof siteConfig & {lmsVideoProviders?:readonly VideoProvider[]}).lmsVideoProviders??['youtube','vimeo'];
+const courseDescriptionText = (value: string) => /<\/?[a-z][^>]*>/i.test(value) ? richTextPlainText(value) : value;
 const CLOUDFLARE_STREAM_SETTING_KEY='lms_cloudflare_stream_signing';
 
 export function registerLearningDelivery(app: Hono<AppEnv>) {
@@ -48,16 +49,16 @@ export function registerLearningDelivery(app: Hono<AppEnv>) {
     if(q) {if(q.length>100)return c.json({error:'invalid_search'},400);conditions.push('c.title LIKE ?');values.push(`%${q}%`);}
     const where=conditions.join(' AND ');
     const [rows,count]=await Promise.all([
-      c.env.DB.prepare(`SELECT c.id,c.slug,c.title,c.description,c.image_key,c.access_type,c.subject,c.level,c.instructor,c.duration_days,c.price_label,(SELECT COUNT(*) FROM lessons l WHERE l.course_id=c.id AND l.status='published' AND l.archived=0) lesson_count FROM courses c WHERE ${where} ORDER BY c.created_at DESC,c.id LIMIT ? OFFSET ?`).bind(...values,pageSize,(page-1)*pageSize).all(),
+      c.env.DB.prepare(`SELECT c.id,c.slug,c.title,c.description,c.image_key,c.access_type,c.subject,c.level,c.instructor,c.duration_days,c.price_label,(SELECT COUNT(*) FROM lessons l WHERE l.course_id=c.id AND l.status='published' AND l.archived=0) lesson_count FROM courses c WHERE ${where} ORDER BY c.created_at DESC,c.id LIMIT ? OFFSET ?`).bind(...values,pageSize,(page-1)*pageSize).all<{description:string}>(),
       c.env.DB.prepare(`SELECT COUNT(*) total FROM courses c WHERE ${where}`).bind(...values).first<{total:number}>(),
     ]);
-    return c.json({data:rows.results,meta:{apiVersion:'v1',page,pageSize,total:count?.total||0,totalPages:Math.ceil((count?.total||0)/pageSize)}});
+    return c.json({data:rows.results.map(row=>({...row,description:courseDescriptionText(row.description)})),meta:{apiVersion:'v1',page,pageSize,total:count?.total||0,totalPages:Math.ceil((count?.total||0)/pageSize)}});
   });
   app.get(`${root}/courses/:slug`, async c => {
-    const course=await c.env.DB.prepare(`SELECT id,slug,title,description,image_key,access_type,subject,level,instructor,duration_days,price_label FROM courses WHERE slug=? AND status='published'`).bind(c.req.param('slug')).first<{id:string}>();
+    const course=await c.env.DB.prepare(`SELECT id,slug,title,description,image_key,access_type,subject,level,instructor,duration_days,price_label FROM courses WHERE slug=? AND status='published'`).bind(c.req.param('slug')).first<{id:string;description:string}>();
     if(!course)return c.json({error:'not_found'},404);
     const lessons=await c.env.DB.prepare(`SELECT id,title,sort_order,is_required,is_preview,duration_seconds FROM lessons WHERE course_id=? AND status='published' AND archived=0 ORDER BY sort_order,created_at,id`).bind(course.id).all();
-    return c.json({data:{...course,lessons:lessons.results},meta:{apiVersion:'v1'}});
+    return c.json({data:{...course,description:courseDescriptionText(course.description),descriptionHtml:sanitizeRichText(course.description),lessons:lessons.results},meta:{apiVersion:'v1'}});
   });
   app.get(`${root}/me/courses`,async c=>{const now=Date.now();
     const rows=await c.env.DB.prepare(`SELECT c.id,c.slug,c.title,c.subject,c.level,c.image_key,e.status,e.starts_at,e.expires_at,e.enrolled_at,${enrollmentAccessSql} has_access,(SELECT min(g.starts_at) FROM course_access_grants g WHERE g.enrollment_id=e.id AND g.status='active' AND g.starts_at>?) next_start,

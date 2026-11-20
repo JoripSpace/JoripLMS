@@ -69,6 +69,7 @@ import {
 type ProductRow = {
   id: string;
   course_count?: number;
+  is_pass?: number;
   sku: string | null;
   slug: string;
   name: string;
@@ -141,9 +142,9 @@ const catalogRowKey = (item: Pick<ProductRow, 'id' | 'course_only'>) => (item.co
 const catalogSql = (learningEnabled: boolean) => `
   SELECT p.id,p.sku,p.slug,p.name,p.description,p.price,p.stock_quantity,p.reserved_quantity,p.status,p.image_key,p.created_at,p.updated_at,p.catalog_type,
     0 course_only,NULL course_access_type,0 lesson_count,'product:'||p.id row_key,
-    (SELECT COUNT(*) FROM course_products cp WHERE cp.product_id=p.id) course_count FROM products p
+    (SELECT COUNT(*) FROM course_products cp WHERE cp.product_id=p.id) course_count,COALESCE(v.is_pass,0) is_pass FROM products p LEFT JOIN product_vod_details v ON v.product_id=p.id
   ${learningEnabled ? `UNION ALL SELECT c.id,NULL,c.slug,c.title,c.description,0,0,0,CASE c.status WHEN 'published' THEN 'active' WHEN 'archived' THEN 'archived' ELSE 'draft' END,c.image_key,c.created_at,c.updated_at,'vod',1,c.access_type,
-    (SELECT count(*) FROM lessons l WHERE l.course_id=c.id),'course:'||c.id,0 FROM courses c WHERE NOT EXISTS(SELECT 1 FROM course_products cp WHERE cp.course_id=c.id)` : ''}`;
+    (SELECT count(*) FROM lessons l WHERE l.course_id=c.id),'course:'||c.id,0,0 FROM courses c WHERE NOT EXISTS(SELECT 1 FROM course_products cp WHERE cp.course_id=c.id)` : ''}`;
 const catalogOrderJoin = `LEFT JOIN json_each(?) AS positions ON positions.value=catalog.row_key`;
 const catalogOrderBy = 'ORDER BY positions.key IS NULL,positions.key,catalog.created_at DESC,catalog.id,catalog.row_key';
 const readCatalogOrder = (db: D1Database) => db.prepare('SELECT setting_value FROM site_settings WHERE setting_key=?').bind(catalogOrderKey).first<string>('setting_value');
@@ -434,7 +435,7 @@ export function shopPage(
                       class="table-title"
                       href="${itemEditorHref(item)}"
                       ><strong>${item.name}</strong
-                      ><small>${!filters.passList && (item.course_count ?? 0) > 1 ? html`<span class="admin-catalog-sku">묶음 수강권</span> · ` : ''}/${item.slug}${item.sku ? html` <span class="admin-catalog-sku">SKU ${item.sku}</span>` : ''}</small></a
+                      ><small>${!filters.passList && item.is_pass ? html`<span class="admin-catalog-sku">수강권</span> · ` : ''}/${item.slug}${item.sku ? html` <span class="admin-catalog-sku">SKU ${item.sku}</span>` : ''}</small></a
                     >
                   </div></td>
                   ${filters.passList ? html`<td data-label="포함 강의">${item.course_count}</td>` : ''}
@@ -516,7 +517,7 @@ export function shopPage(
     html`<div${canReorder ? html` data-admin-order-scope=${catalogListUrl}` : ''}>
       ${adminListHeading(
         selected === "orders" ? tAdmin("주문 관리") : listTitle,
-        selected === "orders" ? tAdmin("상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다.") : filters.passList ? tAdmin('여러 강의를 묶은 수강권의 판매 상태와 포함 강의를 확인합니다.') : filters.catalogType === 'vod' ? tAdmin('강의 가격과 판매 상태를 확인합니다.') : tAdmin("판매 상품을 찾고 가격, 판매 상태와 재고를 확인합니다."),
+        selected === "orders" ? tAdmin("상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다.") : filters.passList ? tAdmin('수강권의 판매 상태와 포함 강의를 확인합니다.') : filters.catalogType === 'vod' ? tAdmin('강의 가격과 판매 상태를 확인합니다.') : tAdmin("판매 상품을 찾고 가격, 판매 상태와 재고를 확인합니다."),
         total,
         selected === "products"
           ? html`${canReorder ? adminOrderToggle() : ''}
@@ -561,7 +562,7 @@ export function productEditorPage(
   const editing = Boolean(item);
   const productType = item?.product_type ?? initialType;
   const vod = item?.catalog_type === 'vod';
-  const catalogHref = (linkedCourses?.length ?? 0) > 1 ? coursePassListHref : vod ? productCatalogHref('vod') : '/admin/shop';
+  const catalogHref = item?.is_pass ? coursePassListHref : vod ? productCatalogHref('vod') : '/admin/shop';
   const formId = "product-editor-form";
   return adminLayout(
     editing ? tAdmin("상품 편집") : tAdmin("상품 등록"),
@@ -1576,7 +1577,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     if (passList) {
       clauses.push("catalog.catalog_type='vod'");
     } else if (catalogType) add('type',catalogType,'catalog.catalog_type=?');
-    if (catalogType === 'vod') clauses.push(passList ? 'catalog.course_count > 1' : 'catalog.course_count <= 1');
+    if (catalogType === 'vod') clauses.push(passList ? 'catalog.is_pass=1' : 'catalog.is_pass=0');
     if(search)add('q',search,'(catalog.name LIKE ? OR catalog.slug LIKE ? OR catalog.sku LIKE ?)',Array(3).fill('%'+search+'%'));
     if(Object.hasOwn(productStatusLabels,sale))add('sale',sale,'catalog.course_only=0 AND catalog.status=?');
     if(/^[a-f0-9]{32}$/.test(category))add('category',category,`catalog.course_only=0 AND EXISTS(SELECT 1 FROM product_category_assignments a WHERE a.product_id=catalog.id AND a.category_id=?)`);
@@ -1700,7 +1701,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
     const [item, categoryResult, assignmentResult] = await Promise.all([
-      c.env.DB.prepare("SELECT * FROM product_catalog WHERE id=?")
+      c.env.DB.prepare("SELECT p.*,COALESCE(v.is_pass,0) is_pass FROM product_catalog p LEFT JOIN product_vod_details v ON v.product_id=p.id WHERE p.id=?")
         .bind(c.req.param("id"))
         .first<ProductRow>(),
       c.env.DB.prepare(
@@ -1720,10 +1721,10 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         WHERE link.product_id=? ORDER BY course.title,course.id`).bind(item.id).all<ProductCourseLink>();
       linkedCourses = results;
       const role = c.get('adminActor').role;
-      if (results.length > 1 && c.req.query('details') !== '1' && hasPermission(role, 'shop.manage') && hasPermission(role, 'lms.manage')) {
+      if (item.is_pass && c.req.query('details') !== '1' && hasPermission(role, 'shop.manage') && hasPermission(role, 'lms.manage')) {
         return c.redirect(coursePassHref(item.id), 302);
       }
-      if (results.length === 1 && results[0].product_count === 1) {
+      if (!item.is_pass && results.length === 1 && results[0].product_count === 1) {
         return c.redirect(courseCatalogEditorHref(results[0].id),302);
       }
     }
@@ -1965,10 +1966,10 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       return c.json({ error: 'invalid_type' }, 400);
     }
     const order = await readCatalogOrder(db);
-    const { results } = await db.prepare(`SELECT catalog.row_key,catalog.catalog_type,catalog.course_count FROM (${catalogSql(learningEnabled)}) catalog ${catalogOrderJoin} ${catalogOrderBy}`)
-      .bind(order ?? '[]').all<{ row_key: string; catalog_type: string; course_count: number }>();
+    const { results } = await db.prepare(`SELECT catalog.row_key,catalog.catalog_type,catalog.is_pass FROM (${catalogSql(learningEnabled)}) catalog ${catalogOrderJoin} ${catalogOrderBy}`)
+      .bind(order ?? '[]').all<{ row_key: string; catalog_type: string; is_pass: number }>();
     const inScope = (item: typeof results[number]) => (!type || item.catalog_type === type)
-      && (type !== 'vod' || (item.course_count > 1) === passes);
+      && (type !== 'vod' || Boolean(item.is_pass) === passes);
     const ids = results.filter(inScope).map(item => item.row_key);
     const id = c.req.param('id');
     const from = ids.indexOf(id);

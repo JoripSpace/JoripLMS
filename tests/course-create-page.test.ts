@@ -111,13 +111,14 @@ test('강의를 새로 등록하면 이동하기 전에 저장 전 변경 표시
   const location = { set href(value: string) { calls.push('navigate:' + value); } };
   const context = {
     one: (selector: string) => selector === '[data-course-form]' ? form : null,
+    all: () => [{_richSync: () => calls.push('sync description')}],
     FormData: class { constructor() { return [['title', '강의']]; } }, Object, JSON, location,
     request: async () => ({ id: 'abc' }), setAdminDirty: (_: unknown, dirty: boolean) => calls.push('dirty:' + dirty),
     message: () => calls.push('message'), notify: () => calls.push('notify'),
   };
   vm.runInNewContext(ADMIN_CLIENT_JS.slice(start, end), context);
   await submit!({ preventDefault() {} });
-  assert.deepEqual(calls, ['dirty:false', "navigate:/admin/lms/courses/abc?tab=lessons&created=1"]);
+  assert.deepEqual(calls, ['sync description', 'dirty:false', "navigate:/admin/lms/courses/abc?tab=lessons&created=1"]);
 });
 
 test('저장 후 다른 페이지로 이동하는 관리자 폼은 이동 전에 변경 표시를 지운다', () => {

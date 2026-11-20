@@ -9,13 +9,62 @@ if (one('[data-course-pass-created]')) {
 if (coursePassForm) {
   let saving = false;
   const search = one('[data-pass-course-search]', coursePassForm);
-  const options = all('[data-pass-course]', coursePassForm);
-  search?.addEventListener('input', () => {
+  const options = all('[data-pass-option]', coursePassForm);
+  const results = one('[data-pass-results]', coursePassForm);
+  const tags = one('[data-pass-tags]', coursePassForm);
+  const template = one('[data-pass-tag-template]', coursePassForm);
+  const inputs = () => all('[name=course_ids]', tags);
+  const refresh = () => {
     const query = search.value.trim().toLowerCase();
+    const selected = new Set(inputs().map(input => input.value));
+    results.hidden = !query;
     options.forEach(option => {
-      option.hidden = !option.dataset.passCourse.toLowerCase().includes(query) && !one('input', option).checked;
+      option.parentElement.hidden = !query || selected.has(option.dataset.id) || !option.textContent.trim().toLowerCase().includes(query);
     });
-    one('[data-pass-no-results]', coursePassForm).hidden = options.some(option => !option.hidden);
+    one('[data-pass-no-results]', coursePassForm).hidden = !query || options.some(option => !option.parentElement.hidden);
+  };
+  const selectCourse = option => {
+    if (inputs().length >= 50) {
+      showFormErrorModal(coursePassForm, '강의는 최대 50개까지 선택할 수 있습니다.');
+      return;
+    }
+    const tag = template.content.cloneNode(true);
+    one('input', tag).value = option.dataset.id;
+    const title = option.textContent.trim();
+    const link = one('a', tag);
+    link.textContent = title;
+    link.href = option.dataset.lessonUrl;
+    const remove = one('[data-pass-remove]', tag);
+    remove.setAttribute('aria-label', title + ' · ' + remove.getAttribute('aria-label'));
+    tags.append(tag);
+    setAdminDirty(coursePassForm, true);
+    search.value = '';
+    refresh();
+    search.focus();
+  };
+  results.addEventListener('click', event => {
+    const option = event.target.closest('[data-pass-option]');
+    if (option) selectCourse(option);
+  });
+  tags.addEventListener('click', event => {
+    const remove = event.target.closest('[data-pass-remove]');
+    if (!remove) return;
+    remove.closest('[data-pass-tag]').remove();
+    setAdminDirty(coursePassForm, true);
+    refresh();
+    search.focus();
+  });
+  search.addEventListener('input', refresh);
+  search.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      search.value = '';
+      refresh();
+    } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      const first = options.find(option => !option.parentElement.hidden);
+      if (first && event.key === 'Enter') selectCourse(first);
+      else first?.focus();
+    }
   });
   coursePassForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -23,8 +72,8 @@ if (coursePassForm) {
     all('[data-rich-editor]', coursePassForm).forEach(editor => editor._richSync?.());
     const formData = new FormData(coursePassForm);
     const courseIds = formData.getAll('course_ids');
-    if (courseIds.length < 2 || courseIds.length > 50) {
-      showFormErrorModal(coursePassForm, '유료 강의를 2개 이상, 50개 이하로 선택해 주세요.');
+    if (!courseIds.length) {
+      showFormErrorModal(coursePassForm, '포함할 강의를 선택해 주세요.');
       return;
     }
     const id = coursePassForm.dataset.id;

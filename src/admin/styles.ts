@@ -1565,11 +1565,17 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-information-panels:not([hidden]){display:grid;gap:16px}
 .admin-body .course-category-fields{min-width:0;padding:0;border:0}
 .admin-body .course-category-options{display:flex;flex-wrap:wrap;gap:8px 16px}
-.admin-body .course-pass-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:8px}
-.admin-body .course-pass-option{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;min-width:0;border:1px solid var(--admin-line);border-radius:var(--admin-control-radius)}
-.admin-body .course-pass-option[hidden]{display:none}
-.admin-body .course-pass-option .check-row{min-width:0;margin:0;overflow-wrap:anywhere}
-.admin-body .course-pass-option small{display:block;color:var(--admin-muted)}
+.admin-body .course-pass-tags,.admin-body .course-pass-results{margin:0;padding:0;list-style:none}
+.admin-body .course-pass-tags{display:flex;flex-wrap:wrap;gap:8px}
+.admin-body .course-pass-tags:not(:has(li)),.admin-body .course-pass-results[hidden]{display:none}
+.admin-body .course-pass-tags li{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:4px 8px 4px 12px;border:1px solid var(--admin-line);border-radius:var(--admin-control-radius);background:var(--admin-accent-soft)}
+.admin-body .course-pass-tags a{min-width:0;overflow-wrap:anywhere}
+.admin-body .course-pass-tags small{color:var(--admin-warning);white-space:nowrap}
+.admin-body .course-pass-tags button{min-width:28px;min-height:28px;border:0;border-radius:4px;background:transparent;color:var(--admin-ink);cursor:pointer}
+.admin-body .course-pass-tags button:hover{background:var(--admin-line)}
+.admin-body .course-pass-results{max-height:220px;overflow:auto;border:1px solid var(--admin-line);border-radius:var(--admin-control-radius)}
+.admin-body .course-pass-results button{display:block;width:100%;padding:10px 12px;border:0;background:var(--admin-surface);color:var(--admin-ink);text-align:left;cursor:pointer}
+.admin-body .course-pass-results button:hover,.admin-body .course-pass-results button:focus-visible{background:var(--admin-accent-soft)}
 .admin-body .course-editor-panel>.panel-heading{margin-bottom:24px}
 .admin-body .course-editor-panel>.field-grid{column-gap:24px;row-gap:20px}
 .admin-body .course-editor-panel>.field-grid>.field{margin:0}
