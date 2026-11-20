@@ -73,6 +73,9 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     assert.equal((await write('/api/admin/shop/catalog/order/product%3A' + id + '?type=vod&scope=passes','POST',{position:1})).status,200);
     const standalone = await (await get('/admin/lms/courses/one')).text();
     assert.match(standalone, /name="sale_price"[^>]*value="11000"/);
+    const bundledCourse = await (await get('/admin/lms/courses/two')).text();
+    assert.match(bundledCourse, /class="editor-note course-bundle-note"><strong>이 강의는 묶음 수강권으로 판매됩니다\.<\/strong>/);
+    assert.ok(bundledCourse.includes('/admin/shop/passes/' + id));
     assert.equal((await write('/api/admin/lms/courses/two', 'DELETE', {})).status, 409);
 
     const first = await createAdminOrder(db, env.DATA_ENCRYPTION_KEY, {

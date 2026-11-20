@@ -1574,11 +1574,10 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-editor-panel>.field-grid{column-gap:24px;row-gap:20px}
 .admin-body .course-editor-panel>.field-grid>.field{margin:0}
 .admin-body .course-editor-panel .image-preview-box{max-width:480px;margin-bottom:24px}
+.admin-body :is(.course-media-panel,.course-address-panel)>.field,.admin-body .course-address-help{margin-bottom:0}
+.admin-body .course-bundle-note{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin:0}
 .admin-body .course-create-shell .course-settings-form{display:grid;gap:16px}
 .admin-body .course-create-shell .course-editor-panel>.panel-heading{margin-bottom:16px}
-.admin-body .course-create-optional summary{color:var(--admin-ink);font-weight:700;cursor:pointer}
-.admin-body .course-create-optional>div{margin-top:12px}
-.admin-body .course-editor-panel>.course-create-optional{margin-top:16px;padding-top:14px;border-top:1px solid var(--admin-line-soft)}
 @media(max-width:600px){.admin-body .course-editor-tabs{gap:6px}.admin-body .course-editor-tabs button{padding:9px 12px;font-size:13px}}
 @media(max-width:600px){.admin-body .course-create-shell .field-grid{grid-template-columns:minmax(0,1fr);row-gap:16px}}
 

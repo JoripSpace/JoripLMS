@@ -17,10 +17,13 @@ test('새 강의 주소는 자동 생성되고 편집에서 주소를 바꿀 수
   const page = String(courseEditorPage());
   assert.match(page, /<h2>강의 등록<\/h2>/);
   assert.doesNotMatch(page, /name="slug"/);
+  assert.match(page, /aria-labelledby="course-address-heading"[^>]*>[\s\S]*?강의명으로 주소를 자동 생성합니다/);
   assert.match(page, /data-course-save>강의 등록/);
   assert.equal((page.match(/role="tab"/g)||[]).length,2);
   assert.match(page,/data-course-first-lesson/);
   const editing = String(courseEditorPage({ id: 'c'.repeat(32), slug: 'course', title: '강의', description: '', status: 'draft', access_type: 'free', image_key: null, created_at: 1, updated_at: 1 }));
+  assert.match(editing, /<section[^>]*aria-labelledby="course-image-heading"[^>]*>[\s\S]*?name="image_key"[\s\S]*?<\/section>/);
+  assert.doesNotMatch(editing, /<summary>(대표 이미지|강의 주소)<\/summary>/);
   assert.match(editing, /<input id="course-slug" name="slug" value="course" pattern="\[a-z0-9-\]\+" required\/>/);
 });
 

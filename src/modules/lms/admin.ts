@@ -109,17 +109,21 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
         <div class="panel-heading"><h3>강의 정보</h3></div>
         <div class="field"><label for="course-title">강의명</label><input id="course-title" name="title" value="${item?.title ?? ''}" maxlength="150" required/></div>
         <div class="field"><label for="course-description">강의 설명</label><textarea id="course-description" name="description" maxlength="10000">${item?.description ?? ''}</textarea></div>
-        <details class="course-create-optional"><summary>대표 이미지</summary><div>
+      </section>
+      <section class="panel editor-panel course-editor-panel course-media-panel" aria-labelledby="course-image-heading">
+        <div class="panel-heading"><h3 id="course-image-heading">대표 이미지</h3></div>
           <div class="image-preview-box ${item?.image_key ? '' : 'is-empty'}" data-image-preview>${item?.image_key ? html`<img class="image-preview" src=${'/media/' + item.image_key} alt="현재 강의 이미지"/>` : ''}<span class="image-preview-empty">대표 이미지 없음</span></div>
           <div class="field upload-field"><label for="course-file">이미지 파일</label><div class="upload-row"><input id="course-file" type="file" accept="image/jpeg,image/png,image/webp" data-image-file/><button class="button ghost small" type="button" data-image-upload>업로드</button></div></div>
           <input type="hidden" name="image_key" value="${item?.image_key ?? ''}"/>
-        </div></details>
-        ${editing ? html`<details class="course-create-optional"><summary>강의 주소</summary><div class="field">
+      </section>
+      <section class="panel editor-panel course-editor-panel course-address-panel" aria-labelledby="course-address-heading">
+        <div class="panel-heading"><h3 id="course-address-heading">강의 주소</h3></div>
+        ${editing ? html`<div class="field">
           <label for="course-slug">주소 (영문)</label><input id="course-slug" name="slug" value="${item!.slug}" pattern="[a-z0-9-]+" required/>
           <small>공개 강의 페이지 주소에 쓰입니다. 주소를 바꾸면 기존 링크도 바뀝니다.</small>
-        </div></details><div class="course-editor-danger-actions">
+        </div><div class="course-editor-danger-actions">
           <button class="button danger small" type="button" data-course-delete data-id="${item!.id}" data-title="${item!.title}" data-lessons="${String(lessons.length)}" data-redirect="${listHref}">강의 삭제</button>
-        </div>` : ''}
+        </div>` : html`<p class="muted course-address-help">강의명으로 주소를 자동 생성합니다. 등록 후 강의 편집에서 변경할 수 있습니다.</p>`}
       </section>
       <section class="panel editor-panel course-editor-panel">
         <div class="panel-heading"><h3>수강·판매 설정</h3></div>
@@ -134,7 +138,7 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
             <small>비워 두면 기간 제한이 없습니다. 변경한 기간은 새 수강생부터 적용됩니다.</small>
           </div>
           ${canSell ? html`<div class="field full course-sale-fields" data-course-sale-fields${paid ? '' : html` hidden`}>
-            ${sharedSale ? html`<p>이 강의는 묶음 수강권으로 판매됩니다. ${item?.product_id ? html`<a href=${coursePassHref(item.product_id)}>수강권 편집</a>` : ''}</p>` : html`<div class="field-grid">
+            ${sharedSale ? html`<div class="editor-note course-bundle-note"><strong>이 강의는 묶음 수강권으로 판매됩니다.</strong>${item?.product_id ? html`<a class="button ghost small" href=${coursePassHref(item.product_id)}>수강권 편집</a>` : ''}</div>` : html`<div class="field-grid">
               <div class="field"><label for="course-sale-price">판매 가격 (원)</label>
                 <input id="course-sale-price" name="sale_price" type="number" min="0" max="1000000000" value="${item?.product_price ?? ''}"${paid ? html` required` : html` disabled`}/></div>
               <div class="field"><label for="course-sale-status">판매 상태</label><select id="course-sale-status" name="sale_status"${paid ? '' : html` disabled`}>
