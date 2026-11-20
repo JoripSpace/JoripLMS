@@ -44,7 +44,7 @@ function passPage(courses: CourseOption[], pass?: Pass, created = false) {
         <div class="field"><label for="pass-description">상품 설명</label>${richDocumentEditor(pass?.description, 'description', 'pass-description', '상품 설명')}</div>
         <div class="form-actions"><button class="button" type="submit"${courses.length < 2 ? html` disabled` : ''}>${tAdmin(pass ? '변경사항 저장' : '수강권 등록')}</button><a class="button ghost" href=${courseCatalogHref}>목록으로</a></div>
       </section>
-    </form>`, coursePassHref(pass?.id));
+    </form>`, pass ? courseCatalogHref : coursePassHref());
 }
 
 const bundleCheck = '(SELECT COUNT(*) FROM course_products WHERE product_id=p.id)>1';
