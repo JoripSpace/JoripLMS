@@ -854,7 +854,7 @@ export function adminListHeading(title: string, description: string, total: numb
   return html`<div class="admin-page-heading"><div><div class="admin-list-title"><h2>${tAdmin(title)}</h2>${total === null ? '' : html`<span class="admin-count">${total}</span>`}</div>${description ? html`<p class="muted">${tAdmin(description)}</p>` : ''}</div>${actions ? html`<div class="admin-heading-actions">${actions}</div>` : ''}</div>`;
 }
 export function adminOrderToggle() {
-  return html`<button class="button ghost small admin-order-toggle" type="button" data-admin-order-toggle aria-pressed="false">순서 편집</button>`;
+  return html`<button class="button ghost admin-order-toggle" type="button" data-admin-order-toggle aria-pressed="false">순서 편집</button>`;
 }
 export function adminOrderHelp(note = '') {
   return html`<p class="post-order-help" data-admin-order-help hidden>끌어서 옮기거나 화살표를 누르세요. 원하는 순번을 입력한 뒤 ‘이동’을 눌러도 됩니다. 순서는 즉시 저장됩니다. ${tAdmin(note)} <strong data-admin-order-status role="status"></strong></p>`;

@@ -52,6 +52,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.match(allHtml,/class="admin-search-controls"[\s\S]*?type="submit">검색<\/button>/);
     assert.doesNotMatch(allHtml, /가격 범위|가격 적용|name="(?:min|max)"/);
     assert.doesNotMatch(allHtml,/catalog-more-filters|추가 필터/);
+    assert.match(allHtml, /data-admin-order-scope=\/admin\/shop>[\s\S]*?<div class="admin-heading-actions">\s*<button[^>]+data-admin-order-toggle[^>]*>순서 편집<\/button>[\s\S]*?<section\s+class="panel admin-list-panel"/);
     assert.ok(allHtml.includes('VOD 검증'));assert.ok(allHtml.includes('배송 검증'));assert.ok(allHtml.includes('무료 강의'));
     assert.ok(allHtml.includes('<span class="admin-count">'+(baseline+3)+'</span>'));
     assert.ok(allHtml.includes('/admin/shop/products/v?type=vod'));assert.ok(allHtml.includes('/admin/lms/courses/f'));
@@ -78,7 +79,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     }
     const vod=await (await get('/admin/shop?type=vod')).text();assert.ok(vod.includes('VOD 검증'));assert.ok(vod.includes('무료 강의'));assert.ok(!vod.includes('배송 검증'));
     const search=await (await get('/admin/shop?type=vod&q=무료')).text();assert.ok(search.includes('무료 강의'));assert.ok(!search.includes('VOD 검증'));
-    assert.match(vod, /data-admin-order-toggle/);
+    assert.match(vod, /<div class="admin-heading-actions">\s*<button[^>]+data-admin-order-toggle[^>]*>순서 편집<\/button>/);
     assert.doesNotMatch(vod, /가격 범위|가격 적용/);
     const oldVodPriceFilter = await (await get('/admin/shop?type=vod&min=9999999')).text();
     assert.match(oldVodPriceFilter, /무료 강의/);

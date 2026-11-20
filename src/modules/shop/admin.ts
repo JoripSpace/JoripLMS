@@ -261,7 +261,7 @@ type ShopFilters = {
   created?: boolean;
 };
 
-function catalogControls(filters: ShopFilters, reorder: unknown) {
+function catalogControls(filters: ShopFilters) {
   const queries = filters.catalogQuery ?? {};
   const choices = [
     ['type','상품 유형',Object.entries(catalogTypes).filter(([key])=>key!=='vod'||filters.learningEnabled!==false)],
@@ -281,7 +281,7 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
       html`<input type="hidden" name="type" value="vod"/>
         ${queries.product ? html`<input type="hidden" name="product" value="${queries.product}"/>` : ''}
         ${choices.slice(1,4).map(([key,label,items])=>select(key,label,items))}`,
-      narrowed ? productCatalogHref('vod') : '', reorder);
+      narrowed ? productCatalogHref('vod') : '');
   }
   const selected = Object.entries(queries).filter(([key,value])=>value && key !== 'type');
   const resetHref = filters.catalogType ? productCatalogHref(filters.catalogType) : '/admin/shop';
@@ -293,7 +293,6 @@ function catalogControls(filters: ShopFilters, reorder: unknown) {
         ${adminSearchControls(adminSearchField('catalog-search',queries.q??'',tAdmin('상품명, SKU 또는 주소'),tAdmin('상품 검색')))}
         ${choices.slice(filters.catalogType ? 1 : 0,4).map(([key,label,items])=>select(key,label,items))}
         ${!filters.catalogType || filters.catalogType === 'physical' ? select(...choices[4]) : ''}
-        ${reorder?html`<div class="admin-list-tools">${reorder}</div>`:''}
       </div>
     </form>
     ${selected.length?html`<div class="catalog-applied" aria-label="적용된 필터">
@@ -371,7 +370,7 @@ export function shopPage(
 ) {
   const selected = view === "orders" ? "orders" : "products";
   const narrowedCatalog = Object.keys(filters.catalogQuery??{}).some(key=>key!=='type'&&filters.catalogQuery?.[key]);
-  const canReorder = Boolean(filters.canManageShop && !filters.search && !narrowedCatalog && total > 1);
+  const canReorder = Boolean(selected === "products" && filters.canManageShop && !filters.search && !narrowedCatalog && total > 1);
   const showType = !filters.catalogType;
   const showStock = showType || filters.catalogType === 'physical';
   const catalogListUrl = filters.catalogType ? '/admin/shop?type=' + filters.catalogType : '/admin/shop';
@@ -503,23 +502,24 @@ export function shopPage(
       </div>`;
   return adminLayout(
     selected === "orders" ? tAdmin("주문 관리") : listTitle,
-    html`${adminListHeading(
+    html`<div${canReorder ? html` data-admin-order-scope=${catalogListUrl}` : ''}>
+      ${adminListHeading(
         selected === "orders" ? tAdmin("주문 관리") : listTitle,
         selected === "orders" ? tAdmin("상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다.") : filters.catalogType === 'vod' ? tAdmin('강의 가격과 판매 상태를 확인합니다.') : tAdmin("판매 상품을 찾고 가격, 판매 상태와 재고를 확인합니다."),
         total,
         selected === "products"
-          ? html`${productCreateUrl && filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? tAdmin('유료 강의 등록') : tAdmin('상품 등록')}</a>` : ''}
+          ? html`${canReorder ? adminOrderToggle() : ''}
+              ${productCreateUrl && filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? tAdmin('유료 강의 등록') : tAdmin('상품 등록')}</a>` : ''}
               ${filters.catalogType === 'vod' && filters.canManageCourses ? html`<a class="button ghost" href="${freeCourseCatalogCreateHref}">무료 강의 등록</a>` : ''}`
           : html`<a class="button" href="/admin/shop/orders/new">주문 추가</a>`,
       )}
       <section
         class="panel admin-list-panel"
         ${selected === "orders" ? html` data-admin-list` : ""}
-        ${canReorder ? html`data-admin-order-scope=${catalogListUrl}` : ''}
       >
         ${selected === "orders"
           ? html`${orderGroupFilterTabs(filters)}${orderFilters}${filters.canFulfillOrders ? orderBulk : ''}`
-          : html`${catalogControls(filters,canReorder?adminOrderToggle():'')}
+          : html`${catalogControls(filters)}
             ${canReorder ? adminOrderHelp('관리자 상품 목록에 적용됩니다.') : ''}`}${selected === "products"
           ? productTable
           : orderTable}${pagination(selected === "orders" ? "/admin/shop/orders" : "/admin/shop", {
@@ -535,6 +535,7 @@ export function shopPage(
           ...filters.catalogQuery,
         })}
       </section>
+      </div>
       ${selected === "products" ? productCreateDrawer(drawerOpen) : ""}`,
     selected === "orders" ? orderListUrl(filters) : "/admin/shop",
   );
