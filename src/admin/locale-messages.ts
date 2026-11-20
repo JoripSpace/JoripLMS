@@ -295,6 +295,7 @@ export const englishAdminMessages: Readonly<Record<string, string>> = {
   "게시글을 삭제했습니다.": "Post deleted.",
   "게시글을 저장해야 적용됩니다.": "Save the post to apply the changes.",
   "게시글 상태를 변경했습니다.": "Post status updated.",
+  "게시글 상태를 변경하고 있습니다.": "Updating the post status.",
   "게시글 상태를 변경하지 못했습니다. 목록을 새로고침해 주세요.": "Could not update the post. Refresh the list and try again.",
   "게시판 게시물을 관리합니다.": "Manage posts on this board.",
   "게시판 만들기": "Create board",

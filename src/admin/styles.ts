@@ -671,10 +671,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .history-list span,.admin-body .history-list small{color:var(--admin-muted);font-size:13px;line-height:19px;overflow-wrap:anywhere}
 .admin-body .inline-admin-form{display:flex;align-items:center;gap:8px}
 .admin-body .inline-admin-form select{height:36px;padding:0 30px 0 10px;border:1px solid var(--admin-line);border-radius:7px;background:#fff}
-.admin-body .admin-post-status-controls{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
-.admin-body .admin-post-status-form{margin:0;gap:6px}
-.admin-body .admin-post-status-form select{height:32px;min-height:32px;min-width:104px;padding-right:26px}
-.admin-body .admin-post-status-form .button{height:32px;min-height:32px}
+.admin-body .admin-post-status-select{width:auto;max-width:100%;height:32px;min-height:32px;min-width:min(104px,100%);padding-right:26px}
 .admin-body .admin-board-posts-table td[data-label="관리"]{white-space:nowrap}
 
 /* 메뉴와 폼을 좁은 화면에서 세로 작업 순서로 바꾼다. */
