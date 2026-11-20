@@ -1100,11 +1100,12 @@ function adminSettingsForm(settings: Record<string, string>, tab: string) {
     ] as const;
     return html`<form data-admin-settings>
       <section class="settings-section">
-        <div class="settings-section-heading"><div><h3>이미지 최적화</h3></div></div>
+        <div class="settings-section-heading"><div><h3>이미지 최적화</h3><p class="muted">WebP가 허용된 경우, JPG·PNG를 변환해 원본보다 작아질 때 적용합니다.</p></div></div>
         ${adminToggle("media_convert_webp", policy.convertToWebp, tAdmin("업로드 시 WebP 변환"))}
-        <small class="settings-hint">WebP가 허용된 경우, JPG·PNG를 변환해 원본보다 작아질 때 적용합니다.</small>
-        <div class="field"><label for="media_optimize_max_edge">WebP 리사이즈 기준</label><select id="media_optimize_max_edge" name="media_optimize_max_edge">${options.optimizeMaxEdges.map(value => html`<option value=${value}${policy.optimizeMaxEdge === value ? html` selected` : ''}>긴 변 ${value}px</option>`)}</select><small>JPG/PNG는 이 크기를 넘지 않도록 줄여 WebP 후보를 만들고, 더 작을 때만 사용합니다.</small></div>
-        <div class="field"><label for="media_optimize_quality">WebP 품질</label><select id="media_optimize_quality" name="media_optimize_quality">${options.optimizeQualities.map(value => html`<option value=${value}${policy.optimizeQuality === value ? html` selected` : ''}>${Math.round(value * 100)}%${value === 0.82 ? tAdmin(' · 권장') : ''}</option>`)}</select><small>높을수록 선명하지만 파일 용량이 커집니다.</small></div>
+        <div class="field-grid admin-settings-grid">
+          <div class="field"><label for="media_optimize_max_edge">WebP 리사이즈 기준</label><select id="media_optimize_max_edge" name="media_optimize_max_edge">${options.optimizeMaxEdges.map(value => html`<option value=${value}${policy.optimizeMaxEdge === value ? html` selected` : ''}>긴 변 ${value}px</option>`)}</select><small>JPG/PNG는 이 크기를 넘지 않도록 줄여 WebP 후보를 만들고, 더 작을 때만 사용합니다.</small></div>
+          <div class="field"><label for="media_optimize_quality">WebP 품질</label><select id="media_optimize_quality" name="media_optimize_quality">${options.optimizeQualities.map(value => html`<option value=${value}${policy.optimizeQuality === value ? html` selected` : ''}>${Math.round(value * 100)}%${value === 0.82 ? tAdmin(' · 권장') : ''}</option>`)}</select><small>높을수록 선명하지만 파일 용량이 커집니다.</small></div>
+        </div>
       </section>
       <section class="settings-section">
         <div class="settings-section-heading"><div><h3>목록 썸네일</h3></div></div>
@@ -1112,13 +1113,12 @@ function adminSettingsForm(settings: Record<string, string>, tab: string) {
         <div class="field"><label for="media_thumbnail_max_edge">썸네일 최대 크기</label><select id="media_thumbnail_max_edge" name="media_thumbnail_max_edge">${options.thumbnailEdges.map(value => html`<option value=${value}${policy.thumbnailMaxEdge === value ? html` selected` : ''}>${value}px</option>`)}</select><small>새로 올리는 정지 이미지에 목록용 썸네일을 만듭니다.</small></div>
       </section>
       <section class="settings-section">
-        <div class="settings-section-heading"><div><h3>허용 확장자</h3></div></div>
+        <div class="settings-section-heading"><div><h3>허용 확장자</h3><p class="muted">실제 파일 형식을 서버에서 다시 확인합니다.</p></div></div>
         <div class="admin-toggle-list">${formatToggles.map(([name, label, checked]) => adminToggle(name, checked, tAdmin(label)))}</div>
-        <small class="settings-hint">실제 파일 형식을 서버에서 다시 확인합니다.</small>
       </section>
       <section class="settings-section">
-        <div class="settings-section-heading"><div><p class="eyebrow">중복 처리</p><h3>중복 파일</h3></div></div>
-        <div class="field"><label for="media_duplicate_policy">중복 파일 처리</label><select id="media_duplicate_policy" name="media_duplicate_policy"><option value="reuse"${policy.duplicatePolicy === 'reuse' ? html` selected` : ''}>기존 파일 재사용</option><option value="reject"${policy.duplicatePolicy === 'reject' ? html` selected` : ''}>업로드 차단</option></select><small>같은 파일을 다시 올렸을 때의 처리 방식입니다.</small></div>
+        <div class="settings-section-heading"><div><h3>중복 파일</h3><p class="muted">서버에 올라온 파일의 내용으로 SHA-256 해시를 계산해 미디어 목록에 있는 파일과 비교합니다.</p></div></div>
+        <div class="field"><label for="media_duplicate_policy">중복 파일 처리</label><select id="media_duplicate_policy" name="media_duplicate_policy" aria-describedby="media-duplicate-rule media-duplicate-result"><option value="reuse"${policy.duplicatePolicy === 'reuse' ? html` selected` : ''}>기존 파일 재사용</option><option value="reject"${policy.duplicatePolicy === 'reject' ? html` selected` : ''}>업로드 차단</option></select><small id="media-duplicate-rule">이름이 달라도 내용이 같으면 중복입니다. WebP로 최적화해 올린 경우에는 변환된 파일을 기준으로 비교합니다.</small><small id="media-duplicate-result">재사용하면 기존 파일의 주소를 돌려줍니다. 차단하면 업로드가 취소됩니다. 두 경우 모두 새 파일을 저장하지 않습니다.</small></div>
       </section>
       <div class="form-actions"><button class="button" type="submit">변경사항 저장</button><div class="form-message" data-form-message></div></div>
     </form>`;
@@ -1230,18 +1230,20 @@ export function adminMediaPage(items: MediaAssetRow[], options: ListOptions = {}
   </form>`, options.mediaUploadOpen === true, '미디어', 'upload');
   return adminLayout(tAdmin('미디어'), html`
     ${adminListHeading(tAdmin('미디어'), tAdmin('게시물, 활동, 상품과 강의에서 함께 사용할 파일을 관리합니다.'), total, html`<a class="button ghost" href="/admin/settings/media">미디어 설정</a><button class="button" type="button" data-admin-drawer-open="media-upload" aria-haspopup="dialog">미디어 추가</button>`)}
-    ${adminListFilters('/admin/media', adminSearchField('media-search', search, tAdmin('파일명 또는 저장 경로 검색'), tAdmin('미디어 검색')), html`<select name="type" aria-label="파일 유형"><option value=""${!mediaType ? html` selected` : ''}>전체 유형</option><option value="image"${mediaType === 'image' ? html` selected` : ''}>이미지</option><option value="pdf"${mediaType === 'pdf' ? html` selected` : ''}>PDF</option></select><select name="usage" aria-label="사용 여부"><option value=""${!mediaUsage ? html` selected` : ''}>전체 사용처</option><option value="used"${mediaUsage === 'used' ? html` selected` : ''}>사용 중</option><option value="unused"${mediaUsage === 'unused' ? html` selected` : ''}>미사용</option></select>`, hasFilters ? '/admin/media' : '')}
-    ${items.length ? html`<div class="media-library" data-media-library>${items.map((item) => {
-      const name = item.original_name || item.storage_key.split('/').pop() || item.storage_key;
-      return html`<article class="media-card">
-        <button class="media-card-open" type="button" data-media-select data-id=${item.id} aria-label="${`${name} 미디어 정보 열기`}">
-          <span class="media-card-preview">${item.mime_type === 'application/pdf' ? html`<span class="media-card-file-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M6 3.5h8l4 4V20.5H6zM14 3.5v4h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.5 13h7M8.5 16h5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><strong>PDF</strong></span>` : html`<img src=${adminMediaThumbUrl(item)} alt="${name}" loading="lazy" decoding="async" fetchpriority="low"${item.width && item.height ? html` width="${item.width}" height="${item.height}"` : ''}/>`}</span>
-          <span class="media-card-body"><strong title="${name}">${name}</strong><span>${formatBytes(item.file_size)} · ${item.mime_type === 'application/pdf' ? 'PDF' : item.mime_type.replace('image/', '').toUpperCase()}${item.width && item.height ? ` · ${item.width}×${item.height}` : ''}</span><span class="media-card-status${item.usage_count ? ' is-used' : ''}">${item.usage_count ? `사용 중 · ${item.usage_count}곳` : tAdmin('미사용')}</span></span>
-        </button>
-        <div class="row-actions"><button class="button ghost small" type="button" data-copy=${`/media/${item.storage_key}`}>주소 복사</button><button class="button ghost small" type="button" data-media-delete data-id="${item.id}" data-title="${item.original_name}" ${item.usage_count ? html`disabled title="사용 중인 곳이 있어 삭제할 수 없습니다." aria-label="사용 중인 미디어는 삭제할 수 없음"` : html`aria-label="미디어 삭제"`}>삭제</button></div>
-      </article>`;
-    })}</div>` : html`<div class="empty admin-empty media-empty-state"><strong>${hasFilters ? tAdmin('조건에 맞는 미디어가 없습니다.') : tAdmin('업로드한 미디어가 없습니다.')}</strong><p>${hasFilters ? tAdmin('검색어나 필터를 바꾸거나 초기화해 다시 확인해 주세요.') : tAdmin('미디어를 추가하면 이곳에서 사용처와 파일 정보를 확인할 수 있습니다.')}</p>${hasFilters ? html`<a class="button ghost small" href="/admin/media">필터 초기화</a>` : html`<button class="button small" type="button" data-admin-drawer-open="media-upload">첫 미디어 추가</button>`}</div>`}
-    ${pagination('/admin/media', { page, total, pageSize, q: search, type: mediaType, usage: mediaUsage })}
+    <section class="panel admin-list-panel media-list-panel">
+      ${adminListFilters('/admin/media', adminSearchField('media-search', search, tAdmin('파일명 또는 저장 경로 검색'), tAdmin('미디어 검색')), html`<select name="type" aria-label="파일 유형"><option value=""${!mediaType ? html` selected` : ''}>전체 유형</option><option value="image"${mediaType === 'image' ? html` selected` : ''}>이미지</option><option value="pdf"${mediaType === 'pdf' ? html` selected` : ''}>PDF</option></select><select name="usage" aria-label="사용 여부"><option value=""${!mediaUsage ? html` selected` : ''}>전체 사용처</option><option value="used"${mediaUsage === 'used' ? html` selected` : ''}>사용 중</option><option value="unused"${mediaUsage === 'unused' ? html` selected` : ''}>미사용</option></select>`, hasFilters ? '/admin/media' : '')}
+      ${items.length ? html`<div class="media-library" data-media-library>${items.map((item) => {
+        const name = item.original_name || item.storage_key.split('/').pop() || item.storage_key;
+        return html`<article class="media-card">
+          <button class="media-card-open" type="button" data-media-select data-id=${item.id} aria-label="${`${name} 미디어 정보 열기`}">
+            <span class="media-card-preview">${item.mime_type === 'application/pdf' ? html`<span class="media-card-file-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M6 3.5h8l4 4V20.5H6zM14 3.5v4h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.5 13h7M8.5 16h5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><strong>PDF</strong></span>` : html`<img src=${adminMediaThumbUrl(item)} alt="${name}" loading="lazy" decoding="async" fetchpriority="low"${item.width && item.height ? html` width="${item.width}" height="${item.height}"` : ''}/>`}</span>
+            <span class="media-card-body"><strong title="${name}">${name}</strong><span>${formatBytes(item.file_size)} · ${item.mime_type === 'application/pdf' ? 'PDF' : item.mime_type.replace('image/', '').toUpperCase()}${item.width && item.height ? ` · ${item.width}×${item.height}` : ''}</span><span class="media-card-status${item.usage_count ? ' is-used' : ''}">${item.usage_count ? `사용 중 · ${item.usage_count}곳` : tAdmin('미사용')}</span></span>
+          </button>
+          <div class="row-actions"><button class="button ghost small" type="button" data-copy=${`/media/${item.storage_key}`}>주소 복사</button><button class="button ghost small" type="button" data-media-delete data-id="${item.id}" data-title="${item.original_name}" ${item.usage_count ? html`disabled title="사용 중인 곳이 있어 삭제할 수 없습니다." aria-label="사용 중인 미디어는 삭제할 수 없음"` : html`aria-label="미디어 삭제"`}>삭제</button></div>
+        </article>`;
+      })}</div>` : html`<div class="empty admin-empty media-empty-state"><strong>${hasFilters ? tAdmin('조건에 맞는 미디어가 없습니다.') : tAdmin('업로드한 미디어가 없습니다.')}</strong><p>${hasFilters ? tAdmin('검색어나 필터를 바꾸거나 초기화해 다시 확인해 주세요.') : tAdmin('미디어를 추가하면 이곳에서 사용처와 파일 정보를 확인할 수 있습니다.')}</p>${hasFilters ? html`<a class="button ghost small" href="/admin/media">필터 초기화</a>` : html`<button class="button small" type="button" data-admin-drawer-open="media-upload">첫 미디어 추가</button>`}</div>`}
+      ${pagination('/admin/media', { page, total, pageSize, q: search, type: mediaType, usage: mediaUsage })}
+    </section>
     <aside class="media-detail-drawer" data-media-detail hidden>
       <div class="media-detail-backdrop" data-media-detail-close></div>
       <section class="media-detail-panel" role="dialog" aria-modal="true" aria-labelledby="media-detail-title">

@@ -1145,6 +1145,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-account-history{margin-top:24px;padding-top:20px;border-top:1px solid var(--admin-line-soft)}
 .admin-body .media-detail-panel{border:0;border-left:1px solid var(--admin-line);border-radius:0;box-shadow:-8px 0 24px rgba(10,16,24,.12)}
 .admin-body .media-detail-head{align-items:center;padding:16px 24px}
+.admin-body .media-list-panel>.media-library{padding:16px}
 .admin-body .media-library{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
 .admin-body .media-card{border-radius:var(--admin-radius);transition:border-color .15s ease}
 .admin-body .media-card:hover{border-color:#b7c9e8}
@@ -1356,6 +1357,8 @@ export const ADMIN_THEME = String.raw`
   .admin-body .module-config-panel .module-card{grid-template-columns:minmax(0,1fr);gap:12px;padding:16px}
   .admin-body .module-config-panel .module-toggle-label{gap:12px}
   .admin-body .module-config-panel .module-toggle-control{gap:8px}
+  .admin-body .media-list-panel>.media-library{padding:12px}
+  .admin-body .media-list-panel>.pagination{padding-inline:12px}
   .admin-body .media-library{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .admin-body .rich-editor-toolbar{padding:6px}
   .admin-body .admin-page-heading h2 .admin-count{margin-left:8px;font-size:18px}

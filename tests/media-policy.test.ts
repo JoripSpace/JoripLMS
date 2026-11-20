@@ -62,6 +62,24 @@ test('media preferences control served policy, allowed uploads, and thumbnail si
     const original = await binary('/api/admin/media', webp(400));
     assert.equal(original.status, 201, await original.clone().text());
     const { id } = await original.json() as { id: string };
+    const settingsPage = await request('/admin/settings/media');
+    assert.equal(settingsPage.status, 200);
+    const settingsMarkup = await settingsPage.text();
+    assert.match(settingsMarkup, /SHA-256/);
+    assert.match(settingsMarkup, /aria-describedby="media-duplicate-rule media-duplicate-result"/);
+    assert.match(await (await request('/admin/media')).text(), /<section class="panel admin-list-panel media-list-panel">[\s\S]*?data-admin-filters[\s\S]*?data-media-library/);
+
+    const duplicate = () => request('/api/admin/media', { method: 'POST', headers: { 'X-File-Name': 'renamed.webp' }, body: webp(400) });
+    const reused = await duplicate();
+    assert.equal(reused.status, 200);
+    const reusedAsset = await reused.json() as { id: string; reused: boolean };
+    assert.equal(reusedAsset.id, id);
+    assert.equal(reusedAsset.reused, true);
+    assert.equal((await update({ media_duplicate_policy: 'reject' })).status, 200);
+    const rejected = await duplicate();
+    assert.equal(rejected.status, 409);
+    assert.equal((await rejected.json() as { error: string }).error, 'duplicate_file');
+    assert.equal(stored.size, 1);
     const thumbnail = '/api/admin/media/' + id + '/thumbnail';
     assert.equal((await binary(thumbnail, webp(200))).status, 409);
     assert.equal((await update({ media_generate_thumbnails: true })).status, 200);
