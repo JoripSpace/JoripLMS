@@ -605,6 +605,52 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-save-modal-panel h2{margin:0;color:var(--admin-ink);font-size:20px;line-height:28px;font-weight:780;letter-spacing:-.02em}
 .admin-body .admin-save-modal-message{margin:8px 0 22px;color:var(--admin-muted);font-size:14px;line-height:22px;text-align:center}
 .admin-body .admin-save-modal-panel .button{width:100%;text-align:center}
+.admin-body .form-status-modal.is-progress .form-status-modal-backdrop{
+  background:rgba(10,16,24,.32);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+.admin-body .form-status-modal.is-progress .form-status-modal-panel{
+  display:grid;
+  grid-template-columns:20px minmax(0,1fr);
+  align-items:center;
+  column-gap:14px;
+  row-gap:3px;
+  width:min(340px,100%);
+  padding:18px 20px;
+  border-color:var(--admin-line);
+  border-radius:12px;
+  background:var(--admin-surface);
+  box-shadow:0 12px 32px rgba(10,16,24,.16);
+  text-align:start;
+}
+.admin-body .form-status-modal.is-progress .form-status-modal-icon{
+  grid-row:1 / span 2;
+  width:20px;
+  height:20px;
+  margin:0;
+  background:transparent;
+  color:var(--admin-accent);
+}
+.admin-body .form-status-modal.is-progress .form-status-modal-spinner{
+  width:20px;
+  height:20px;
+  border-width:2px;
+  border-color:var(--admin-line);
+  border-top-color:currentColor;
+}
+.admin-body .form-status-modal.is-progress .form-status-modal-title{
+  color:var(--admin-ink);
+  font-size:15px;
+  line-height:21px;
+  font-weight:700;
+}
+.admin-body .form-status-modal.is-progress .form-status-modal-message{
+  margin:0;
+  color:var(--admin-muted);
+  font-size:13px;
+  line-height:19px;
+}
 .admin-body .admin-delete-confirm{width:min(420px,calc(100vw - 32px));max-width:calc(100vw - 32px);margin:auto;padding:26px;border:1px solid var(--admin-line);border-radius:14px;color:var(--admin-ink);background:#fff;box-shadow:0 24px 60px rgba(10,16,24,.18)}
 .admin-body .admin-delete-confirm::backdrop{background:rgba(10,16,24,.5);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 .admin-body .admin-delete-confirm h2{margin:0;color:var(--admin-ink);font-size:18px;line-height:26px;font-weight:780;letter-spacing:-.02em}
