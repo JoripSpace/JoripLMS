@@ -294,6 +294,7 @@ export const englishAdminMessages: Readonly<Record<string, string>> = {
   "강의 설명": "Course description",
   "강의명, SKU 또는 주소": "Course name, SKU, or URL",
   "강의 가격과 판매 상태를 확인합니다.": "Review course prices and sales status.",
+  "배송 상품과 디지털 콘텐츠를 등록합니다. 강의는 강의 관리에서 영상과 판매 조건을 함께 등록하세요.": "Add shippable products and digital content here. Use Courses to add lesson videos and set up sales.",
   "강좌 검색": "Search courses",
   "강좌 관리": "Courses",
   "강좌 보기": "View course",
