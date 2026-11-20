@@ -668,7 +668,10 @@ export const ADMIN_THEME = String.raw`
 .admin-body .history-list span,.admin-body .history-list small{color:var(--admin-muted);font-size:13px;line-height:19px;overflow-wrap:anywhere}
 .admin-body .inline-admin-form{display:flex;align-items:center;gap:8px}
 .admin-body .inline-admin-form select{height:36px;padding:0 30px 0 10px;border:1px solid var(--admin-line);border-radius:7px;background:#fff}
-.admin-body .admin-list-status{width:auto;max-width:100%;height:32px;min-height:32px;min-width:min(104px,100%);padding:0 26px 0 10px;border:1px solid var(--admin-line);border-radius:var(--admin-control-radius);background-color:var(--admin-surface);color:var(--admin-ink);font-size:13px}
+.admin-body .admin-list-status{box-sizing:border-box;width:max-content;max-width:100%;height:32px;min-height:32px;min-width:min(112px,100%);padding:0 24px 0 8px;border:1px solid var(--admin-line);border-radius:var(--admin-control-radius);background-color:var(--admin-surface);color:var(--admin-ink);font-size:14px}
+@media(min-width:761px){
+  .admin-body .admin-table td:has(>.admin-list-status){min-width:144px}
+}
 .admin-body .admin-board-posts-table td[data-label="관리"]{white-space:nowrap}
 
 /* 메뉴와 폼을 좁은 화면에서 세로 작업 순서로 바꾼다. */
@@ -748,6 +751,7 @@ export const ADMIN_THEME = String.raw`
   .admin-body .admin-board-table td[data-label="게시판"]{grid-column:1/-1;padding:0 0 10px}
   .admin-body .admin-board-table td[data-label="게시판"]:before{display:none}
   .admin-body .admin-board-table td[data-label="게시물"]{grid-column:1;grid-row:2}
+  .admin-body .admin-board-table td[data-label="상태"]{grid-column:1/-1;grid-row:3}
   .admin-body .admin-board-table td[data-label="관리"]{grid-column:2;grid-row:2}
   .admin-body .admin-board-table .board-post-count{justify-content:flex-start}
   .admin-body .admin-board-table td:before{font-size:13px}
@@ -969,15 +973,15 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-board-table{table-layout:fixed}
 .admin-body .admin-board-table th:nth-child(1),.admin-body .admin-board-table td:nth-child(1){width:auto}
 .admin-body .admin-board-table th:nth-child(2),.admin-body .admin-board-table td:nth-child(2){width:140px}
-.admin-body .admin-board-table th:nth-child(3),.admin-body .admin-board-table td:nth-child(3){width:96px}
+.admin-body .admin-board-table th:nth-child(3),.admin-body .admin-board-table td:nth-child(3){width:160px}
+.admin-body .admin-board-table th:nth-child(4),.admin-body .admin-board-table td:nth-child(4){width:88px}
 .admin-body .admin-board-table .table-title{max-width:none;gap:6px}
 .admin-body .board-title-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
 .admin-body .admin-board-table .board-slug{padding:2px 7px;border-radius:6px;background:#f1f3f6;color:#778190;font-family:inherit;font-size:12px;font-weight:650;line-height:18px}
 .admin-body .admin-board-table .board-description{display:block;overflow:hidden;color:var(--admin-muted);font-size:13px;line-height:20px;text-overflow:ellipsis;white-space:nowrap}
 .admin-body .board-disabled-state{display:inline-flex;align-items:center;min-height:22px;padding:0 7px;border-radius:6px;background:#f0f2f4;color:#66717d;font-size:12px;font-weight:700;line-height:18px}
 .admin-body .board-post-count{display:inline-flex;align-items:baseline;justify-content:flex-end;gap:2px;color:var(--admin-accent);font-variant-numeric:tabular-nums}
-.admin-body .board-post-count strong{font-size:18px;font-weight:800;line-height:24px}
-.admin-body .board-post-count span{font-size:13px;font-weight:700}
+.admin-body .board-post-count strong,.admin-body .board-post-count span{font-size:14px;font-weight:650;line-height:20px}
 .admin-body .board-post-count:hover strong{text-decoration:underline;text-underline-offset:3px}
 .admin-body .board-settings-link{min-width:58px}
 .admin-body .admin-table .publish-state,.admin-body .admin-table .status-badge,.admin-body .admin-table .consent,.admin-body .admin-table .status{display:inline-flex;align-items:center;justify-content:flex-start;gap:7px;min-height:24px;padding:0;border-radius:0;background:transparent!important;font-size:13px;font-weight:700;line-height:18px;white-space:nowrap}
@@ -1555,6 +1559,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-editor-tabs button:focus-visible{outline:3px solid #8eb4f5;outline-offset:2px}
 .admin-body .course-editor-shell [data-course-panel][hidden],.admin-body .course-editor-shell [data-course-settings-form][hidden],.admin-body .course-editor-shell [data-course-save][hidden]{display:none!important}
 .admin-body .course-settings-form,.admin-body .course-editor-shell .course-editor-panel{margin:0}
+.admin-body .course-information-panels:not([hidden]){display:grid;gap:16px}
+.admin-body .course-category-fields{min-width:0;padding:0;border:0}
+.admin-body .course-category-options{display:flex;flex-wrap:wrap;gap:8px 16px}
 .admin-body .course-editor-panel>.panel-heading{margin-bottom:24px}
 .admin-body .course-editor-panel>.field-grid{column-gap:24px;row-gap:20px}
 .admin-body .course-editor-panel>.field-grid>.field{margin:0}
@@ -1564,8 +1571,6 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-create-optional summary{color:var(--admin-ink);font-weight:700;cursor:pointer}
 .admin-body .course-create-optional>div{margin-top:12px}
 .admin-body .course-editor-panel>.course-create-optional{margin-top:16px;padding-top:14px;border-top:1px solid var(--admin-line-soft)}
-.admin-body .course-create-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px}
-.admin-body .course-create-actions .form-message{margin:0;color:var(--admin-danger)}
 @media(max-width:600px){.admin-body .course-editor-tabs{gap:6px}.admin-body .course-editor-tabs button{padding:9px 12px;font-size:13px}}
 @media(max-width:600px){.admin-body .course-create-shell .field-grid{grid-template-columns:minmax(0,1fr);row-gap:16px}}
 
@@ -1826,14 +1831,6 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-orders-table .order-list-number{margin-top:2px;font-size:12px}
 .admin-body #order-fulfillment{scroll-margin-block-start:24px}
 
-.admin-body .admin-locale{position:relative;flex:0 0 auto;margin-inline-start:auto;color:var(--admin-muted)}
-.admin-body .admin-locale summary{display:grid;place-items:center;width:38px;height:38px;border-radius:6px;list-style:none;cursor:pointer}
-.admin-body .admin-locale summary::-webkit-details-marker{display:none}
-.admin-body .admin-locale summary:hover,.admin-body .admin-locale[open] summary{background:var(--admin-line-soft);color:var(--admin-ink)}
-.admin-body .admin-locale form{position:absolute;inset-block-start:calc(100% + 6px);inset-inline-end:0;z-index:10;min-width:128px;padding:4px;border:1px solid var(--admin-line);border-radius:8px;background:var(--admin-surface);box-shadow:0 6px 18px #10222d14}
-.admin-body .admin-locale form button{display:block;width:100%;padding:7px 10px;border:0;border-radius:4px;background:transparent;color:var(--admin-ink);font:inherit;text-align:start;cursor:pointer}
-.admin-body .admin-locale form button:hover,.admin-body .admin-locale form button[aria-current="true"]{background:var(--admin-line-soft)}
-.admin-body.admin-auth-body>.admin-locale{position:absolute;inset:16px 20px auto auto}
 @media(max-width:760px){.admin-body:lang(en) .admin-table td[data-label-en]:before{content:attr(data-label-en)}}
 
 `;

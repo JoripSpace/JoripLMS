@@ -280,7 +280,6 @@ app.use('*', async (c, next) => {
         manageCourses: Boolean(actor && hasPermission(actor.role, 'lms.manage')),
         addOrder: Boolean(actor && hasPermission(actor.role, 'payments.manage') && hasPermission(actor.role, 'enrollments.manage')),
       }))))
-      .replaceAll('value="" data-admin-language-return', 'value="' + escapeHtmlAttribute(new URL(c.req.url).pathname + new URL(c.req.url).search) + '" data-admin-language-return')
       .replace('<!-- admin-board-post-links -->', boardPostLinks)
       .replace('</head>', `${hiddenSelectors ? `<style nonce="${adminStyleNonce}" data-admin-module-visibility>${hiddenSelectors}{display:none!important}</style>` : ''}${String(adminFavicon())}</head>`)
       .replace('<body class="admin-body"', `<body class="admin-body"${enabledAttribute}`);
@@ -359,8 +358,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-33';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-28';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-34';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-29';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -1494,9 +1493,14 @@ app.get('/admin/posts/:id/preview', async (c) => {
   return post ? c.html(withAdminLocale(c.get('adminLocale'), () => postPage(post))) : c.html(withAdminLocale(c.get('adminLocale'), () => notFoundPage()), 404);
 });
 app.get('/admin/settings/:section?', async (c) => {
-  const denied = await requireAdminPage(c, 'settings.read');
-  if (denied) return denied;
   const sectionId = c.req.param('section');
+  const denied = await requireAdminPage(c, sectionId === 'language' ? 'dashboard.read' : 'settings.read');
+  if (denied) return denied;
+  if (sectionId === 'language') {
+    const section = adminSettingsSections.find(item => item.id === 'language')!;
+    const saved = c.req.query('saved') === '1';
+    return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => adminSettingsPage({ language_saved: saved ? '1' : '' }, section))));
+  }
   if (!sectionId) {
     const tab = c.req.query('tab');
     const legacySection = c.req.query('section');

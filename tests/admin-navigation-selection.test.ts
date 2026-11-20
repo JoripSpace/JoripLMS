@@ -67,8 +67,11 @@ test('each nested admin page selects one specific destination',()=>{
     ['/admin/users/settings','/admin/users/settings'],
     ['/admin/inquiries?status=reviewing&page=2','/admin/inquiries?status=reviewing'],
     ['/admin/shop/orders/new','/admin/shop/orders/new'],
-    ['/admin/shop/categories','/admin/shop/categories'],
-    ['/admin/shop/products/example','/admin/shop'],
+    ['/admin/shop/categories?type=physical','/admin/shop/categories?type=physical'],
+    ['/admin/shop/categories?type=digital','/admin/shop/categories?type=digital'],
+    ['/admin/shop/categories?type=service','/admin/shop/categories?type=service'],
+    ['/admin/shop/categories?type=vod','/admin/shop/categories?type=vod'],
+    ['/admin/shop/products/example?type=physical','/admin/shop?type=physical'],
     ['/admin/shop/orders?status=paid','/admin/shop/orders?status=paid'],
     ['/admin/shop/orders?group=return&status=return_requested','/admin/shop/orders?group=return'],
   ]);
@@ -81,7 +84,7 @@ test('each nested admin page selects one specific destination',()=>{
 });
 
 test('settings destinations share one sidebar group and respect module visibility', () => {
-  const destinations = ['/admin/settings', '/admin/settings/contact', '/admin/operations', '/admin/modules'];
+  const destinations = ['/admin/settings', '/admin/settings/language', '/admin/settings/contact', '/admin/operations', '/admin/modules'];
   for (const path of destinations) {
     const { nav, current } = selection(path);
     assert.deepEqual(current, [path]);

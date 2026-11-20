@@ -63,7 +63,10 @@ test('admin locale controls language, preserves stored text, and survives a new 
     assert.match(markup, /<strong>게시글 관리<\/strong>/);
     assert.match(markup, /value=locale-board selected>게시판 관리<\/option>/);
     assert.match(markup, /\/assets\/admin\.js\?v=[^"]+&lang=en/);
-    assert.match(markup, /<svg[^>]+viewBox="0 0 24 24"/);
+    assert.doesNotMatch(markup, /class="admin-locale"/);
+    const languageSettings = await get('/admin/settings/language', session);
+    assert.equal(languageSettings.status, 200);
+    assert.match(await languageSettings.text(), /Language settings[^]*name="locale"[^]*value="en" lang="en" selected/);
     assert.equal((await setLanguage('en', '//other.test/admin', session)).headers.get('Location'), '/admin');
 
 

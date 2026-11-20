@@ -103,6 +103,7 @@ export const adminClientTranslations: ReadonlyArray<readonly [string, string, st
   [" 필요한 연결 정보':","'이메일 알림을 켜면 설정할 수 있습니다.'",";if(action)a","이메일 알림을 켜면 설정할 수 있습니다.","string"],
   ["ent=enabled?","'접기'",":'펼치기'};\ndoc","접기","string"],
   ["nabled?'접기':","'펼치기'","};\ndocument.","펼치기","string"],
+  ["eModal(null,","'화면 언어를 저장했습니다.'",");\n}\nconst l","화면 언어를 저장했습니다.","string"],
   ["vent.target,","'로그인 중입니다.'",");\n});\nconst","로그인 중입니다.","string"],
   ["e(setupForm,","'최고 관리자 계정을 만드는 중입니다.'",");const data","최고 관리자 계정을 만드는 중입니다.","string"],
   ["ify(editing?","'게시판 설정을 저장했습니다.'",":'게시판을 만들었습니","게시판 설정을 저장했습니다.","string"],

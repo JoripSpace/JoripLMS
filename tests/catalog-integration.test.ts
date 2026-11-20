@@ -28,7 +28,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     for (const [path, heading, field] of [
       ['/admin/settings', '기본 설정', 'name="phone"'],
       ['/admin/settings/contact', '상담 채널', 'name="kakao_url"'],
-      ['/admin/settings/media', '미디어 설정', 'name="media_max_file_size_mb"'],
+      ['/admin/settings/media', '미디어 설정', 'name="media_optimize_max_edge"'],
     ]) {
       const settingsPage = await get(path);
       assert.equal(settingsPage.status, 200, path);
@@ -150,14 +150,36 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.doesNotMatch(freeEditor, /id=admin-subnav-lms(?: |>|&gt;)/);
     const editor=await (await get('/admin/lms/courses/new')).text();
     assert.match(editor,/<h2>강좌 등록<\/h2>/);assert.match(editor,/href="?\/admin\/lms"?>강좌 목록/);
-    assert.match(editor,/<option value="free" selected>무료 수강/);assert.match(editor,/저장하고 차시 추가/);
-    assert.doesNotMatch(editor,/role="tablist"/);
+    assert.match(editor,/<option value="free" selected>무료 수강/);
+    assert.equal((editor.match(/role="tab"/g)||[]).length,2);
+    assert.match(editor,/data-course-first-lesson/);
     const digital=await (await get('/admin/shop/products/new?type=digital')).text();assert.match(digital,/name="product_type" value="digital"/);
     assert.match(digital,/name="digital_file"/);
     const service=await (await get('/admin/shop/products/new?type=service')).text();assert.match(service,/name="product_type" value="no_shipping"/);
     assert.match(service,/서비스 제공 안내/);assert.doesNotMatch(service,/name="digital_file"|초기 재고/);
     const category='a'.repeat(32);
     sqlite.prepare("INSERT INTO product_categories(id,name,slug,enabled,sort_order,created_at,updated_at) VALUES(?,?,?,1,0,1,1)").run(category,'교재 테스트','books-test');
+    const vodCategory=await post('/api/admin/shop/categories',{name:'vod 시험 분류',slug:'vod-test',description:'',sortOrder:0,catalogType:'vod'});
+    assert.equal(vodCategory.status,201);
+    const {id:vodCategoryId}=await vodCategory.json() as {id:string};
+    const physicalCategories=await (await get('/admin/shop/categories?type=physical')).text();
+    assert.match(physicalCategories,/교재 테스트/);
+    assert.doesNotMatch(physicalCategories,/vod 시험 분류/);
+    assert.match(await (await get('/admin/shop/categories?type=vod')).text(),/vod 시험 분류/);
+    const physicalWithVodCategory=await post('/api/admin/shop/products',{name:'배송 검증',slug:'wrong-category',price:1000,stock_quantity:1,product_type:'physical',status:'draft',category_ids:[vodCategoryId]});
+    assert.equal(physicalWithVodCategory.status,400);
+    assert.equal((await physicalWithVodCategory.json() as {error:string}).error,'invalid_categories');
+
+    const newCourseBody={title:'차시 포함 강좌',status:'draft',access_type:'paid',sale_status:'draft',sale_price:'1200',category_ids:[vodCategoryId]};
+    const invalidLesson=await post('/api/admin/lms/courses',{...newCourseBody,lesson:{title:'',sort_order:'1',status:'draft',video_provider:'none'}});
+    assert.equal(invalidLesson.status,400);
+    assert.equal(sqlite.prepare("SELECT 1 FROM courses WHERE title='차시 포함 강좌'").get(),undefined);
+    const withLesson=await post('/api/admin/lms/courses',{...newCourseBody,lesson:{title:'첫 차시',sort_order:'1',status:'draft',video_provider:'none'}});
+    assert.equal(withLesson.status,201);
+    const {id:newCourseId}=await withLesson.json() as {id:string};
+    assert.equal(sqlite.prepare("SELECT title FROM lessons WHERE course_id=?").get(newCourseId)?.title,'첫 차시');
+    assert.equal(sqlite.prepare(`SELECT category_id FROM product_category_assignments a JOIN course_products cp ON cp.product_id=a.product_id
+      WHERE cp.course_id=?`).get(newCourseId)?.category_id,vodCategoryId);
     const form=new FormData();
     for(const [key,value] of Object.entries({name:'카탈로그 PDF 검증',sku:'DL-TEST-929',price:'15000',stock_quantity:'0',product_type:'digital',status:'active',category_ids:category,duration_days:'30'}))form.set(key,value);
     const create=()=>worker.fetch(new Request('https://example.test/api/admin/shop/products',{method:'POST',headers:{cookie,origin:'https://example.test'},body:form}),env,ctx);

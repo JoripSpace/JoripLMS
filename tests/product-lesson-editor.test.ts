@@ -49,7 +49,7 @@ test('lesson rich text preserves existing images while document editor keeps its
   const value='<p>설명</p><img src="/media/site/sample.png" alt="도표">';
   assert.ok(String(richDocumentEditor(value,'content','lesson','차시',true)).includes('&lt;img'));
   assert.ok(!String(richDocumentEditor(value,'body','terms','약관')).includes('&lt;img'));
-  const begin=ADMIN_CLIENT_JS.indexOf("all('[data-lesson-form]').forEach");
+  const begin=ADMIN_CLIENT_JS.indexOf("function lessonFormData");
   const sync=ADMIN_CLIENT_JS.indexOf('editor._richSync?.()',begin);
   assert.ok(sync>begin && sync<ADMIN_CLIENT_JS.indexOf('new FormData(form)',begin));
 });
@@ -65,7 +65,7 @@ test('course purchase enrollment has no separate switch and legacy module ids re
 test('course editing exposes separate refreshable tabs and keeps every settings field in its form', () => {
   const item={id:'c'.repeat(32),title:'강좌',slug:'course',status:'published',access_type:'paid'} as Parameters<typeof courseEditorPage>[0];
   const page=String(courseEditorPage(item,[],{tab:'lessons'}));
-  assert.equal((page.match(/role="tab"/g)||[]).length,3);
+  assert.equal((page.match(/role="tab"/g)||[]).length,2);
   assert.match(page,/id="?course-tab-lessons"?[^>]*aria-selected="?true"?/);
   assert.match(page,/id="course-panel-basic"[^>]* hidden/);
   assert.doesNotMatch(page,/id="course-panel-lessons"[^>]* hidden/);
@@ -76,21 +76,21 @@ test('course editing exposes separate refreshable tabs and keeps every settings 
 });
 
 test('course tabs switch panels without replacing inputs and support keyboard navigation', () => {
-  const ids=['basic','access','lessons'];
+  const ids=['basic','lessons'];
   const tabs=ids.map(id=>({dataset:{courseTab:id},attrs:{} as Record<string,string>,tabIndex:0,focused:false,handlers:{} as Record<string,Function>,setAttribute(key:string,value:string){this.attrs[key]=value},addEventListener(key:string,handler:Function){this.handlers[key]=handler},focus(){this.focused=true}}));
   const panels=ids.map(id=>({dataset:{coursePanel:id},hidden:false}));
-  const settings={hidden:false,value:'저장 전 강좌명'},save={hidden:false};
+  const settings={dataset:{id:'existing'},hidden:false,value:'저장 전 강좌명'},save={hidden:false};
   let url:URL|undefined;
   const start=ADMIN_CLIENT_JS.indexOf('const courseEditorTabs=');
   const end=ADMIN_CLIENT_JS.indexOf('\n',start);
   vm.runInNewContext(ADMIN_CLIENT_JS.slice(start,end),{one:(selector:string)=>selector==='[data-course-editor]'?{}:selector==='[data-course-settings-form]'?settings:save,all:(selector:string)=>selector==='[data-course-tab]'?tabs:panels,location:{href:'https://example.com/admin/lms/courses/123'},URL,history:{replaceState:(_a:unknown,_b:string,next:URL)=>{url=next}}});
-  tabs[2].handlers.click();
+  tabs[1].handlers.click();
   assert.equal(settings.hidden,true);
   assert.equal(save.hidden,true);
-  assert.deepEqual(panels.map(panel=>panel.hidden),[true,true,false]);
+  assert.deepEqual(panels.map(panel=>panel.hidden),[true,false]);
   assert.equal(url?.searchParams.get('tab'),'lessons');
-  tabs[2].handlers.keydown({key:'ArrowLeft',preventDefault(){}});
+  tabs[1].handlers.keydown({key:'ArrowLeft',preventDefault(){}});
   assert.equal(settings.hidden,false);
-  assert.equal(tabs[1].focused,true);
+  assert.equal(tabs[0].focused,true);
   assert.equal(settings.value,'저장 전 강좌명');
 });

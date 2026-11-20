@@ -5,8 +5,9 @@ import { registerCommerceAdminPages, registerCommerceAdminApi } from './commerce
 import { Hono, type Context } from "hono";
 
 import { bodyLimit } from 'hono/body-limit';
+import { categoryIdsExist, readProductCategoryOptions } from './categories.ts';
 import { productCreatePage } from './product-create.ts';
-import { adminProductKinds, courseCatalogCreateHref, courseCatalogEditorHref, freeCourseCatalogCreateHref, productCatalogHref, productRegistrationHref } from '../../admin/modules.ts';
+import { adminProductKinds, courseCatalogCreateHref, courseCatalogEditorHref, freeCourseCatalogCreateHref, productCatalogHref, productCategoriesHref, productRegistrationHref } from '../../admin/modules.ts';
 import { auditFor } from "../../admin/audit.ts";
 import {
   requireApiPermission,
@@ -752,7 +753,7 @@ ${item?.description ?? ""}</textarea
                   </select>
                   <small
                     >여러 개를 선택할 수 있습니다. 카테고리는
-                    <a href="/admin/shop/categories">카테고리 관리</a>에서
+                    <a href=${productCategoriesHref(item?.catalog_type ?? 'physical')}>카테고리 관리</a>에서
                     만듭니다.</small
                   >
                 </div>
@@ -1245,16 +1246,18 @@ function orderDetailPage(
   );
 }
 
-function categoriesPage(items: CategoryRow[], canManage = false) {
+function categoriesPage(items: CategoryRow[], kind: typeof adminProductKinds[number] | undefined, canManage = false) {
+  const title = kind ? tAdmin(kind.label) + ' ' + tAdmin('카테고리') : tAdmin('상품 카테고리');
   return adminLayout(
-    tAdmin("상품 카테고리"),
+    title,
     html`${adminListHeading(
-        tAdmin("상품 카테고리"),
+        title,
         tAdmin("상품을 분류하고 공개 여부와 정렬 순서를 관리합니다."),
         items.length,
       )}
-      <section class="panel editor-panel">
+      ${canManage ? html`<section class="panel editor-panel">
         <form data-shop-category>
+          ${kind ? html`<input type="hidden" name="catalogType" value=${kind.key}/>` : ''}
           <div class="field-grid">
             <div class="field">
               <label for="category-name">이름</label><input id="category-name" name="name" maxlength="100" required />
@@ -1283,7 +1286,7 @@ function categoriesPage(items: CategoryRow[], canManage = false) {
           <button class="button" type="submit">카테고리 추가</button>
           <div class="form-message" data-form-message></div>
         </form>
-      </section>
+      </section>` : ''}
       <section class="panel admin-list-panel">
         ${items.length
           ? html`<div class="admin-table-wrap">
@@ -1321,7 +1324,7 @@ function categoriesPage(items: CategoryRow[], canManage = false) {
               </p>
             </div>`}
       </section>`,
-    "/admin/shop/categories",
+    kind ? productCategoriesHref(kind.key) : "/admin/shop/categories",
   );
 }
 
@@ -1590,11 +1593,11 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const [items,count,categories]=await Promise.all([
       c.env.DB.prepare(`SELECT catalog.* FROM (${catalog}) catalog ${sortKey?'':catalogOrderJoin}${where} ${sortKey?'ORDER BY '+sortOptions[sortKey]+',catalog.row_key':catalogOrderBy} LIMIT ? OFFSET ?`).bind(...(sortKey?[]:[order??'[]']),...values,pageSize,offset).all<ProductRow>(),
       c.env.DB.prepare(`SELECT count(*) count FROM (${catalog}) catalog${where}`).bind(...values).first<{count:number}>(),
-      c.env.DB.prepare('SELECT id,name FROM product_categories ORDER BY sort_order,name,id').all<{id:string;name:string}>(),
+      readProductCategoryOptions(c.env.DB,catalogType,false),
     ]);
     const { role } = c.get('adminActor');
     return c.html(withAdminLocale(c.get('adminLocale'), () => shopPage(items.results,[],view,page,Number(count?.count??0),pageSize,c.req.query('drawer')==='add',{
-      catalogType, search, learningEnabled, catalogQuery, categories:categories.results, created:c.req.query('created')==='1',
+      catalogType, search, learningEnabled, catalogQuery, categories, created:c.req.query('created')==='1',
       canManageShop: hasPermission(role, 'shop.manage'),
       canManageCourses: hasPermission(role, 'lms.manage'),
     })));
@@ -1611,8 +1614,8 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     }
     const kind=adminProductKinds.find(item=>item.key===type);
     if(kind && kind.key!=='vod'){
-      const categories=await c.env.DB.prepare('SELECT id,name FROM product_categories WHERE enabled=1 ORDER BY sort_order,name,id').all<{id:string;name:string}>();
-      return c.html(withAdminLocale(c.get('adminLocale'), () => productCreatePage(kind,categories.results)));
+      const categories=await readProductCategoryOptions(c.env.DB,kind.key);
+      return c.html(withAdminLocale(c.get('adminLocale'), () => productCreatePage(kind,categories)));
     }
     return c.redirect('/admin/shop', 302);
   });
@@ -1703,8 +1706,8 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         .bind(c.req.param("id"))
         .first<ProductRow>(),
       c.env.DB.prepare(
-        "SELECT id,name,slug,description,enabled,sort_order FROM product_categories WHERE enabled=1 ORDER BY sort_order,name",
-      ).all<CategoryRow>(),
+        "SELECT id,name,slug,description,enabled,sort_order,catalog_type FROM product_categories WHERE enabled=1 ORDER BY sort_order,name",
+      ).all<CategoryRow & {catalog_type:string|null}>(),
       c.env.DB.prepare(
         "SELECT category_id FROM product_category_assignments WHERE product_id=?",
       )
@@ -1726,7 +1729,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       ? c.html(
           withAdminLocale(c.get('adminLocale'), () => productEditorPage(
             item,
-            categoryResult.results,
+            categoryResult.results.filter(category => !category.catalog_type || category.catalog_type === item?.catalog_type),
             assignmentResult.results.map((row) => row.category_id),
             undefined,
             linkedCourses,
@@ -1804,10 +1807,17 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
   app.get("/admin/shop/categories", async (c) => {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
-    const { results } = await c.env.DB.prepare(
-      `SELECT c.id,c.name,c.slug,c.description,c.enabled,c.sort_order,COUNT(a.product_id) product_count FROM product_categories c LEFT JOIN product_category_assignments a ON a.category_id=c.id GROUP BY c.id ORDER BY c.sort_order,c.name`,
-    ).all<CategoryRow>();
-    return c.html(withAdminLocale(c.get('adminLocale'), () => categoriesPage(results, hasPermission(c.get('adminActor').role, 'shop.manage'))));
+    const requested = c.req.query('type');
+    const kind = adminProductKinds.find(item => item.key === requested);
+    if (requested && !kind) return c.notFound();
+    if (kind?.key === 'vod' && !c.get('enabledModuleIds').has('lms')) return c.notFound();
+    const type = kind?.key ?? '';
+    const { results } = await c.env.DB.prepare(`SELECT c.id,c.name,c.slug,c.description,c.enabled,c.sort_order,COUNT(p.id) product_count
+      FROM product_categories c LEFT JOIN product_category_assignments a ON a.category_id=c.id
+      LEFT JOIN products p ON p.id=a.product_id AND (?='' OR p.catalog_type=?)
+      WHERE (?='' OR c.catalog_type IS NULL OR c.catalog_type=?) GROUP BY c.id ORDER BY c.sort_order,c.name`)
+      .bind(type,type,type,type).all<CategoryRow>();
+    return c.html(withAdminLocale(c.get('adminLocale'), () => categoriesPage(results, kind, hasPermission(c.get('adminActor').role, 'shop.manage'))));
   });
   app.get("/admin/shop/refunds", async (c) => {
     const denied = await requireModulePage(c, "shop");
@@ -1924,18 +1934,6 @@ function productInput(data: Record<string, unknown>) {
   };
 }
 
-async function categoryIdsExist(db: D1Database, ids: string[]) {
-  if (!ids.length) return true;
-  const placeholders = ids.map(() => "?").join(",");
-  const row = await db
-    .prepare(
-      `SELECT COUNT(*) count FROM product_categories WHERE enabled=1 AND id IN (${placeholders})`,
-    )
-    .bind(...ids)
-    .first<{ count: number }>();
-  return Number(row?.count || 0) === ids.length;
-}
-
 function physicalProductStatement(db:D1Database,id:string,input:NonNullable<ReturnType<typeof productInput>>) {
   return db.prepare(`INSERT INTO product_physical_details(product_id,requires_shipping,shipping_class,weight_grams,length_mm,width_mm,height_mm)
     SELECT id,?,?,?,?,?,? FROM products WHERE id=? AND catalog_type='physical'
@@ -2033,7 +2031,7 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     }
     const input = productInput(data);
     if (!input) return c.json({ error: "invalid_input", message:'상품명, 상품 주소, 가격과 재고를 확인해 주세요.' }, 400);
-    if (!(await categoryIdsExist(c.env.DB, input.categoryIds)))
+    if (!(await categoryIdsExist(c.env.DB,input.categoryIds,inputCatalogType(input))))
       return c.json({ error: "invalid_categories", message:'선택한 카테고리를 다시 확인해 주세요.' }, 400);
     const digital=multipart&&input.productType==='digital';
     const file=data.digital_file;
@@ -2094,8 +2092,6 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     if (denied) return denied;
     const input = productInput(await readJson(c.req));
     if (!input) return c.json({ error: "invalid_input" }, 400);
-    if (!(await categoryIdsExist(c.env.DB, input.categoryIds)))
-      return c.json({ error: "invalid_categories" }, 400);
     const current = await c.env.DB.prepare(
       "SELECT stock_quantity,reserved_quantity,catalog_type FROM products WHERE id=?",
     )
@@ -2112,6 +2108,8 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       );
     const linkedCourse=await c.env.DB.prepare('SELECT 1 FROM course_products WHERE product_id=? LIMIT 1').bind(c.req.param("id")).first();
     const vod = current.catalog_type === 'vod' || Boolean(linkedCourse);
+    if (!(await categoryIdsExist(c.env.DB,input.categoryIds,vod?'vod':inputCatalogType(input))))
+      return c.json({ error: 'invalid_categories' }, 400);
     if (vod && input.productType === 'physical') return c.json({error:'vod_requires_digital_type',message:'VOD 수강 상품은 배송 상품으로 변경할 수 없습니다.'},409);
     const delta = input.stock - current.stock_quantity,
       now = Date.now();
@@ -2191,15 +2189,16 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       slug = slugValue(data.slug),
       description = optionalTextValue(data.description, 1000),
       sortOrder = integerValue(data.sortOrder, 0, 100000);
-    if (!name || !slug || description === null || sortOrder === null)
+    const catalogType = data.catalogType === undefined ? null : adminProductKinds.find(item => item.key === data.catalogType)?.key;
+    if (!name || !slug || description === null || sortOrder === null || catalogType === undefined)
       return c.json({ error: "invalid_input" }, 400);
     const id = randomHex(16),
       now = Date.now();
     try {
       await c.env.DB.batch([
         c.env.DB.prepare(
-          `INSERT INTO product_categories(id,name,slug,description,enabled,sort_order,created_at,updated_at) VALUES(?,?,?,?,1,?,?,?)`,
-        ).bind(id, name, slug, description, sortOrder, now, now),
+          `INSERT INTO product_categories(id,name,slug,description,enabled,sort_order,created_at,updated_at,catalog_type) VALUES(?,?,?,?,1,?,?,?,?)`,
+        ).bind(id, name, slug, description, sortOrder, now, now, catalogType),
         auditFor(c, "product_category.create", "product_category", id, {
           name,
           slug,

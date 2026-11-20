@@ -3,9 +3,6 @@ export const CMS_THEME = String.raw`
 .admin-body{--admin-canvas:#f4f6f5;--admin-ink:#203c4b;--admin-muted:#647780;--admin-line:#d8e2e1;--admin-line-soft:#eaf0ee;--admin-accent:#1c5364;--admin-accent-strong:#123e4e;--admin-accent-soft:#e8f1ee;--admin-sidebar-width:248px;--admin-control-height:44px;--admin-type-body:15px;--admin-radius:12px}
 .admin-body .admin-side{background:#fff;border-right:1px solid var(--admin-line);color:var(--admin-ink)}
 .admin-body .admin-side-head{min-height:80px;flex-basis:80px;gap:8px;border-bottom-color:var(--admin-line-soft);padding:0}
-.admin-body .admin-side-head .admin-locale summary{background:var(--admin-line-soft);border-radius:8px}
-.admin-body .admin-side-head .admin-locale summary:is(:hover,:focus-visible),
-.admin-body .admin-side-head .admin-locale[open] summary{background:var(--admin-accent-soft);color:var(--admin-accent-strong)}
 .admin-body .admin-brand{grid-template-columns:40px minmax(0,1fr);gap:12px;color:var(--admin-ink)}
 .admin-body .admin-brand-symbol{width:36px;height:36px;object-fit:contain}
 .admin-body .admin-brand-copy strong{color:var(--admin-ink);font-size:18px}
