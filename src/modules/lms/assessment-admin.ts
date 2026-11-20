@@ -43,14 +43,33 @@ function assessmentPage(course:{id:string;title:string},lesson:{id:string;title:
   </div>`,'/admin/lms');
 }
 
-function questionEditor(question:QuestionRow|undefined,index:number){
+function questionEditor(question:QuestionRow|undefined,index:number,prefix='question'){
   const options=question?.options??[];
   return html`<fieldset class="lms-question" data-question-index="${String(index)}"><legend>${question?`문제 ${index+1}`:tAdmin('새 문제')}</legend>
     <input type="hidden" name="${`question_${index}_id`}" value="${question?.id??''}"/>
-    <div class="field"><label for="${`question-${index}-prompt`}">문제</label><textarea id="${`question-${index}-prompt`}" name="${`question_${index}_prompt`}" maxlength="1000" rows="3"${question?' required':''}>${question?.prompt??''}</textarea></div>
-    <div class="field-grid lms-question-settings"><div class="field"><label for="${`question-${index}-type`}">정답 방식</label><select id="${`question-${index}-type`}" name="${`question_${index}_type`}"><option value="single"${question?.type!=='multiple'?' selected':''}>하나 선택</option><option value="multiple"${question?.type==='multiple'?' selected':''}>여러 개 선택</option></select></div><div class="field"><label for="${`question-${index}-explanation`}">정답 해설</label><textarea id="${`question-${index}-explanation`}" name="${`question_${index}_explanation`}" maxlength="3000" rows="2" placeholder="제출 후 학습자에게 표시합니다.">${question?.explanation??''}</textarea></div></div>
+    <div class="field"><label for="${`${prefix}-${index}-prompt`}">문제</label><textarea id="${`${prefix}-${index}-prompt`}" name="${`question_${index}_prompt`}" maxlength="1000" rows="3"${question?' required':''}>${question?.prompt??''}</textarea></div>
+    <div class="field-grid lms-question-settings"><div class="field"><label for="${`${prefix}-${index}-type`}">정답 방식</label><select id="${`${prefix}-${index}-type`}" name="${`question_${index}_type`}"><option value="single"${question?.type!=='multiple'?' selected':''}>하나 선택</option><option value="multiple"${question?.type==='multiple'?' selected':''}>여러 개 선택</option></select></div><div class="field"><label for="${`${prefix}-${index}-explanation`}">정답 해설</label><textarea id="${`${prefix}-${index}-explanation`}" name="${`question_${index}_explanation`}" maxlength="3000" rows="2" placeholder="제출 후 학습자에게 표시합니다.">${question?.explanation??''}</textarea></div></div>
     <div class="lms-option-list"><span class="lms-option-heading">선택지 <small>정답 표시를 체크하세요. 최소 2개, 최대 4개.</small></span>${Array.from({length:4},(_,optionIndex)=>html`<label class="lms-option"><input type="checkbox" name="${`question_${index}_correct_${optionIndex}`}" value="yes"${options[optionIndex]?.is_correct?' checked':''}/><span>정답</span><input name="${`question_${index}_option_${optionIndex}`}" maxlength="500" aria-label="${`문제 ${index+1} 선택지 ${optionIndex+1}`}" placeholder="${`선택지 ${optionIndex+1}`}" value="${options[optionIndex]?.text??''}"/></label>`)}</div>
   </fieldset>`;
+}
+
+export function draftLessonQuiz(editorId: string) {
+  return html`<details class="lesson-quiz-draft" data-lesson-quiz-draft>
+    <summary class="button ghost small">퀴즈 편집</summary>
+    <div class="lesson-quiz-fields">
+      <p class="muted">작성한 퀴즈는 차시와 함께 저장됩니다.</p>
+      <div class="field-grid lms-assessment-settings">
+        <div class="field"><label for="${editorId}-quiz-title">퀴즈 제목</label><input id="${editorId}-quiz-title" name="quiz_title" maxlength="120" placeholder="차시 제목 사용"/></div>
+        <div class="field"><label for="${editorId}-quiz-status">공개 상태</label><select id="${editorId}-quiz-status" name="quiz_status"><option value="draft">임시 저장</option><option value="published">공개</option></select></div>
+        <div class="field"><label for="${editorId}-quiz-pass">통과 점수 (%)</label><input id="${editorId}-quiz-pass" name="quiz_pass_percent" type="number" min="0" max="100" value="70"/></div>
+        <div class="field"><label for="${editorId}-quiz-attempts">응시 횟수 제한</label><input id="${editorId}-quiz-attempts" name="quiz_max_attempts" type="number" min="1" max="50" placeholder="비우면 제한 없음"/></div>
+      </div>
+      <label class="lms-assessment-required"><input name="quiz_required_to_pass" type="checkbox" value="yes"/> 통과해야 강의 수료 처리</label>
+      <div class="lms-question-list" data-quiz-questions>${questionEditor(undefined,0,editorId+'-question')}</div>
+      <template data-quiz-question-template>${questionEditor(undefined,99,editorId+'-question')}</template>
+      <div class="form-actions"><button type="button" class="button ghost small" data-quiz-add-question>문제 추가</button></div>
+    </div>
+  </details>`;
 }
 
 function parseFormQuestions(data:Record<string,unknown>){
@@ -66,6 +85,40 @@ function parseFormQuestions(data:Record<string,unknown>){
     raw.push({prompt,type:String(data[`question_${index}_type`]??'single') as 'single'|'multiple',explanation:String(data[`question_${index}_explanation`]??''),options:optionTexts.map((text,optionIndex)=>({text,isCorrect:correct[optionIndex]}))});
   }
   return normalizeAssessmentQuestions(raw);
+}
+
+export function parseLessonQuiz(values: Record<string, unknown>) {
+  const title=String(values.title??'').trim(),status=String(values.status??''),passPercent=Number(values.pass_percent);
+  const rawMax=String(values.max_attempts??'').trim(),maxAttempts=rawMax===''?null:Number(rawMax);
+  const questions=parseFormQuestions(values);
+  const required=values.required_to_pass==='yes';
+  if(title.length<2||title.length>120||!['draft','published'].includes(status)||!Number.isInteger(passPercent)||passPercent<0||passPercent>100||
+    (maxAttempts!==null&&(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>50))||questions===null||(status==='published'&&!questions.length)) return null;
+  return {title,status,passPercent,maxAttempts,required,questions};
+}
+
+export function lessonQuizStatements(db: D1Database, lessonId: string, assessmentId: string, quiz: NonNullable<ReturnType<typeof parseLessonQuiz>>, now: number, existing = false) {
+  const {title,status,passPercent,maxAttempts,required,questions}=quiz;
+  const statements = existing ? [
+    db.prepare('UPDATE lesson_assessments SET title=?,status=?,pass_percent=?,max_attempts=?,required_to_pass=?,updated_at=? WHERE id=?')
+      .bind(title,status,passPercent,maxAttempts,required?1:0,now,assessmentId),
+    db.prepare('DELETE FROM lesson_assessment_questions WHERE assessment_id=?').bind(assessmentId),
+  ] : [
+    db.prepare('INSERT INTO lesson_assessments(id,lesson_id,title,status,pass_percent,max_attempts,required_to_pass,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .bind(assessmentId,lessonId,title,status,passPercent,maxAttempts,required?1:0,now,now),
+  ];
+  if (!questions.length) return statements;
+  const rows = questions.map((question,index) => ({
+    ...question, id:randomHex(16), order:index,
+    options:question.options.map((option,index) => ({...option,id:randomHex(16),order:index})),
+  }));
+  const serialized = JSON.stringify(rows);
+  statements.push(db.prepare(`INSERT INTO lesson_assessment_questions(id,assessment_id,prompt,question_type,explanation,sort_order)
+    SELECT value->>'$.id',?,value->>'$.prompt',value->>'$.type',value->>'$.explanation',value->>'$.order' FROM json_each(?)`).bind(assessmentId,serialized));
+  statements.push(db.prepare(`INSERT INTO lesson_assessment_options(id,question_id,option_text,is_correct,sort_order)
+    SELECT option.value->>'$.id',question.value->>'$.id',option.value->>'$.text',option.value->>'$.isCorrect',option.value->>'$.order'
+    FROM json_each(?) question JOIN json_each(question.value,'$.options') option`).bind(serialized));
+  return statements;
 }
 
 function submittedQuestions(data:Record<string,unknown>):QuestionRow[]{
@@ -107,10 +160,9 @@ export function registerLmsAssessmentAdminPages(app:Hono<AppEnv>){
     ]);
     if(!lesson)return c.notFound();
     const values=data as Record<string,unknown>;
-    const title=String(values.title??'').trim(),status=String(values.status??''),passPercent=Number(values.pass_percent),rawMax=String(values.max_attempts??'').trim(),maxAttempts=rawMax===''?null:Number(rawMax),required=values.required_to_pass==='yes';
-    const questions=parseFormQuestions(values);
-    const valid=title.length>=2&&title.length<=120&&['draft','published'].includes(status)&&Number.isInteger(passPercent)&&passPercent>=0&&passPercent<=100&&(maxAttempts===null||(Number.isInteger(maxAttempts)&&maxAttempts>=1&&maxAttempts<=50))&&questions!==null&&(status==='draft'||questions.length>0);
-    if(!valid){
+    const status=String(values.status??''),passPercent=Number(values.pass_percent),rawMax=String(values.max_attempts??'').trim(),maxAttempts=rawMax===''?null:Number(rawMax),required=values.required_to_pass==='yes';
+    const quiz=parseLessonQuiz(values);
+    if(!quiz){
       const course=await c.env.DB.prepare('SELECT id,title FROM courses WHERE id=?').bind(lesson.course_id).first<{id:string;title:string}>();
       const assessment=await c.env.DB.prepare('SELECT * FROM lesson_assessments WHERE lesson_id=?').bind(lesson.id).first<AssessmentRow>();
       const attempts=assessment?await c.env.DB.prepare(`SELECT a.id,u.name,u.email,a.score,a.passed,a.created_at FROM lesson_assessment_attempts a JOIN users u ON u.id=a.user_id WHERE a.assessment_id=? ORDER BY a.created_at DESC LIMIT 30`).bind(assessment.id).all<AttemptRow>():{results:[]};
@@ -120,18 +172,7 @@ export function registerLmsAssessmentAdminPages(app:Hono<AppEnv>){
     }
     const existing=await c.env.DB.prepare('SELECT id FROM lesson_assessments WHERE lesson_id=?').bind(lesson.id).first<{id:string}>();
     const assessmentId=existing?.id??randomHex(16),now=Date.now();
-    const statements=[
-      existing
-        ?c.env.DB.prepare(`UPDATE lesson_assessments SET title=?,status=?,pass_percent=?,max_attempts=?,required_to_pass=?,updated_at=? WHERE id=?`).bind(title,status,passPercent,maxAttempts,required?1:0,now,assessmentId)
-        :c.env.DB.prepare(`INSERT INTO lesson_assessments(id,lesson_id,title,status,pass_percent,max_attempts,required_to_pass,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`).bind(assessmentId,lesson.id,title,status,passPercent,maxAttempts,required?1:0,now,now),
-      c.env.DB.prepare('DELETE FROM lesson_assessment_questions WHERE assessment_id=?').bind(assessmentId),
-    ];
-    for(const [index,question] of (questions??[]).entries()){
-      const questionId=randomHex(16);
-      statements.push(c.env.DB.prepare(`INSERT INTO lesson_assessment_questions(id,assessment_id,prompt,question_type,explanation,sort_order) VALUES(?,?,?,?,?,?)`).bind(questionId,assessmentId,question.prompt,question.type,question.explanation,index));
-      question.options.forEach((option,optionIndex)=>statements.push(c.env.DB.prepare(`INSERT INTO lesson_assessment_options(id,question_id,option_text,is_correct,sort_order) VALUES(?,?,?,?,?)`).bind(randomHex(16),questionId,option.text,option.isCorrect?1:0,optionIndex)));
-    }
-    await c.env.DB.batch(statements);
+    await c.env.DB.batch(lessonQuizStatements(c.env.DB,lesson.id,assessmentId,quiz,now,Boolean(existing)));
     await auditFor(c,'assessment.update','assessment',assessmentId,{courseId:lesson.course_id,lessonId:lesson.id,status,required}).run();
     return c.redirect(`/admin/lms/courses/${lesson.course_id}/lessons/${lesson.id}/assessment`,303);
   });

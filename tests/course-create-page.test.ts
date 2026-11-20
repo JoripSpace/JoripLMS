@@ -122,6 +122,31 @@ test('강의를 새로 등록하면 이동하기 전에 저장 전 변경 표시
   assert.deepEqual(calls, ['sync description', 'dirty:false', "navigate:/admin/lms/courses/abc?tab=lessons&created=1"]);
 });
 
+test('새 차시의 퀴즈 설정은 차시 상태와 구분해 전송한다', () => {
+  const start = ADMIN_CLIENT_JS.indexOf('function lessonFormData(');
+  const end = ADMIN_CLIENT_JS.indexOf("courseForm?.addEventListener", start);
+  const quiz = { dataset: {} as { edited?: string } };
+  const fields = [
+    ['title', '차시 제목'], ['quiz_title', ''], ['quiz_status', 'published'], ['quiz_pass_percent', '80'],
+    ['question_0_prompt', '확인 문제'], ['question_0_option_0', '정답'],
+  ];
+  const context = {
+    all: (selector: string) => selector === '[data-question-index]' ? [{}] : [],
+    one: (selector: string) => selector === '[data-lesson-quiz-draft]' ? quiz : null,
+    FormData: class { constructor() { return fields; } },
+  };
+  const readLesson = vm.runInNewContext(ADMIN_CLIENT_JS.slice(start, end) + 'lessonFormData', context) as (form: object) => Record<string, unknown>;
+  assert.equal(readLesson({}).quiz, undefined);
+  quiz.dataset.edited = '1';
+  const data = readLesson({});
+  assert.equal(data.status, 'draft');
+  assert.equal(data.quiz_status, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(data.quiz)), {
+    title: '차시 제목', status: 'published', pass_percent: '80', question_count: 1,
+    question_0_prompt: '확인 문제', question_0_option_0: '정답',
+  });
+});
+
 test('저장 후 다른 페이지로 이동하는 관리자 폼은 이동 전에 변경 표시를 지운다', () => {
   for (const [form, navigation] of [
     ['productForm', "location.href='/admin/shop?product='+encodeURIComponent(result.id)"],

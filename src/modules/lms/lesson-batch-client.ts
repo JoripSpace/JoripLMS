@@ -21,6 +21,28 @@ all('[data-lesson-batch]').forEach(panel => {
         if (element.hasAttribute(attr)) element.setAttribute(attr, element.getAttribute(attr).replace('batch-new', key));
       }
     });
+    const quiz = one('[data-lesson-quiz-draft]', form);
+    const questionList = one('[data-quiz-questions]', quiz);
+    const addQuestion = one('[data-quiz-add-question]', quiz);
+    quiz.addEventListener('input', () => { quiz.dataset.edited = '1'; });
+    quiz.addEventListener('change', () => { quiz.dataset.edited = '1'; });
+    quiz.addEventListener('invalid', () => { quiz.open = true; }, true);
+    addQuestion.addEventListener('click', () => {
+      const index = questionList.children.length;
+      const question = one('[data-quiz-question-template]', quiz).content.cloneNode(true);
+      one('[data-question-index]', question).dataset.questionIndex = String(index);
+      all('[name],[id],[for]', question).forEach(element => {
+        for (const attr of ['name', 'id', 'for']) {
+          if (element.hasAttribute(attr)) {
+            element.setAttribute(attr, element.getAttribute(attr).replace('batch-new', key).replace('question_99_', 'question_' + index + '_').replace('-99-', '-' + index + '-'));
+          }
+        }
+      });
+      all('[aria-label]', question).forEach(element => element.setAttribute('aria-label', element.getAttribute('aria-label').replace('100', String(index + 1))));
+      questionList.append(question);
+      addQuestion.disabled = questionList.children.length >= 15;
+      one('[name=question_' + index + '_prompt]', quiz).focus();
+    });
     form.dataset.newLesson = key;
     const maxOrder = Math.max(0, ...lessonForms().map(lesson => Number(one('[name=sort_order]', lesson).value) || 0));
     one('[name=sort_order]', form).value = String(Math.min(1000000, maxOrder + 1));
@@ -60,6 +82,8 @@ all('[data-lesson-batch]').forEach(panel => {
       changed.forEach((form, index) => {
         const data = payload[index];
         const row = form.closest('details');
+        const unchanged = JSON.stringify(lessonFormData(form)) === JSON.stringify(Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'id' && key !== 'create')));
+        one('[data-lesson-quiz-draft]', form)?.remove();
         form.dataset.id = data.id;
         delete form.dataset.newLesson;
         one('[data-lesson-summary]', row).textContent = data.sort_order + '. ' + data.title.trim();
@@ -73,9 +97,7 @@ all('[data-lesson-batch]').forEach(panel => {
         quiz.hidden = false;
         const remove = one('[data-lesson-delete]', form);
         remove.dataset.id = data.id;
-        if (JSON.stringify(lessonFormData(form)) === JSON.stringify(Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'id' && key !== 'create')))) {
-          setAdminDirty(form, false);
-        }
+        if (unchanged) setAdminDirty(form, false);
       });
       notify('차시 변경사항을 저장했습니다.');
     } catch (error) {

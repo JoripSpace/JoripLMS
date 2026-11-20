@@ -184,12 +184,14 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.equal(invalidLesson.status,400);
     assert.equal(sqlite.prepare("SELECT 1 FROM courses WHERE title='차시 포함 강의'").get(),undefined);
     const withLesson=await post('/api/admin/lms/courses',{...newCourseBody,lessons:[
-      {title:'첫 차시',sort_order:'1',status:'draft',video_provider:'none'},
+      {title:'첫 차시',sort_order:'1',status:'draft',video_provider:'none',
+        quiz:{title:'차시 확인 퀴즈',status:'draft',pass_percent:70,question_count:1}},
       {title:'둘째 차시',sort_order:'2',status:'published',video_provider:'none'},
     ]});
     assert.equal(withLesson.status,201);
     const {id:newCourseId}=await withLesson.json() as {id:string};
     assert.deepEqual(sqlite.prepare("SELECT title FROM lessons WHERE course_id=? ORDER BY sort_order").all(newCourseId).map(row=>row.title),['첫 차시','둘째 차시']);
+    assert.equal(sqlite.prepare('SELECT a.title FROM lesson_assessments a JOIN lessons l ON l.id=a.lesson_id WHERE l.course_id=?').get(newCourseId)?.title,'차시 확인 퀴즈');
     assert.equal(sqlite.prepare(`SELECT category_id FROM product_category_assignments a JOIN course_products cp ON cp.product_id=a.product_id
       WHERE cp.course_id=?`).get(newCourseId)?.category_id,vodCategoryId);
     const createProductPage = await get('/admin/shop/products/new?type=digital');

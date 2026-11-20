@@ -1619,6 +1619,10 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lms-assessment-page{display:grid;gap:20px;min-width:0}
 .admin-body .lms-assessment-page .admin-page-heading{margin-bottom:0}
 .admin-body .lms-assessment-form{display:grid;gap:28px}
+.admin-body .lesson-quiz-draft>summary{list-style:none;width:max-content}
+.admin-body .lesson-quiz-draft>summary::-webkit-details-marker{display:none}
+.admin-body .lesson-quiz-fields{display:grid;gap:16px;margin-top:12px;padding:16px;border:1px solid var(--admin-line);border-radius:8px}
+.admin-body .lesson-quiz-fields>p{margin:0}
 .admin-body .lms-assessment-settings{column-gap:24px;row-gap:20px}
 .admin-body .lms-assessment-settings>.field,.admin-body .lms-question .field{min-width:0;margin:0}
 .admin-body .lms-assessment-required{display:flex;align-items:center;gap:10px;color:var(--admin-ink);font-weight:650}

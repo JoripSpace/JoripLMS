@@ -86,18 +86,28 @@ test('lesson batch edit validates every row and retries new lessons without dupl
     const markup=await page.text();
     assert.match(markup,/data-lesson-add/);
     assert.match(markup,/data-lesson-batch-save/);
-    assert.match(markup,/<template data-lesson-template>/);
+    assert.match(markup,/<template data-lesson-template>[\s\S]*?data-lesson-quiz-draft>[\s\S]*?퀴즈 편집/);
     const endpoint='/api/admin/lms/courses/batch/lessons/batch';
     const existing={id:'old',title:'Renamed',sort_order:1,status:'published',video_provider:'none'};
-    const first={id:'1'.repeat(32),create:true,title:'New lesson one',sort_order:2,status:'draft',video_provider:'none'};
-    const second={...first,id:'2'.repeat(32),title:'New lesson two',sort_order:3};
-    const invalid=await request(endpoint,{lessons:[existing,first,{...second,title:''}]});
+    const quiz={title:'Check what you learned',status:'published',pass_percent:'80',max_attempts:'2',required_to_pass:'yes',question_count:1,
+      question_0_prompt:'Pick the correct option',question_0_option_0:'Correct',question_0_correct_0:'yes',question_0_option_1:'Incorrect'};
+    const first={id:'1'.repeat(32),create:true,title:'New lesson one',sort_order:2,status:'draft',video_provider:'none',quiz};
+    const second={id:'2'.repeat(32),create:true,title:'New lesson two',sort_order:3,status:'draft',video_provider:'none'};
+    const invalid=await request(endpoint,{lessons:[existing,first,{...second,quiz:{...quiz,question_0_correct_0:''}}]});
     assert.equal(invalid.status,400);
+    assert.equal((await invalid.json() as { error: string }).error,'invalid_lesson_quiz');
     assert.equal(sqlite.prepare("SELECT title FROM lessons WHERE id='old'").get()?.title,'Original');
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM lessons WHERE course_id='batch'").get()?.n,1);
     const saved=await request(endpoint,{lessons:[existing,first,second]});
     assert.equal(saved.status,200,await saved.clone().text());
     assert.equal((await request(endpoint,{lessons:[existing,first,second]})).status,200);
     assert.deepEqual(sqlite.prepare("SELECT title FROM lessons WHERE course_id='batch' ORDER BY sort_order").all().map(row=>row.title),['Renamed','New lesson one','New lesson two']);
+    const quizzes=sqlite.prepare('SELECT title,lesson_id,pass_percent FROM lesson_assessments').all();
+    assert.equal(quizzes.length,1);
+    assert.deepEqual({...quizzes[0]},{title:quiz.title,lesson_id:first.id,pass_percent:80});
+    const answers=sqlite.prepare('SELECT option_text,is_correct FROM lesson_assessment_options ORDER BY sort_order').all();
+    assert.deepEqual(answers.map(row=>[row.option_text,row.is_correct]),[['Correct',1],['Incorrect',0]]);
+    const quizPage=await request('/admin/lms/courses/batch/lessons/'+first.id+'/assessment');
+    assert.match(await quizPage.text(),/Pick the correct option/);
   } finally { close(); }
 });
