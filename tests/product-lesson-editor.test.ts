@@ -36,7 +36,11 @@ test('lessons render as collapsible editors with unique rich text controls and p
   const lessons=[{id:'d'.repeat(32),title:'차시',content:'<p><strong>학습 내용</strong></p>',status:'published',sort_order:1,is_required:1,is_preview:0}] as Parameters<typeof courseEditorPage>[1];
   const page=String(courseEditorPage(item,lessons));
   assert.equal((page.match(/<details class="lesson-item">/g)||[]).length,1);
-  assert.equal((page.match(/data-rich-editor/g)||[]).length,3);
+  const editorIds = [...page.matchAll(/<textarea id=["]?([^"\s>]+)["]? name=[^>]*data-rich-value/g)].map(([,id]) => id);
+  assert.equal(editorIds.length, 7);
+  assert.equal(new Set(editorIds).size, editorIds.length);
+  assert.ok(editorIds.includes('lesson-content-batch-new-question-0-prompt'));
+  assert.ok(editorIds.includes('lesson-content-batch-new-question-0-explanation'));
   assert.ok(page.includes('차시 공개'));
   assert.ok(page.includes('lesson-content-'+lessons![0].id));
   assert.match(page, /<template data-lesson-template><details class="lesson-item" open>/);
