@@ -1559,7 +1559,7 @@ export const englishAdminMessages: Readonly<Record<string, string>> = {
   "서버에서도 같은 기준으로 업로드를 차단합니다.": "Block uploads on the same standard as on the server.",
   "서비스 이용에 관한 문의는 사무소에 남겨 주세요.": "Please leave questions about the use of the service at the office.",
   "서비스 이용에 관한 문의는 운영자에게 남겨 주세요.": "Please leave any questions about the use of the service to the manager.",
-  "서비스 제공 안내": "Don’t provide service",
+  "서비스 제공 안내": "Service details",
   "서식 입력": "The entrance",
   "서식 지우기": "Remove the location",
   "서울 성동구 광나루로 · 성동세무서 옆": "Seoul, next to Seoul.",

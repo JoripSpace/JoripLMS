@@ -1,7 +1,8 @@
 import { registerDigitalPublicRoutes } from './digital.ts';
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
-import { html } from "hono/html";
+import { html, raw } from "hono/html";
+import { richTextPlainText, sanitizeRichText } from "../posts/rich-text.ts";
 import { hashOpaqueToken, isSameOrigin, randomHex, readUserSession } from "../../security.ts";
 import { formatDate, layout } from "../../site.ts";
 import type { AppEnv } from "../../types.ts";
@@ -129,7 +130,7 @@ function productListPage(items: ProductRow[]) {
                   <div>
                     <h2><a href=${`/shop/${item.slug}`}>${item.name}</a></h2>
                     ${item.sku ? html`<small>${item.sku}</small>` : ""}
-                    <p>${item.description}</p>
+                    <p>${richTextPlainText(item.description)}</p>
                     ${item.compare_at_price
                       ? html`<small
                           >정상가 ${won(item.compare_at_price)}</small
@@ -179,7 +180,7 @@ function productPage(
         <section class="panel">
           <h1>${item.name}</h1>
           ${item.sku ? html`<p class="muted">SKU ${item.sku}</p>` : ""}
-          <p>${item.description}</p>
+          <div class="shop-product-description">${raw(sanitizeRichText(item.description))}</div>
           ${item.compare_at_price
             ? html`<small>정상가 ${won(item.compare_at_price)}</small>`
             : ""}<strong class="product-price">${won(item.price)}</strong>

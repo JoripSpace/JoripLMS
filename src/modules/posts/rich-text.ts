@@ -263,6 +263,10 @@ export function sanitizeRichText(value: string) {
   return hasVisibleText(result) || /<img\b/i.test(result) ? result : '';
 }
 
+export function richTextPlainText(description: string) {
+  return decodeEntities(sanitizeRichText(description).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+}
+
 /** Count visible text separately from HTML formatting and media URLs. */
 export function richTextLength(html: string) {
   return decodeEntities(html.replace(/<[^>]*>/g, ''))

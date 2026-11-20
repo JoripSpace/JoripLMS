@@ -52,7 +52,8 @@ if (productCreation) {
     ];
     if (value('product_type') === 'physical') fields.push(['초기 재고', value('stock_quantity') + '개'], ['배송 분류', value('shipping_class') || '미지정']);
     if (file) fields.push(['다운로드 파일', file.files[0]?.name ?? '연결 전'], ['다운로드 기간', value('duration_days') ? value('duration_days') + '일' : '기간 제한 없음']);
-    if (value('description').trim()) fields.push(['상품 설명', value('description')]);
+    const descriptionText = richTextContent(value('description'));
+    if (descriptionText) fields.push(['상품 설명', descriptionText]);
     const values = one('[data-product-review-values]', form);
     values.replaceChildren(...fields.flatMap(([label, text]) => {
       const term = document.createElement('dt');
@@ -73,6 +74,7 @@ if (productCreation) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (saving) return;
+    all('[data-rich-editor]', form).forEach(editor => editor._richSync?.());
     if (review.hidden) {
       reflect();
       if (value('name').trim().length < 2) {

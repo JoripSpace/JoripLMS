@@ -189,16 +189,25 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.equal(sqlite.prepare("SELECT title FROM lessons WHERE course_id=?").get(newCourseId)?.title,'첫 차시');
     assert.equal(sqlite.prepare(`SELECT category_id FROM product_category_assignments a JOIN course_products cp ON cp.product_id=a.product_id
       WHERE cp.course_id=?`).get(newCourseId)?.category_id,vodCategoryId);
+    const createProductPage = await get('/admin/shop/products/new?type=digital');
+    assert.match(await createProductPage.text(), /data-rich-editor[\s\S]*?name=description/);
     const form=new FormData();
     for(const [key,value] of Object.entries({name:'카탈로그 PDF 검증',sku:'DL-TEST-929',price:'15000',stock_quantity:'0',product_type:'digital',status:'active',category_ids:category,duration_days:'30'}))form.set(key,value);
     const create=()=>worker.fetch(new Request('https://example.test/api/admin/shop/products',{method:'POST',headers:{cookie,origin:'https://example.test'},body:form}),env,ctx);
     assert.equal((await create()).status,400);
     assert.equal(files.size,0);
+    form.set('description', '<p><strong>자료 소개</strong></p><ul><li>연습 문제</li></ul><script>blocked()</script>');
     form.set('digital_file',new File(['%PDF-1.4'], 'worksheet.pdf', {type:'application/pdf'}));
     const created=await create();
     assert.equal(created.status,201,await created.clone().text());
     const {id}=await created.json() as {id:string};
     assert.equal(files.size,1);
+    const product = sqlite.prepare('SELECT slug,description FROM products WHERE id=?').get(id)!;
+    assert.equal(product.description, '<p><strong>자료 소개</strong></p><ul><li>연습 문제</li></ul>');
+    const editProductPage = await get('/admin/shop/products/' + id);
+    assert.match(await editProductPage.text(), /data-rich-editor[\s\S]*?name=description/);
+    const storefront = await get('/shop/' + product.slug);
+    assert.match(await storefront.text(), /<div class="shop-product-description"><p><strong>자료 소개<\/strong><\/p>/);
     assert.equal(sqlite.prepare('SELECT duration_days FROM product_digital_details WHERE product_id=?').get(id)?.duration_days,30);
     const savedList=await (await get('/admin/shop?product='+id+'&created=1')).text();
     assert.match(savedList,/data-product-created/);assert.match(savedList,/카탈로그 PDF 검증/);assert.doesNotMatch(savedList,/배송 검증/);

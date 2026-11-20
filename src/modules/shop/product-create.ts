@@ -1,7 +1,7 @@
 import { tAdmin, adminHtml as html } from '../../admin/locale.ts';
 
 import { adminProductKinds, productCatalogHref } from '../../admin/modules.ts';
-import { adminLayout } from '../../admin/ui.ts';
+import { adminLayout, richDocumentEditor } from '../../admin/ui.ts';
 
 function steps(current: number) {
   return html`<ol class="product-create-steps" aria-label="상품 등록 단계">${['상품 정보','검토 및 등록'].map((name, index) => html`
@@ -26,7 +26,7 @@ export function productCreatePage(kind: typeof adminProductKinds[number], catego
             <div class="field"><label for="new-product-sku">SKU <small>(선택)</small></label><input id="new-product-sku" name="sku" maxlength="80"/></div>
             <div class="field"><label for="new-product-category">카테고리 <small>(선택)</small></label><select id="new-product-category" name="category_ids"><option value="">미지정</option>${categories.map(category=>html`<option value="${category.id}">${category.name}</option>`)}</select></div>
           </div>
-          <div class="field"><label for="new-product-description">${kind.key==='service'?tAdmin('서비스 제공 안내'):tAdmin('상품 설명')} <small>(선택)</small></label><textarea id="new-product-description" name="description" rows="3" maxlength="10000"${kind.key==='service'?html` placeholder="예: 주문 확인 후 이메일로 상담 일정을 안내합니다."`:''}></textarea></div>
+          <div class="field"><label for="new-product-description">${kind.key==='service'?tAdmin('서비스 제공 안내'):tAdmin('상품 설명')} <small>(선택)</small></label>${richDocumentEditor('', 'description', 'new-product-description', kind.key === 'service' ? '서비스 제공 안내' : '상품 설명')}</div>
         </section>
         <section class="panel product-create-panel">
           <div class="panel-heading"><h3>판매 설정</h3></div>

@@ -15,6 +15,7 @@ import {
   requireModulePage,
   requirePagePermission,
 } from "../../admin/access.ts";
+import { richTextLength, sanitizeRichText } from "../posts/rich-text.ts";
 import { syncMediaUsage } from "../../admin/media.ts";
 import { hasPermission } from "../../admin/permissions.ts";
 import {
@@ -38,6 +39,7 @@ import {
   adminSearchControls,
   formatDate,
   pagination,
+  richDocumentEditor,
 } from "../../admin/ui.ts";
 import type { AppEnv } from "../../types.ts";
 import {
@@ -599,15 +601,8 @@ export function productEditorPage(
                 />
               </div>
               <div class="field editor-description-field">
-                <label for="product-description">상품 설명</label
-                ><textarea
-                  id="product-description"
-                  name="description"
-                  maxlength="10000"
-                  placeholder="상품 설명을 입력하세요"
-                >
-${item?.description ?? ""}</textarea
-                >
+                <label for="product-description">상품 설명</label>
+                ${richDocumentEditor(item?.description, "description", "product-description", "상품 설명")}
               </div>
               <section class="panel product-fulfillment-panel">
                 <div class="panel-heading"><h3>${productType==='physical'?tAdmin('판매·배송 정보'):tAdmin('판매 정보')}</h3></div>
@@ -1838,7 +1833,7 @@ function productInput(data: Record<string, unknown>) {
   const sku = optionalTextValue(data.sku, 80),
     slug = slugValue(data.slug),
     name = requiredText(data.name, 2, 150),
-    description = optionalTextValue(data.description, 10000),
+    description = optionalTextValue(data.description, 30000),
     price = integerValue(data.price, 0, 1_000_000_000),
     stock = integerValue(data.stock_quantity, 0, 1_000_000),
     status = String(data.status || ""),
@@ -1898,11 +1893,13 @@ function productInput(data: Record<string, unknown>) {
     return null;
   if (typeof compareAtPrice === "number" && compareAtPrice <= price)
     return null;
+  const formattedDescription = sanitizeRichText(description).replace(/<img\b[^>]*>/gi, '');
+  if (richTextLength(formattedDescription) > 10000) return null;
   return {
     sku: sku.toUpperCase(),
     slug,
     name,
-    description,
+    description: formattedDescription,
     price,
     compareAtPrice,
     stock,
