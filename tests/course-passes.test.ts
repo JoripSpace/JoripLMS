@@ -71,9 +71,17 @@ test('course passes validate sales, preserve standalone prices and snapshot each
       for (const name of [standaloneName, '강의 둘']) {
         const row = rows.find(row => row.includes('<strong>' + name + '</strong'));
         assert.ok(row, name);
-        assert.match(row, /수강권 · 강의 묶음<\/small>/);
+        assert.match(row, /<\/strong><span class="course-pass-list-label">수강권 · 강의 묶음<\/span><\/span><small>/);
       }
       assert.doesNotMatch(courses, /<strong>강의 묶음<\/strong\s*>/);
+      const filteredPath = listPath + (listPath.includes('?') ? '&' : '?') + 'pass=included';
+      const filtered = await (await get(filteredPath)).text();
+      assert.match(filtered, /name="pass"[^>]*>[\s\S]*?<option value="included" selected>/);
+      assert.match(filtered, /<strong>강의 둘<\/strong>/);
+      assert.doesNotMatch(filtered, /<strong>(강의 셋|무료 강의)<\/strong>/);
+      const searched = await (await get(filteredPath + '&q=two')).text();
+      assert.match(searched, /<strong>강의 둘<\/strong>/);
+      assert.ok(!searched.includes('<strong>' + standaloneName + '</strong>'));
     }
     assert.equal((await get('/admin/shop/products/standalone?type=vod')).headers.get('location'), '/admin/lms/courses/one?from=shop');
     assert.match(edit, /href=\/admin\/shop\/passes aria-current=page/);
@@ -124,6 +132,8 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     assert.equal(singleCreate.status, 201);
     const singleCreated = await singleCreate.json() as {id:string};
     assert.equal(sqlite.prepare('SELECT is_pass FROM product_vod_details WHERE product_id=?').get(singleCreated.id)?.is_pass, 1);
+    const multipleMemberships = await (await get('/admin/lms?pass=included&q=one')).text();
+    assert.match(multipleMemberships, /<strong>강의 하나<\/strong><span class="course-pass-list-label">수강권 · 강의 묶음<\/span><span class="course-pass-list-label">수강권 · 단일 강의 수강권<\/span>/);
   } finally {
     close();
   }

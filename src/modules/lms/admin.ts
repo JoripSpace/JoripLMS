@@ -1,6 +1,6 @@
 import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
 import { richTextLength, sanitizeRichText } from '../posts/rich-text.ts';
-import { coursePassNamesLabel, coursePassNamesSql } from '../shop/course-passes.ts';
+import { courseTitleWithPasses, coursePassNamesSql } from '../shop/course-passes.ts';
 import { courseSalePlan } from './sales.ts';
 import { readProductCategoryOptions, type ProductCategoryOption } from '../shop/categories.ts';
 import { Hono, type Context } from 'hono';
@@ -29,19 +29,19 @@ const CLOUDFLARE_STREAM_SETTING_KEY='lms_cloudflare_stream_signing';
 const videoProviderLabels:Record<VideoProvider,string>={'youtube':'YouTube','vimeo':'Vimeo','cloudflare-stream':'Cloudflare Stream'};
 const videoProviderFieldName=(provider:VideoProvider)=>`video_${provider.replaceAll('-','_')}_url`;
 
-export function coursesPage(items:CourseRow[],page:number,total:number,pageSize:number,search='',access='',canManage=false) {
-  const filtered=Boolean(search||access);
+export function coursesPage(items:CourseRow[],page:number,total:number,pageSize:number,search='',access='',canManage=false,pass='') {
+  const filtered=Boolean(search||access||pass);
   return adminLayout(tAdmin('강의 목록'),html`
     ${adminListHeading(tAdmin('강의 목록'),tAdmin('강의를 만들고 영상·차시, 수강 방식과 판매 조건을 관리합니다.'),total,html`<a class="button" href="/admin/lms/courses/new">강의 등록</a>${lmsVideoProviders.includes('cloudflare-stream')?html`<a class="button ghost" href="/admin/lms/video-settings">영상 설정</a>`:''}`)}
     <section class="panel admin-list-panel">
-      ${adminListFilters('/admin/lms',adminSearchField('course-search',search,tAdmin('강의명 또는 주소'),tAdmin('강의 검색')), html`<select name="access" aria-label="수강 방식"><option value="">모든 수강 방식</option><option value="free"${access==='free'?html` selected`:''}>무료 수강</option><option value="paid"${access==='paid'?html` selected`:''}>유료 판매</option></select>`,filtered?'/admin/lms':'')}
+      ${adminListFilters('/admin/lms',adminSearchField('course-search',search,tAdmin('강의명 또는 주소'),tAdmin('강의 검색')), html`<select name="access" aria-label="수강 방식"><option value="">모든 수강 방식</option><option value="free"${access==='free'?html` selected`:''}>무료 수강</option><option value="paid"${access==='paid'?html` selected`:''}>유료 판매</option></select><select name="pass" aria-label="수강권 포함 여부"><option value="">모든 강의</option><option value="included"${pass?html` selected`:''}>수강권에 포함된 강의</option></select>`,filtered?'/admin/lms':'')}
       ${items.length?html`<div class="admin-table-wrap"><table class="admin-table">
         <thead><tr><th class="admin-title-cell">강의</th><th>공개 상태</th><th>수강 방식·판매</th><th>수강생</th><th>영상·차시</th><th>동작</th></tr></thead>
         <tbody>${items.map(item=>{
           const href='/admin/lms/courses/'+item.id;
           const lessonCount=item.lesson_count??0;
           return html`<tr>
-            <td data-label="강의" class="admin-title-cell"><a class="table-title" href=${href}><strong>${item.title}</strong><small>/${item.slug}</small></a>${coursePassNamesLabel(item.pass_names)}</td>
+            <td data-label="강의" class="admin-title-cell"><a class="table-title" href=${href}>${courseTitleWithPasses(item.title,item.pass_names)}<small>/${item.slug}</small></a></td>
             <td data-label="공개 상태">${adminListStatus(item.status,item.title,courseStatusLabels,canManage ? '/api/admin/lms/courses/'+encodeURIComponent(item.id)+'/status' : '',{tone:item.status==='published'?'on':'off'})}</td>
             <td data-label="수강 방식·판매">${item.access_type==='free'?tAdmin('무료 수강'):item.product_price==null?tAdmin('판매 미설정'):html`${item.product_price.toLocaleString('ko-KR')}원 · ${item.product_status==='active'?tAdmin('판매 중'):item.product_status==='archived'?tAdmin('판매 종료'):tAdmin('판매 준비')}`}</td>
             <td data-label="수강생">${item.enrollment_count??0}명</td>
@@ -50,7 +50,7 @@ export function coursesPage(items:CourseRow[],page:number,total:number,pageSize:
           </tr>`;
         })}</tbody>
       </table></div>`:html`<div class="empty admin-empty"><strong>${filtered?tAdmin('검색 조건에 맞는 강의가 없습니다.'):tAdmin('등록된 강의가 없습니다.')}</strong><p>${filtered?tAdmin('검색어나 수강 방식 필터를 바꿔보세요.'):tAdmin('강의를 등록하면 영상과 차시를 추가할 수 있습니다.')}</p></div>`}
-      ${pagination('/admin/lms',{page,total,pageSize,q:search,access})}
+      ${pagination('/admin/lms',{page,total,pageSize,q:search,access,pass})}
     </section>`,'/admin/lms');
 }
 
@@ -210,7 +210,9 @@ export function registerLmsAdminPages(app:Hono<AppEnv>){registerLmsAssessmentAdm
   const search=(c.req.query('q')??'').trim().slice(0,100);
   const requestedAccess=c.req.query('access');
   const access=requestedAccess==='free'||requestedAccess==='paid'?requestedAccess:'';
-  const filter="WHERE (?='' OR c.title LIKE ? OR c.slug LIKE ?) AND (?='' OR c.access_type=?)";
+  const pass=c.req.query('pass')==='included'?'included':'';
+  const filter="WHERE (?='' OR c.title LIKE ? OR c.slug LIKE ?) AND (?='' OR c.access_type=?)"
+    + (pass ? ` AND json_array_length(${coursePassNamesSql('c.id')})>0` : '');
   const args=[search,'%'+search+'%','%'+search+'%',access,access];
   const [list,count]=await Promise.all([
     c.env.DB.prepare(`SELECT c.*,p.price AS product_price,p.status AS product_status,${coursePassNamesSql('c.id')} pass_names,
@@ -220,7 +222,7 @@ export function registerLmsAdminPages(app:Hono<AppEnv>){registerLmsAssessmentAdm
       ${filter} ORDER BY c.created_at DESC,c.id DESC LIMIT ? OFFSET ?`).bind(...args,pageSize,(page-1)*pageSize).all<CourseRow>(),
     c.env.DB.prepare(`SELECT COUNT(*) AS count FROM courses c ${filter}`).bind(...args).first<{count:number}>(),
   ]);
-  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => coursesPage(list.results,page,Number(count?.count??0),pageSize,search,access,hasPermission(c.get('adminActor').role,'lms.manage')))));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => renderAdminPage(c.get('enabledModuleIds'), () => coursesPage(list.results,page,Number(count?.count??0),pageSize,search,access,hasPermission(c.get('adminActor').role,'lms.manage'),pass))));
 });
 const fromShop = (c: Context<AppEnv>) => c.req.query('from') === 'shop' && c.get('enabledModuleIds').has('shop') && hasPermission(c.get('adminActor').role, 'shop.read');
 app.get('/admin/lms/courses/new',async c=>{

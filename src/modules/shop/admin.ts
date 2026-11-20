@@ -1,4 +1,4 @@
-import { coursePassNamesLabel, coursePassNamesSql } from './course-passes.ts';
+import { courseTitleWithPasses, coursePassNamesSql } from './course-passes.ts';
 import { tAdmin, adminHtml as html, withAdminLocale, formatAdminWon } from '../../admin/locale.ts';
 import { registerInventoryPage } from './inventory-admin.ts';
 import { attachDigitalUpload, digitalFilePanel, digitalUpload, registerDigitalAdminPages } from './digital.ts';
@@ -294,7 +294,8 @@ function catalogControls(filters: ShopFilters) {
       adminSearchField('catalog-search',queries.q??'',tAdmin(filters.passList ? '수강권 이름, SKU 또는 주소' : '강의명, SKU 또는 주소'),tAdmin(filters.passList ? '수강권 검색' : '강의 검색')),
       html`${filters.passList ? '' : html`<input type="hidden" name="type" value="vod"/>`}
         ${queries.product ? html`<input type="hidden" name="product" value="${queries.product}"/>` : ''}
-        ${choices.slice(1,4).map(([key,label,items])=>select(key,label,items))}`,
+        ${choices.slice(1,4).map(([key,label,items])=>select(key,label,items))}
+        ${filters.passList ? '' : select('pass','수강권 포함 여부',[['included','수강권에 포함된 강의']])}`,
       narrowed ? listHref : '');
   }
   const selected = Object.entries(queries).filter(([key,value])=>value && key !== 'type');
@@ -440,10 +441,9 @@ export function shopPage(
                     <a
                       class="table-title"
                       href="${itemEditorHref(item)}"
-                      ><strong>${item.name}</strong
-                      ><small>${!filters.passList && item.is_pass ? html`<span class="admin-catalog-sku">수강권</span> · ` : ''}/${item.slug}${item.sku ? html` <span class="admin-catalog-sku">SKU ${item.sku}</span>` : ''}</small></a
+                      >${courseTitleWithPasses(item.name,filters.catalogType==='vod' && !filters.passList ? item.pass_names : undefined)}<small>${!filters.passList && item.is_pass ? html`<span class="admin-catalog-sku">수강권</span> · ` : ''}/${item.slug}${item.sku ? html` <span class="admin-catalog-sku">SKU ${item.sku}</span>` : ''}</small></a
                     >
-                  </div>${filters.catalogType==='vod' && !filters.passList ? coursePassNamesLabel(item.pass_names) : ''}</td>
+                  </div></td>
                   ${filters.passList ? html`<td data-label="포함 강의">${item.course_count}</td>` : ''}
                   ${showType ? html`<td data-label="유형">${tAdmin(catalogTypes[item.catalog_type ?? 'physical'] ?? '상품')}</td>` : ''}
                   <td class="admin-number" data-label="판매가">${item.course_only?(item.course_access_type==='free'?tAdmin('무료'):tAdmin('미설정')):won(item.price)}</td>
@@ -1584,6 +1584,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       clauses.push("catalog.catalog_type='vod'");
     } else if (catalogType) add('type',catalogType,'catalog.catalog_type=?');
     if (catalogType === 'vod') clauses.push(passList ? 'catalog.is_pass=1' : 'catalog.is_pass=0');
+    if (catalogType==='vod' && !passList && c.req.query('pass')==='included') add('pass','included','json_array_length(catalog.pass_names)>0',[]);
     if(search)add('q',search,'(catalog.name LIKE ? OR catalog.slug LIKE ? OR catalog.sku LIKE ?)',Array(3).fill('%'+search+'%'));
     if(Object.hasOwn(productStatusLabels,sale))add('sale',sale,'catalog.course_only=0 AND catalog.status=?');
     if(/^[a-f0-9]{32}$/.test(category))add('category',category,`catalog.course_only=0 AND EXISTS(SELECT 1 FROM product_category_assignments a WHERE a.product_id=catalog.id AND a.category_id=?)`);

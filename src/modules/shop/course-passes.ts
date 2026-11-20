@@ -17,9 +17,11 @@ export const coursePassNamesSql = (courseIds: string) => `(SELECT json_group_arr
   WHERE pass_link.course_id IN (${courseIds}) ORDER BY pass_product.name,pass_product.id
 ))`;
 
-export function coursePassNamesLabel(names?: string) {
-  const passes: string[] = JSON.parse(names ?? '[]');
-  return passes.length ? html`<small class="course-pass-list-label">${tAdmin('수강권')} · ${passes.join(', ')}</small>` : '';
+export function courseTitleWithPasses(title: string, names?: string) {
+  const passes: string[] = names ? JSON.parse(names) : [];
+  if (!passes.length) return html`<strong>${title}</strong>`;
+  return html`<span class="course-pass-title"><strong>${title}</strong>${passes.map(name =>
+    html`<span class="course-pass-list-label">${tAdmin('수강권')} · ${name}</span>`)}</span>`;
 }
 
 const statuses = { draft: '판매 준비', active: '판매 중', archived: '보관' } as const;
