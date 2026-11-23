@@ -50,3 +50,12 @@ test('only matching content versions are immutable and validators use weak compa
   }
   assert.equal((await request(`${css}?v=cdef123456`, '"old"')).status, 200);
 });
+
+test('public HTML can revalidate and HTML that sets a cookie retains no-store', async () => {
+  for (const setsCookie of [false, true]) {
+    const headers = new Headers({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+    if (setsCookie) headers.set('Set-Cookie', 'session=test; Secure');
+    const result = await staticCache(new Request(origin), async () => new Response('page', { headers }), assets);
+    assert.equal(result.headers.get('Cache-Control'), `${setsCookie ? 'no-store, ' : ''}max-age=0, must-revalidate`);
+  }
+});

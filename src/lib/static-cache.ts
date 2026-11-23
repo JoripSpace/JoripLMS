@@ -59,7 +59,8 @@ export async function staticCache(request: Request, fetch: (request: Request) =>
   }
   const response = await fetch(request);
   const headers = new Headers(response.headers);
-  if (asset && response.status === 200) {
+  const contentType = headers.get('Content-Type')?.toLowerCase() ?? '';
+  if (asset && response.status === 200 && !contentType.startsWith('text/html')) {
     const requested = page.searchParams.getAll('v');
     const etag = `"${asset.version}"`;
     const fallback = asset.type.startsWith('image/') ? 'public, max-age=86400' : revalidate;
@@ -73,9 +74,11 @@ export async function staticCache(request: Request, fetch: (request: Request) =>
     }
     return new Response(response.body, { status: response.status, headers });
   }
-  if (!headers.get('Content-Type')?.toLowerCase().startsWith('text/html')) return response;
+  if (!contentType.startsWith('text/html')) return response;
   const previous = headers.get('Cache-Control') ?? '';
-  const privacy = previous.split(',').map(value => value.trim()).filter(value => /^(private|no-store)$/i.test(value));
+  const sensitive = /\bprivate\b/i.test(previous) || headers.has('Set-Cookie') || request.headers.has('Authorization');
+  const privacy = sensitive || !read || response.status !== 200
+    ? previous.split(',').map(value => value.trim()).filter(value => /^(private|no-store)$/i.test(value)) : [];
   headers.set('Cache-Control', [...privacy, revalidate].join(', '));
   headers.delete('Content-Length');
   headers.delete('ETag');
