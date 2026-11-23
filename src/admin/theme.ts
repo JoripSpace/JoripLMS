@@ -94,10 +94,14 @@ export const CMS_THEME = String.raw`
 .admin-body .admin-auth-form h1{margin:0 0 12px;font-size:30px;line-height:1.3;letter-spacing:-.045em;color:#203c4b;font-weight:750}
 .admin-body .admin-auth-description{margin:0 0 30px;color:#647780;font-size:14px;line-height:1.75;word-break:keep-all}
 .admin-body .admin-auth-form .field{gap:8px;margin:0 0 20px}
-.admin-body .admin-auth-form .field input{height:48px;background:#fff;border:1px solid #ccd9d5;border-radius:8px;padding:0 14px;font-size:15px;color:#203c4b;box-shadow:none}
-.admin-body .admin-auth-form .field input:hover{border-color:#93aca3}
-.admin-body .admin-auth-form .field input:focus{outline:3px solid #e3efea;outline-offset:0;border-color:#56857e}
+.admin-body .admin-auth-form .field>input{height:48px;background:#fff;border:1px solid #ccd9d5;border-radius:8px;padding:0 14px;font-size:15px;color:#203c4b;box-shadow:none}
+.admin-body .admin-auth-form .field>input:hover{border-color:#93aca3}
+.admin-body .admin-auth-form .field>input:focus{outline:3px solid #e3efea;outline-offset:0;border-color:#56857e}
 .admin-body .admin-auth-form .field small{font-size:12px;color:#647780}
+.admin-body .admin-auth-captcha{margin:0 0 20px}
+.admin-body .admin-auth-captcha altcha-widget{display:block;width:100%;--altcha-max-width:100%;--altcha-border-radius:8px;--altcha-border-color:#ccd9d5;--altcha-color-base:#f6faf8;--altcha-color-base-content:#203c4b;--altcha-color-success:#21714f;--altcha-checkbox-size:20px;--altcha-padding:12px 14px}
+.admin-body .admin-auth-captcha .altcha-main>div:first-child{align-items:center}
+.admin-body .admin-auth-captcha .altcha-footer{display:none}
 .admin-body .admin-auth-form form>.button{height:48px;margin-top:8px;font-size:15px;border-radius:8px}
 .admin-body .admin-auth-form .form-message:empty{display:none}
 .admin-body .admin-auth-footer{margin:24px 0 0;text-align:center;font-size:13px;color:#647780}

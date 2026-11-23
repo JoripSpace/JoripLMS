@@ -61,7 +61,7 @@ export function accountCaptchaWidget(settings: Record<string, string>, scope: Ca
   if (!captchaEnabled(settings, scope)) return html``;
   const { mode } = accountCaptchaSettings(settings);
   return html`<script type="module" src="${altchaWidgetScript}" integrity="${altchaWidgetIntegrity}" crossorigin="anonymous"></script>
-    <div class="field"><altcha-widget challenge="${scope === 'admin_login' || scope === 'order' ? '/altcha/challenge?scope=' + scope : '/account/altcha/challenge?scope=' + scope}" language="${language}" type="checkbox" auto="${mode}"></altcha-widget></div>`;
+    <div class="${scope === 'admin_login' ? 'admin-auth-captcha' : 'field'}"><altcha-widget challenge="${scope === 'admin_login' || scope === 'order' ? '/altcha/challenge?scope=' + scope : '/account/altcha/challenge?scope=' + scope}" language="${language}" type="checkbox" auto="${mode}"></altcha-widget></div>`;
 }
 
 export async function readCaptchaSettings(db: D1Database) {
