@@ -55,6 +55,20 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     assert.deepEqual(Object.values(sqlite.prepare('SELECT catalog_type,price FROM products WHERE id=?').get(id)!), ['vod', 9900]);
     assert.equal(sqlite.prepare('SELECT duration_days FROM product_vod_details WHERE product_id=?').get(id)?.duration_days, 60);
     assert.equal((await get('/admin/shop/products/' + id + '?type=vod')).headers.get('location'), '/admin/shop/passes/' + id);
+    const storefront = async (query = '') => (await (await get('/api/cms/v1/courses?catalog=storefront' + query)).json()) as {
+      data: { id: string }[]; meta: { total: number; totalPages: number };
+    };
+    const available = await storefront();
+    assert.deepEqual(available.data.map(course => course.id).sort(),['free','one']);
+    assert.equal(available.meta.total,2);
+    assert.equal(available.meta.totalPages,1);
+    const passOnly = await storefront('&q=' + encodeURIComponent('강의 둘'));
+    assert.deepEqual(passOnly.data,[]);
+    assert.equal(passOnly.meta.total,0);
+    assert.equal((await get('/api/cms/v1/courses/two')).status,200);
+    sqlite.exec("UPDATE products SET status='draft' WHERE id='standalone'");
+    assert.deepEqual((await storefront()).data.map(course => course.id),['free']);
+    sqlite.exec("UPDATE products SET status='active' WHERE id='standalone'");
     const orderEntry = await (await get('/admin/shop/orders/new')).text();
     assert.match(orderEntry, /data-search="강의 묶음(?=[^"]*강의 하나)(?=[^"]*강의 둘)[^"]*"/);
     const edit = await (await get('/admin/shop/passes/' + id)).text();

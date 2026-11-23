@@ -57,7 +57,7 @@ export function createCmsClient(options: CmsClientOptions) {
     ),
     products: () => get<CmsResponse<CmsProduct[]>>('/products'),
     product: (slug: string) => get<CmsResponse<CmsProductDetail>>(`/products/${encodeURIComponent(slug)}`),
-    courses: (options: {q?:string;subject?:string;level?:string;page?:number}={}) => {
+    courses: (options: {q?:string;subject?:string;level?:string;page?:number;catalog?:'storefront'}={}) => {
       const query=new URLSearchParams();
       for(const [key,value] of Object.entries(options))if(value!==undefined&&value!=='')query.set(key,String(value));
       return get<CmsPaginatedResponse<CmsCourse>>(`/courses?${query}`);

@@ -41,6 +41,15 @@ export function registerLearningDelivery(app: Hono<AppEnv>) {
   app.get(`${root}/courses`, async c => {
     const page=Math.max(1,Math.min(10000,parseInt(c.req.query('page')||'1',10)||1));
     const pageSize=24,conditions=["c.status='published'"],values:unknown[]=[];
+    if(c.req.query('catalog')==='storefront'){
+      const standaloneSale=c.get('enabledModuleIds')?.has('shop') ? ` OR EXISTS (
+        SELECT 1 FROM course_products cp
+        JOIN products p ON p.id=cp.product_id AND p.status='active'
+        JOIN product_vod_details v ON v.product_id=p.id AND v.is_pass=0
+        WHERE cp.course_id=c.id
+      )` : '';
+      conditions.push(`(c.access_type='free'${standaloneSale})`);
+    }
     for (const key of ['subject','level'] as const) {
       const value=c.req.query(key)?.trim();
       if(value) { if(value.length>100)return c.json({error:'invalid_filter'},400);conditions.push(`c.${key}=?`);values.push(value); }
