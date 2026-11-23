@@ -101,13 +101,16 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     const courseData = (await courseResponse.json() as {data:{description:string;descriptionHtml:string}}).data;
     assert.equal(courseData.description, '강의 소개');
     assert.equal(courseData.descriptionHtml, '<p><strong>강의 소개</strong></p>');
-    assert.equal((await write('/api/admin/lms/courses/two', 'DELETE', {})).status, 409);
 
     const first = await createAdminOrder(db, env.DATA_ENCRYPTION_KEY, {
       requestId: 'b'.repeat(32), userId: user, productId: id, entryType: 'external_paid', amount: 9900, reason: '확인',
       startsAt: null, expiresAt: null,
     }, 'admin');
     assert.equal(first.status, 201);
+    const blockedDelete = await write('/api/admin/lms/courses/two', 'DELETE', {});
+    assert.equal(blockedDelete.status,409);
+    assert.equal((await blockedDelete.json() as {error:string}).error,'course_has_orders');
+    assert.equal(sqlite.prepare('SELECT count(*) AS total FROM course_products WHERE product_id=?').get(id)?.total,2);
     const snapshot = (orderId: unknown) => sqlite.prepare(`SELECT course_id,duration_days FROM order_item_course_snapshots s
       JOIN order_items i ON i.id=s.order_item_id WHERE i.order_id=? ORDER BY course_id`).all(String(orderId)).map(Object.values);
     assert.deepEqual(snapshot(first.body.id), [['one', 60], ['two', 60]]);
@@ -134,6 +137,23 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     assert.equal(sqlite.prepare('SELECT is_pass FROM product_vod_details WHERE product_id=?').get(singleCreated.id)?.is_pass, 1);
     const multipleMemberships = await (await get('/admin/lms?pass=included&q=one')).text();
     assert.match(multipleMemberships, /<strong>강의 하나<\/strong><span class="course-pass-list-label">수강권 · 강의 묶음<\/span><span class="course-pass-list-label">수강권 · 단일 강의 수강권<\/span>/);
+    sqlite.exec(`INSERT INTO courses(id,slug,title,status,access_type,created_at,updated_at)
+      VALUES ('remove','remove','삭제할 강의','published','paid',1,1);
+      INSERT INTO lessons(id,course_id,title,created_at,updated_at) VALUES ('remove-lesson','remove','삭제할 차시',1,1);`);
+    const lastPassResponse = await write(api + 'new','POST',{...form,name:'마지막 강의 수강권',course_ids:['remove']});
+    assert.equal(lastPassResponse.status,201);
+    const lastPass = await lastPassResponse.json() as {id:string};
+    const multiPassResponse = await write(api + 'new','POST',{...form,name:'강의가 남는 수강권',course_ids:['remove','three']});
+    assert.equal(multiPassResponse.status,201);
+    const multiPass = await multiPassResponse.json() as {id:string};
+    assert.equal((await write('/api/admin/lms/courses/remove','DELETE',{})).status,200);
+    assert.equal(sqlite.prepare("SELECT id FROM courses WHERE id='remove'").get(),undefined);
+    assert.equal(sqlite.prepare("SELECT id FROM lessons WHERE id='remove-lesson'").get(),undefined);
+    assert.deepEqual(sqlite.prepare('SELECT course_id FROM course_products WHERE product_id=?').all(lastPass.id),[]);
+    assert.deepEqual(sqlite.prepare('SELECT course_id FROM course_products WHERE product_id=?').all(multiPass.id).map(row=>row.course_id),['three']);
+    assert.equal(sqlite.prepare('SELECT status FROM products WHERE id=?').get(lastPass.id)?.status,'draft');
+    assert.equal(sqlite.prepare('SELECT status FROM products WHERE id=?').get(multiPass.id)?.status,'active');
+    assert.deepEqual(snapshot(first.body.id),[['one',60],['two',60]]);
   } finally {
     close();
   }

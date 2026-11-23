@@ -326,7 +326,43 @@ export function registerLmsAdminApi(app:Hono<AppEnv>){
     }
     const sale=await courseSalePlan(c.env.DB,input,data);if(sale.error)return c.json({error:'invalid_sale',message:sale.error},400);input.productId=sale.productId!;const now=Date.now();const statements=[c.env.DB.prepare('UPDATE courses SET slug=?,title=?,description=?,status=?,access_type=?,image_key=?,updated_at=?,subject=?,level=?,instructor=?,duration_days=?,price_label=? WHERE id=?').bind(input.slug,input.title,input.description,input.status,input.accessType,input.imageKey||null,now,input.subject,input.level,input.instructor,input.durationDays,input.priceLabel,c.req.param('id')),auditFor(c,'course.update','course',c.req.param('id'),{status:input.status,accessType:input.accessType})];statements.push(...sale.statements!);if(input.productId)statements.push(c.env.DB.prepare(`INSERT INTO course_products(course_id,product_id,created_at) VALUES(?,?,?) ON CONFLICT(course_id,product_id) DO NOTHING`).bind(c.req.param('id'),input.productId,now));let results:D1Result[];try{results=await c.env.DB.batch(statements);}catch(error){if(isCourseSlugConflict(error))return c.json(courseSlugConflict,409);throw error;}if(!results[0].meta.changes)return c.json({error:'not_found'},404);await syncMediaUsage(c.env.DB,input.imageKey,'course',c.req.param('id'),'image');return c.json({ok:true});});
   // Enrollments keep learner history, so only courses without them are deleted; lessons, quizzes and product links go with the course.
-  app.delete('/api/admin/lms/courses/:id',async c=>{const denied=requireEnabledModule(c,'lms');if(denied)return denied;const id=c.req.param('id');const course=await c.env.DB.prepare('SELECT id,title FROM courses WHERE id=?').bind(id).first<{id:string;title:string}>();if(!course)return c.json({error:'not_found',message:'강의를 찾을 수 없습니다. 목록을 새로 고쳐 주세요.'},404);const bundleMembership='SELECT 1 FROM course_products linked JOIN product_vod_details v ON v.product_id=linked.product_id WHERE linked.course_id=? AND v.is_pass=1';if(await c.env.DB.prepare(bundleMembership).bind(id).first())return c.json({error:'course_in_pass',message:'수강권에 포함된 강의입니다. 수강권에서 먼저 제외한 뒤 삭제해 주세요.'},409);const ordered=await c.env.DB.prepare('SELECT 1 FROM order_item_course_snapshots WHERE course_id=? LIMIT 1').bind(id).first();if(ordered)return c.json({error:'course_has_orders',message:'주문 기록이 있는 강의는 삭제할 수 없습니다. 상태를 보관으로 변경해 주세요.'},409);const enrolled=await c.env.DB.prepare('SELECT COUNT(*) count FROM enrollments WHERE course_id=?').bind(id).first<{count:number}>();if(Number(enrolled?.count||0)>0)return c.json(courseHasEnrollments(Number(enrolled?.count)),409);const unenrolled='NOT EXISTS(SELECT 1 FROM enrollments WHERE course_id=?)';const results=await c.env.DB.batch([c.env.DB.prepare(`DELETE FROM lessons WHERE course_id=? AND ${unenrolled} AND NOT EXISTS(${bundleMembership})`).bind(id,id,id),c.env.DB.prepare(`DELETE FROM courses WHERE id=? AND ${unenrolled} AND NOT EXISTS(${bundleMembership})`).bind(id,id,id),c.env.DB.prepare(`DELETE FROM media_usages WHERE owner_type='course' AND owner_id=? AND NOT EXISTS(SELECT 1 FROM courses WHERE id=?)`).bind(id,id)]);if(!results[1].meta.changes){const count=await c.env.DB.prepare('SELECT COUNT(*) count FROM enrollments WHERE course_id=?').bind(id).first<{count:number}>();return c.json(courseHasEnrollments(Number(count?.count||1)),409);}await auditFor(c,'course.delete','course',id,{title:course.title}).run();return c.json({ok:true});});
+  app.delete('/api/admin/lms/courses/:id',async c=>{
+    const denied=requireEnabledModule(c,'lms');if(denied)return denied;
+    const db=c.env.DB,id=c.req.param('id');
+    const course=await db.prepare('SELECT id,title FROM courses WHERE id=?').bind(id).first<{id:string;title:string}>();
+    const notFound=()=>c.json({error:'not_found',message:'강의를 찾을 수 없습니다. 목록을 새로 고쳐 주세요.'},404);
+    if(!course)return notFound();
+
+    const orderRecord='SELECT 1 FROM order_item_course_snapshots WHERE course_id=?';
+    const enrollmentRecord='SELECT 1 FROM enrollments WHERE course_id=?';
+    const deletionConflict=async()=>{
+      if(await db.prepare(orderRecord).bind(id).first()){
+        return c.json({error:'course_has_orders',message:'주문 기록이 있는 강의는 삭제할 수 없습니다. 상태를 보관으로 변경해 주세요.'},409);
+      }
+      const count=await db.prepare('SELECT COUNT(*) count FROM enrollments WHERE course_id=?').bind(id).first<{count:number}>();
+      return Number(count?.count)>0 ? c.json(courseHasEnrollments(Number(count!.count)),409) : null;
+    };
+    const conflict=await deletionConflict();
+    if(conflict)return conflict;
+
+    // The course foreign key removes its product links. Pause any pass left without a course in the same transaction.
+    const canDelete=`NOT EXISTS(${enrollmentRecord}) AND NOT EXISTS(${orderRecord})`;
+    const results=await db.batch([
+      db.prepare(`UPDATE products SET status='draft',updated_at=? WHERE status='active'
+        AND id IN (SELECT cp.product_id FROM course_products cp
+          JOIN product_vod_details v ON v.product_id=cp.product_id AND v.is_pass=1
+          WHERE cp.course_id=? AND NOT EXISTS (
+            SELECT 1 FROM course_products remaining WHERE remaining.product_id=cp.product_id AND remaining.course_id<>cp.course_id
+          ))
+        AND ${canDelete}`).bind(Date.now(),id,id,id),
+      db.prepare(`DELETE FROM lessons WHERE course_id=? AND ${canDelete}`).bind(id,id,id),
+      db.prepare(`DELETE FROM courses WHERE id=? AND ${canDelete}`).bind(id,id,id),
+      db.prepare(`DELETE FROM media_usages WHERE owner_type='course' AND owner_id=? AND NOT EXISTS(SELECT 1 FROM courses WHERE id=?)`).bind(id,id),
+    ]);
+    if(!results[2].meta.changes)return (await deletionConflict())??notFound();
+    await auditFor(c,'course.delete','course',id,{title:course.title}).run();
+    return c.json({ok:true});
+  });
   app.post('/api/admin/lms/courses/:courseId/lessons/batch', bodyLimit({maxSize: 1_700_000}), async c => {
     const denied = requireEnabledModule(c, 'lms');
     if (denied) return denied;
