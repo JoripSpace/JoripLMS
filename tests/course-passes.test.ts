@@ -52,6 +52,25 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     const created = await write(api + 'new', 'POST', form);
     assert.equal(created.status, 201, await created.clone().text());
     const { id } = await created.json() as { id: string };
+    sqlite.exec("INSERT INTO site_settings(setting_key,setting_value,updated_at) VALUES('shop_guest_checkout','1',1) ON CONFLICT(setting_key) DO UPDATE SET setting_value='1'");
+    const addToCart = (quantity: number, cookie = '') => worker.fetch(new Request('https://example.test/cart/items', {
+      method: 'POST', headers: { cookie, origin: 'https://example.test' },
+      body: new URLSearchParams({ productId: id, quantity: String(quantity) }),
+    }), env, ctx);
+    const added = await addToCart(1);
+    assert.equal(added.status, 303);
+    assert.equal(added.headers.get('location'), '/cart');
+    const guestCartCookie = added.headers.get('set-cookie')!.split(';')[0];
+    const duplicate = await addToCart(1, guestCartCookie);
+    assert.equal(duplicate.status, 200);
+    const duplicateHtml = await duplicate.text();
+    assert.match(duplicateHtml, /이미 장바구니에 담겨 있습니다/);
+    assert.match(duplicateHtml, /href="\/cart">장바구니로 이동/);
+    assert.doesNotMatch(duplicateHtml, /옵션, 수량 또는 재고를 확인해 주세요/);
+    assert.equal(sqlite.prepare('SELECT quantity FROM cart_items WHERE product_id=?').get(id)?.quantity, 1);
+    const invalidCartQuantity = await addToCart(2, guestCartCookie);
+    assert.equal(invalidCartQuantity.status, 409);
+    assert.match(await invalidCartQuantity.text(), /옵션, 수량 또는 재고를 확인해 주세요/);
     assert.deepEqual(Object.values(sqlite.prepare('SELECT catalog_type,price FROM products WHERE id=?').get(id)!), ['vod', 9900]);
     assert.equal(sqlite.prepare('SELECT duration_days FROM product_vod_details WHERE product_id=?').get(id)?.duration_days, 60);
     assert.equal((await get('/admin/shop/products/' + id + '?type=vod')).headers.get('location'), '/admin/shop/passes/' + id);

@@ -162,6 +162,7 @@ function productPage(
   signedIn: boolean,
   variants: VariantRow[] = [],
   message = "",
+  alreadyInCart = false,
 ) {
   const available = variants.length
     ? Math.max(
@@ -193,7 +194,9 @@ function productPage(
           </p>
           ${message
             ? html`<p class="form-alert error">${message}</p>`
-            : ""}${available > 0
+            : ""}${alreadyInCart
+            ? html`<div class="shop-purchase-form"><p role="status">이미 장바구니에 담겨 있습니다. 장바구니로 이동하시겠습니까?</p><a class="button" href="/cart">장바구니로 이동</a></div>`
+            : available > 0
             ? html`<form method="post" action="/cart/items">
                 <input
                   type="hidden"
@@ -885,10 +888,10 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
       quantity = Number(body.quantity);
     const [product, variant, current] = await Promise.all([
       c.env.DB.prepare(
-        `SELECT id,sku,slug,name,description,price,compare_at_price,product_type,requires_shipping,seo_title,CASE WHEN catalog_type IN ('vod','digital') THEN 1 ELSE stock_quantity END stock_quantity,CASE WHEN catalog_type IN ('vod','digital') THEN 0 ELSE reserved_quantity END reserved_quantity,image_key FROM product_catalog WHERE id=? AND status='active'`,
+        `SELECT id,sku,slug,name,description,price,compare_at_price,product_type,catalog_type,requires_shipping,seo_title,CASE WHEN catalog_type IN ('vod','digital') THEN 1 ELSE stock_quantity END stock_quantity,CASE WHEN catalog_type IN ('vod','digital') THEN 0 ELSE reserved_quantity END reserved_quantity,image_key FROM product_catalog WHERE id=? AND status='active'`,
       )
         .bind(productId)
-        .first<ProductRow>(),
+        .first<ProductRow & { catalog_type: string }>(),
       variantId
         ? c.env.DB.prepare(
             `SELECT id,sku,option_values_json,price_adjustment,stock_quantity,reserved_quantity,status FROM product_variants WHERE id=? AND product_id=? AND status='active'`,
@@ -909,6 +912,10 @@ export function registerShopPublicRoutes(app: Hono<AppEnv>) {
           .bind(productId)
           .all<VariantRow>()
       : { results: [] };
+    if (
+      product && current && quantity === 1 && !variantId && !variants.length &&
+      (product.catalog_type === "vod" || product.catalog_type === "digital")
+    ) return c.html(productPage(product, true, variants, "", true));
     const combined = (current?.quantity ?? 0) + quantity,
       available = product
         ? Math.min(
