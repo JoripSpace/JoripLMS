@@ -236,8 +236,10 @@ test('the delivery API and admin pages work end to end', async () => {
       min_notice_hours: '0', book_ahead_days: '30', enabled: '1', sort_order: '5',
     })
     assert.match(String(saved.headers.get('Location')), /\/admin\/reservations\/programs\/[a-f0-9]{24}\?saved=1/)
-    assert.equal((await formPost('/admin/reservations/settings', { depositHours: '12', expiryAction: 'manual', bankName: 'A', bankAccount: '1', bankHolder: 'B', consentText: '동의', notice: '', refundRules: 'bad' })).headers.get('Location'), '/admin/reservations/settings?error=invalid_settings')
-    assert.equal((await formPost('/admin/reservations/settings', { depositHours: '12', expiryAction: 'manual', bankName: 'A', bankAccount: '1', bankHolder: 'B', consentText: '동의', notice: '', refundRules: '3:100\n0:0' })).headers.get('Location'), '/admin/reservations/settings?saved=1')
+    assert.equal((await formPost('/admin/reservations/settings', { depositHours: '12', expiryAction: 'manual', bankName: 'A', bankAccount: '1', bankHolder: 'B', consentText: '동의', notice: '', refund_days: ['3', '3'], refund_percent: ['100', '50'] })).headers.get('Location'), '/admin/reservations/settings?error=invalid_settings')
+    assert.equal((await formPost('/admin/reservations/settings', { depositHours: '12', expiryAction: 'manual', bankName: 'A', bankAccount: '1', bankHolder: 'B', consentText: '동의', notice: '', refund_days: ['3', '0', '', ''], refund_percent: ['100', '0', '', ''] })).headers.get('Location'), '/admin/reservations/settings?saved=1')
+    const savedRules = JSON.parse(String((sqlite.prepare("SELECT setting_value FROM site_settings WHERE setting_key='reservation_settings'").get() as { setting_value: string }).setting_value)).refundRules
+    assert.deepEqual(savedRules, [{ daysBefore: 3, percent: 100 }, { daysBefore: 0, percent: 0 }])
   } finally {
     close()
   }

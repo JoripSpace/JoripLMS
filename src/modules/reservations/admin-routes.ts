@@ -1,7 +1,7 @@
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
-import { adminLayout, adminListHeading, pagination } from '../../admin/ui.ts';
+import { adminLayout } from '../../admin/ui.ts';
 import { redirectToAdminAuth, requireModulePage } from '../../admin/access.ts';
 import { hasPermission } from '../../admin/permissions.ts';
 import { auditFor } from '../../admin/audit.ts';
@@ -14,14 +14,14 @@ import {
 import {
   availability, changeReservationStatus, expireOverdue, listPrograms, loadSettings, reservationSecrets, saveSettings, type ReservationRow,
 } from './service.ts';
-import { closureView, notice, programEditor, programList, reservationDetail, reservationList, scheduleView, settingsView, tabs } from './admin-views.ts';
+import { closureView, notice, programEditor, programList, reservationDetail, reservationList, scheduleView, settingsView } from './admin-views.ts';
 
 type AdminContext = Context<AppEnv>;
 const base = '/admin/reservations';
 const ID = /^[a-z0-9-]{1,64}$/;
 
 function page(c: AdminContext, title: string, active: string, body: () => ReturnType<typeof html>) {
-  return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin(title), html`<div class="admin-page">${tabs(active)}${notice({ saved: c.req.query('saved'), error: c.req.query('error') })}${body()}</div>`, base)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () => adminLayout(tAdmin(title), html`<div class="admin-page">${notice({ saved: c.req.query('saved'), error: c.req.query('error') })}${body()}</div>`, active)));
 }
 
 const canManage = (c: AdminContext) => hasPermission(c.get('adminActor').role, 'inquiries.manage');
@@ -59,15 +59,16 @@ export function registerReservationAdmin(app: Hono<AppEnv>) {
     if (isDate(date)) { where.push('visit_date=?'); args.push(date); }
     if (q) { where.push('reservation_number LIKE ?'); args.push(q.toUpperCase() + '%'); }
     const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
-    const [rows, count, programs] = await Promise.all([
+    // 상태 칩의 건수는 상태 필터를 뺀 나머지 조건으로 센다.
+    const chipWhere = where.filter(item => item !== 'status=?'), chipArgs = args.filter((_, index) => where[index] !== 'status=?');
+    const [rows, count, programs, statusCounts] = await Promise.all([
       c.env.DB.prepare(`SELECT * FROM reservations${clause} ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).bind(...args, size, (pageNumber - 1) * size).all<ReservationRow>(),
       c.env.DB.prepare(`SELECT COUNT(*) count FROM reservations${clause}`).bind(...args).first<{ count: number }>(),
       listPrograms(c.env.DB, false),
+      c.env.DB.prepare(`SELECT status,COUNT(*) count FROM reservations${chipWhere.length ? ' WHERE ' + chipWhere.join(' AND ') : ''} GROUP BY status`).bind(...chipArgs).all<{ status: ReservationStatus; count: number }>(),
     ]);
-    const total = count?.count ?? 0;
-    return page(c, '예약 관리', base, () => html`${adminListHeading('예약 관리', '무통장 입금을 확인해 예약을 확정하고 취소·환불을 처리합니다.', total)}
-      ${reservationList(rows.results, programs, { status, program, date, q })}
-      ${pagination(base, { page: pageNumber, total, pageSize: size, status, program, date, q })}`);
+    const counts = Object.fromEntries(statusCounts.results.map(row => [row.status, row.count]));
+    return page(c, '예약 관리', base, () => reservationList(rows.results, programs, { status, program, date, q, page: pageNumber }, count?.count ?? 0, counts, size));
   });
 
   app.get(base + '/schedule', async c => {
@@ -164,11 +165,10 @@ export function registerReservationAdmin(app: Hono<AppEnv>) {
   app.post(base + '/settings', async c => {
     const denied = guardPost(c);
     if (denied) return denied;
-    const { value } = await form(c);
-    const refundRules = value('refundRules').split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
-      const [daysBefore, percent] = line.split(/[:\s]+/);
-      return { daysBefore, percent };
-    });
+    const { value, values } = await form(c);
+    const days = values('refund_days'), percents = values('refund_percent');
+    const refundRules = days.map((daysBefore, index) => ({ daysBefore: daysBefore.trim(), percent: (percents[index] ?? '').trim() }))
+      .filter(rule => rule.daysBefore !== '' || rule.percent !== '');
     const settings = readReservationSettings({
       depositHours: value('depositHours'), expiryAction: value('expiryAction'), bankName: value('bankName'), bankAccount: value('bankAccount'),
       bankHolder: value('bankHolder'), consentText: value('consentText'), notice: value('notice'), refundRules,
@@ -191,7 +191,7 @@ export function registerReservationAdmin(app: Hono<AppEnv>) {
       c.env.DB.prepare('SELECT previous_status,next_status,actor_id,note,created_at FROM reservation_history WHERE reservation_id=? ORDER BY created_at DESC,id LIMIT 100').bind(id)
         .all<{ previous_status: ReservationStatus | null; next_status: ReservationStatus; actor_id: string; note: string; created_at: number }>(),
     ]);
-    return page(c, '예약 상세', base, () => reservationDetail(row, secrets, history.results, true));
+    return page(c, '예약 상세', base, () => reservationDetail(row, secrets, history.results));
   });
   app.post(base + '/:id/status', async c => {
     const denied = guardPost(c);
@@ -202,7 +202,7 @@ export function registerReservationAdmin(app: Hono<AppEnv>) {
     const status = value('status') as ReservationStatus, refund = value('refund_amount').trim();
     if (!reservationStatuses.includes(status)) return c.redirect(`${base}/${id}?error=invalid_input`, 303);
     const result = await changeReservationStatus(c.env.DB, id, {
-      status, note: value('note').trim(), refundAmount: refund === '' ? undefined : Number(refund), refundCompleted: value('refund_completed') === '1',
+      status, note: value('note').trim(), refundAmount: refund === '' ? undefined : Number(refund), refundCompleted: ['1', 'on'].includes(value('refund_completed')),
     }, c.get('adminActor').username);
     if (result.status === 404) return c.notFound();
     if (result.status !== 200) return c.redirect(`${base}/${id}?error=${encodeURIComponent(String(result.body.error))}`, 303);
