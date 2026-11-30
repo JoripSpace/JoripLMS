@@ -95,6 +95,7 @@ export const adminLandingPages = [
   { id: 'boards', moduleId: 'posts', label: '게시판 관리', href: '/admin/boards' },
   { id: 'members', moduleId: 'users', label: '회원 목록', href: '/admin/users' },
   { id: 'forms', moduleId: 'forms', label: '신청 접수', href: '/admin/forms' },
+  { id: 'reservations', moduleId: 'reservations', label: '예약 관리', href: '/admin/reservations' },
   { id: 'inquiries', moduleId: 'inquiries', label: '고객 문의', href: '/admin/inquiries' },
   { id: 'media', moduleId: 'media', label: '미디어 목록', href: '/admin/media' },
   { id: 'settings', moduleId: 'settings', label: '기본 설정', href: '/admin/settings' },
@@ -183,6 +184,20 @@ export const adminModuleGroups: Array<{ id: AdminModuleGroup; label: string }> =
 // 실제 업무 기능을 1차 메뉴로 노출한다. moduleId는 기존 기능 구성과 권한의 기준을 그대로 사용한다.
 export const adminNavigation: AdminNavigationItem[] = [
   {id:"forms",label:"신청 접수",href:"/admin/forms",match:"/admin/forms",moduleId:"forms"},
+  {
+    id: "reservations",
+    label: "예약 관리",
+    href: "/admin/reservations",
+    match: "/admin/reservations",
+    moduleId: "reservations",
+    children: [
+      { label: "예약 목록", href: "/admin/reservations", match: "/admin/reservations", moduleId: "reservations", exact: true },
+      { label: "일정표", href: "/admin/reservations/schedule", match: "/admin/reservations/schedule", moduleId: "reservations" },
+      { label: "체험 관리", href: "/admin/reservations/programs", match: "/admin/reservations/programs", moduleId: "reservations" },
+      { label: "휴무일", href: "/admin/reservations/closures", match: "/admin/reservations/closures", moduleId: "reservations" },
+      { label: "예약 설정", href: "/admin/reservations/settings", match: "/admin/reservations/settings", moduleId: "reservations" },
+    ],
+  },
   {
     id: "posts",
     label: "게시글 관리",
@@ -576,6 +591,7 @@ const moduleDependencies: Record<string, readonly string[]> = {
 
 const moduleCatalog: Array<Omit<AdminModule, "enabled">> = [
   {id:"forms",label:"신청 접수",description:"상담·행사 양식, 신청자와 처리 이력",group:"customers",adminHref:"/admin/forms"},
+  {id:"reservations",label:"예약 관리",description:"체험 회차·정원, 무통장 예약금과 취소·환불",group:"customers",adminHref:"/admin/reservations"},
   {
     id: "dashboard",
     label: "대시보드",

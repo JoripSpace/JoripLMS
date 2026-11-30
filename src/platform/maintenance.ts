@@ -2,6 +2,7 @@ import { auditStatement } from '../admin/audit.ts';
 import { processCommerceAccessOutbox } from '../modules/shop/entitlements.ts';
 import { autoCompleteShippedOrders, expireReservations } from '../modules/shop/service.ts';
 import { processAccountEmailOutbox } from '../modules/users/public.ts';
+import { expireOverdue as expireOverdueReservations } from '../modules/reservations/service.ts';
 import { processInquiryEmailOutbox } from './email.ts';
 import { processOutboxBatch, outboxStatement } from './outbox.ts';
 import { randomHex } from '../security.ts';
@@ -64,6 +65,7 @@ export async function runMaintenance(env: Bindings, trigger: MaintenanceTrigger,
   try {
     const expiredReservations = await expireReservations(env.DB, now);
     const completedOrders = await autoCompleteShippedOrders(env.DB, now);
+    const expiredBookings = await expireOverdueReservations(env.DB, now);
     const [adminSessions, userSessions, authTokens, idempotencyKeys, rateLimits] = await env.DB.batch([
       env.DB.prepare(`DELETE FROM admin_sessions WHERE expires_at<=?`).bind(now),
       env.DB.prepare(`DELETE FROM user_sessions WHERE expires_at<=?`).bind(now),
@@ -82,6 +84,7 @@ export async function runMaintenance(env: Bindings, trigger: MaintenanceTrigger,
     const metrics = {
       expiredReservations,
       completedOrders,
+      expiredBookings,
       deletedAdminSessions: adminSessions.meta.changes,
       deletedUserSessions: userSessions.meta.changes,
       deletedAuthTokens: authTokens.meta.changes,
