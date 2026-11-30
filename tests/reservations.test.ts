@@ -17,7 +17,7 @@ function program(overrides: Partial<ProgramRow> = {}): ProgramRow {
   return {
     id: 'p1', slug: 'p1', title: '체험', summary: '', price: 30000, deposit: 10000, duration_minutes: 120, booking_mode: 'session',
     session_times: '["11:00","14:00"]', capacity: 4, min_party: 1, max_party: 4, weekdays: 127, starts_on: null, ends_on: null,
-    min_notice_hours: 24, book_ahead_days: 60, enabled: 1, sort_order: 0, capacity_group: '', created_at: 1, updated_at: 1, ...overrides,
+    min_notice_hours: 24, book_ahead_days: 60, enabled: 1, sort_order: 0, capacity_group: '', unit_label: '명', created_at: 1, updated_at: 1, ...overrides,
   }
 }
 
@@ -233,9 +233,14 @@ test('the delivery API and admin pages work end to end', async () => {
     const saved = await formPost('/admin/reservations/programs', {
       version: '0', title: '하루 체험', slug: 'daily-tour', summary: '', price: '20000', deposit: '0', duration_minutes: '', booking_mode: 'daily',
       session_times: '', capacity: '10', min_party: '1', max_party: '5', weekdays: ['1', '2', '3', '4', '5'], starts_on: '', ends_on: '',
-      min_notice_hours: '0', book_ahead_days: '30', enabled: '1', sort_order: '5',
+      min_notice_hours: '0', book_ahead_days: '30', enabled: '1', sort_order: '5', unit_label: '팀',
     })
     assert.match(String(saved.headers.get('Location')), /\/admin\/reservations\/programs\/[a-f0-9]{24}\?saved=1/)
+    const daily = sqlite.prepare("SELECT id,unit_label,updated_at FROM reservation_programs WHERE slug='daily-tour'").get() as { id: string; unit_label: string; updated_at: number }
+    assert.equal(daily.unit_label, '팀')
+    const team = await post('/api/cms/v1/reservations', { program: 'daily-tour', version: daily.updated_at, date: visit(Date.now(), 2), party: 2, customer, consent: true }, { 'Idempotency-Key': 'reservation-key-0202' })
+    assert.equal(team.status, 201, 'a zero-deposit daily booking is confirmed immediately')
+    assert.deepEqual({ ...sqlite.prepare('SELECT unit_label,status FROM reservations WHERE program_id=?').get(daily.id) }, { unit_label: '팀', status: 'confirmed' })
     assert.equal((await formPost('/admin/reservations/settings', { depositHours: '12', expiryAction: 'manual', bankName: 'A', bankAccount: '1', bankHolder: 'B', consentText: '동의', notice: '', refund_days: ['3', '3'], refund_percent: ['100', '50'] })).headers.get('Location'), '/admin/reservations/settings?error=invalid_settings')
     assert.equal((await formPost('/admin/reservations/settings', { depositHours: '12', expiryAction: 'manual', bankName: 'A', bankAccount: '1', bankHolder: 'B', consentText: '동의', notice: '', refund_days: ['3', '0', '', ''], refund_percent: ['100', '0', '', ''] })).headers.get('Location'), '/admin/reservations/settings?saved=1')
     const savedRules = JSON.parse(String((sqlite.prepare("SELECT setting_value FROM site_settings WHERE setting_key='reservation_settings'").get() as { setting_value: string }).setting_value)).refundRules

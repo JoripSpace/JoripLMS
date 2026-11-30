@@ -10,7 +10,7 @@ export type ReservationRow = {
   id: string; reservation_number: string; program_id: string; program_title: string; visit_date: string; session_time: string;
   party_size: number; unit_price: number; unit_deposit: number; total_amount: number; deposit_amount: number;
   status: ReservationStatus; deposit_due_at: number | null; deposited_at: number | null; customer_cipher: string; phone_hash: string;
-  refund_cipher: string | null; refund_amount: number | null; refund_status: 'none' | 'pending' | 'completed';
+  unit_label: string; refund_cipher: string | null; refund_amount: number | null; refund_status: 'none' | 'pending' | 'completed';
   cancel_reason: string; internal_note: string; consent_text: string; consent_at: number; cancelled_at: number | null;
   created_at: number; updated_at: number;
 };
@@ -19,7 +19,7 @@ type Result = { status: 200 | 201 | 400 | 403 | 404 | 409; body: Record<string, 
 /** 정원 계산에 포함되는 예약. 자동 만료 설정이면 기한 지난 입금 대기는 자리를 잡지 않는다. */
 const holdingSql = `(r.status IN ('confirmed','cancel_requested') OR (r.status='pending_deposit' AND (r.deposit_due_at IS NULL OR r.deposit_due_at>? OR ?=1)))`;
 const holdingArgs = (settings: ReservationSettings, now: number) => [now, settings.expiryAction === 'manual' ? 1 : 0];
-/** 같은 정원 공유 그룹에 속한 체험 id 목록. programSql 은 기준 체험 id 를 돌려주는 SQL 식이다. */
+/** 같은 정원 공유 그룹에 속한 상품 id 목록. programSql 은 기준 상품 id 를 돌려주는 SQL 식이다. */
 const sharedProgramsSql = (programSql: string) => `(SELECT g.id FROM reservation_programs g, reservation_programs me
   WHERE me.id=${programSql} AND (g.id=me.id OR (me.capacity_group<>'' AND g.capacity_group=me.capacity_group)))`;
 
@@ -110,10 +110,10 @@ export async function createReservation(db: D1Database, input: CreateInput, key:
     const number = reservationNumber(now);
     try {
       // 정원·휴무·프로그램 버전을 삽입 문장 안에서 다시 확인해 동시 예약 초과를 막는다.
-      const inserted = await db.prepare(`INSERT INTO reservations(id,reservation_number,program_id,program_title,visit_date,session_time,party_size,
+      const inserted = await db.prepare(`INSERT INTO reservations(id,reservation_number,program_id,program_title,visit_date,session_time,party_size,unit_label,
           unit_price,unit_deposit,total_amount,deposit_amount,status,deposit_due_at,deposited_at,customer_cipher,phone_hash,consent_text,consent_at,
           idempotency_key,request_hash,created_at,updated_at)
-        SELECT ?,?,p.id,p.title,?,?,?,p.price,p.deposit,?,?,?,?,?,?,?,?,?,?,?,?,? FROM reservation_programs p
+        SELECT ?,?,p.id,p.title,?,?,?,p.unit_label,p.price,p.deposit,?,?,?,?,?,?,?,?,?,?,?,?,? FROM reservation_programs p
         WHERE p.id=? AND p.enabled=1 AND p.updated_at=?
           AND NOT EXISTS(SELECT 1 FROM reservation_closures c WHERE c.closed_on=? AND (c.program_id IS NULL OR c.program_id=p.id)
             AND (c.session_time IS NULL OR c.session_time=?))
@@ -162,7 +162,7 @@ export function publicReservation(row: ReservationRow, settings: ReservationSett
   const paid = row.status === 'confirmed' && row.deposit_amount > 0;
   return {
     number: row.reservation_number, programTitle: row.program_title, date: row.visit_date, time: row.session_time,
-    partySize: row.party_size, totalAmount: row.total_amount, depositAmount: row.deposit_amount,
+    partySize: row.party_size, unitLabel: row.unit_label, totalAmount: row.total_amount, depositAmount: row.deposit_amount,
     balanceAmount: row.total_amount - row.deposit_amount, status: row.status, statusLabel: reservationStatusLabels[row.status],
     depositDueAt: row.deposit_due_at, createdAt: row.created_at,
     bank: row.status === 'pending_deposit' ? { name: settings.bankName, account: settings.bankAccount, holder: settings.bankHolder } : null,

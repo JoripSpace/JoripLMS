@@ -191,9 +191,9 @@ export const adminNavigation: AdminNavigationItem[] = [
     match: "/admin/reservations",
     moduleId: "reservations",
     children: [
-      { label: "예약 목록", href: "/admin/reservations", match: "/admin/reservations", moduleId: "reservations", exact: true },
-      { label: "일정표", href: "/admin/reservations/schedule", match: "/admin/reservations/schedule", moduleId: "reservations" },
-      { label: "체험 관리", href: "/admin/reservations/programs", match: "/admin/reservations/programs", moduleId: "reservations" },
+      { label: "예약 신청 목록", href: "/admin/reservations", match: "/admin/reservations", moduleId: "reservations", exact: true },
+      { label: "예약 현황", href: "/admin/reservations/schedule", match: "/admin/reservations/schedule", moduleId: "reservations" },
+      { label: "예약 상품", href: "/admin/reservations/programs", match: "/admin/reservations/programs", moduleId: "reservations" },
       { label: "휴무일", href: "/admin/reservations/closures", match: "/admin/reservations/closures", moduleId: "reservations" },
       { label: "예약 설정", href: "/admin/reservations/settings", match: "/admin/reservations/settings", moduleId: "reservations" },
     ],
@@ -591,7 +591,7 @@ const moduleDependencies: Record<string, readonly string[]> = {
 
 const moduleCatalog: Array<Omit<AdminModule, "enabled">> = [
   {id:"forms",label:"신청 접수",description:"상담·행사 양식, 신청자와 처리 이력",group:"customers",adminHref:"/admin/forms"},
-  {id:"reservations",label:"예약 관리",description:"체험 회차·정원, 무통장 예약금과 취소·환불",group:"customers",adminHref:"/admin/reservations"},
+  {id:"reservations",label:"예약 관리",description:"예약 상품의 회차·정원, 예약 신청, 무통장 예약금과 취소·환불",group:"customers",adminHref:"/admin/reservations"},
   {
     id: "dashboard",
     label: "대시보드",

@@ -68,7 +68,7 @@ export function registerReservationAdmin(app: Hono<AppEnv>) {
       c.env.DB.prepare(`SELECT status,COUNT(*) count FROM reservations${chipWhere.length ? ' WHERE ' + chipWhere.join(' AND ') : ''} GROUP BY status`).bind(...chipArgs).all<{ status: ReservationStatus; count: number }>(),
     ]);
     const counts = Object.fromEntries(statusCounts.results.map(row => [row.status, row.count]));
-    return page(c, '예약 관리', base, () => reservationList(rows.results, programs, { status, program, date, q, page: pageNumber }, count?.count ?? 0, counts, size));
+    return page(c, '예약 신청 목록', base, () => reservationList(rows.results, programs, { status, program, date, q, page: pageNumber }, count?.count ?? 0, counts, size));
   });
 
   app.get(base + '/schedule', async c => {
@@ -79,17 +79,23 @@ export function registerReservationAdmin(app: Hono<AppEnv>) {
     const sections = await Promise.all(programs.map(async program => ({
       program, day: (await availability(c.env.DB, program, date, date, settings))[0], reservations: results.filter(row => row.program_id === program.id),
     })));
-    return page(c, '일정표', base + '/schedule', () => scheduleView(date, sections, addDays(date, -1), addDays(date, 1)));
+    return page(c, '예약 현황', base + '/schedule', () => scheduleView(date, sections, addDays(date, -1), addDays(date, 1)));
   });
 
   app.get(base + '/programs', async c => {
     const programs = await listPrograms(c.env.DB, false);
-    return page(c, '체험 관리', base + '/programs', () => programList(programs));
+    return page(c, '예약 상품', base + '/programs', () => programList(programs));
   });
-  app.get(base + '/programs/new', c => page(c, '체험 추가', base + '/programs', () => programEditor()));
+  app.get(base + '/programs/new', c => page(c, '상품 추가', base + '/programs', () => programEditor()));
   app.get(base + '/programs/:id', async c => {
     const program = await c.env.DB.prepare('SELECT * FROM reservation_programs WHERE id=?').bind((c.req.param('id') ?? '')).first<ProgramRow>();
-    return program ? page(c, '체험 편집', base + '/programs', () => programEditor(program)) : c.notFound();
+    if (!program) return c.notFound();
+    await expireOverdue(c.env.DB);
+    const stats = await c.env.DB.prepare(`SELECT
+        SUM(CASE WHEN status IN ('pending_deposit','confirmed','cancel_requested') THEN 1 ELSE 0 END) upcoming,
+        SUM(CASE WHEN status='pending_deposit' THEN 1 ELSE 0 END) pending
+      FROM reservations WHERE program_id=? AND visit_date>=?`).bind(program.id, kstDate(Date.now())).first<{ upcoming: number | null; pending: number | null }>();
+    return page(c, '상품 편집', base + '/programs', () => programEditor(program, { upcoming: stats?.upcoming ?? 0, pending: stats?.pending ?? 0 }));
   });
 
   async function saveProgram(c: AdminContext) {
@@ -103,6 +109,7 @@ export function registerReservationAdmin(app: Hono<AppEnv>) {
       capacity: value('capacity'), min_party: value('min_party'), max_party: value('max_party'), weekdays: values('weekdays'),
       starts_on: value('starts_on'), ends_on: value('ends_on'), min_notice_hours: value('min_notice_hours'),
       book_ahead_days: value('book_ahead_days'), enabled: value('enabled'), sort_order: value('sort_order') || '0', capacity_group: value('capacity_group'),
+      unit_label: value('unit_label'),
     });
     const back = id ? `${base}/programs/${encodeURIComponent(id)}` : `${base}/programs/new`;
     if (!input) return c.redirect(back + '?error=invalid_program', 303);
@@ -110,7 +117,7 @@ export function registerReservationAdmin(app: Hono<AppEnv>) {
     if (duplicate) return c.redirect(back + '?error=duplicate_slug', 303);
     const version = Number(value('version')), now = Math.max(Date.now(), version + 1);
     const columns = ['slug', 'title', 'summary', 'price', 'deposit', 'duration_minutes', 'booking_mode', 'session_times', 'capacity', 'min_party', 'max_party',
-      'weekdays', 'starts_on', 'ends_on', 'min_notice_hours', 'book_ahead_days', 'enabled', 'sort_order', 'capacity_group'] as const;
+      'weekdays', 'starts_on', 'ends_on', 'min_notice_hours', 'book_ahead_days', 'enabled', 'sort_order', 'capacity_group', 'unit_label'] as const;
     const data = columns.map(column => input[column]);
     let programId = id;
     if (id) {

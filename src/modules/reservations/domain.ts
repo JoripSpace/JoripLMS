@@ -6,7 +6,7 @@ export const reservationStatusLabels: Record<ReservationStatus, string> = {
   cancel_requested: '취소 요청',
   cancelled: '취소',
   expired: '입금 기한 만료',
-  completed: '체험 완료',
+  completed: '이용 완료',
   no_show: '노쇼',
 };
 /** 정원을 차지하는 상태. 입금 대기는 기한이 남았거나 수동 만료 설정일 때만 자리를 잡는다. */
@@ -42,7 +42,7 @@ export type ProgramRow = {
   id: string; slug: string; title: string; summary: string; price: number; deposit: number;
   duration_minutes: number | null; booking_mode: BookingMode; session_times: string; capacity: number;
   min_party: number; max_party: number; weekdays: number; starts_on: string | null; ends_on: string | null;
-  min_notice_hours: number; book_ahead_days: number; enabled: number; sort_order: number; capacity_group: string;
+  min_notice_hours: number; book_ahead_days: number; enabled: number; sort_order: number; capacity_group: string; unit_label: string;
   created_at: number; updated_at: number;
 };
 
@@ -136,7 +136,7 @@ export type ProgramInput =Omit<ProgramRow, 'id' | 'created_at' | 'updated_at'>;
 
 export function readProgramInput(source: Record<string, unknown>): ProgramInput | null {
   const text = (key: string, max: number) => typeof source[key] === 'string' ? (source[key] as string).trim().slice(0, max + 1) : '';
-  const title = text('title', 120), slug = text('slug', 80), summary = text('summary', 500), group = text('capacity_group', 40);
+  const title = text('title', 120), slug = text('slug', 80), summary = text('summary', 500), group = text('capacity_group', 40), unit = text('unit_label', 10) || '명';
   const mode = source.booking_mode === 'daily' ? 'daily' : source.booking_mode === 'session' ? 'session' : null;
   const rawTimes = Array.isArray(source.session_times) ? source.session_times
     : String(source.session_times ?? '').split(/[\s,]+/).filter(Boolean);
@@ -152,13 +152,13 @@ export function readProgramInput(source: Record<string, unknown>): ProgramInput 
     || price === null || deposit === null || deposit > price || (source.duration_minutes !== '' && source.duration_minutes != null && duration === null)
     || capacity === null || minParty === null || maxParty === null || minParty > maxParty || notice === null || ahead === null || sort === null
     || weekdays === null || weekdays < 1 || (startsOn !== null && !isDate(startsOn)) || (endsOn !== null && !isDate(endsOn))
-    || (startsOn && endsOn && startsOn > endsOn) || (group !== '' && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(group)) || group.length > 40) return null;
+    || (startsOn && endsOn && startsOn > endsOn) || (group !== '' && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(group)) || group.length > 40 || unit.length > 10 || /[<>"']/.test(unit)) return null;
   if (mode === 'session' && (!times.length || times.length > 24 || !times.every(isTime))) return null;
   return {
     slug, title, summary, price, deposit, duration_minutes: duration, booking_mode: mode,
     session_times: JSON.stringify(mode === 'session' ? times : []), capacity, min_party: minParty, max_party: maxParty,
     weekdays, starts_on: startsOn, ends_on: endsOn, min_notice_hours: notice, book_ahead_days: ahead,
-    enabled: source.enabled === true || source.enabled === '1' || source.enabled === 'on' ? 1 : 0, sort_order: sort, capacity_group: group,
+    enabled: source.enabled === true || source.enabled === '1' || source.enabled === 'on' ? 1 : 0, sort_order: sort, capacity_group: group, unit_label: unit,
   };
 }
 
@@ -202,7 +202,7 @@ export function dayAvailability(program: ProgramRow, date: string, booked: Reado
   return { date, state, slots };
 }
 
-/** 체험일 기준 남은 일수로 환불 비율을 정한다. */
+/** 이용일 기준 남은 일수로 환불 비율을 정한다. */
 export function refundPercent(rules: readonly RefundRule[], visitDate: string, now: number) {
   const daysBefore = Math.round((Date.parse(visitDate + 'T00:00:00Z') - Date.parse(kstDate(now) + 'T00:00:00Z')) / DAY_MS);
   const rule = [...rules].sort((a, b) => b.daysBefore - a.daysBefore).find(item => daysBefore >= item.daysBefore);

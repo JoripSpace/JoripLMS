@@ -15,7 +15,7 @@ export function publicProgram(program: ProgramRow) {
   return {
     slug: program.slug, title: program.title, summary: program.summary, price: program.price, deposit: program.deposit,
     durationMinutes: program.duration_minutes, bookingMode: program.booking_mode, sessionTimes: sessionTimes(program).filter(Boolean),
-    capacity: program.capacity, minParty: program.min_party, maxParty: program.max_party, bookAheadDays: program.book_ahead_days,
+    capacity: program.capacity, unitLabel: program.unit_label, minParty: program.min_party, maxParty: program.max_party, bookAheadDays: program.book_ahead_days,
     version: program.updated_at,
   };
 }
