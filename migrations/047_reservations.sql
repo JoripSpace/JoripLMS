@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS reservation_programs (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   -- 같은 공간·강사를 쓰는 프로그램끼리 같은 날짜·회차 정원을 함께 계산한다. 빈 값이면 프로그램별로 따로 센다.
-  capacity_group TEXT NOT NULL DEFAULT ''
+  capacity_group TEXT NOT NULL DEFAULT '',
+  unit_label TEXT NOT NULL DEFAULT '명'
 );
 CREATE INDEX IF NOT EXISTS idx_reservation_programs_public ON reservation_programs(enabled, sort_order, id);
 CREATE INDEX IF NOT EXISTS idx_reservation_programs_group ON reservation_programs(capacity_group);
@@ -47,6 +48,7 @@ CREATE TABLE IF NOT EXISTS reservations (
   visit_date TEXT NOT NULL,
   session_time TEXT NOT NULL DEFAULT '',
   party_size INTEGER NOT NULL CHECK(party_size BETWEEN 1 AND 10000),
+  unit_label TEXT NOT NULL DEFAULT '명',
   unit_price INTEGER NOT NULL,
   unit_deposit INTEGER NOT NULL,
   total_amount INTEGER NOT NULL,
