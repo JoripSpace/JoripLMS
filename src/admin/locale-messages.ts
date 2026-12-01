@@ -3028,5 +3028,6 @@ export const englishAdminMessages: Readonly<Record<string, string>> = {
   "휴무 날짜와 시간을 확인해 주세요.": "Check the closed date and time.",
   "이 예약은 이용 완료로 바꿀 수 없습니다. 예약금 입금이 확인된 예약만 처리할 수 있습니다.": "This reservation cannot be marked complete. Only reservations with a confirmed deposit can be processed.",
   "저장했습니다.": "Saved.",
-  "입력값을 확인해 주세요.": "Check the entered values."
+  "입력값을 확인해 주세요.": "Check the entered values.",
+  "회차": "Session"
 };

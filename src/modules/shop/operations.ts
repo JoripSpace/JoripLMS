@@ -282,7 +282,7 @@ export function paymentsPage(settings: ShopSettings, secrets: { webhook: boolean
       <section class="payment-current-method${customerMethods.length ? ' is-configured' : ' needs-setup'}" aria-label="고객 결제수단">
         <div class="payment-current-copy">
           <span>고객 결제수단</span>
-          <strong>${customerMethods.length ? `${customerMethods.length}개 사용 중` : tAdmin('사용 가능한 수단 없음')}</strong>
+          <strong>${customerMethods.length ? `${customerMethods.length}${tAdmin('개 사용 중')}` : tAdmin('사용 가능한 수단 없음')}</strong>
           <small>활성화하고 연결 정보가 준비된 수단은 결제 단계에서 고객이 직접 선택합니다.</small>
         </div>
         <span class="payment-current-state">${customerMethods.map((provider) => provider.name).join(' · ') || tAdmin('결제수단을 설정해 주세요')}</span>
