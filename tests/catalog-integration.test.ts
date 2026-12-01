@@ -250,7 +250,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const rows = [...configurationForm.matchAll(/<input[^>]*name="(?:modules|productMenuTypes)" value="([^"]+)"/g)].map(match => match[1]);
     const shop = rows.indexOf('shop');
     assert.ok(shop >= 0);
-    assert.deepEqual(rows.slice(shop, shop + 5), ['shop', 'physical', 'digital', 'service', 'lms']);
+    assert.deepEqual(rows.slice(shop, shop + 6), ['shop', 'physical', 'digital', 'service', 'booking', 'lms']);
     for (const [label, description] of [
       ['배송 상품', '배송이 필요한 상품'],
       ['다운로드 상품', '구매 후 내려받는 파일'],

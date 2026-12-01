@@ -106,7 +106,6 @@ const modulePermissions: Record<string, { read: AdminPermission; manage?: AdminP
   users: { read: 'users.read', manage: 'users.manage' },
   inquiries: { read: 'inquiries.read', manage: 'inquiries.manage' },
   forms: { read: 'inquiries.read', manage: 'inquiries.manage' },
-  reservations: { read: 'inquiries.read', manage: 'inquiries.manage' },
   cases: { read: 'content.read', manage: 'content.manage' },
   faqs: { read: 'content.read', manage: 'content.manage' },
   posts: { read: 'content.read', manage: 'content.manage' },

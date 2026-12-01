@@ -27,8 +27,7 @@
     "shop",
     "lms",
     "operations",
-    "forms",
-    "reservations"
+    "forms"
   ],
   "dependencies": {
     "shop": [
@@ -59,6 +58,7 @@
       "src/modules/shop/schema.ts",
       "src/modules/shop/service.ts",
       "src/modules/shop/settings.ts",
+      "src/modules/shop/booking/**",
       "src/modules/users/admin.ts",
       "src/modules/users/meta.ts",
       "src/security.ts",
@@ -70,7 +70,6 @@
       "scripts/cms-template-contract.mjs",
       "migrations/**",
       "src/modules/forms/**",
-      "src/modules/reservations/**",
       "src/modules/lms/access.ts",
       "src/modules/lms/delivery.ts",
       "src/modules/lms/grants.ts",

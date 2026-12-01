@@ -2,6 +2,7 @@ import { tAdmin, adminHtml as html } from '../../admin/locale.ts';
 
 import { adminProductKinds, productCatalogHref } from '../../admin/modules.ts';
 import { adminLayout, richDocumentEditor } from '../../admin/ui.ts';
+import { bookingFieldsSection } from './booking/admin-fields.ts';
 
 function steps(current: number) {
   return html`<ol class="product-create-steps" aria-label="상품 등록 단계">${['상품 정보','검토 및 등록'].map((name, index) => html`
@@ -11,12 +12,13 @@ function steps(current: number) {
 export function productCreatePage(kind: typeof adminProductKinds[number], categories: {id:string;name:string}[]) {
   const digital = kind.key==='digital';
   const physical = kind.key==='physical';
+  const booking = kind.key==='booking';
   return adminLayout(tAdmin(kind.label) + " " + tAdmin('등록'),html`
     <div class="admin-breadcrumb"><a href="${productCatalogHref(kind.key)}">${tAdmin(kind.label)} 목록</a><span>/</span><span>등록</span></div>
     <div class="admin-page-heading"><div><h2 data-create-heading tabindex="-1">${tAdmin(kind.label)} 등록</h2><p data-create-description>상품 정보와 판매 조건을 입력하세요.</p></div></div>
     ${steps(1)}
     <form class="product-create-grid" data-product-create data-catalog-type="${kind.key}">
-      <input type="hidden" name="product_type" value="${kind.key==='service'?'no_shipping':kind.key}"/>
+      <input type="hidden" name="product_type" value="${kind.key==='service'||booking?'no_shipping':kind.key}"/>
       ${physical?'':html`<input type="hidden" name="stock_quantity" value="0"/><input type="hidden" name="requires_shipping" value="0"/>`}
       <div class="product-create-fields" data-product-inputs>
         <section class="panel product-create-panel">
@@ -37,6 +39,7 @@ export function productCreatePage(kind: typeof adminProductKinds[number], catego
             <div class="field"><label for="new-product-stock">초기 재고 (개)</label><input id="new-product-stock" name="stock_quantity" type="number" min="0" max="1000000" required/></div>
             <div class="field"><label for="new-product-shipping">배송 분류 <small>(선택)</small></label><input id="new-product-shipping" name="shipping_class" maxlength="80"/></div>
           </div></section>`:''}
+        ${booking?bookingFieldsSection():''}
         ${digital?html`<section class="panel product-create-panel"><div class="panel-heading"><h3>다운로드 파일</h3></div>
           <div class="field"><label for="new-product-digital">PDF 또는 ZIP 파일 <small>최대 10MB</small></label><input id="new-product-digital" name="digital_file" type="file" accept=".pdf,.zip"/>
             <small>파일을 연결하면 바로 판매를 시작할 수 있습니다.</small></div>

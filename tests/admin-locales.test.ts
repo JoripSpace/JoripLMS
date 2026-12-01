@@ -40,15 +40,13 @@ test('admin locale controls language, preserves stored text, and survives a new 
     assert.equal(setup.status, 200);
     const session = firstCookie(setup);
     const onboarding = await json('/api/admin/onboarding', {
-      displayName: '관리자', modules: ['posts', 'users', 'settings', 'shop', 'media', 'forms', 'reservations', 'lms', 'inquiries', 'operations'],
+      displayName: '관리자', modules: ['posts', 'users', 'settings', 'shop', 'media', 'forms', 'lms', 'inquiries', 'operations'],
     }, session);
     assert.equal(onboarding.status, 200);
     const board = await json('/api/admin/boards', { slug: 'locale-board', name: '게시판 관리' }, session);
     assert.equal(board.status, 201);
     const post = sqlite.prepare(`INSERT INTO posts(slug,title,body,published,created_at,updated_at,board,status,type)
       VALUES(?,?,?,0,1,1,'locale-board','draft','post')`).run('stored-title','게시글 관리','한국어로 저장한 본문입니다.');
-    sqlite.prepare(`INSERT INTO reservation_programs(id,slug,title,summary,price,deposit,booking_mode,session_times,capacity,enabled,capacity_group,created_at,updated_at)
-      VALUES('program-locale','locale-program',?,?,30000,10000,'session','["11:00","14:00"]',8,1,'studio',1,1)`).run('저장된 예약 프로그램','한국어로 저장한 체험 설명입니다.');
 
     assert.equal((await setLanguage('zz', '/admin', session)).status, 400);
     assert.equal((await setLanguage('en', '/admin', session, 'https://other.test')).status, 403);
@@ -85,9 +83,9 @@ test('admin locale controls language, preserves stored text, and survives a new 
       '/admin/shop/products/new?type=service', '/admin/shop/categories', '/admin/shop/refunds',
       '/admin/shop/settings', '/admin/shop/orders/new', '/admin/shop/payments', '/admin/shop/dashboard',
       '/admin/shop/variants', '/admin/shop/shipping', '/admin/shop/returns', '/admin/shop/taxes',
+      '/admin/shop?type=booking', '/admin/shop/products/new?type=booking', '/admin/shop/orders?type=booking', '/admin/shop/categories?type=booking',
+      '/admin/shop/bookings/schedule', '/admin/shop/bookings/closures', '/admin/shop/bookings/settings',
       '/admin/lms/access', '/admin/users/settings', '/admin/users/settings?tab=legal', '/admin/users',
-      '/admin/reservations', '/admin/reservations/schedule', '/admin/reservations/programs', '/admin/reservations/programs/new',
-      '/admin/reservations/programs/program-locale', '/admin/reservations/closures', '/admin/reservations/settings',
     ];
     const videoProviders = (siteConfig as { lmsVideoProviders?: readonly string[] }).lmsVideoProviders;
     if (videoProviders?.includes('cloudflare-stream')) pages.push('/admin/lms/video-settings');
@@ -98,8 +96,6 @@ test('admin locale controls language, preserves stored text, and survives a new 
       'SELECT title,description FROM courses',
       'SELECT name,description FROM products',
       'SELECT title,description FROM forms',
-      'SELECT title,summary FROM reservation_programs',
-      "SELECT json_extract(setting_value,'$.bankName'),json_extract(setting_value,'$.bankHolder') FROM site_settings WHERE setting_key='reservation_settings'",
       'SELECT display_name FROM admin_accounts',
     ].flatMap(sql => sqlite.prepare(sql).all().flatMap(row => Object.values(row)))
       .filter((value): value is string => typeof value === 'string' && /[가-힣]/.test(value))

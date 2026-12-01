@@ -245,7 +245,7 @@ async function findReusableCheckout(
 function isPendingCheckoutConflict(error: unknown) {
   return error instanceof Error && /UNIQUE constraint failed:\s*orders\.checkout_owner_key,\s*orders\.checkout_fingerprint/i.test(error.message);
 }
-function orderNumber(now: number, prefix = 'ORD') {
+export function orderNumber(now: number, prefix = 'ORD') {
   const date = new Date(now).toISOString().slice(0, 10).replaceAll('-', '');
   return `${prefix}-${date}-${randomHex(4).toUpperCase()}`;
 }
@@ -298,6 +298,8 @@ export async function createCheckout(
       await completeIdempotency(env.DB, scope, idempotencyKey, 401, result);
       return { status: 401, body: result };
     }
+    const bookingItem=await env.DB.prepare(`SELECT 1 FROM product_booking_details WHERE product_id IN (${placeholders}) LIMIT 1`).bind(...productIds).first();
+    if(bookingItem){const result={error:'booking_requires_slot',message:'예약 상품은 예약 화면에서 날짜와 회차를 골라 신청해 주세요.'};await completeIdempotency(env.DB,scope,idempotencyKey,409,result);return {status:409,body:result};}
     const {results:courseMappings}=await env.DB.prepare(`SELECT cp.product_id,c.status FROM course_products cp JOIN courses c ON c.id=cp.course_id WHERE cp.product_id IN (${placeholders})`).bind(...productIds).all<{product_id:string;status:string}>();
     if(products.some(product=>product.catalog_type==='vod'&&(!courseMappings.some(mapping=>mapping.product_id===product.id)||courseMappings.some(mapping=>mapping.product_id===product.id&&mapping.status!=='published')))){
       const result={error:'course_unavailable',message:'판매 강의의 공개 상태를 확인해 주세요.'};await completeIdempotency(env.DB,scope,idempotencyKey,409,result);return {status:409,body:result};
@@ -826,6 +828,9 @@ export async function confirmManualPayment(env: Bindings, orderId: string, actor
   if (!row) return { status: 404, body: { error: 'payment_not_found' } };
   if (row.status === 'paid') return { status: 200, body: { ok: true, duplicate: true } };
   if (row.status !== 'requested') return { status: 409, body: { error: 'invalid_payment_state' } };
+  const expiredBooking = await env.DB.prepare(`SELECT 1 FROM orders o WHERE o.id=? AND o.reservation_expires_at<=? AND EXISTS(SELECT 1 FROM order_item_bookings b WHERE b.order_id=o.id)`)
+    .bind(orderId, Date.now()).first();
+  if (expiredBooking) return { status: 409, body: { error: 'booking_expired', message: '입금 기한이 지난 예약입니다. 자리가 다른 예약으로 넘어갔을 수 있으니 예약을 새로 받아 주세요.' } };
   await env.DB.prepare(`UPDATE payments SET payment_method='bank_transfer',updated_at=? WHERE id=?`).bind(Date.now(),row.payment_id).run();
   const event:PaymentWebhook={provider:'manual',eventId:`manual-confirm:${row.payment_id}`,paymentId:row.provider_payment_id,type:'payment.paid',amount:row.total_amount};
   const result=await processPaymentWebhook(env,event,JSON.stringify({...event,actorId}));

@@ -95,6 +95,7 @@ import { registerUserAdminApi, registerUserAdminPages } from './modules/users/ad
 import { registerUserPublicRoutes } from './modules/users/public.ts';
 import { accountCaptchaStyleHash, captchaChallenge, createAccountCaptcha, readCaptchaSettings, verifyAccountCaptcha } from './modules/users/captcha.ts';
 import { registerShopAdminApi, registerShopAdminCmsPages, registerShopAdminPages } from './modules/shop/admin.ts';
+import { registerBookingAdmin } from './modules/shop/booking/admin.ts';
 import { registerShopOperationsApi, registerShopOperationsPages } from './modules/shop/operations-admin.ts';
 import { registerShopPublicRoutes } from './modules/shop/public.ts';
 import { registerLmsAdminApi, registerLmsAdminCmsPages, registerLmsAdminPages } from './modules/lms/admin.ts';
@@ -2474,6 +2475,7 @@ app.post('/api/admin/modules', async (c) => {
 registerUserAdminApi(app);
 registerShopOperationsApi(app);
 registerShopAdminApi(app);
+registerBookingAdmin(app);
 registerLmsAdminApi(app);
 registerOperationsAdminApi(app);
 app.post('/api/admin/logout', async (c) => {

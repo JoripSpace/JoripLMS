@@ -6,7 +6,11 @@ import { registerCommerceAdminPages, registerCommerceAdminApi } from './commerce
 import { Hono, type Context } from "hono";
 
 import { bodyLimit } from 'hono/body-limit';
-import { categoryIdsExist, readProductCategoryOptions } from './categories.ts';
+import { categoryIdsExist, categoryScope, readProductCategoryOptions } from './categories.ts';
+import { bookingDetailsStatement, bookingFieldsSection } from './booking/admin-fields.ts';
+import { readBookingDetails, type BookingDetails } from './booking/domain.ts';
+import { expireBookingOrders } from './booking/service.ts';
+import { loadBookingOrderPanel, renderBookingOrderPanel } from './booking/admin.ts';
 import { productCreatePage } from './product-create.ts';
 import { adminProductKinds, courseCatalogCreateHref, courseCatalogEditorHref, freeCourseCatalogCreateHref, coursePassHref, coursePassListHref, productCatalogHref, productCategoriesHref, productRegistrationHref } from '../../admin/modules.ts';
 import { auditFor } from "../../admin/audit.ts";
@@ -142,7 +146,8 @@ const catalogTypes: Record<string,string> = Object.fromEntries(adminProductKinds
 const catalogOrderKey = 'admin_catalog_order';
 const catalogRowKey = (item: Pick<ProductRow, 'id' | 'course_only'>) => (item.course_only ? 'course:' : 'product:') + item.id;
 const catalogSql = (learningEnabled: boolean) => `
-  SELECT p.id,p.sku,p.slug,p.name,p.description,p.price,p.stock_quantity,p.reserved_quantity,p.status,p.image_key,p.created_at,p.updated_at,p.catalog_type,
+  SELECT p.id,p.sku,p.slug,p.name,p.description,p.price,p.stock_quantity,p.reserved_quantity,p.status,p.image_key,p.created_at,p.updated_at,
+    CASE WHEN p.catalog_type='service' AND EXISTS(SELECT 1 FROM product_booking_details bd WHERE bd.product_id=p.id) THEN 'booking' ELSE p.catalog_type END catalog_type,
     0 course_only,NULL course_access_type,0 lesson_count,'product:'||p.id row_key,
     (SELECT COUNT(*) FROM course_products cp WHERE cp.product_id=p.id) course_count,COALESCE(v.is_pass,0) is_pass,
     ${learningEnabled ? `CASE WHEN p.catalog_type='vod' AND COALESCE(v.is_pass,0)=0 THEN ${coursePassNamesSql('SELECT link.course_id FROM course_products link WHERE link.product_id=p.id')} ELSE '[]' END` : "'[]'"} pass_names
@@ -350,8 +355,9 @@ function orderListState(item: OrderRow, href: string, canFulfill: boolean) {
   });
 }
 
-function orderListUrl(filters: Pick<ShopFilters, "status" | "group">) {
+function orderListUrl(filters: Pick<ShopFilters, "status" | "group" | "catalogType">) {
   const query = new URLSearchParams();
+  if (filters.catalogType === "booking") query.set("type", "booking");
   if (filters.group) query.set("group", filters.group);
   if (filters.status) query.set("status", filters.status);
   return `/admin/shop/orders${query.size ? `?${query.toString()}` : ""}`;
@@ -405,7 +411,10 @@ export function shopPage(
   const statusOptions = filters.group
     ? orderStatusGroups[filters.group]
     : [];
+  const bookingOrders = filters.catalogType === 'booking';
+  const orderTitle = bookingOrders ? tAdmin('예약 신청 목록') : tAdmin('주문 관리');
   const orderFilters = adminListFilters('/admin/shop/orders', adminSearchField('shop-order-search', filters.search ?? '', tAdmin('상품명, 주문번호 또는 구매자 이메일'), tAdmin('주문 검색')), html`
+    ${bookingOrders ? html`<input type="hidden" name="type" value="booking" />` : ''}
     ${filters.group ? html`<input type="hidden" name="group" value=${filters.group} />` : ""}
     <select name="status" aria-label="주문 상태">
       <option value="">${filters.group ? tAdmin("묶음 전체") : tAdmin("전체 상태")}</option>
@@ -519,11 +528,11 @@ export function shopPage(
         <p>조건을 초기화하거나 다른 기간을 선택해 주세요.</p>
       </div>`;
   return adminLayout(
-    selected === "orders" ? tAdmin("주문 관리") : listTitle,
+    selected === "orders" ? orderTitle : listTitle,
     html`<div${canReorder ? html` data-admin-order-scope=${catalogListUrl}` : ''}>
       ${adminListHeading(
-        selected === "orders" ? tAdmin("주문 관리") : listTitle,
-        selected === "orders" ? tAdmin("상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다.") : filters.passList ? tAdmin('수강권의 판매 상태와 포함 강의를 확인합니다.') : filters.catalogType === 'vod' ? tAdmin('강의 가격과 판매 상태를 확인합니다.') : tAdmin("판매 상품을 찾고 가격, 판매 상태와 재고를 확인합니다."),
+        selected === "orders" ? orderTitle : listTitle,
+        selected === "orders" ? (bookingOrders ? tAdmin("예약 신청을 확인하고 무통장 입금 확인, 취소·환불, 이용 완료를 처리합니다.") : tAdmin("상태별 처리 대기 주문을 확인하고 다음 작업을 진행합니다.")) : filters.passList ? tAdmin('수강권의 판매 상태와 포함 강의를 확인합니다.') : filters.catalogType === 'vod' ? tAdmin('강의 가격과 판매 상태를 확인합니다.') : tAdmin("판매 상품을 찾고 가격, 판매 상태와 재고를 확인합니다."),
         total,
         selected === "products"
           ? html`${canReorder ? adminOrderToggle() : ''}
@@ -564,11 +573,12 @@ export function productEditorPage(
   selectedCategoryIds: string[] = [],
   initialType = 'physical',
   linkedCourses?: ProductCourseLink[],
+  booking?: BookingDetails | null,
 ) {
   const editing = Boolean(item);
   const productType = item?.product_type ?? initialType;
   const vod = item?.catalog_type === 'vod';
-  const catalogHref = item?.is_pass ? coursePassListHref : vod ? productCatalogHref('vod') : '/admin/shop';
+  const catalogHref = item?.is_pass ? coursePassListHref : vod ? productCatalogHref('vod') : booking ? productCatalogHref('booking') : '/admin/shop';
   const formId = "product-editor-form";
   return adminLayout(
     editing ? tAdmin("상품 편집") : tAdmin("상품 등록"),
@@ -620,11 +630,12 @@ export function productEditorPage(
                 <label for="product-description">상품 설명</label>
                 ${richDocumentEditor(item?.description, "description", "product-description", "상품 설명")}
               </div>
+              ${booking ? bookingFieldsSection(booking, 'panel product-fulfillment-panel') : ''}
               <section class="panel product-fulfillment-panel">
                 <div class="panel-heading"><h3>${productType==='physical'?tAdmin('판매·배송 정보'):tAdmin('판매 정보')}</h3></div>
                 <div class="field-grid">
                   <div class="field">
-                    ${vod ? html`<label for="vod-product-kind">상품 유형</label><input id="vod-product-kind" value="VOD 수강 상품" readonly /><input type="hidden" name="product_type" value="digital" />` : html`
+                    ${booking ? html`<label for="booking-product-kind">상품 유형</label><input id="booking-product-kind" value="${tAdmin('예약 상품')}" readonly /><input type="hidden" name="product_type" value="no_shipping" />` : vod ? html`<label for="vod-product-kind">상품 유형</label><input id="vod-product-kind" value="VOD 수강 상품" readonly /><input type="hidden" name="product_type" value="digital" />` : html`
                     <label>상품 유형</label
                     ><select name="product_type">
                       <option
@@ -810,7 +821,7 @@ ${item?.seo_description ?? ""}</textarea
                       required
                     />
                   </div>
-                  <div class="field" data-product-stock-field${productType==='digital'?html` hidden`:''}>
+                  <div class="field"${booking ? html` hidden` : html` data-product-stock-field`}${productType==='digital'&&!booking?html` hidden`:''}>
                     <label for="product-stock">재고</label
                     ><input
                       id="product-stock"
@@ -948,6 +959,7 @@ function orderDetailPage(
     created_at: number;
   }>,
   notes: OrderNoteRow[],
+  bookingPanel: unknown = '',
 ) {
   const needsShipping=items.some(row=>row.requires_shipping!==0);
   const canPrepare = needsShipping && item.workflow_status === "paid";
@@ -979,6 +991,7 @@ function orderDetailPage(
       </div>
       <div class="inquiry-detail">
         <div>
+          ${bookingPanel}
           <section class="panel">
             <div class="panel-heading">
               <h3>주문 품목</h3>
@@ -1506,13 +1519,16 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         requestedStatus = c.req.query("status") || "",
         requestedGroup = c.req.query("group") || "",
         from = c.req.query("from") || "",
-        to = c.req.query("to") || "";
+        to = c.req.query("to") || "",
+        bookingOnly = c.req.query("type") === "booking";
+      if (bookingOnly) await expireBookingOrders(c.env.DB);
       const selection = resolveOrderStatusFilter(requestedStatus, requestedGroup);
       const selectedStatuses = selection.statuses;
       const status = selection.status;
       const group = selection.group;
       const clauses: string[] = [],
         values: Array<string | number> = [];
+      if (bookingOnly) clauses.push("EXISTS(SELECT 1 FROM order_item_bookings b WHERE b.order_id=o.id)");
       if (search) {
         clauses.push(orderSearchClause);
         values.push(search, search, search);
@@ -1559,7 +1575,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
           Number(count?.count || 0),
           pageSize,
           false,
-          { search, status, group, from, to, canFulfillOrders: hasPermission(c.get("adminActor").role, "orders.fulfill") },
+          { search, status, group, from, to, catalogType: bookingOnly ? 'booking' : undefined, canFulfillOrders: hasPermission(c.get("adminActor").role, "orders.fulfill") },
         )),
       );
     }
@@ -1707,7 +1723,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
   app.get("/admin/shop/products/:id", async (c) => {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
-    const [item, categoryResult, assignmentResult] = await Promise.all([
+    const [item, categoryResult, assignmentResult, booking] = await Promise.all([
       c.env.DB.prepare("SELECT p.*,COALESCE(v.is_pass,0) is_pass FROM product_catalog p LEFT JOIN product_vod_details v ON v.product_id=p.id WHERE p.id=?")
         .bind(c.req.param("id"))
         .first<ProductRow>(),
@@ -1719,6 +1735,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       )
         .bind(c.req.param("id"))
         .all<{ category_id: string }>(),
+      c.env.DB.prepare('SELECT * FROM product_booking_details WHERE product_id=?').bind(c.req.param("id")).first<BookingDetails>(),
     ]);
     let linkedCourses: ProductCourseLink[] | undefined;
     if (item?.catalog_type === 'vod' && c.get('enabledModuleIds').has('lms') && hasPermission(c.get('adminActor').role, 'lms.read')) {
@@ -1743,6 +1760,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
             assignmentResult.results.map((row) => row.category_id),
             undefined,
             linkedCourses,
+            booking,
           )),
         )
       : c.notFound();
@@ -1791,6 +1809,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
           .bind(item.id)
           .all<OrderNoteRow>(),
       ]);
+    const bookingPanel = await loadBookingOrderPanel(c.env, item.id);
     let customer = {};
     if (item.customer_snapshot_cipher) {
       try {
@@ -1810,6 +1829,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         historyResult.results,
         refundResult.results,
         noteResult.results,
+        bookingPanel ? renderBookingOrderPanel(bookingPanel) : '',
       )),
     );
   });
@@ -1821,7 +1841,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const kind = adminProductKinds.find(item => item.key === requested);
     if (requested && !kind) return c.notFound();
     if (kind?.key === 'vod' && !c.get('enabledModuleIds').has('lms')) return c.notFound();
-    const type = kind?.key ?? '';
+    const type = categoryScope(kind?.key ?? '');
     const { results } = await c.env.DB.prepare(`SELECT c.id,c.name,c.slug,c.description,c.enabled,c.sort_order,COUNT(p.id) product_count
       FROM product_categories c LEFT JOIN product_category_assignments a ON a.category_id=c.id
       LEFT JOIN products p ON p.id=a.product_id AND (?='' OR p.catalog_type=?)
@@ -2055,6 +2075,9 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     }
     const input = productInput(data);
     if (!input) return c.json({ error: "invalid_input", message:'상품명, 상품 주소, 가격과 재고를 확인해 주세요.' }, 400);
+    const booking = data.booking === '1' ? readBookingDetails(data as Record<string, unknown>, input.price) : null;
+    if (data.booking === '1' && (!booking || input.productType !== 'no_shipping'))
+      return c.json({ error: 'invalid_booking', message: tAdmin('예약 정보를 확인해 주세요. 회차 방식은 시간(HH:MM)을 하나 이상 입력하고, 예약금은 판매 가격 이하여야 합니다.', c.get('adminLocale')) }, 400);
     if (!(await categoryIdsExist(c.env.DB,input.categoryIds,inputCatalogType(input))))
       return c.json({ error: "invalid_categories", message:'선택한 카테고리를 다시 확인해 주세요.' }, 400);
     const digital=multipart&&input.productType==='digital';
@@ -2087,6 +2110,7 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       ),
       c.env.DB.prepare('UPDATE products SET catalog_type=? WHERE id=?').bind(inputCatalogType(input),id),
       physicalProductStatement(c.env.DB,id,input),
+      ...(booking?[bookingDetailsStatement(c.env.DB,id,booking,now)]:[]),
       ...(upload?attachDigitalUpload(c.env.DB,id,upload):[]),
       c.env.DB.prepare(
         "INSERT INTO inventory_movements(id,product_id,quantity_delta,reason,created_at) VALUES(?,?,?,?,?)",
@@ -2114,8 +2138,13 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
   app.patch("/api/admin/shop/products/:id", async (c) => {
     const denied = requireEnabledModule(c, "shop");
     if (denied) return denied;
-    const input = productInput(await readJson(c.req));
+    const data = await readJson(c.req);
+    const input = productInput(data);
     if (!input) return c.json({ error: "invalid_input" }, 400);
+    const bookingProduct = data.booking === '1' || Boolean(await c.env.DB.prepare('SELECT 1 FROM product_booking_details WHERE product_id=?').bind(c.req.param("id")).first());
+    const booking = bookingProduct ? readBookingDetails(data, input.price) : null;
+    if (bookingProduct && (!booking || input.productType !== 'no_shipping'))
+      return c.json({ error: 'invalid_booking', message: tAdmin('예약 정보를 확인해 주세요. 회차 방식은 시간(HH:MM)을 하나 이상 입력하고, 예약금은 판매 가격 이하여야 합니다.', c.get('adminLocale')) }, 400);
     const current = await c.env.DB.prepare(
       "SELECT stock_quantity,reserved_quantity,catalog_type FROM products WHERE id=?",
     )
@@ -2161,6 +2190,7 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
         c.req.param("id"),
       ),
       physicalProductStatement(c.env.DB,c.req.param('id'),input),
+      ...(booking?[bookingDetailsStatement(c.env.DB,c.req.param('id'),booking,now)]:[]),
       auditFor(c, "product.update", "product", c.req.param("id"), {
         status: input.status,
         stockDelta: delta,
@@ -2225,7 +2255,7 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       await c.env.DB.batch([
         c.env.DB.prepare(
           `INSERT INTO product_categories(id,name,slug,description,enabled,sort_order,created_at,updated_at,catalog_type) VALUES(?,?,?,?,1,?,?,?,?)`,
-        ).bind(id, name, slug, description, sortOrder, now, now, catalogType),
+        ).bind(id, name, slug, description, sortOrder, now, now, catalogType === 'booking' ? 'service' : catalogType),
         auditFor(c, "product_category.create", "product_category", id, {
           name,
           slug,
