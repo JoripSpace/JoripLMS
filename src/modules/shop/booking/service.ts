@@ -93,8 +93,9 @@ export async function createBookingOrder(env: Bindings, input: BookingOrderInput
   if (claim.kind === 'conflict') return { status: 409, body: { error: 'idempotency_conflict' } };
   if (claim.kind === 'in_progress') return { status: 409, body: { error: 'request_in_progress' } };
   let committed = false;
+  // 저장 전에 거절한 요청은 키를 풀어 둔다. 예약자가 동의 체크 등을 고쳐 같은 화면에서 다시 보낼 수 있다.
   const finish = async (result: Result) => {
-    await completeIdempotency(env.DB, scope, idempotencyKey, result.status, result.body);
+    await releaseIdempotency(env.DB, scope, idempotencyKey);
     return result;
   };
   try {

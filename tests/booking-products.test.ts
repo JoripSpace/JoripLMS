@@ -199,3 +199,14 @@ test('late deposits cannot revive an expired booking and one phone cannot hold e
     close();
   }
 });
+
+test('a rejected booking can be corrected and resent with the same request key', async () => {
+  const { env, close } = setup();
+  try {
+    const date = visit(8);
+    assert.equal((await createBookingOrder(env, { ...order(productA, date, 1), consent: false }, 'booking-key-000401')).status, 400);
+    assert.equal((await createBookingOrder(env, order(productA, date, 1), 'booking-key-000401')).status, 201);
+  } finally {
+    close();
+  }
+});
