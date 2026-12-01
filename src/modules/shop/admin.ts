@@ -1,7 +1,7 @@
 import { courseTitleWithPasses, coursePassNamesSql } from './course-passes.ts';
 import { tAdmin, adminHtml as html, withAdminLocale, formatAdminWon } from '../../admin/locale.ts';
 import { registerInventoryPage } from './inventory-admin.ts';
-import { attachDigitalUpload, digitalFilePanel, digitalUpload, registerDigitalAdminPages } from './digital.ts';
+import { attachDigitalUpload, digitalProductFields, digitalUpload, registerDigitalAdminPages } from './digital.ts';
 import { registerCommerceAdminPages, registerCommerceAdminApi } from './commerce-admin.ts';
 import { Hono, type Context } from "hono";
 
@@ -11,7 +11,6 @@ import { bookingDetailsStatement, bookingFieldsSection } from './booking/admin-f
 import { readBookingDetails, type BookingDetails } from './booking/domain.ts';
 import { expireBookingOrders } from './booking/service.ts';
 import { loadBookingOrderPanel, renderBookingOrderPanel } from './booking/admin.ts';
-import { productCreatePage } from './product-create.ts';
 import { adminProductKinds, courseCatalogCreateHref, courseCatalogEditorHref, freeCourseCatalogCreateHref, coursePassHref, coursePassListHref, productCatalogHref, productCategoriesHref, productRegistrationHref } from '../../admin/modules.ts';
 import { auditFor } from "../../admin/audit.ts";
 import {
@@ -33,7 +32,6 @@ import {
 } from "../../lib/validation.ts";
 import { decryptJson, randomHex } from "../../security.ts";
 import {
-  adminDrawer,
   adminLayout,
   adminListFilters,
   adminListHeading,
@@ -170,98 +168,6 @@ const productStatusLabels = {
 } as const;
 const won = formatAdminWon;
 
-function productCreateDrawer(open: boolean) {
-  return adminDrawer(
-    "product-create",
-    tAdmin("상품 등록"),
-    html`<form data-product-form data-id="">
-      <p class="drawer-form-note">
-        배송 상품과 디지털 콘텐츠를 등록합니다. 강의는 강의 관리에서 영상과 판매 조건을 함께 등록하세요.
-      </p>
-      <div class="field">
-        <label for="product-drawer-sku">SKU</label
-        ><input
-          id="product-drawer-sku"
-          name="sku"
-          maxlength="80"
-          placeholder="선택 입력"
-        />
-      </div>
-      <div class="field">
-        <label for="product-drawer-slug">슬러그</label
-        ><input
-          id="product-drawer-slug"
-          name="slug"
-          pattern="[a-z0-9-]+"
-          required
-        />
-      </div>
-      <div class="field">
-        <label for="product-drawer-status">판매 상태</label
-        ><select id="product-drawer-status" name="status">
-          ${Object.entries(productStatusLabels).map(
-            ([value, label]) =>
-              html`<option
-                value="${value}"${value === "draft" ? html` selected` : ""}
-              >
-                ${tAdmin(label)}
-              </option>`,
-          )}
-        </select>
-      </div>
-      <div class="field">
-        <label for="product-drawer-name">상품명</label
-        ><input id="product-drawer-name" name="name" maxlength="150" required />
-      </div>
-      <div class="field">
-        <label for="product-drawer-price">가격</label
-        ><input
-          id="product-drawer-price"
-          name="price"
-          type="number"
-          min="0"
-          max="1000000000"
-          value="0"
-          required
-        />
-      </div>
-      <div class="field">
-        <label for="product-drawer-stock">재고</label
-        ><input
-          id="product-drawer-stock"
-          name="stock_quantity"
-          type="number"
-          min="0"
-          max="1000000"
-          value="0"
-          required
-        />
-      </div>
-      <div class="field">
-        <label for="product-drawer-description">상품 설명</label
-        ><textarea
-          id="product-drawer-description"
-          name="description"
-          maxlength="10000"
-        ></textarea>
-      </div>
-      <div class="field">
-        <label for="product-drawer-image">이미지 키</label
-        ><input id="product-drawer-image" name="image_key" />
-      </div>
-      <div class="form-actions">
-        <button class="button" type="submit">상품 등록</button
-        ><button class="button ghost" type="button" data-admin-drawer-close>
-          취소
-        </button>
-        <div class="form-message" data-form-message></div>
-      </div>
-    </form>`,
-    open,
-    "쇼핑몰",
-  );
-}
-
 type ShopFilters = {
   catalogType?: string;
   learningEnabled?: boolean;
@@ -386,7 +292,6 @@ export function shopPage(
   page: number,
   total: number,
   pageSize: number,
-  drawerOpen = false,
   filters: ShopFilters = {},
 ) {
   const selected = view === "orders" ? "orders" : "products";
@@ -563,355 +468,144 @@ export function shopPage(
         })}
       </section>
       </div>
-      ${filters.passList ? (filters.created ? html`<div data-course-pass-created hidden></div>` : '') : selected === "products" ? productCreateDrawer(drawerOpen) : ""}`,
+      ${filters.passList && filters.created ? html`<div data-course-pass-created hidden></div>` : ""}`,
     selected === "orders" ? orderListUrl(filters) : filters.passList ? coursePassListHref : "/admin/shop",
   );
 }
 export function productEditorPage(
   item?: ProductRow,
-  categories: CategoryRow[] = [],
+  categories: (Pick<CategoryRow, 'id' | 'name'> & Partial<CategoryRow>)[] = [],
   selectedCategoryIds: string[] = [],
   initialType = 'physical',
   linkedCourses?: ProductCourseLink[],
   booking?: BookingDetails | null,
+  creationKind?: Exclude<(typeof adminProductKinds)[number]['key'], 'vod'>,
 ) {
   const editing = Boolean(item);
-  const productType = item?.product_type ?? initialType;
   const vod = item?.catalog_type === 'vod';
-  const catalogHref = item?.is_pass ? coursePassListHref : vod ? productCatalogHref('vod') : booking ? productCatalogHref('booking') : '/admin/shop';
-  const formId = "product-editor-form";
-  return adminLayout(
-    editing ? tAdmin("상품 편집") : tAdmin("상품 등록"),
-    html`<div class="admin-breadcrumb">
-        <a href=${catalogHref}>${vod ? tAdmin("강의 목록") : tAdmin("상품")}</a><span>/</span
-        ><span>${editing ? item?.name : tAdmin("새 상품")}</span>
+  const bookable = Boolean(booking) || creationKind === 'booking';
+  const productType = bookable ? 'no_shipping' : vod ? 'digital' : item?.product_type ?? initialType;
+  const kind = bookable ? 'booking' : item?.catalog_type ?? creationKind ?? (productType === 'no_shipping' ? 'service' : productType);
+  const digital = kind === 'digital';
+  const catalogHref = item?.is_pass ? coursePassListHref : productCatalogHref(kind);
+  const kindLabel = tAdmin(catalogTypes[kind] ?? '상품');
+  const title = editing ? tAdmin('상품 편집') : kindLabel + ' ' + tAdmin('등록');
+  const descriptionLabel = kind === 'service' ? '서비스 제공 안내' : '상품 설명';
+  const selectedStatus = item?.status ?? 'draft';
+  const needsShipping = (item?.requires_shipping ?? (productType === 'physical' ? 1 : 0)) !== 0;
+  const shippingField = productType === 'physical' ? html` data-product-shipping-field` : html` data-product-shipping-field hidden`;
+  const formId = 'product-editor-form';
+  const downloadFormId = 'product-download-form';
+
+  return adminLayout(title, html`
+    <div class="admin-breadcrumb"><a href=${catalogHref}>${item?.is_pass ? tAdmin('수강권 목록') : kindLabel + ' ' + tAdmin('목록')}</a><span aria-hidden="true">/</span><span>${item?.name ?? title}</span></div>
+    <div class="admin-editor-heading">
+      <div><h2>${title}</h2></div>
+      <div class="admin-editor-heading-actions product-editor-actions">
+        <a class="button ghost" href=${catalogHref}>목록으로</a>
+        <button class="button" type="submit" form=${formId} data-product-submit>${editing ? tAdmin('변경사항 저장') : tAdmin('상품 등록')}</button>
       </div>
-      <div class="admin-editor-heading">
-        <div>
-          <h2>${editing ? tAdmin("상품 편집") : tAdmin("새 상품 등록")}</h2>
-          <p class="muted">
-            ${vod ? tAdmin('이 수강 상품의 판매가와 판매 상태를 관리합니다.') : productType==='digital'?tAdmin('디지털 파일은 재고 제한 없이 판매합니다. 저장 후 아래에서 다운로드 파일을 연결하세요.'):tAdmin('가격은 원 단위 정수로, 재고는 실제 판매 가능 수량으로 입력합니다.')}
-          </p>
-        </div>
-        <div class="admin-editor-heading-actions">
-          <a class="button ghost small" href=${catalogHref}>목록으로</a
-          ><button class="button" type="submit" form="${formId}">
-            ${editing ? tAdmin("변경사항 저장") : tAdmin("상품 등록")}
-          </button>
-        </div>
-      </div>
-      <section class="panel editor-panel">
-        <form
-          id="${formId}"
-          class="admin-editor-form"
-          data-product-form
-          data-id="${item?.id ?? ""}"
-        >
-          <div
-            class="form-message admin-editor-top-message"
-            data-form-message
-            role="status"
-            aria-live="polite"
-          ></div>
-          <div class="admin-editor-layout">
-            <div class="admin-editor-main">
-              <div class="field editor-title-field">
-                <label for="product-name">상품명</label
-                ><input
-                  id="product-name"
-                  name="name"
-                  value="${item?.name ?? ""}"
-                  maxlength="150"
-                  placeholder="상품명을 입력하세요"
-                  required
-                />
-              </div>
-              <div class="field editor-description-field">
-                <label for="product-description">상품 설명</label>
-                ${richDocumentEditor(item?.description, "description", "product-description", "상품 설명")}
-              </div>
-              ${booking ? bookingFieldsSection(booking, 'panel product-fulfillment-panel') : ''}
-              <section class="panel product-fulfillment-panel">
-                <div class="panel-heading"><h3>${productType==='physical'?tAdmin('판매·배송 정보'):tAdmin('판매 정보')}</h3></div>
-                <div class="field-grid">
-                  <div class="field">
-                    ${booking ? html`<label for="booking-product-kind">상품 유형</label><input id="booking-product-kind" value="${tAdmin('예약 상품')}" readonly /><input type="hidden" name="product_type" value="no_shipping" />` : vod ? html`<label for="vod-product-kind">상품 유형</label><input id="vod-product-kind" value="VOD 수강 상품" readonly /><input type="hidden" name="product_type" value="digital" />` : html`
-                    <label>상품 유형</label
-                    ><select name="product_type">
-                      <option
-                        value="physical"
-                        ${productType === "physical"
-                          ? html` selected`
-                          : ""}
-                      >
-                        배송 상품
-                      </option>
-                      <option
-                        value="no_shipping"
-                        ${productType === "no_shipping"
-                          ? html` selected`
-                          : ""}
-                      >
-                        서비스
-                      </option>
-                      <option
-                        value="digital"
-                        ${productType === "digital"
-                          ? html` selected`
-                          : ""}
-                      >
-                        디지털 상품
-                      </option>
-                    </select>`}
-                  </div>
-                  <div class="field">
-                    <label>정상가</label
-                    ><input
-                      name="compare_at_price"
-                      type="number"
-                      min="0"
-                      max="1000000000"
-                      value="${item?.compare_at_price ?? ""}"
-                      placeholder="판매가보다 큰 경우 표시"
-                    />
-                  </div>
-                  <div class="field" data-product-shipping-field${productType !== 'physical' ? html` hidden` : ''}>
-                    <label>배송 필요</label
-                    ><select name="requires_shipping">
-                      <option
-                        value="1"
-                        ${(item?.requires_shipping ?? (productType==='physical'?1:0)) !== 0 ? html` selected` : ""}
-                      >
-                        필요
-                      </option>
-                      <option
-                        value="0"
-                        ${(item?.requires_shipping ?? (productType==='physical'?1:0)) === 0 ? html` selected` : ""}
-                      >
-                        필요 없음
-                      </option>
-                    </select>
-                  </div>
-                  <div class="field" data-product-shipping-field${productType !== 'physical' ? html` hidden` : ''}>
-                    <label>배송 클래스</label
-                    ><input
-                      name="shipping_class"
-                      value="${item?.shipping_class ?? ""}"
-                      maxlength="80"
-                    />
-                  </div>
-                  <div class="field" data-product-shipping-field${productType !== 'physical' ? html` hidden` : ''}>
-                    <label>무게(g)</label
-                    ><input
-                      name="weight_grams"
-                      type="number"
-                      min="0"
-                      value="${item?.weight_grams ?? ""}"
-                    />
-                  </div>
-                  <div class="field" data-product-shipping-field${productType !== 'physical' ? html` hidden` : ''}>
-                    <label>크기(mm)</label>
-                    <div class="product-dimension-inputs" role="group" aria-label="크기(mm)">
-                      <input
-                        name="length_mm" aria-label="길이(mm)"
-                        type="number"
-                        min="0"
-                        value="${item?.length_mm ?? ""}"
-                        placeholder="길이"
-                      /><input
-                        name="width_mm" aria-label="너비(mm)"
-                        type="number"
-                        min="0"
-                        value="${item?.width_mm ?? ""}"
-                        placeholder="너비"
-                      /><input
-                        name="height_mm" aria-label="높이(mm)"
-                        type="number"
-                        min="0"
-                        value="${item?.height_mm ?? ""}"
-                        placeholder="높이"
-                      />
-                    </div>
-                  </div>
-                </div>
-                <div class="field">
-                  <label>태그</label
-                  ><input
-                    name="tags"
-                    value="${item
-                      ? (JSON.parse(item.tags_json || "[]") as string[]).join(
-                          ", ",
-                        )
-                      : ""}"
-                    maxlength="820"
-                    placeholder="쉼표로 구분"
-                  />
-                </div>
-                <div class="field">
-                  <label>카테고리</label>
-                  <select
-                    name="category_ids"
-                    multiple
-                    size=${String(Math.min(6, Math.max(3, categories.length)))}
-                  >
-                    ${categories.map(
-                      (category) =>
-                        html`<option
-                          value="${category.id}"
-                          ${selectedCategoryIds.includes(category.id)
-                            ? html` selected`
-                            : ""}
-                        >
-                          ${category.name}
-                        </option>`,
-                    )}
-                  </select>
-                  <small
-                    >여러 개를 선택할 수 있습니다. 카테고리는
-                    <a href=${productCategoriesHref(item?.catalog_type ?? 'physical')}>카테고리 관리</a>에서
-                    만듭니다.</small
-                  >
-                </div>
-              </section>
-              <section class="panel">
-                <div class="panel-heading"><h3>검색 노출</h3></div>
-                <div class="field">
-                  <label>SEO 제목</label
-                  ><input
-                    name="seo_title"
-                    value="${item?.seo_title ?? ""}"
-                    maxlength="150"
-                  />
-                </div>
-                <div class="field">
-                  <label>SEO 설명</label
-                  ><textarea name="seo_description" maxlength="320">
-${item?.seo_description ?? ""}</textarea
-                  >
-                </div>
-              </section>
+    </div>
+    <section class="panel editor-panel">
+      <form id=${formId} class="admin-editor-form" data-product-form data-catalog-type=${kind} data-id="${item?.id ?? ''}">
+        <div class="form-message admin-editor-top-message" data-form-message role="status" aria-live="polite"></div>
+        <div class="admin-editor-layout">
+          <div class="admin-editor-main">
+            <div class="field editor-title-field">
+              <label for="product-name">상품명</label><input id="product-name" name="name" value="${item?.name ?? ''}" minlength="2" maxlength="150" placeholder="상품명을 입력하세요" required/>
             </div>
-            <aside class="admin-inspector">
-              <section class="panel editor-status-panel">
+            <div class="field editor-description-field">
+              <label for="product-description">${tAdmin(descriptionLabel)}</label>${richDocumentEditor(item?.description, 'description', 'product-description', descriptionLabel)}
+            </div>
+            ${bookable ? bookingFieldsSection(booking) : ''}
+            ${digital ? digitalProductFields(item, downloadFormId) : ''}
+            <section class="panel product-fulfillment-panel">
+              <div class="panel-heading"><h3>${productType === 'physical' ? tAdmin('판매·배송 정보') : tAdmin('판매 정보')}</h3></div>
+              <div class="field-grid">
                 <div class="field">
-                  <label for="product-status">판매 상태</label
-                  ><select id="product-status" name="status">
-                    ${Object.entries(productStatusLabels).map(
-                      ([value, label]) =>
-                        html`<option
-                          value="${value}"${item?.status === value
-                            ? html` selected`
-                            : ""}
-                        >
-                          ${tAdmin(label)}
-                        </option>`,
-                    )}
-                  </select>
+                  <label for="product-kind">상품 유형</label>
+                  ${bookable || vod || !editing ? html`<input id="product-kind" value="${kindLabel}" readonly/><input type="hidden" name="product_type" value="${productType}"/>` : html`
+                    <select id="product-kind" name="product_type">
+                      <option value="physical"${productType === 'physical' ? html` selected` : ''}>배송 상품</option>
+                      <option value="no_shipping"${productType === 'no_shipping' ? html` selected` : ''}>서비스</option>
+                      <option value="digital"${productType === 'digital' ? html` selected` : ''}>디지털 상품</option>
+                    </select>`}
                 </div>
-                <div class="field-grid editor-inline-pair">
-                  <div class="field">
-                    <label for="product-price">판매가</label
-                    ><input
-                      id="product-price"
-                      name="price"
-                      type="number"
-                      min="0"
-                      max="1000000000"
-                      value="${String(item?.price ?? 0)}"
-                      required
-                    />
-                  </div>
-                  <div class="field"${booking ? html` hidden` : html` data-product-stock-field`}${productType==='digital'&&!booking?html` hidden`:''}>
-                    <label for="product-stock">재고</label
-                    ><input
-                      id="product-stock"
-                      name="stock_quantity"
-                      type="number"
-                      min="0"
-                      max="1000000"
-                      value="${String(item?.stock_quantity ?? 0)}"
-                      required
-                    />
+                <div class="field"><label for="product-compare-price">정상가</label><input id="product-compare-price" name="compare_at_price" type="number" min="0" max="1000000000" value="${item?.compare_at_price ?? ''}" placeholder="판매가보다 큰 경우 표시"/></div>
+                <div class="field"${shippingField}>
+                  <label for="product-requires-shipping">배송 필요</label><select id="product-requires-shipping" name="requires_shipping"><option value="1"${needsShipping ? html` selected` : ''}>필요</option><option value="0"${needsShipping ? '' : html` selected`}>필요 없음</option></select>
+                </div>
+                <div class="field"${shippingField}><label for="product-shipping-class">배송 클래스</label><input id="product-shipping-class" name="shipping_class" value="${item?.shipping_class ?? ''}" maxlength="80"/></div>
+                <div class="field"${shippingField}><label for="product-weight">무게(g)</label><input id="product-weight" name="weight_grams" type="number" min="0" value="${item?.weight_grams ?? ''}"/></div>
+                <div class="field"${shippingField}>
+                  <label id="product-dimensions">크기(mm)</label>
+                  <div class="product-dimension-inputs" role="group" aria-labelledby="product-dimensions">
+                    <input name="length_mm" aria-label="길이(mm)" type="number" min="0" value="${item?.length_mm ?? ''}" placeholder="길이"/>
+                    <input name="width_mm" aria-label="너비(mm)" type="number" min="0" value="${item?.width_mm ?? ''}" placeholder="너비"/>
+                    <input name="height_mm" aria-label="높이(mm)" type="number" min="0" value="${item?.height_mm ?? ''}" placeholder="높이"/>
                   </div>
                 </div>
-                <div class="editor-status-actions"></div>
-              </section>
-              <section class="panel">
-                <div class="panel-heading"><h3>상품 식별 정보</h3></div>
-                <div class="field">
-                  <label for="product-sku">SKU</label
-                  ><input
-                    id="product-sku"
-                    name="sku"
-                    value="${item?.sku ?? ""}"
-                    maxlength="80"
-                    placeholder="선택 입력"
-                  />
-                </div>
-                <div class="field">
-                  <label for="product-slug">슬러그</label
-                  ><input
-                    id="product-slug"
-                    name="slug"
-                    value="${item?.slug ?? ""}"
-                    pattern="[a-z0-9-]+"
-                    required
-                  /><small>영문 소문자, 숫자, 하이픈만 입력하세요.</small>
-                </div>
-              </section>
-              <section class="panel image-panel">
-                <div class="panel-heading"><h3>대표 이미지</h3></div>
-                <div
-                  class="image-preview-box ${item?.image_key ? "" : "is-empty"}"
-                  data-image-preview
-                >
-                  ${item?.image_key
-                    ? html`<img
-                        class="image-preview"
-                        src=${`/media/${item.image_key}`}
-                        alt="현재 상품 이미지"
-                      />`
-                    : ""}<span class="image-preview-empty"
-                    >대표 이미지 없음</span
-                  >
-                </div>
-                <div class="field upload-field">
-                  <label for="product-file">새 이미지 업로드</label>
-                  <div class="upload-row">
-                    <input
-                      id="product-file"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      data-image-file
-                    /><button
-                      class="button ghost small"
-                      type="button"
-                      data-image-upload
-                    >
-                      업로드
-                    </button>
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="product-image">이미지 키</label
-                  ><input
-                    id="product-image"
-                    name="image_key"
-                    value="${item?.image_key ?? ""}"
-                  />
-                </div>
-              </section>
-            </aside>
+              </div>
+              <div class="field"><label for="product-tags">태그</label><input id="product-tags" name="tags" value="${(JSON.parse(item?.tags_json || '[]') as string[]).join(', ')}" maxlength="820" placeholder="쉼표로 구분"/></div>
+              <div class="field">
+                <label for="product-categories">카테고리</label>
+                <select id="product-categories" name="category_ids" multiple size=${String(Math.min(6, Math.max(3, categories.length)))}>
+                  ${categories.map(category => html`<option value="${category.id}"${selectedCategoryIds.includes(category.id) ? html` selected` : ''}>${category.name}</option>`)}
+                </select>
+                <small>여러 개를 선택할 수 있습니다. <a href=${productCategoriesHref(kind)}>카테고리 관리</a></small>
+              </div>
+            </section>
+            <section class="panel">
+              <div class="panel-heading"><h3>검색 노출</h3></div>
+              <div class="field"><label for="product-seo-title">SEO 제목</label><input id="product-seo-title" name="seo_title" value="${item?.seo_title ?? ''}" maxlength="150"/></div>
+              <div class="field"><label for="product-seo-description">SEO 설명</label><textarea id="product-seo-description" name="seo_description" maxlength="320">${item?.seo_description ?? ''}</textarea></div>
+            </section>
           </div>
-        </form>
-      </section>${vod && linkedCourses ? html`<section class="panel">
-        <div class="panel-heading"><h3>연결 강의</h3></div>
-        ${linkedCourses.length ? html`<ul>${linkedCourses.map(course => html`<li><a href=${courseCatalogEditorHref(course.id) + '&tab=lessons'}>${course.title}</a></li>`)}</ul>`
-          : html`<p class="muted">연결된 강의가 없습니다.</p>`}
-      </section>` : ''}
-      ${item && !vod ? digitalFilePanel(item) : ''}`,
-    catalogHref,
-  );
+          <aside class="admin-inspector">
+            <section class="panel editor-status-panel">
+              <div class="field">
+                <label for="product-status">판매 상태</label><select id="product-status" name="status"${!editing && digital ? html` aria-describedby="product-sale-hint"` : ''}>
+                  ${Object.entries(productStatusLabels).filter(([value]) => editing || value !== 'archived').map(([value, label]) => html`<option value="${value}"${selectedStatus === value ? html` selected` : ''}${!editing && digital && value === 'active' ? html` disabled` : ''}>${tAdmin(label)}</option>`)}
+                </select>
+                ${!editing && digital ? html`<small id="product-sale-hint" data-product-sale-hint>파일을 연결해야 판매할 수 있습니다.</small>` : ''}
+              </div>
+              <div class="field-grid editor-inline-pair">
+                <div class="field"><label for="product-price">판매가</label><input id="product-price" name="price" type="number" min="0" max="1000000000" value="${item?.price ?? ''}" required/></div>
+                <div class="field"${bookable ? '' : html` data-product-stock-field`}${bookable || productType === 'digital' ? html` hidden` : ''}>
+                  <label for="product-stock">재고</label><input id="product-stock" name="stock_quantity" type="number" min="0" max="1000000" value="${item?.stock_quantity ?? (productType === 'physical' ? '' : 0)}" required/>
+                </div>
+              </div>
+            </section>
+            <section class="panel">
+              <div class="panel-heading"><h3>상품 식별 정보</h3></div>
+              <div class="field"><label for="product-sku">SKU</label><input id="product-sku" name="sku" value="${item?.sku ?? ''}" maxlength="80" placeholder="선택 입력"/></div>
+              ${bookable ? (item ? html`<input type="hidden" name="slug" value="${item.slug}"/>` : '') : html`
+                <div class="field">
+                  <label for="product-slug">상품 주소 (영문)</label><input id="product-slug" name="slug" value="${item?.slug ?? ''}" pattern="[a-z0-9\\-]+"${editing ? html` required` : html` maxlength="100" placeholder="비우면 자동 생성"`}/>
+                  <small>영문 소문자, 숫자, 하이픈만 입력하세요.</small>
+                </div>`}
+            </section>
+            <section class="panel image-panel">
+              <div class="panel-heading"><h3>대표 이미지</h3></div>
+              <div class="image-preview-box ${item?.image_key ? '' : 'is-empty'}" data-image-preview>
+                ${item?.image_key ? html`<img class="image-preview" src=${'/media/' + item.image_key} alt="현재 상품 이미지"/>` : ''}<span class="image-preview-empty">대표 이미지 없음</span>
+              </div>
+              <div class="field upload-field">
+                <label for="product-file">새 이미지 업로드</label>
+                <div class="upload-row"><input id="product-file" type="file" accept="image/jpeg,image/png,image/webp" data-image-file/><button class="button ghost" type="button" data-image-upload>업로드</button></div>
+              </div>
+              <div class="field"><label for="product-image">이미지 키</label><input id="product-image" name="image_key" value="${item?.image_key ?? ''}"/></div>
+            </section>
+          </aside>
+        </div>
+      </form>
+    </section>
+    ${vod && linkedCourses ? html`<section class="panel">
+      <div class="panel-heading"><h3>연결 강의</h3></div>
+      ${linkedCourses.length ? html`<ul>${linkedCourses.map(course => html`<li><a href=${courseCatalogEditorHref(course.id) + '&tab=lessons'}>${course.title}</a></li>`)}</ul>` : html`<p class="muted">연결된 강의가 없습니다.</p>`}
+    </section>` : ''}
+    ${item && digital ? html`<form id=${downloadFormId} method="post" action=${'/admin/shop/products/' + item.id + '/file'} enctype="multipart/form-data"></form>` : ''}
+    <noscript><p class="notice">상품을 등록하려면 브라우저에서 자바스크립트를 켜 주세요.</p></noscript>`, editing ? catalogHref : '/admin/shop/products/new');
 }
 
 type OrderDetail = OrderRow & {
@@ -1574,7 +1268,6 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
           page,
           Number(count?.count || 0),
           pageSize,
-          false,
           { search, status, group, from, to, catalogType: bookingOnly ? 'booking' : undefined, canFulfillOrders: hasPermission(c.get("adminActor").role, "orders.fulfill") },
         )),
       );
@@ -1582,6 +1275,9 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const learningEnabled=c.get('enabledModuleIds')?.has('lms')??false;
     const requestedType=passList ? 'vod' : c.req.query('type')??'';
     const catalogType=Object.hasOwn(catalogTypes, requestedType) && (requestedType!=='vod'||learningEnabled)?requestedType:'';
+    if (!passList && c.req.query('drawer') === 'add' && hasPermission(c.get('adminActor').role, 'shop.manage')) {
+      return c.redirect(productRegistrationHref(catalogType || 'physical'), 302);
+    }
     const search=(c.req.query('q')??'').trim().slice(0,100);
     const sale=c.req.query('sale')??'';
     const category=c.req.query('category')??'';
@@ -1617,7 +1313,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       readProductCategoryOptions(c.env.DB,catalogType,false),
     ]);
     const { role } = c.get('adminActor');
-    return c.html(withAdminLocale(c.get('adminLocale'), () => shopPage(items.results,[],view,page,Number(count?.count??0),pageSize,c.req.query('drawer')==='add',{
+    return c.html(withAdminLocale(c.get('adminLocale'), () => shopPage(items.results,[],view,page,Number(count?.count??0),pageSize,{
       catalogType, passList, search, learningEnabled, catalogQuery, categories, created:c.req.query('created')==='1',
       canManageShop: hasPermission(role, 'shop.manage'),
       canManageCourses: hasPermission(role, 'lms.manage'),
@@ -1637,7 +1333,7 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     const kind=adminProductKinds.find(item=>item.key===type);
     if(kind && kind.key!=='vod'){
       const categories=await readProductCategoryOptions(c.env.DB,kind.key);
-      return c.html(withAdminLocale(c.get('adminLocale'), () => productCreatePage(kind,categories)));
+      return c.html(withAdminLocale(c.get('adminLocale'), () => productEditorPage(undefined, categories, [], kind.key === 'booking' || kind.key === 'service' ? 'no_shipping' : kind.key, undefined, undefined, kind.key)));
     }
     return c.redirect('/admin/shop', 302);
   });
@@ -2064,7 +1760,7 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     const denied = requireEnabledModule(c, "shop");
     if (denied) return denied;
     const multipart=c.req.header('content-type')?.toLowerCase().startsWith('multipart/form-data')??false;
-    const data=multipart?await c.req.parseBody():await readJson(c.req);
+    const data=multipart?await c.req.parseBody({ all: true }):await readJson(c.req);
     const id=randomHex(16),now=Date.now();
     if(multipart){
       const prefix=data.product_type==='digital'?'DL':data.product_type==='no_shipping'?'SVC':'PHY';

@@ -127,6 +127,12 @@ test('admin manages booking products inside the shop and the public API books th
     const cookie = (await app.fetch(new Request(origin), env, ctx)).headers.get('Set-Cookie')!.split(';')[0];
     const admin = (path: string, init: RequestInit = {}) => request(path, { ...init, headers: { Origin: origin, Cookie: cookie, ...(init.headers ?? {}) } });
 
+    assert.doesNotMatch(await (await admin('/admin/shop/products/new?type=booking')).text(), /id="product-slug"/);
+    assert.match(await (await admin('/admin/shop/products/new?type=physical')).text(), /id="product-slug"/);
+    const legacyCreate = await admin('/admin/shop?type=booking&drawer=add');
+    assert.equal(legacyCreate.status, 302);
+    assert.equal(legacyCreate.headers.get('Location'), '/admin/shop/products/new?type=booking');
+
     const form = new FormData();
     for (const [key, value] of Object.entries({
       name: '하루 투어', price: '20000', status: 'active', product_type: 'no_shipping', stock_quantity: '0', requires_shipping: '0', description: '<p>투어</p>',
@@ -140,7 +146,10 @@ test('admin manages booking products inside the shop and the public API books th
     assert.equal(sqlite.prepare('SELECT unit_label FROM product_booking_details WHERE product_id=?').get(tourId)!.unit_label, '팀');
     assert.match(await (await admin('/admin/shop?type=booking')).text(), /하루 투어/);
     assert.doesNotMatch(await (await admin('/admin/shop?type=service')).text(), /하루 투어/, 'booking products leave the service list');
-    assert.match(await (await admin('/admin/shop/products/' + tourId)).text(), /name="booking_capacity"/);
+    const edit = await (await admin('/admin/shop/products/' + tourId)).text();
+    assert.match(edit, /name="booking_capacity"/);
+    assert.match(edit, /type="hidden" name="slug" value="product-[a-f0-9]{12}"/);
+    assert.doesNotMatch(edit, /id="product-slug"/);
 
     const badPatch = await admin('/api/admin/shop/products/' + tourId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '하루 투어', slug: sqlite.prepare('SELECT slug FROM products WHERE id=?').get(tourId)!.slug, price: '20000', status: 'active', product_type: 'no_shipping', stock_quantity: '0', booking_deposit: '50000', booking_mode: 'daily', booking_capacity: '3', booking_weekday_1: '1' }) });
     assert.equal(badPatch.status, 400, 'booking products keep their booking details');
@@ -149,6 +158,7 @@ test('admin manages booking products inside the shop and the public API books th
     assert.equal(listing.data.settings.open, true);
     assert.equal(listing.data.settings.bank.account, '123-456');
     const tour = listing.data.products.find(item => item.unitLabel === '팀')!;
+    assert.equal(tour.slug, 'product-' + tourId.slice(0, 12));
     const date = visit(2);
     const month = await (await request(`/api/cms/v1/bookings/products/${tour.slug}/availability?month=${date.slice(0, 7)}`)).json() as { data: { days: Array<{ date: string; state: string }> } };
     assert.equal(month.data.days.find(day => day.date === date)?.state, 'open');

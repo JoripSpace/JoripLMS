@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adminNavigation, adminModules, adminModuleGroups, buildShopNavCounts, formatAdminNavCount } from '../src/admin/modules.ts';
+import { adminNavigation, adminModules, adminModuleGroups, adminProductKinds, buildShopNavCounts, formatAdminNavCount } from '../src/admin/modules.ts';
 import { orderGroupFilterTabs, productEditorPage, shopPage } from '../src/modules/shop/admin.ts';
 import { adminLayout, renderAdminNavigation } from '../src/admin/ui.ts';
 
@@ -60,9 +60,14 @@ test('주문 관리와 결제 설정을 묶고 상품 유형별 메뉴와 주문
 });
 
 test('상품 등록·편집 상태 옵션의 value에는 상태 키만 저장한다', () => {
-  const create = String(shopPage([], [], 'products', 1, 0, 30, true));
-  assert.match(create, /value="draft" selected/);
-  assert.doesNotMatch(create, /value="draft selected"/);
+  for (const kind of adminProductKinds.filter(kind => kind.key !== 'vod')) {
+    const productType = kind.key === 'booking' || kind.key === 'service' ? 'no_shipping' : kind.key;
+    const create = String(productEditorPage(undefined, [], [], productType, undefined, undefined, kind.key));
+    assert.match(create, /value="draft" selected/);
+    assert.doesNotMatch(create, /value="draft selected"|data-product-review|검토 및 등록/);
+    assert.match(create, /form=product-editor-form data-product-submit>상품 등록/);
+    assert.match(create, /class="admin-editor-main"[\s\S]*?class="admin-inspector"/);
+  }
 
   const edit = String(productEditorPage({ id: 'qa', slug: 'qa', name: 'QA', status: 'draft' } as never));
   assert.match(edit, /value="draft" selected/);
@@ -112,7 +117,7 @@ test('묶음 주문 목록은 세부 상태 탭과 묶음 키를 함께 유지�
   assert.match(tabs, /group=return(?:&amp;|&)status=return_in_progress/);
   assert.match(tabs, /filter-chip active[^>]*>진행<\/a>/);
   assert.match(tabs, /q=ORD-1/);
-  const page = String(shopPage([], [], 'orders', 1, 0, 30, false, { group: 'return', status: 'return_in_progress' }));
+  const page = String(shopPage([], [], 'orders', 1, 0, 30, { group: 'return', status: 'return_in_progress' }));
   assert.match(page, /<input type="hidden" name="group" value=(?:"return"|return)\s+\/?>/);
   assert.match(page, /<option value="return_in_progress" selected>반품 진행<\/option>/);
 });

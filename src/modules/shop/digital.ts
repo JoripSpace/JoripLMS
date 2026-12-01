@@ -21,9 +21,22 @@ export async function grantDigitalAccessForOrder(db:D1Database,orderId:string){
 export async function revokeDigitalOrderAccess(db:D1Database,orderId:string){
   await db.prepare("UPDATE digital_access_grants SET status='revoked' WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id=?)").bind(orderId).run();
 }
-export function digitalFilePanel(item:{id:string;catalog_type?:string;digital_file_name?:string;digital_duration_days?:number|null}){
-  if(item.catalog_type!=='digital')return '';
-  return html`<section class="panel editor-panel"><div class="panel-heading"><div><h3>구매자 다운로드 파일</h3><p class="muted">파일은 로그인한 구매자에게만 제공됩니다. 교체 전 구매자는 구매 당시 파일을 받습니다.</p></div></div><p>현재 파일: <strong>${item.digital_file_name??tAdmin('미등록')}</strong></p><form method="post" action="${`/admin/shop/products/${item.id}/file`}" enctype="multipart/form-data"><div class="field"><label for="digital-file">PDF 또는 ZIP 파일 · 최대 10MB</label><input id="digital-file" name="file" type="file" accept=".pdf,.zip" required/></div><div class="field"><label for="digital-period">다운로드 가능 기간 (일)</label><input id="digital-period" name="duration_days" type="number" min="1" max="3650" value="${item.digital_duration_days??''}"/><small>비우면 기간 제한이 없습니다. 새 구매부터 적용됩니다.</small></div><div class="form-actions"><button class="button" type="submit">파일 저장</button><a class="button ghost" href="/account/downloads">구매자 다운로드 화면</a></div></form></section>`;
+export function digitalProductFields(item: { digital_file_name?: string; digital_duration_days?: number | null } | undefined, downloadFormId: string) {
+  const linkedForm = item ? html` form="${downloadFormId}"` : '';
+  return html`<section class="panel product-fulfillment-panel" data-product-download>
+    <div class="panel-heading"><h3>다운로드 파일</h3></div>
+    ${item ? html`<p>현재 파일: <strong>${item.digital_file_name ?? tAdmin('미등록')}</strong></p>` : ''}
+    <div class="field">
+      <label for="digital-file">PDF 또는 ZIP 파일 · 최대 10MB</label>
+      <input id="digital-file" name="${item ? 'file' : 'digital_file'}" type="file" accept=".pdf,.zip"${linkedForm}${item ? html` required` : ''}/>
+    </div>
+    <div class="field">
+      <label for="digital-period">다운로드 가능 기간 (일)</label>
+      <input id="digital-period" name="duration_days" type="number" min="1" max="3650" value="${item?.digital_duration_days ?? ''}"${linkedForm}/>
+      <small>${item ? tAdmin('비우면 기간 제한이 없습니다. 새 구매부터 적용됩니다.') : tAdmin('비우면 기간 제한이 없습니다.')}</small>
+    </div>
+    ${item ? html`<small>교체 전 구매자는 구매 당시 파일을 받습니다.</small><div class="form-actions"><button class="button" type="submit"${linkedForm}>파일 저장</button><a class="button ghost" href="/account/downloads">구매자 다운로드 화면</a></div>` : ''}
+  </section>`;
 }
 type DigitalUpload = {id:string;key:string;name:string;mime:string;bytes:Uint8Array<ArrayBuffer>;duration:number|null};
 export async function digitalUpload(file: unknown, durationDays: unknown): Promise<DigitalUpload | {error:string}> {

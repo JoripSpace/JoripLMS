@@ -30,10 +30,15 @@ type CourseOption = { id: string; title: string; included: number; eligible: num
 
 function passPage(courses: CourseOption[], pass?: Pass) {
   const heading = pass ? '수강권 편집' : '수강권 등록';
+  const formId = 'course-pass-form';
   return adminLayout(tAdmin(heading), html`
     <div class="admin-breadcrumb"><a href=${coursePassListHref}>수강권 목록</a><span aria-hidden="true">/</span><span>${tAdmin(heading)}</span></div>
-    <div class="admin-page-heading"><div><h2>${tAdmin(heading)}</h2><p class="muted">선택한 강의를 한 번의 결제로 수강할 수 있게 합니다.</p></div>${pass ? html`<a class="button ghost" href="${'/admin/shop/products/' + encodeURIComponent(pass.id) + '?type=vod&details=1'}">상품 세부 설정</a>` : ''}</div>
-    <form method="post" data-course-pass-form data-id="${pass?.id ?? ''}">
+    <div class="admin-editor-heading"><div><h2>${tAdmin(heading)}</h2><p class="muted">선택한 강의를 한 번의 결제로 수강할 수 있게 합니다.</p></div>
+      <div class="admin-editor-heading-actions product-editor-actions">
+        <a class="button ghost" href=${coursePassListHref}>목록으로</a>
+        <button class="button" type="submit" form=${formId}>${tAdmin(pass ? '변경사항 저장' : '수강권 등록')}</button>
+      </div></div>
+    <form id=${formId} class="product-registration product-pass-form" method="post" data-course-pass-form data-id="${pass?.id ?? ''}">
       <section class="panel editor-panel">
         <div class="panel-heading"><h3>포함 강의</h3></div>
         <div class="field course-pass-picker">
@@ -65,7 +70,7 @@ function passPage(courses: CourseOption[], pass?: Pass) {
           <div class="field"><label for="pass-status">판매 상태</label><select id="pass-status" name="status">${Object.entries(statuses).filter(([key]) => pass || key !== 'archived').map(([key, label]) => html`<option value="${key}"${key === (pass?.status ?? 'draft') ? html` selected` : ''}>${tAdmin(label)}</option>`)}</select></div>
         </div>
         <div class="field"><label for="pass-description">상품 설명</label>${richDocumentEditor(pass?.description, 'description', 'pass-description', '상품 설명')}</div>
-        <div class="form-actions"><button class="button" type="submit">${tAdmin(pass ? '변경사항 저장' : '수강권 등록')}</button><a class="button ghost" href=${coursePassListHref}>목록으로</a></div>
+        ${pass ? html`<a class="text-link" href=${'/admin/shop/products/' + encodeURIComponent(pass.id) + '?type=vod&details=1'}>상품 세부 설정</a>` : ''}
       </section>
     </form>`, pass ? coursePassListHref : coursePassHref());
 }

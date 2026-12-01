@@ -23,7 +23,7 @@ test('switching product type hides fields without deleting their values', () => 
   const type = { value:'digital',addEventListener:(_event:string,handler:()=>void)=>{listener=handler} };
   const fields = [{hidden:false,value:'500'},{hidden:false,value:'200'}];
   const begin=ADMIN_CLIENT_JS.indexOf('const productForm=');
-  const end=ADMIN_CLIENT_JS.indexOf("productForm?.addEventListener('submit'",begin);
+  const end=ADMIN_CLIENT_JS.indexOf('const shopCategoryForm=',begin);
   vm.runInNewContext(ADMIN_CLIENT_JS.slice(begin,end), {one:(selector:string)=>selector==='[data-product-form]'?{}:type,all:()=>fields});
   assert.ok(fields.every(field=>field.hidden));
   type.value='physical';listener();

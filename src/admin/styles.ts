@@ -412,7 +412,9 @@ export const ADMIN_THEME = String.raw`
 .admin-body .rich-editor-surface h2,.admin-body .rich-editor-surface h3,.admin-body .rich-editor-surface h4{margin:18px 0 10px;line-height:1.35}
 .admin-body .rich-editor-surface img{display:block;max-width:100%;height:auto;margin:14px 0;border-radius:6px}
 .admin-body .rich-editor-source{display:block;box-sizing:border-box;width:100%;min-height:360px;padding:18px 20px;border:0;outline:0;resize:vertical;color:var(--admin-ink);background:#fff;font:13px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
-.admin-body .rich-editor-source[hidden],.admin-body .rich-editor-value{display:none!important}
+.admin-body .rich-editor-source[hidden],.admin-body .rich-editor-surface[hidden],.admin-body .rich-editor-value{display:none!important}
+.admin-body .rich-editor-toolbar:has([data-rich-source-toggle][aria-pressed="true"])>:not(:has([data-rich-source-toggle])),
+.admin-body .rich-editor-toolbar:has([data-rich-source-toggle][aria-pressed="true"])>:has([data-rich-source-toggle])>:not([data-rich-source-toggle]){display:none}
 .admin-body .rich-editor-footer{display:flex;justify-content:space-between;gap:12px;padding:7px 12px;border-top:1px solid var(--admin-line-soft);color:var(--admin-muted);font-size:13px;line-height:20px}
 .admin-body .editor-secondary-settings+.custom-fields-section,.admin-body .custom-fields-section{margin-top:20px;padding-top:20px;border-top:1px solid var(--admin-line)}
 
@@ -1526,8 +1528,8 @@ export const ADMIN_THEME = String.raw`
 
 /* Product fulfillment and lesson editing. */
 .admin-body .product-fulfillment-panel>.panel-heading{margin-bottom:24px}
-.admin-body .product-fulfillment-panel>.field-grid{row-gap:20px;column-gap:24px;margin-bottom:24px}
-.admin-body .product-fulfillment-panel>.field-grid>.field{margin:0}
+.admin-body :is(.product-fulfillment-panel,[data-booking-fields])>.field-grid{row-gap:20px;column-gap:24px;margin-bottom:24px}
+.admin-body :is(.product-fulfillment-panel,[data-booking-fields])>.field-grid>.field{margin:0}
 .admin-body [data-product-shipping-field][hidden]{display:none!important}
 .admin-body .field>.product-dimension-inputs{order:3;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;min-width:0}
 .admin-body .product-dimension-inputs input{min-width:0}
@@ -1580,14 +1582,14 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-editor-panel>.field-grid{column-gap:24px;row-gap:20px}
 .admin-body .course-editor-panel>.field-grid>.field{margin:0}
 .admin-body .course-editor-panel .image-preview-box{max-width:480px;margin-bottom:24px}
-.admin-body :is(.course-media-panel,.course-address-panel)>.field,.admin-body .course-address-help{margin-bottom:0}
+.admin-body :is(.course-media-panel,.course-address-panel)>.field{margin-bottom:0}
 .admin-body .course-pass-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;min-width:0}
 .admin-body .course-pass-list-label{max-width:100%;padding:2px 7px;border-radius:4px;background:var(--admin-accent-soft);color:var(--admin-accent-strong);font-size:12px;font-weight:650;line-height:17px;white-space:normal;overflow-wrap:anywhere}
 .admin-body .course-bundle-note{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin:0}
-.admin-body .course-create-shell .course-settings-form{display:grid;gap:16px}
-.admin-body .course-create-shell .course-editor-panel>.panel-heading{margin-bottom:16px}
+.admin-body .course-editor-shell .course-settings-form{display:grid;gap:16px}
+.admin-body .course-editor-shell .course-editor-panel>.panel-heading{margin-bottom:16px}
 @media(max-width:600px){.admin-body .course-editor-tabs{gap:6px}.admin-body .course-editor-tabs button{padding:9px 12px;font-size:13px}}
-@media(max-width:600px){.admin-body .course-create-shell .field-grid{grid-template-columns:minmax(0,1fr);row-gap:16px}}
+@media(max-width:600px){.admin-body .course-editor-shell .field-grid{grid-template-columns:minmax(0,1fr);row-gap:16px}}
 
 .admin-body .lesson-video-settings{min-width:0;margin:0;padding:0;border:0}
 .admin-body .lesson-video-settings>legend{margin-bottom:10px;color:var(--admin-ink);font-size:14px;font-weight:700}

@@ -147,7 +147,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.equal((await get('/admin/lms/enrollments')).headers.get('location'), '/admin/lms/learning');
     const newVod=await get('/admin/shop/products/new?type=vod');assert.equal(newVod.headers.get('location'),'/admin/lms/courses/new?from=shop');
     const vodEditor = await (await get('/admin/lms/courses/new?from=shop')).text();
-    assert.match(vodEditor, /<h2>강의 등록<\/h2>/);
+    assert.match(vodEditor, /<h2>유료 강의 등록<\/h2>/);
     assert.match(vodEditor, /name="access_type" value="paid"/);
     assert.match(vodEditor, /name="sale_price"[^>]* required/);
     assert.match(vodEditor, /href="?\/admin\/shop\?type=vod"?>강의 목록/);
@@ -167,7 +167,9 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const service=await (await get('/admin/shop/products/new?type=service')).text();assert.match(service,/name="product_type" value="no_shipping"/);
     assert.match(service,/서비스 제공 안내/);assert.doesNotMatch(service,/name="digital_file"|초기 재고/);
     const category='a'.repeat(32);
+    const secondCategory = 'b'.repeat(32);
     sqlite.prepare("INSERT INTO product_categories(id,name,slug,enabled,sort_order,created_at,updated_at) VALUES(?,?,?,1,0,1,1)").run(category,'교재 테스트','books-test');
+    sqlite.prepare("INSERT INTO product_categories(id,name,slug,enabled,sort_order,created_at,updated_at) VALUES(?,?,?,1,0,1,1)").run(secondCategory,'자료 테스트','materials-test');
     const vodCategory=await post('/api/admin/shop/categories',{name:'vod 시험 분류',slug:'vod-test',description:'',sortOrder:0,catalogType:'vod'});
     assert.equal(vodCategory.status,201);
     const {id:vodCategoryId}=await vodCategory.json() as {id:string};
@@ -198,6 +200,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.match(await createProductPage.text(), /data-rich-editor[\s\S]*?name=description/);
     const form=new FormData();
     for(const [key,value] of Object.entries({name:'카탈로그 PDF 검증',sku:'DL-TEST-929',price:'15000',stock_quantity:'0',product_type:'digital',status:'active',category_ids:category,duration_days:'30'}))form.set(key,value);
+    form.append('category_ids', secondCategory);
     const create=()=>worker.fetch(new Request('https://example.test/api/admin/shop/products',{method:'POST',headers:{cookie,origin:'https://example.test'},body:form}),env,ctx);
     assert.equal((await create()).status,400);
     assert.equal(files.size,0);
@@ -207,10 +210,13 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.equal(created.status,201,await created.clone().text());
     const {id}=await created.json() as {id:string};
     assert.equal(files.size,1);
+    assert.deepEqual(sqlite.prepare('SELECT category_id FROM product_category_assignments WHERE product_id=? ORDER BY category_id').all(id).map(row => row.category_id), [category, secondCategory]);
     const product = sqlite.prepare('SELECT slug,description FROM products WHERE id=?').get(id)!;
     assert.equal(product.description, '<p><strong>자료 소개</strong></p><ul><li>연습 문제</li></ul>');
     const editProductPage = await get('/admin/shop/products/' + id);
-    assert.match(await editProductPage.text(), /data-rich-editor[\s\S]*?name=description/);
+    const digitalEditor = await editProductPage.text();
+    assert.match(digitalEditor, /data-rich-editor[\s\S]*?name=description/);
+    assert.match(digitalEditor, /id="digital-file" name="file"[^>]*form="product-download-form"/);
     const storefront = await get('/shop/' + product.slug);
     assert.match(await storefront.text(), /<div class="shop-product-description"><p><strong>자료 소개<\/strong><\/p>/);
     assert.equal(sqlite.prepare('SELECT duration_days FROM product_digital_details WHERE product_id=?').get(id)?.duration_days,30);

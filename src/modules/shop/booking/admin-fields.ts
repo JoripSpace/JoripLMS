@@ -9,11 +9,11 @@ function field(id: string, label: string, control: Html, help = '') {
 }
 
 /** 상품 등록·편집 화면에 붙는 예약 정보 입력. 저장할 때 booking=1 이면 예약 상품으로 처리한다. */
-export function bookingFieldsSection(details?: BookingDetails | null, panelClass = 'panel product-create-panel') {
+export function bookingFieldsSection(details?: BookingDetails | null) {
   const mode = details?.booking_mode ?? 'session';
   const mask = details?.weekdays ?? 127;
   return html`<input type="hidden" name="booking" value="1"/>
-    <section class="${panelClass}" data-booking-fields>
+    <section class="panel product-fulfillment-panel" data-booking-fields>
       <div class="panel-heading"><h3>${tAdmin('예약 정보')}</h3></div>
       <div class="field-grid">
         ${field('booking-deposit', '단위당 예약금(원)', html`<input id="booking-deposit" name="booking_deposit" type="number" min="0" max="100000000" value="${details?.deposit ?? 0}" required/>`,

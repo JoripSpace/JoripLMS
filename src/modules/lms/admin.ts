@@ -85,7 +85,7 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
   const formId = 'course-editor-form';
   const listHref = fromShop ? courseCatalogHref : '/admin/lms';
   const newVod = fromShop && !editing && !freeFromShop;
-  const createTitle = tAdmin(fromShop && freeFromShop ? '무료 강의 등록' : '강의 등록');
+  const createTitle = tAdmin(newVod ? '유료 강의 등록' : fromShop && freeFromShop ? '무료 강의 등록' : '강의 등록');
   const paid = newVod || item?.access_type === 'paid';
   const sharedSale = Boolean(item?.product_is_pass);
   const tabs = [['basic', '강의 정보'], ['lessons', '영상·차시']];
@@ -93,11 +93,11 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
   const settingsTab = activeTab !== 'lessons';
   const panel = (id: string) => html`role="tabpanel" aria-labelledby=${'course-tab-' + id} data-course-panel=${id}${activeTab === id ? '' : html` hidden`}`;
   const nextOrder = Math.min(1_000_000, Math.max(0, ...lessons.map(lesson => lesson.sort_order)) + 1);
-  return adminLayout(editing ? tAdmin('강의 편집') : createTitle, html`<div class="course-editor-shell ${editing ? '' : 'course-create-shell'}" data-course-editor>
+  return adminLayout(editing ? tAdmin('강의 편집') : createTitle, html`<div class="course-editor-shell" data-course-editor>
     <div class="admin-breadcrumb"><a href=${listHref}>${tAdmin('강의 목록')}</a><span>/</span><span>${item?.title ?? createTitle}</span></div>
-    <div class="admin-editor-heading"><div><h2>${item?.title ?? createTitle}</h2></div>
-      <div class="admin-editor-heading-actions">
-        ${editing ? html`<a class="button ghost" href=${'/admin/lms/learning?course=' + encodeURIComponent(item!.id)}>수강생 보기</a>` : ''}
+    <div class="admin-editor-heading"><div><h2>${item?.title ?? createTitle}</h2>${item ? html`<p><a class="text-link" href=${'/admin/lms/learning?course=' + encodeURIComponent(item.id)}>수강생 보기</a></p>` : ''}</div>
+      <div class="admin-editor-heading-actions product-editor-actions">
+        <a class="button ghost" href=${listHref}>목록으로</a>
         <button class="button" type="submit" form=${formId} data-course-save${editing && !settingsTab ? html` hidden` : ''}>${tAdmin(editing?'변경사항 저장':'강의 등록')}</button>
       </div>
     </div>
@@ -105,7 +105,7 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
     <nav class="course-editor-tabs" role="tablist" aria-label="강의 편집 항목">${tabs.map(([id, label]) => html`
       <button id=${'course-tab-' + id} type="button" role="tab" data-course-tab=${id} aria-controls=${'course-panel-' + id}
         aria-selected=${activeTab === id ? 'true' : 'false'} tabindex=${activeTab === id ? '0' : '-1'}>${tAdmin(label)}</button>`)}</nav>
-    <form id=${formId} class="admin-editor-form course-settings-form" data-course-form data-course-settings-form${fromShop ? html` data-course-from-shop` : ''} data-id="${item?.id ?? ''}"${settingsTab ? '' : html` hidden`}>
+    <form id=${formId} class="admin-editor-form course-settings-form product-registration" data-course-form data-course-settings-form${fromShop ? html` data-course-from-shop` : ''} data-id="${item?.id ?? ''}"${settingsTab ? '' : html` hidden`}>
       <div class="course-information-panels" id="course-panel-basic" ${panel('basic')}>
       <section class="panel editor-panel course-editor-panel">
         <div class="panel-heading"><h3>강의 정보</h3></div>
@@ -115,25 +115,28 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
       <section class="panel editor-panel course-editor-panel course-media-panel" aria-labelledby="course-image-heading">
         <div class="panel-heading"><h3 id="course-image-heading">대표 이미지</h3></div>
           <div class="image-preview-box ${item?.image_key ? '' : 'is-empty'}" data-image-preview>${item?.image_key ? html`<img class="image-preview" src=${'/media/' + item.image_key} alt="현재 강의 이미지"/>` : ''}<span class="image-preview-empty">대표 이미지 없음</span></div>
-          <div class="field upload-field"><label for="course-file">이미지 파일</label><div class="upload-row"><input id="course-file" type="file" accept="image/jpeg,image/png,image/webp" data-image-file/><button class="button ghost small" type="button" data-image-upload>업로드</button></div></div>
+          <div class="field upload-field"><label for="course-file">이미지 파일</label><div class="upload-row"><input id="course-file" type="file" accept="image/jpeg,image/png,image/webp" data-image-file/><button class="button ghost" type="button" data-image-upload>업로드</button></div></div>
           <input type="hidden" name="image_key" value="${item?.image_key ?? ''}"/>
       </section>
       <section class="panel editor-panel course-editor-panel course-address-panel" aria-labelledby="course-address-heading">
         <div class="panel-heading"><h3 id="course-address-heading">강의 주소</h3></div>
         ${editing ? html`<div class="field">
-          <label for="course-slug">주소 (영문)</label><input id="course-slug" name="slug" value="${item!.slug}" pattern="[a-z0-9-]+" required/>
+          <label for="course-slug">주소 (영문)</label><input id="course-slug" name="slug" value="${item!.slug}" pattern="[a-z0-9\\-]+" required/>
           <small>공개 강의 페이지 주소에 쓰입니다. 주소를 바꾸면 기존 링크도 바뀝니다.</small>
         </div><div class="course-editor-danger-actions">
           <button class="button danger small" type="button" data-course-delete data-id="${item!.id}" data-title="${item!.title}" data-lessons="${String(lessons.length)}" data-redirect="${listHref}">강의 삭제</button>
-        </div>` : html`<p class="muted course-address-help">강의명으로 주소를 자동 생성합니다. 등록 후 강의 편집에서 변경할 수 있습니다.</p>`}
+        </div>` : html`<div class="field"><label for="course-slug">주소 (영문)</label><input id="course-slug" placeholder="비우면 자동 생성" readonly/>
+          <small>강의명으로 주소를 자동 생성합니다. 등록 후 강의 편집에서 변경할 수 있습니다.</small></div>`}
       </section>
       <section class="panel editor-panel course-editor-panel">
         <div class="panel-heading"><h3>수강·판매 설정</h3></div>
         <div class="field-grid">
-          ${fromShop && !editing ? html`<input type="hidden" name="access_type" value="${paid ? 'paid' : 'free'}"/>` : html`<div class="field"><label for="course-access">수강 방식</label>
-            <select id="course-access" name="access_type"><option value="free"${paid ? '' : html` selected`}>무료 수강</option>${canSell || paid ? html`<option value="paid"${paid ? html` selected` : ''}>유료 판매</option>` : ''}</select>
-          </div>`}
-          <div class="field"><label for="course-status">강의 공개 상태</label><select id="course-status" name="status">${Object.entries(courseStatusLabels).map(([value, label]) => html`<option value=${value}${(item?.status ?? 'draft') === value ? html` selected` : ''}>${tAdmin(label)}</option>`)}</select>
+          <div class="field"><label for="course-access">수강 방식</label>
+            ${fromShop && !editing ? html`<input type="hidden" name="access_type" value="${paid ? 'paid' : 'free'}"/>
+              <select id="course-access" disabled><option>${tAdmin(paid ? '유료 판매' : '무료 수강')}</option></select>` : html`
+              <select id="course-access" name="access_type"><option value="free"${paid ? '' : html` selected`}>무료 수강</option>${canSell || paid ? html`<option value="paid"${paid ? html` selected` : ''}>유료 판매</option>` : ''}</select>`}
+          </div>
+          <div class="field"><label for="course-status">강의 공개 상태</label><select id="course-status" name="status">${Object.entries(courseStatusLabels).filter(([value]) => editing || value !== 'archived').map(([value, label]) => html`<option value=${value}${(item?.status ?? 'draft') === value ? html` selected` : ''}>${tAdmin(label)}</option>`)}</select>
             <small>공개로 바꾸면 사이트에 강의가 표시됩니다.</small></div>
           <div class="field"><label for="course-duration">수강기간 (일)</label>
             <input id="course-duration" name="duration_days" type="number" min="1" max="3650" value="${String(item?.duration_days ?? '')}"/>
@@ -146,7 +149,7 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
               <div class="field"><label for="course-sale-status">판매 상태</label><select id="course-sale-status" name="sale_status"${paid ? '' : html` disabled`}>
                 <option value="draft"${item?.product_status === 'draft' || !item?.product_status ? html` selected` : ''}>판매 준비</option>
                 <option value="active"${item?.product_status === 'active' ? html` selected` : ''}>판매 중</option>
-                <option value="archived"${item?.product_status === 'archived' ? html` selected` : ''}>판매 종료</option>
+                ${editing ? html`<option value="archived"${item?.product_status === 'archived' ? html` selected` : ''}>판매 종료</option>` : ''}
               </select><small>유료 강의는 강의가 공개이고 판매 상태가 판매 중일 때 구매할 수 있습니다.</small></div>
               ${categories.length ? html`<fieldset class="field full course-category-fields" data-course-category-fields${paid ? '' : html` disabled`}>
                 <legend>카테고리</legend><div class="course-category-options">${categories.map(category => html`

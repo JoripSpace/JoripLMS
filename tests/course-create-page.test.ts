@@ -25,7 +25,7 @@ test('새 강의 주소는 자동 생성되고 편집에서 주소를 바꿀 수
   const editing = String(courseEditorPage({ id: 'c'.repeat(32), slug: 'course', title: '강의', description: '', status: 'draft', access_type: 'free', image_key: null, created_at: 1, updated_at: 1 }));
   assert.match(editing, /<section[^>]*aria-labelledby="course-image-heading"[^>]*>[\s\S]*?name="image_key"[\s\S]*?<\/section>/);
   assert.doesNotMatch(editing, /<summary>(대표 이미지|강의 주소)<\/summary>/);
-  assert.match(editing, /<input id="course-slug" name="slug" value="course" pattern="\[a-z0-9-\]\+" required\/>/);
+  assert.match(editing, /<input id="course-slug" name="slug" value="course" pattern="\[a-z0-9\\-\]\+" required\/>/);
 });
 
 test('강의명에서 영문 주소를 만들고 영문이 없으면 course를 쓴다', () => {
@@ -149,13 +149,13 @@ test('새 차시의 퀴즈 설정은 차시 상태와 구분해 전송한다', (
 
 test('저장 후 다른 페이지로 이동하는 관리자 폼은 이동 전에 변경 표시를 지운다', () => {
   for (const [form, navigation] of [
-    ['productForm', "location.href='/admin/shop?product='+encodeURIComponent(result.id)"],
+    ['form', "location.assign('/admin/shop?product=' + encodeURIComponent(result.id)"],
     ['boardForm', "location.href=editing?location.href:"],
     ['adminCreateForm', "const url=new URL(location.href);url.searchParams.delete('drawer')"],
   ]) {
     const at = ADMIN_CLIENT_JS.indexOf(navigation);
     assert.ok(at > 0, navigation);
-    assert.ok(ADMIN_CLIENT_JS.slice(at - 80, at).includes(`setAdminDirty(${form},false);`), form);
+    assert.match(ADMIN_CLIENT_JS.slice(at - 80, at), new RegExp(`setAdminDirty\\(${form},\\s*false\\);`));
   }
   assert.match(ADMIN_CLIENT_JS, /showAdminSaveModal=\(form,text,onClose,[^\n]*setAdminDirty\(form,false\)[^\n]*onClose\?\.\(\)/);
   assert.ok(ADMIN_CLIENT_JS.includes("showAdminSaveModal(form,'관리자 정보를 저장했습니다.',()=>location.assign(url))"));
