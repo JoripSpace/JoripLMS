@@ -46,6 +46,10 @@ jobs:
         env:
           JORIPCMS_SYNC_TOKEN: ${{ secrets.JORIPCMS_SYNC_TOKEN }}
         run: |
+          if [ -z "$JORIPCMS_SYNC_TOKEN" ] && [ "${{ inputs.dry_run }}" != "true" ]; then
+            echo "::notice::JORIPCMS_SYNC_TOKEN 미등록 상태입니다. 로컬 파이프(npm run sync:consumers -- --push)를 사용하거나 시크릿 등록 후 자동 PR이 활성화됩니다."
+            exit 0
+          fi
           ARGS="--source . --config sync/consumers.json"
           if [ -n "${{ inputs.target }}" ]; then
             ARGS="$ARGS --target ${{ inputs.target }}"

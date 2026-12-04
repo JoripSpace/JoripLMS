@@ -6,6 +6,13 @@
 
 - 관리자 화면에서 사용자 조작으로 발생하는 안내, 차단 사유, 확인 요청, 저장·등록 결과, 오류 메시지는 공통 관리자 모달로 표시한다. 본문·폼 하단 인라인 메시지나 토스트로 표시하지 않는다. 상시 도움말과 입력 필드의 설명은 해당 요소 곁에 둔다.
 
+## 소비 프로젝트 로컬 동기화·배포 파이프
+
+- GitHub Secrets 없이 로컬 Git/JoripSpace CLI 로그인만으로 소비 프로젝트(`sync/consumers.json`)를 동기화·배포한다.
+- 공통 코드 동기화: `npm run sync:consumers -- --dry-run`으로 변경·충돌·신규 DB 마이그레이션을 점검하고, `npm run sync:consumers -- --push`로 검증 통과 사이트의 `chore/joripcms-sync` 브랜치를 푸시한다.
+- 운영 배포: `npm run deploy:consumers -- --target <id>`(전체는 `--target` 생략)로 배포 순서(`assets:upload` → `build` → `deploy`)·DB 보류 게이트·응답 유실 복구·운영 스모크 체크를 실행한다. 신규 DB 마이그레이션은 운영 적용 후 `--migration-approved`로 배포한다.
+- 소비 프로젝트에서 JoripCMS로 자동 역동기화하지 않으며 `princetax`의 로컬 `admin:sync`/`admin:pull`은 자동화에서 호출하지 않는다.
+
 <!-- joripcms:start -->
 
 # JoripCMS 템플릿 경계
