@@ -323,16 +323,19 @@ app.use('*', async (c, next) => {
   c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   c.header('X-Frame-Options', 'DENY');
   const fontSources = path.startsWith('/admin') ? "'self' https://cdn.jsdelivr.net" : "'self'";
+  const scriptNonce = randomHex(16);
   const tossCheckout = path.startsWith('/shop/payments/toss/');
   const altchaAccountPage = ['/account/login', '/account/register', '/admin/login', '/cart', '/shop/checkout'].includes(path);
   const scriptSources = [
     "'self'",
+    `'nonce-${scriptNonce}'`,
+    'https://static.cloudflareinsights.com',
     altchaAccountPage ? 'https://cdn.jsdelivr.net' : '',
     tossCheckout ? 'https://js.tosspayments.com' : '',
   ].filter(Boolean).join(' ');
   c.header(
     'Content-Security-Policy',
-    `default-src 'self'; img-src 'self' data:; font-src ${fontSources}; style-src 'self' 'nonce-${adminStyleNonce}'${altchaAccountPage ? ` '${accountCaptchaStyleHash}'` : ''}; script-src ${scriptSources}; ${altchaAccountPage ? "worker-src 'self' blob:; " : ''}connect-src 'self'${tossCheckout ? ' https://api.tosspayments.com https://*.tosspayments.com' : ''}; frame-src ${tossCheckout ? 'https://*.tosspayments.com' : "'none'"}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
+    `default-src 'self'; img-src 'self' data:; font-src ${fontSources}; style-src 'self' 'nonce-${adminStyleNonce}'${altchaAccountPage ? ` '${accountCaptchaStyleHash}'` : ''}; script-src ${scriptSources}; ${altchaAccountPage ? "worker-src 'self' blob:; " : ''}connect-src 'self' https://cloudflareinsights.com${tossCheckout ? ' https://api.tosspayments.com https://*.tosspayments.com' : ''}; frame-src ${tossCheckout ? 'https://*.tosspayments.com' : "'none'"}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
   );
   if (path.startsWith('/admin') || path.startsWith('/api/admin') || path.startsWith('/api/inquiries')) {
     c.header('Cache-Control', 'private, no-store');
@@ -361,7 +364,7 @@ app.get('/assets/site.css', (c) => {
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
 const ADMIN_CSS_HREF = '/assets/admin.css?v=20261204-1';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261204-1';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261204-2';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -2491,9 +2494,7 @@ app.post('/api/admin/media', async (c) => {
     ...mediaPolicyKeys,
   ]);
   const mediaPolicy = mediaPolicyFromSettings(mediaSettings);
-  const maxBytes = mediaPolicy.maxFileSizeMb * 1024 * 1024;
   const locale = c.get('adminLocale');
-  const fileLimitMessage = tAdmin('파일당 최대 {limit}MB까지 업로드할 수 있습니다.', locale).replace('{limit}', String(mediaPolicy.maxFileSizeMb));
   const allowedFormats = [
     mediaPolicy.allowJpeg ? 'JPG' : '',
     mediaPolicy.allowPng ? 'PNG' : '',
@@ -2501,13 +2502,9 @@ app.post('/api/admin/media', async (c) => {
     mediaPolicy.allowGif ? 'GIF (애니메이션 유지)' : '',
     mediaPolicy.allowPdf ? 'PDF' : '',
   ].filter(Boolean).join(', ');
-  const contentLength = Number(c.req.header('Content-Length') || '0');
-  if (contentLength > maxBytes) {
-    return c.json({ error: 'invalid_file', message: fileLimitMessage }, 400);
-  }
   const bytes = new Uint8Array(await c.req.arrayBuffer());
-  if (bytes.length < 1 || bytes.length > maxBytes) {
-    return c.json({ error: 'invalid_file', message: fileLimitMessage }, 400);
+  if (bytes.length < 1) {
+    return c.json({ error: 'invalid_file', message: tAdmin('업로드할 파일을 선택해 주세요.', locale) }, 400);
   }
   const isPdf = bytes.length >= 5 && String.fromCharCode(...bytes.slice(0, 5)) === '%PDF-';
   const detected = isPdf

@@ -24,8 +24,6 @@ export const adminClientTranslations: ReadonlyArray<readonly [string, string, st
   ["tion?action+","' 중입니다.'",":'처리 중입니다.',"," 중입니다.","string"],
   ["on+' 중입니다.':","'처리 중입니다.'",",'progress')","처리 중입니다.","string"],
   ["w new Error(","'미디어 업로드 설정을 불러오지 못했습니다.'",");\n  return ","미디어 업로드 설정을 불러오지 못했습니다.","string"],
-  ["w new Error(","'파일당 '","+policy.maxF","파일당 ","string"],
-  ["xFileSizeMb+","'MB 이하 파일만 선택해 주세요.'",");\n  const o","MB 이하 파일만 선택해 주세요.","string"],
   ["w new Error(","'허용되지 않은 파일 형식입니다.'",");\n  const u","허용되지 않은 파일 형식입니다.","string"],
   ["sult.error||","'업로드하지 못했습니다.'",");\n  if(resu","업로드하지 못했습니다.","string"],
   ["awer]');if(drawer?.querySelector('form.is-dirty')&&!confirm(","'저장하지 않은 변경사항이 있습니다. 닫을까요?'",")){event.preventDefault();event.stopImmediatePropagation()}}","저장하지 않은 변경사항이 있습니다. 닫을까요?","string"],

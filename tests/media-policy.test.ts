@@ -57,7 +57,9 @@ test('media preferences control served policy, allowed uploads, and thumbnail si
     assert.equal(policy.maxFileSizeMb, 1);
     assert.equal(policy.allowPdf, false);
     assert.equal((await binary('/api/admin/media', '%PDF-1.7')).status, 400);
-    assert.equal((await binary('/api/admin/media', new Uint8Array(1024 * 1024 + 1))).status, 400);
+    const largeWebp = new Uint8Array(6 * 1024 * 1024);
+    largeWebp.set(webp(401), 0);
+    assert.equal((await binary('/api/admin/media', largeWebp)).status, 201);
 
     const original = await binary('/api/admin/media', webp(400));
     assert.equal(original.status, 201, await original.clone().text());
@@ -79,7 +81,7 @@ test('media preferences control served policy, allowed uploads, and thumbnail si
     const rejected = await duplicate();
     assert.equal(rejected.status, 409);
     assert.equal((await rejected.json() as { error: string }).error, 'duplicate_file');
-    assert.equal(stored.size, 1);
+    assert.equal(stored.size, 2);
     const thumbnail = '/api/admin/media/' + id + '/thumbnail';
     assert.equal((await binary(thumbnail, webp(200))).status, 409);
     assert.equal((await update({ media_generate_thumbnails: true })).status, 200);
@@ -123,6 +125,11 @@ test('browser uploader follows WebP and thumbnail toggles independently', async 
   policy.convertToWebp = true;
   policy.generateThumbnails = true;
   assert.equal((await upload(file)).optimized, true);
+  assert.deepEqual(sent.splice(0), [['/api/admin/media', 'image/webp'], ['/api/admin/media/media-id/thumbnail', 'image/webp']]);
+  const largePng = new Uint8Array(6 * 1024 * 1024);
+  largePng.set([137, 80, 78, 71, 13, 10, 26, 10]);
+  const largeFile = new File([largePng], 'large-photo.png', { type: 'image/png' });
+  assert.equal((await upload(largeFile)).optimized, true);
   assert.deepEqual(sent.splice(0), [['/api/admin/media', 'image/webp'], ['/api/admin/media/media-id/thumbnail', 'image/webp']]);
   policy.allowPng = false;
   await assert.rejects(upload(file), /허용되지 않은 파일 형식/);

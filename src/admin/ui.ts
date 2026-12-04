@@ -418,7 +418,7 @@ export function adminLayout(title: string, body: ReturnType<typeof html>, active
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
     .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261204-1')
-    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261204-1');
+    .replaceAll('/assets/site.js?v=20260924-3', '/assets/admin.js?v=20261204-2');
 }
 
 export function adminDrawer(id: string, title: string, body: ReturnType<typeof html>, open = false, kicker = '관리자', queryKey = 'add', board = '') {
@@ -1286,7 +1286,7 @@ export function adminMediaPage(items: MediaAssetRow[], options: ListOptions = {}
   ].filter(Boolean).join(', ') || tAdmin('허용된 형식 없음');
   const uploadDrawer = adminDrawer('media-upload', tAdmin('미디어 추가'), html`<form data-media-library-upload>
     <p class="drawer-form-note">게시물과 페이지에서 사용할 파일을 업로드합니다.</p>
-    <div class="field"><label for="media-library-file">미디어 파일</label><input id="media-library-file" type="file" accept=${acceptedTypes.join(',')} data-media-upload-file required/><small>${tAdmin(acceptedLabel)} · 파일당 최대 ${policy.maxFileSizeMb}MB · 이미지 최대 ${policy.maxPixels / 1_000_000}MP</small><p class="upload-file-state" data-media-upload-file-name role="status">선택된 파일 없음</p></div>
+    <div class="field"><label for="media-library-file">미디어 파일</label><input id="media-library-file" type="file" accept=${acceptedTypes.join(',')} data-media-upload-file required/><small>${tAdmin(acceptedLabel)} · 이미지 최대 ${policy.maxPixels / 1_000_000}MP</small><p class="upload-file-state" data-media-upload-file-name role="status">선택된 파일 없음</p></div>
     <div class="form-actions"><button class="button" type="submit">업로드</button><button class="button ghost" type="button" data-admin-drawer-close>취소</button><div class="form-message" data-form-message role="status"></div></div>
   </form>`, options.mediaUploadOpen === true, '미디어', 'upload');
   return adminLayout(tAdmin('미디어'), html`
@@ -1319,7 +1319,7 @@ export function adminMediaPage(items: MediaAssetRow[], options: ListOptions = {}
 export function adminMediaUploadPage(policy: MediaPolicy = defaultMediaPolicy) {
   const acceptedTypes = [policy.allowJpeg ? 'image/jpeg' : '', policy.allowPng ? 'image/png' : '', policy.allowWebp ? 'image/webp' : '', policy.allowGif ? 'image/gif' : '', 'application/pdf'].filter(Boolean);
   const acceptedLabel = [policy.allowJpeg ? 'JPG' : '', policy.allowPng ? 'PNG' : '', policy.allowWebp ? 'WebP' : '', policy.allowGif ? 'GIF (애니메이션 유지)' : '', 'PDF'].filter(Boolean).join(', ') || tAdmin('허용된 형식 없음');
-  return adminLayout(tAdmin('미디어 추가'), html`<div class="admin-breadcrumb"><a href="/admin/media">미디어</a><span aria-hidden="true">/</span><span>미디어 추가</span></div><div class="admin-page-heading"><div><h2>미디어 추가</h2><p class="muted">게시물과 페이지에서 사용할 파일을 업로드합니다.</p></div><a class="button ghost small" href="/admin/media">목록으로</a></div><section class="panel editor-panel media-upload-panel"><form data-media-library-upload><div class="field"><label for="media-library-file">미디어 파일</label><input id="media-library-file" type="file" accept=${acceptedTypes.join(',')} required/><small>${tAdmin(acceptedLabel)} · JPG/PNG는 더 작을 때만 WebP로 최적화 · GIF/WebP/PDF 원본 유지 · 파일당 최대 ${policy.maxFileSizeMb}MB · 이미지 최대 ${policy.maxPixels / 1_000_000}MP</small></div><div class="form-actions"><button class="button" type="submit">업로드</button><div class="form-message" data-form-message role="status"></div></div></form></section>`,'/admin/media/upload');
+  return adminLayout(tAdmin('미디어 추가'), html`<div class="admin-breadcrumb"><a href="/admin/media">미디어</a><span aria-hidden="true">/</span><span>미디어 추가</span></div><div class="admin-page-heading"><div><h2>미디어 추가</h2><p class="muted">게시물과 페이지에서 사용할 파일을 업로드합니다.</p></div><a class="button ghost small" href="/admin/media">목록으로</a></div><section class="panel editor-panel media-upload-panel"><form data-media-library-upload><div class="field"><label for="media-library-file">미디어 파일</label><input id="media-library-file" type="file" accept=${acceptedTypes.join(',')} required/><small>${tAdmin(acceptedLabel)} · JPG/PNG는 더 작을 때만 WebP로 최적화 · GIF/WebP/PDF 원본 유지 · 이미지 최대 ${policy.maxPixels / 1_000_000}MP</small></div><div class="form-actions"><button class="button" type="submit">업로드</button><div class="form-message" data-form-message role="status"></div></div></form></section>`,'/admin/media/upload');
 }
 
 const auditActionLabels: Record<string, string> = {
