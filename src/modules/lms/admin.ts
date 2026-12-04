@@ -16,7 +16,7 @@ import { hasPermission } from '../../admin/permissions.ts';
 import { syncMediaUsage } from '../../admin/media.ts';
 import { integerValue, optionalTextValue, readJson, requiredText, slugValue } from '../../lib/validation.ts';
 import { decryptJson, encryptJson, isSameOrigin, randomHex } from '../../security.ts';
-import { adminLayout, adminListStatus, adminStatusReason, adminListFilters, adminListHeading, adminSearchField, adminToggle, formatDate, pagination, renderAdminPage, richDocumentEditor, featuredImageField } from '../../admin/ui.ts';
+import { adminLayout, adminViewOnSiteLink, adminListStatus, adminStatusReason, adminListFilters, adminListHeading, adminSearchField, adminToggle, formatDate, pagination, renderAdminPage, richDocumentEditor, featuredImageField } from '../../admin/ui.ts';
 import type { AppEnv } from '../../types.ts';
 import { siteConfig } from '../../site-config.ts';
 import { grantEnrollment, setEnrollmentStatus, setEnrollmentPeriod } from './service.ts';
@@ -106,6 +106,7 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
     <div class="admin-editor-heading"><div><h2>${item?.title ?? createTitle}</h2>${item ? html`<p><a class="text-link" href=${'/admin/lms/learning?course=' + encodeURIComponent(item.id)}>수강생 보기</a></p>` : ''}</div>
       <div class="admin-editor-heading-actions product-editor-actions">
         <a class="button ghost" href=${listHref}>목록으로</a>
+        ${adminViewOnSiteLink(item?.status === 'published' ? '/courses/' + encodeURIComponent(item.slug) : null)}
         <button class="button" type="submit" form=${formId} data-course-save${editing && !settingsTab ? html` hidden` : ''}>${tAdmin(editing?'변경사항 저장':'강의 등록')}</button>
       </div>
     </div>

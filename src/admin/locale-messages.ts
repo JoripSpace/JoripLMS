@@ -3090,5 +3090,6 @@ export const englishAdminMessages: Readonly<Record<string, string>> = {
   "카테고리는 20개까지 선택할 수 있습니다.": "Select up to 20 categories.",
   "배송 정보(배송 클래스, 무게, 크기)를 확인해 주세요.": "Check the shipping details (shipping class, weight, and dimensions).",
   "재고 정보를 확인하지 못했습니다. 화면을 새로고침한 뒤 다시 저장해 주세요.": "The stock could not be verified. Refresh the page and save again.",
-  "0이 아닌 증감 수량과 2자 이상의 조정 사유를 입력해 주세요.": "Enter a nonzero quantity change and a reason of at least 2 characters."
+  "0이 아닌 증감 수량과 2자 이상의 조정 사유를 입력해 주세요.": "Enter a nonzero quantity change and a reason of at least 2 characters.",
+  "사이트에서 보기": "View on site"
 };

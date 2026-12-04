@@ -5,7 +5,7 @@ import { auditFor } from '../../admin/audit.ts';
 import { syncMediaUsage } from '../../admin/media.ts';
 import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
 import { courseCatalogEditorHref, coursePassHref, coursePassListHref } from '../../admin/modules.ts';
-import { adminLayout, featuredImageField, richDocumentEditor } from '../../admin/ui.ts';
+import { adminLayout, adminViewOnSiteLink, featuredImageField, richDocumentEditor } from '../../admin/ui.ts';
 import { integerValue, optionalTextValue, readJson, requiredText, slugValue } from '../../lib/validation.ts';
 import { randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
@@ -42,6 +42,7 @@ function passPage(courses: CourseOption[], categories: ProductCategoryOption[], 
     <div class="admin-editor-heading"><div><h2>${tAdmin(heading)}</h2><p class="muted">선택한 강의를 한 번의 결제로 수강할 수 있게 합니다.</p></div>
       <div class="admin-editor-heading-actions product-editor-actions">
         <a class="button ghost" href=${coursePassListHref}>목록으로</a>
+        ${adminViewOnSiteLink(pass?.status === 'active' ? '/shop/' + encodeURIComponent(pass.slug) : null)}
         <button class="button" type="submit" form=${formId}>${tAdmin(pass ? '변경사항 저장' : '수강권 등록')}</button>
       </div></div>
     <form id=${formId} class="admin-editor-form product-registration product-pass-form" method="post" data-course-pass-form data-id="${pass?.id ?? ''}">

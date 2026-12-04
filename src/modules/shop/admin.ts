@@ -46,6 +46,7 @@ import {
   pagination,
   featuredImageField,
   richDocumentEditor,
+  adminViewOnSiteLink,
 } from "../../admin/ui.ts";
 import type { AppEnv } from "../../types.ts";
 import {
@@ -565,6 +566,7 @@ export function productEditorPage(
       <div><h2>${title}</h2></div>
       <div class="admin-editor-heading-actions product-editor-actions">
         <a class="button ghost" href=${catalogHref}>목록으로</a>
+        ${adminViewOnSiteLink(item?.status === 'active' && !bookable && !vod ? '/shop/' + encodeURIComponent(item.slug) : null)}
         <button class="button" type="submit" form=${formId} data-product-submit>${editing ? tAdmin('변경사항 저장') : tAdmin('상품 등록')}</button>
       </div>
     </div>

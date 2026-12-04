@@ -20,8 +20,9 @@ export const PRODUCT_ADMIN_STYLES = String.raw`
 .admin-body .product-pass-form>.panel{margin:0}
 .admin-body .product-pass-form .field-grid{row-gap:16px}
 .admin-body .product-pass-form .field-grid>.field{margin:0}
-.admin-body .product-editor-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:100%}
-.admin-body .product-editor-actions:has(>.button[hidden]){grid-template-columns:auto}
+.admin-body .product-editor-actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);max-width:100%}
+.admin-body .admin-view-on-site{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.admin-body .admin-view-on-site .admin-external-icon{width:14px;height:14px;flex:none}
 .admin-body .product-editor-actions>.button{white-space:normal}
 .admin-body :is(.product-registration,[data-product-form]) .rich-editor:has(:is(.rich-editor-surface,.ql-editor,.rich-editor-source):focus){outline:2px solid var(--admin-accent);outline-offset:0}
 .admin-body :is(.product-registration,[data-product-form]) .rich-editor :is(.rich-editor-surface,.ql-editor,.rich-editor-source):focus{outline:0;box-shadow:none}

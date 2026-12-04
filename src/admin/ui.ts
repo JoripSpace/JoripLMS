@@ -161,6 +161,11 @@ function adminChevron() {
   return html`<svg class="admin-nav-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>`;
 }
 
+/** Opens the public page of an item that is on sale; drafts have no public page yet. */
+export function adminViewOnSiteLink(href?: string | null) {
+  return href ? html`<a class="button ghost admin-view-on-site" href="${href}" target="_blank" rel="noopener">${tAdmin('사이트에서 보기')}${adminExternalIcon()}</a>` : '';
+}
+
 function adminExternalIcon() {
   return html`<svg class="admin-external-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 3H13v4.5"/><path d="m13 3-6 6"/><path d="M11 9.5V13H3V5h3.5"/></svg>`;
 }
@@ -407,7 +412,6 @@ function unifiedAdminLayout(title: string, body: ReturnType<typeof html>, active
 
 export function adminLayout(title: string, body: ReturnType<typeof html>, active: string, enabledIds: ReadonlySet<string> = new Set(siteConfig.modules)) {
   return String(unifiedAdminLayout(title, body, active, enabledIds))
-    .replace(/<a class="admin-site-link"[^>]*>[\s\S]*?<\/a>/, '')
     .replaceAll('<span>사이트 보기</span>', '')
     .replaceAll('class="admin-site-link" href="/"', 'class="admin-site-link" aria-label="사이트 보기" href="/"')
     .replaceAll('/assets/site.css?v=20260922-20', '/assets/admin.css?v=20261119-36')
