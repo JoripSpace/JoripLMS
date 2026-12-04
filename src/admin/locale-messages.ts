@@ -3041,5 +3041,13 @@ export const englishAdminMessages: Readonly<Record<string, string>> = {
   "이 예약은 이용 완료로 바꿀 수 없습니다. 예약금 입금이 확인된 예약만 처리할 수 있습니다.": "This reservation cannot be marked complete. Only reservations with a confirmed deposit can be processed.",
   "저장했습니다.": "Saved.",
   "입력값을 확인해 주세요.": "Check the entered values.",
-  "회차": "Session"
+  "회차": "Session",
+  "준비": "Draft",
+  "판매 중인 강의만 사이트 강의 목록에 나옵니다. 판매를 종료해도 이미 수강 중인 학생은 계속 볼 수 있습니다.": "Only courses on sale appear in the site's course list. Learners who already enrolled keep access after sales end.",
+  "비워 두면 무료 강의입니다.": "Leave it empty for a free course.",
+  "비우면 무료": "Empty means free",
+  "카테고리는 판매 가격이 있는 강의에 적용됩니다.": "Categories apply to courses with a sale price.",
+  "판매 가격이 없어 무료 강의로 공개됩니다.": "This course has no sale price, so it will open as a free course.",
+  "유료로 판매하려면 취소하고 판매 가격을 입력해 주세요.": "To sell it, cancel and enter a sale price.",
+  "무료로 공개": "Open for free"
 };

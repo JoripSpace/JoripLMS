@@ -127,7 +127,7 @@ test('강의 편집 기본 정보 탭 오른쪽 사이드바 아래에 강의 �
   assert.match(page, /<div class="admin-editor-layout course-basic-layout" id="course-panel-basic"/);
   assert.match(main, /class="field editor-title-field"><label for="course-title">/);
   assert.match(main, /class="field editor-description-field"/);
-  for (const id of ['course-sale-settings', 'course-status', 'course-access', 'course-duration', 'course-slug', 'course-image-heading']) assert.match(sidebar, new RegExp('id="' + id + '"'));
+  for (const id of ['course-sale-settings', 'course-status', 'course-duration', 'course-slug', 'course-image-heading']) assert.match(sidebar, new RegExp('id="' + id + '"'));
   assert.ok(sidebar.indexOf('id="course-sale-settings"') < sidebar.indexOf('id="course-image-heading"'));
   assert.match(ADMIN_STYLES, /\.admin-body \.course-editor-danger-actions\{display:flex;justify-content:flex-end;[^}]*\}/);
 });

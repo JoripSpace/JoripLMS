@@ -1,4 +1,4 @@
-import { courseSaleStatusLabels, courseStatusLabels } from '../lms/sales.ts';
+import { courseFreeConfirm, courseStatusLabels } from '../lms/sales.ts';
 import { courseTitleWithPasses, coursePassNamesSql } from './course-passes.ts';
 import { tAdmin, adminHtml as html, withAdminLocale, formatAdminWon } from '../../admin/locale.ts';
 import { registerInventoryPage } from './inventory-admin.ts';
@@ -165,6 +165,9 @@ const catalogOrderJoin = `LEFT JOIN json_each(?) AS positions ON positions.value
 const catalogOrderBy = 'ORDER BY positions.key IS NULL,positions.key,catalog.created_at DESC,catalog.id,catalog.row_key';
 const readCatalogOrder = (db: D1Database) => db.prepare('SELECT setting_value FROM site_settings WHERE setting_key=?').bind(catalogOrderKey).first<string>('setting_value');
 type ProductCourseLink = { id: string; title: string; product_count: number };
+// A course row without its own sale product is either sold through a course pass or free.
+const coursePassOnly = (item: ProductRow) => Boolean(item.course_only && item.course_access_type === 'paid' && item.pass_names && item.pass_names !== '[]');
+const courseBecomesFree = (item: ProductRow) => Boolean(item.course_only && item.course_access_type === 'paid' && !coursePassOnly(item));
 const productEditHref = (item: ProductRow) => item.course_only
   ? courseCatalogEditorHref(item.id)
   : `/admin/shop/products/${encodeURIComponent(item.id)}?type=${item.catalog_type || 'physical'}`;
@@ -196,7 +199,7 @@ function catalogControls(filters: ShopFilters) {
   const queries = filters.catalogQuery ?? {};
   const choices = [
     ['type','상품 유형',Object.entries(catalogTypes).filter(([key])=>key!=='vod'||filters.learningEnabled!==false)],
-    ['sale','판매 상태',Object.entries(filters.catalogType === 'vod' && !filters.passList ? courseSaleStatusLabels : productStatusLabels)],
+    ['sale','판매 상태',Object.entries(productStatusLabels)],
     ['category','카테고리',(filters.categories??[]).map(item=>[item.id,item.name])],
     ['sort','정렬',[['updated','최근 수정순'],['price_asc','가격 낮은 순'],['price_desc','가격 높은 순']]],
     ['stock','재고',[['out','품절'],['low','재고 부족']]],
@@ -212,8 +215,8 @@ function catalogControls(filters: ShopFilters) {
       adminSearchField('catalog-search',queries.q??'',tAdmin(filters.passList ? '수강권 이름, SKU 또는 주소' : '강의명, SKU 또는 주소'),tAdmin(filters.passList ? '수강권 검색' : '강의 검색')),
       html`${filters.passList ? '' : html`<input type="hidden" name="type" value="vod"/>`}
         ${queries.product ? html`<input type="hidden" name="product" value="${queries.product}"/>` : ''}
-        ${filters.passList ? '' : select('visibility','강의 공개 상태',Object.entries(courseStatusLabels))}
-        ${choices.slice(1,4).map(([key,label,items])=>select(key,label,items))}
+        ${filters.passList ? '' : select('status','상태',Object.entries(courseStatusLabels))}
+        ${choices.slice(filters.passList ? 1 : 2,4).map(([key,label,items])=>select(key,label,items))}
         ${filters.passList ? '' : select('pass','수강권 포함 여부',[['included','수강권에 포함된 강의']])}`,
       narrowed ? listHref : '');
   }
@@ -350,7 +353,7 @@ export function shopPage(
               ${showType ? html`<th>유형</th>` : ''}
               <th class="admin-number">판매가</th>
               ${showStock ? html`<th class="admin-number">가용 / 전체 재고</th>` : ''}
-              ${courseList ? html`<th>강의 공개 상태</th><th>판매 상태</th>` : html`<th>상태</th>`}
+              <th>상태</th>
               <th>수정일</th>
               <th>동작</th>
             </tr>
@@ -369,26 +372,16 @@ export function shopPage(
                   </div></td>
                   ${filters.passList ? html`<td data-label="포함 강의">${item.course_count}</td>` : ''}
                   ${showType ? html`<td data-label="유형">${tAdmin(catalogTypes[item.catalog_type ?? 'physical'] ?? '상품')}</td>` : ''}
-                  <td class="admin-number" data-label="판매가">${item.course_only?(item.course_access_type==='free'?tAdmin('무료'):tAdmin('미설정')):won(item.price)}</td>
+                  <td class="admin-number" data-label="판매가">${item.course_only?(courseList && coursePassOnly(item)?tAdmin('수강권 전용'):tAdmin('무료')):won(item.price)}</td>
                   ${showStock ? html`<td class="admin-number" data-label="재고">${item.catalog_type === 'physical' || !item.catalog_type ? `${item.stock_quantity-item.reserved_quantity} / ${item.stock_quantity}` : '—'}</td>` : ''}
-                  ${courseList ? html`<td data-label="강의 공개 상태">
-                    ${item.course_id && item.course_status ? adminListStatus(item.course_status,item.name,courseStatusLabels,
-                      filters.canManageCourses ? '/api/admin/lms/courses/' + encodeURIComponent(item.course_id) + '/status' : '',
-                      {tone:item.course_status==='published'?'on':'off'}) : '—'}
-                  </td>` : ''}
-                  <td data-label="${courseList ? tAdmin('판매 상태') : tAdmin('상태')}">
-                    ${courseList && item.course_access_type==='free' ? tAdmin('무료 수강')
-                    : courseList && item.course_only
-                      ? (canEditPass
-                        ? html`<a class="table-action" href="${itemEditorHref(item)}#course-sale-settings">${item.pass_names && item.pass_names !== '[]' ? tAdmin('수강권에서 설정') : tAdmin('판매 설정')}</a>`
-                        : item.pass_names && item.pass_names !== '[]' ? tAdmin('수강권 전용') : tAdmin('판매 설정 전'))
-                    : item.course_only
-                      ? adminListStatus(item.course_status ?? 'draft',item.name,courseStatusLabels,
-                        filters.canManageCourses ? '/api/admin/lms/courses/' + encodeURIComponent(item.id) + '/status' : '',
-                        {tone:item.course_status==='published'?'on':'off'})
-                      : adminListStatus(item.status, item.name, courseList ? courseSaleStatusLabels : productStatusLabels,
+                  <td data-label="상태">
+                    ${courseList
+                      ? item.course_id && item.course_status ? adminListStatus(item.course_status,item.name,courseStatusLabels,
+                        filters.canManageCourses ? '/api/admin/lms/courses/' + encodeURIComponent(item.course_id) + '/status' : '',
+                        {tone:item.course_status==='published'?'on':'off',confirm:{archived:'강의 판매를 종료하시겠습니까?',...(courseBecomesFree(item)?{published:courseFreeConfirm}:{})}}) : '—'
+                      : adminListStatus(item.status, item.name, productStatusLabels,
                         (filters.passList ? canEditPass : filters.canManageShop) ? '/api/admin/shop/products/' + encodeURIComponent(item.id) + '/status' : '',
-                        {tone:item.status==='active'?'on':item.status==='draft'?'pending':'off', confirm:courseList ? {archived:'강의 판매를 종료하시겠습니까?'} : {archived:'상품을 보관하시겠습니까?'}})}
+                        {tone:item.status==='active'?'on':item.status==='draft'?'pending':'off', confirm:{archived:'상품을 보관하시겠습니까?'}})}
                   </td>
                   <td data-label="수정일">${formatDate(item.updated_at)}</td>
                   <td data-label="동작">
@@ -1318,11 +1311,9 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
     if (catalogType==='vod' && !passList && c.req.query('pass')==='included') add('pass','included','json_array_length(catalog.pass_names)>0',[]);
     if(search)add('q',search,'(catalog.name LIKE ? OR catalog.slug LIKE ? OR catalog.sku LIKE ?)',Array(3).fill('%'+search+'%'));
     const courseList = catalogType === 'vod' && !passList;
-    const visibility = c.req.query('visibility') ?? '';
-    if (courseList && Object.hasOwn(courseStatusLabels,visibility)) add('visibility',visibility,'catalog.course_status=?');
-    if (Object.hasOwn(courseList ? courseSaleStatusLabels : productStatusLabels,sale)) {
-      add('sale',sale,courseList ? "catalog.course_only=0 AND COALESCE(catalog.course_access_type,'paid')<>'free' AND catalog.status=?" : 'catalog.course_only=0 AND catalog.status=?');
-    }
+    const status = c.req.query('status') ?? '';
+    if (courseList && Object.hasOwn(courseStatusLabels,status)) add('status',status,'catalog.course_status=?');
+    if (!courseList && Object.hasOwn(productStatusLabels,sale)) add('sale',sale,'catalog.course_only=0 AND catalog.status=?');
     if(/^[a-f0-9]{32}$/.test(category))add('category',category,`catalog.course_only=0 AND EXISTS(SELECT 1 FROM product_category_assignments a WHERE a.product_id=catalog.id AND a.category_id=?)`);
     if(/^[a-f0-9]{32}$/.test(product))add('product',product,'catalog.course_only=0 AND catalog.id=?');
     if(!passList && (stock==='out'||stock==='low'))add('stock',stock,`catalog.catalog_type='physical' AND catalog.stock_quantity-catalog.reserved_quantity ${stock==='out'?'<=0':'>0 AND catalog.stock_quantity-catalog.reserved_quantity <= COALESCE((SELECT p.low_stock_threshold FROM products p WHERE p.id=catalog.id),0)'}`,[]);

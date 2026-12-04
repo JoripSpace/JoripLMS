@@ -28,13 +28,13 @@ export function adminListStatus(current: string, label: string, choices: Record<
   const currentLabel = options.currentLabel ?? choices[current] ?? current;
   if (!endpoint || !entries.length) return html`<span class=${'publish-state ' + (options.tone ?? 'off')}>${tAdmin(currentLabel)}</span>`;
   return html`<select class="admin-list-status" data-list-status data-current-status=${current}
-    data-endpoint=${endpoint} data-method=${options.method ?? 'PATCH'} data-field=${options.field ?? 'status'} aria-label=${label + tAdmin(' 상태')}
+    data-endpoint=${endpoint} data-method=${options.method ?? 'PATCH'} data-field=${options.field ?? 'status'} aria-label="${label + tAdmin(' 상태')}"
     ${options.ids ? html`data-ids=${JSON.stringify(options.ids)}` : ''}
     ${options.form ? html`data-submit-form` : ''}>
     <option value=${current} selected>${tAdmin(currentLabel)}</option>
     ${entries.map(([value, text]) => html`<option value=${value}
-      ${options.confirm?.[value] ? html`data-confirm=${tAdmin(options.confirm[value])}` : ''}
-      ${options.links?.[value] ? html`data-href=${options.links[value]}` : ''}>${tAdmin(text)}</option>`)}
+      ${options.confirm?.[value] ? html`data-confirm="${tAdmin(options.confirm[value])}"` : ''}
+      ${options.links?.[value] ? html`data-href="${options.links[value]}"` : ''}>${tAdmin(text)}</option>`)}
   </select>${options.fields ? html`<template data-list-status-fields>${options.fields}</template>` : ''}`;
 }
 

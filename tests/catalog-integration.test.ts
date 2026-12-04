@@ -88,7 +88,9 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.match(vod, /<input type="hidden" name="type" value="vod"/);
     assert.doesNotMatch(vod, /aria-label="상품 유형"|aria-label="재고"/);
     assert.match(vod, /data-course-delete data-id=f/);
-    assert.match(vod, /data-endpoint=\/api\/admin\/shop\/products\/v\/status/);
+    // A course row has one status that drives both the course and its own sale product.
+    assert.match(vod, /data-endpoint=\/api\/admin\/lms\/courses\/c\/status/);
+    assert.doesNotMatch(vod, /data-endpoint=\/api\/admin\/shop\/products\/v\/status|강의 공개 상태|판매 설정/);
     assert.doesNotMatch(vod, /<th>유형<\/th>|가용 \/ 전체 재고/);
     assert.doesNotMatch(search, /data-admin-order-toggle/);
     const move='/api/admin/shop/catalog/order/product%3Av?type=vod';
@@ -148,18 +150,22 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     const newVod=await get('/admin/shop/products/new?type=vod');assert.equal(newVod.headers.get('location'),'/admin/lms/courses/new?from=shop');
     const vodEditor = await (await get('/admin/lms/courses/new?from=shop')).text();
     assert.match(vodEditor, /<h2>유료 강의 등록<\/h2>/);
-    assert.match(vodEditor, /name="access_type" value="paid"/);
-    assert.match(vodEditor, /name="sale_price"[^>]* required/);
+    // Access follows the sale price: an empty price means free, so paid registration only asks before opening it for free.
+    assert.doesNotMatch(vodEditor, /name="access_type"/);
+    assert.match(vodEditor, /name="sale_price"[^>]* placeholder="비우면 무료"/);
+    assert.doesNotMatch(vodEditor, /name="sale_price"[^>]* required/);
+    assert.match(vodEditor, /data-course-free-confirm="판매 가격이 없어 무료 강의로 공개됩니다\."/);
     assert.match(vodEditor, /href="?\/admin\/shop\?type=vod"?>강의 목록/);
     assert.doesNotMatch(vodEditor, /수강 방식 선택/);
     const freeEditor = await (await get('/admin/lms/courses/new?from=shop&access=free')).text();
     assert.match(freeEditor, /<h2>무료 강의 등록<\/h2>/);
-    assert.match(freeEditor, /name="access_type" value="free"/);
+    assert.match(freeEditor, /name="sale_price"/);
+    assert.doesNotMatch(freeEditor, /data-course-free-confirm|name="access_type"/);
     assert.match(freeEditor, /data-admin-server-navigation/);
     assert.doesNotMatch(freeEditor, /id=admin-subnav-lms(?: |>|&gt;)/);
     const editor=await (await get('/admin/lms/courses/new')).text();
     assert.match(editor,/<h2>강의 등록<\/h2>/);assert.match(editor,/href="?\/admin\/lms"?>강의 목록/);
-    assert.match(editor,/<option value="free" selected>무료 수강/);
+    assert.doesNotMatch(editor,/name="access_type"|무료 수강/);
     assert.equal((editor.match(/role="tab"/g)||[]).length,2);
     assert.match(editor,/data-lesson-add>새 차시 추가/);
     const digital=await (await get('/admin/shop/products/new?type=digital')).text();assert.match(digital,/name="product_type" value="digital"/);
@@ -228,7 +234,8 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.equal((await get('/admin/lms')).status,200);
     const freeOnlyEditor=await (await get('/admin/lms/courses/new')).text();
     assert.match(freeOnlyEditor, /href=\/admin\/lms\/courses\/new aria-current=page/);
-    assert.match(freeOnlyEditor,/<option value="free" selected>/);assert.doesNotMatch(freeOnlyEditor,/<option value="paid"/);
+    // Without the shop module there is no sale price, so new courses are free.
+    assert.doesNotMatch(freeOnlyEditor,/name="sale_price"|name="access_type"|data-course-free-confirm/);
     assert.equal((await get('/admin/shop')).status,404);
     sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","modules","settings","cases","shop-lms"]' WHERE setting_key='enabled_modules'`);
     const legacyConfig = await (await get('/api/admin/modules')).json() as { modules: string[] };

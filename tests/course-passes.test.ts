@@ -77,17 +77,17 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     const storefront = async (query = '') => (await (await get('/api/cms/v1/courses?catalog=storefront' + query)).json()) as {
       data: { id: string }[]; meta: { total: number; totalPages: number };
     };
+    // Every course on sale is listed, including courses sold only through a pass.
     const available = await storefront();
-    assert.deepEqual(available.data.map(course => course.id).sort(),['free','one']);
-    assert.equal(available.meta.total,2);
+    assert.deepEqual(available.data.map(course => course.id).sort(),['free','one','two']);
+    assert.equal(available.meta.total,3);
     assert.equal(available.meta.totalPages,1);
     const passOnly = await storefront('&q=' + encodeURIComponent('강의 둘'));
-    assert.deepEqual(passOnly.data,[]);
-    assert.equal(passOnly.meta.total,0);
+    assert.deepEqual(passOnly.data.map(course => course.id),['two']);
     assert.equal((await get('/api/cms/v1/courses/two')).status,200);
-    sqlite.exec("UPDATE products SET status='draft' WHERE id='standalone'");
-    assert.deepEqual((await storefront()).data.map(course => course.id),['free']);
-    sqlite.exec("UPDATE products SET status='active' WHERE id='standalone'");
+    sqlite.exec("UPDATE courses SET status='archived' WHERE id='two'");
+    assert.deepEqual((await storefront()).data.map(course => course.id).sort(),['free','one']);
+    sqlite.exec("UPDATE courses SET status='published' WHERE id='two'");
     const orderEntry = await (await get('/admin/shop/orders/new')).text();
     assert.match(orderEntry, /data-search="강의 묶음(?=[^"]*강의 하나)(?=[^"]*강의 둘)[^"]*"/);
     const edit = await (await get('/admin/shop/passes/' + id)).text();
@@ -128,7 +128,8 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     const standalone = await (await get('/admin/lms/courses/one')).text();
     assert.match(standalone, /name="sale_price"[^>]*value="11000"/);
     const bundledCourse = await (await get('/admin/lms/courses/two')).text();
-    assert.match(bundledCourse, /class="editor-note course-bundle-note"><strong>이 강의는 묶음 수강권으로 판매됩니다\.<\/strong>/);
+    assert.match(bundledCourse, /class="[^"]*editor-note course-bundle-note"><strong>이 강의는 묶음 수강권으로 판매됩니다\.<\/strong>/);
+    assert.doesNotMatch(bundledCourse, /name="sale_price"/);
     assert.ok(bundledCourse.includes('/admin/shop/passes/' + id));
     assert.match(standalone, /data-rich-editor[\s\S]*?name=description/);
     const savedCourse = await write('/api/admin/lms/courses/one', 'PATCH', {title:'강의 하나',slug:'one',status:'published',access_type:'paid',description:'<p><strong>강의 소개</strong></p>',duration_days:30});

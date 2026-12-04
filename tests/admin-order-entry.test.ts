@@ -154,6 +154,6 @@ test('manual order page renders steps, member APIs, and preserves input on failu
       body: JSON.stringify({ status: 'preparing' }),
     });
     assert.equal(moved.status, 200, await moved.clone().text());
-    assert.match(await searchOrder('수학 워크북'), /#order-fulfillment>운송장 등록/);
+    assert.match(await searchOrder('수학 워크북'), /#order-fulfillment"?>운송장 등록/);
   }finally{close();}
 });

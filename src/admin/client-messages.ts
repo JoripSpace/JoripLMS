@@ -363,4 +363,6 @@ export const adminClientTranslations: ReadonlyArray<readonly [string, string, st
   ["w new Error(","'상태를 변경하지 못했습니다. 목록을 새로고침해 주세요.'",");\n  };\n  tr","상태를 변경하지 못했습니다. 목록을 새로고침해 주세요.","string"],
   ["sModal(null,","'상태를 변경하고 있습니다.'",");\n      sel","상태를 변경하고 있습니다.","string"],
   ["eModal(null,","'상태를 변경했습니다.'",",()=>locatio","상태를 변경했습니다.","string"],
+  ["FreeConfirm,","'유료로 판매하려면 취소하고 판매 가격을 입력해 주세요.'",",async()=>{}","유료로 판매하려면 취소하고 판매 가격을 입력해 주세요.","string"],
+  ["async()=>{},","'무료로 공개'",")){salePrice","무료로 공개","string"],
 ];
