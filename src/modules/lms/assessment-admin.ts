@@ -20,9 +20,8 @@ function assessmentPage(course:{id:string;title:string},lesson:{id:string;title:
   return adminLayout(tAdmin('차시 퀴즈'),html`<div class="lms-assessment-page">
     <div class="admin-breadcrumb"><a href="/admin/lms">강의·수강</a><span>/</span><a href=${`/admin/lms/courses/${course.id}?tab=lessons`}>${course.title}</a><span>/</span><span>${lesson.title} 퀴즈</span></div>
     <div class="admin-page-heading"><div><h2>차시 퀴즈</h2><p class="muted">${lesson.title}의 확인 문제와 응시 결과를 관리합니다.</p></div><a class="button ghost small" href=${`/admin/lms/courses/${course.id}?tab=lessons`}>차시로 돌아가기</a></div>
-    ${error?html`<p class="form-alert error" role="alert">${error}</p>`:''}
     <section class="panel editor-panel lms-assessment-editor">
-      <form method="post" action="${`/admin/lms/courses/${course.id}/lessons/${lesson.id}/assessment`}" class="lms-assessment-form" data-quiz-form>
+      <form method="post" action="${`/admin/lms/courses/${course.id}/lessons/${lesson.id}/assessment`}" class="lms-assessment-form" data-quiz-form${error?html` data-admin-form-error="${tAdmin(error)}"`:''}>
         <input type="hidden" name="question_count" value="${String(questionCount)}"/>
         <div class="field-grid lms-assessment-settings">
           <div class="field"><label for="assessment-title">퀴즈 제목</label><input id="assessment-title" name="title" maxlength="120" value="${submitted?.title??assessment?.title??`${lesson.title} 확인 퀴즈`}" required/></div>

@@ -84,7 +84,11 @@ if (coursePassForm) {
     try {
       const result = await request('/api/admin/shop/passes/' + (id ? encodeURIComponent(id) : 'new'), {
         method: id ? 'PATCH' : 'POST',
-        body: JSON.stringify({ ...Object.fromEntries(formData), course_ids: courseIds }),
+        body: JSON.stringify({
+          ...Object.fromEntries(formData),
+          course_ids: courseIds,
+          category_ids: one('[name=category_ids]', coursePassForm) ? formData.getAll('category_ids') : undefined,
+        }),
       });
       if (!id) {
         setAdminDirty(coursePassForm, false);

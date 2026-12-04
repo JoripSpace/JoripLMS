@@ -73,6 +73,7 @@ export async function refreshEnrollmentCompletion(db:D1Database,enrollmentId:str
   return {completed:complete,progress:required?Math.round(done/required*100):0,requiredCount:required,completedCount:done};
 }
 
+
 export async function setEnrollmentPeriod(db:D1Database,id:string,starts:unknown,expires:unknown,actorId:string,reason:string) {
   const period=periodInput(starts,expires);
   if(!period||reason.trim().length<2||reason.length>500)return {status:400,body:{error:'invalid_period'}};

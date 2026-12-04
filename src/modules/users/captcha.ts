@@ -1,4 +1,4 @@
-import type { Context } from 'hono';
+import type { Context, Hono } from 'hono';
 import { html } from 'hono/html';
 import { deriveKey } from 'altcha-lib/algorithms/web/pbkdf2';
 import { create as createAltcha, deriveHmacKeySecret, randomInt } from 'altcha-lib/frameworks/hono';
@@ -10,6 +10,24 @@ const altchaChallengeLifetimeMs = 10 * 60_000;
 export const accountCaptchaStyleHash = 'sha256-ZgqGuQlekW98cv0XQjYUGCLTvc3q5MkU+2SkqlFGoTM=';
 const altchaWidgetScript = 'https://cdn.jsdelivr.net/npm/altcha@3.5.0/dist/main/altcha.i18n.min.js';
 const altchaWidgetIntegrity = 'sha512-7zrfZa3QxZCkmkCco+jZyerYRt6aVL6ihaI55c8F0NxQsRUinPmcXINjAsvKrIvPf9CgUoRsOC19GuHQiU9Ogw==';
+const accountCaptchaStyleHref = '/assets/altcha.css';
+const accountCaptchaStyles = `
+.account-captcha{min-width:0}
+.account-captcha altcha-widget{display:block;width:100%;--altcha-max-width:100%;--altcha-border-radius:8px;--altcha-border-color:#ccd9d5;--altcha-color-base:#f6faf8;--altcha-color-base-content:#203c4b;--altcha-color-success:#21714f;--altcha-checkbox-size:20px;--altcha-padding:12px 14px}
+.account-captcha .altcha-main>div:first-child{align-items:center}
+.account-captcha .altcha-checkbox input[type=checkbox]{appearance:none;width:var(--altcha-checkbox-size);height:var(--altcha-checkbox-size);min-height:0;max-width:none;margin:0;padding:0;background:var(--altcha-input-background-color);border:var(--altcha-checkbox-border-width,2px) solid var(--altcha-checkbox-border-color);border-radius:var(--altcha-checkbox-border-radius);box-shadow:none}
+.account-captcha .altcha-checkbox input[type=checkbox]:checked{background:var(--altcha-color-success);border-color:var(--altcha-color-success)}
+.account-captcha .altcha-footer{display:none}
+`;
+
+export function registerAccountCaptchaStyle(app: Hono<AppEnv>) {
+  app.get(accountCaptchaStyleHref, c => {
+    c.header('Content-Type', 'text/css; charset=utf-8');
+    c.header('Cache-Control', 'no-cache');
+    return c.body(accountCaptchaStyles);
+  });
+}
+
 
 export async function createAccountCaptcha(env: AppEnv['Bindings'], settings: Record<string, string>, scope: CaptchaScope) {
   const baseSecret = env.ALTCHA_SECRET?.trim();
@@ -60,8 +78,8 @@ export async function verifyAccountCaptcha(c: Context<AppEnv>, captcha: NonNulla
 export function accountCaptchaWidget(settings: Record<string, string>, scope: CaptchaScope, language = 'ko') {
   if (!captchaEnabled(settings, scope)) return html``;
   const { mode } = accountCaptchaSettings(settings);
-  return html`<script type="module" src="${altchaWidgetScript}" integrity="${altchaWidgetIntegrity}" crossorigin="anonymous"></script>
-    <div class="${scope === 'admin_login' ? 'admin-auth-captcha' : 'field'}"><altcha-widget challenge="${scope === 'admin_login' || scope === 'order' ? '/altcha/challenge?scope=' + scope : '/account/altcha/challenge?scope=' + scope}" language="${language}" type="checkbox" auto="${mode}"></altcha-widget></div>`;
+  return html`<link rel="stylesheet" href="${accountCaptchaStyleHref}"/><script type="module" src="${altchaWidgetScript}" integrity="${altchaWidgetIntegrity}" crossorigin="anonymous"></script>
+    <div class="account-captcha${scope === 'admin_login' ? ' admin-auth-captcha' : ''}"><altcha-widget challenge="${scope === 'admin_login' || scope === 'order' ? '/altcha/challenge?scope=' + scope : '/account/altcha/challenge?scope=' + scope}" language="${language}" type="checkbox" auto="${mode}"></altcha-widget></div>`;
 }
 
 export async function readCaptchaSettings(db: D1Database) {

@@ -274,13 +274,14 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.match(packageList, /href="\/admin\/shop\/passes\/v"/);
     assert.doesNotMatch(await (await get('/admin/shop?type=vod&q=VOD')).text(), /\/products\/v\?type=vod/);
     assert.equal((await get('/admin/shop/products/v?type=vod')).headers.get('location'), '/admin/shop/passes/v');
-    const packagePage = await get('/admin/shop/products/v?type=vod&details=1');
+    assert.equal((await get('/admin/shop/products/v?type=vod&details=1')).headers.get('location'), '/admin/shop/passes/v');
+    const packagePage = await get('/admin/shop/passes/v');
     assert.equal(packagePage.status, 200);
     const packageHtml = await packagePage.text();
     assert.match(packageHtml, /name="name"\s+value="VOD 검증"/);
-    assert.match(packageHtml, /<h3>연결 강의<\/h3>/);
-    assert.match(packageHtml, /href=\/admin\/lms\/courses\/c\?from=shop&amp;tab=lessons>유료 강의/);
-    assert.match(packageHtml, /href=\/admin\/lms\/courses\/package-course\?from=shop&amp;tab=lessons>패키지 두 번째 강의/);
+    assert.match(packageHtml, /<h3>포함 강의<\/h3>/);
+    assert.match(packageHtml, /href="?\/admin\/lms\/courses\/c\?from=shop&amp;tab=lessons"?>유료 강의/);
+    assert.match(packageHtml, /href="?\/admin\/lms\/courses\/package-course\?from=shop&amp;tab=lessons"?>패키지 두 번째 강의/);
     const savedPackage = await worker.fetch(new Request('https://example.test/api/admin/shop/products/v', {
       method: 'PATCH',
       headers: { cookie, origin: 'https://example.test', 'content-type': 'application/json' },

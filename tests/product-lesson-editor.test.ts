@@ -12,6 +12,9 @@ test('digital and nonshipping product editors hide physical fulfillment fields o
   for (const product_type of ['digital', 'no_shipping', 'physical']) {
     const item = { id:'a'.repeat(32),name:'상품',slug:'product',product_type,status:'active',tags_json:'[]' } as Parameters<typeof productEditorPage>[0];
     const page = String(productEditorPage(item));
+    assert.match(page, /data-rich-media-open="featured">미디어에서 선택/);
+    assert.equal((page.match(/data-rich-media-dialog hidden/g) ?? []).length, 1);
+    assert.doesNotMatch(page, /data-image-file/);
     assert.equal((page.match(/data-product-shipping-field hidden/g)||[]).length, product_type === 'physical' ? 0 : 4);
     for (const label of ['길이(mm)','너비(mm)','높이(mm)']) assert.ok(page.includes(`aria-label="${label}"`));
   }
@@ -52,7 +55,7 @@ test('lessons render as collapsible editors with unique rich text controls and p
 
 test('lesson rich text preserves existing images while document editor keeps its default policy', () => {
   const value='<p>설명</p><img src="/media/site/sample.png" alt="도표">';
-  assert.ok(String(richDocumentEditor(value,'content','lesson','차시',true)).includes('&lt;img'));
+  assert.ok(String(richDocumentEditor(value,'content','lesson','차시',{allowImages:true})).includes('&lt;img'));
   assert.ok(!String(richDocumentEditor(value,'body','terms','약관')).includes('&lt;img'));
   const begin=ADMIN_CLIENT_JS.indexOf("function lessonFormData");
   const sync=ADMIN_CLIENT_JS.indexOf('editor._richSync?.()',begin);
@@ -75,9 +78,13 @@ test('course editing exposes separate refreshable tabs and keeps every settings 
   assert.match(page,/id="course-panel-basic"[^>]* hidden/);
   assert.doesNotMatch(page,/id="course-panel-lessons"[^>]* hidden/);
   assert.ok(page.includes('name="title"') && page.includes('name="image_key"'));
+  assert.match(page, /data-rich-media-open="featured">미디어에서 선택/);
+  assert.equal((page.match(/data-rich-media-dialog hidden/g) ?? []).length, 1);
   assert.doesNotMatch(page,/name="product_id"|course-tab-students|분류·강사·등록 안내/);
   assert.match(page,/\/admin\/lms\/learning\?course=/);
-  assert.ok(!page.includes('admin-inspector'));
+  // The basic tab mirrors the product editor: its sidebar stays inside the settings form.
+  const form=page.slice(page.search(/<form id="?course-editor-form/),page.indexOf('</form>'));
+  assert.match(form,/<aside class="admin-inspector">[\s\S]*name="status"[\s\S]*name="image_key"[\s\S]*<\/aside>/);
 });
 
 test('course tabs switch panels without replacing inputs and support keyboard navigation', () => {

@@ -989,21 +989,39 @@ function postBodyEditor(value: unknown) {
     <textarea class="rich-editor-source" data-rich-source aria-label="본문 HTML 원본" spellcheck="false" hidden></textarea>
     <textarea id="post-body" name="body" class="rich-editor-value" maxlength="512000" hidden>${body}</textarea>
     <div class="rich-editor-footer"><span data-rich-count>0자</span><span data-rich-status>서식 입력</span></div>
-    <div class="media-library-dialog" data-rich-media-dialog hidden>
+    ${mediaLibraryDialog("rich-media-dialog")}
+  </div>`;
+}
+
+function mediaLibraryDialog(id: string) {
+  return html`<div class="media-library-dialog" data-rich-media-dialog hidden>
       <div class="media-library-dialog-backdrop" data-rich-media-close></div>
-      <section class="media-library-dialog-panel" role="dialog" aria-modal="true" aria-labelledby="rich-media-dialog-title">
-        <header class="media-library-dialog-head"><div><h3 id="rich-media-dialog-title" data-rich-media-title>미디어 라이브러리</h3><p data-rich-media-description>본문에 넣을 이미지를 선택하거나 첫 타일에 끌어다 놓으세요.</p></div><button class="button ghost" type="button" data-rich-media-close>닫기</button></header>
+      <section class="media-library-dialog-panel" role="dialog" aria-modal="true" aria-labelledby=${`${id}-title`}>
+        <header class="media-library-dialog-head"><div><h3 id=${`${id}-title`} data-rich-media-title>미디어 라이브러리</h3><p data-rich-media-description>본문에 넣을 이미지를 선택하거나 첫 타일에 끌어다 놓으세요.</p></div><button class="button ghost" type="button" data-rich-media-close>닫기</button></header>
         <div class="media-library-dialog-toolbar"><input type="search" data-rich-media-search placeholder="파일명 검색" aria-label="미디어 검색"/><select data-rich-media-sort aria-label="미디어 정렬"><option value="newest">최신순</option><option value="oldest">오래된순</option><option value="name_asc">이름순</option><option value="name_desc">이름 역순</option><option value="size_desc">큰 파일순</option><option value="size_asc">작은 파일순</option></select><button class="button ghost" type="button" data-rich-media-refresh>검색</button></div>
-        <input id="rich-media-upload-file" class="file-picker-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" data-rich-media-upload-file tabindex="-1" aria-label="파일 추가" multiple/>
+        <input id=${`${id}-file`} class="file-picker-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" data-rich-media-upload-file tabindex="-1" aria-label="파일 추가" multiple/>
         <p class="media-library-dialog-status" data-rich-media-status role="status"></p>
         <div class="media-library-picker-grid" data-rich-media-list></div>
         <footer class="media-library-dialog-foot"><span data-rich-media-selection-status>선택된 파일 없음</span><button class="button" type="button" data-rich-media-confirm disabled>선택</button></footer>
       </section>
-    </div>
+    </div>`;
+}
+
+export function featuredImageField(imageKey?: string | null) {
+  return html`<div class="image-preview-box ${imageKey ? '' : 'is-empty'}" data-image-preview>
+    ${imageKey ? html`<img class="image-preview" src=${'/media/' + imageKey} alt="현재 대표 이미지"/>` : ''}
+    <span class="image-preview-empty">대표 이미지 없음</span>
+  </div>
+  <input type="hidden" name="image_key" value="${imageKey ?? ''}"/>
+  <div class="upload-row">
+    <button class="button ghost small" type="button" data-rich-media-open="featured">미디어에서 선택</button>
+    <button class="button ghost small" type="button" data-image-remove ${imageKey ? '' : html`hidden`}>대표 이미지 제거</button>
   </div>`;
 }
 
-export function richDocumentEditor(value: unknown, name: string, id: string, label: string, allowImages = false) {
+export function richDocumentEditor(value: unknown, name: string, id: string, label: string, {
+  allowImages = false, featuredImage = false,
+}: { allowImages?: boolean; featuredImage?: boolean } = {}) {
   const sanitized = sanitizeRichText(String(value ?? ''));
   const body = allowImages ? sanitized : sanitized.replace(/<img\b[^>]*>/gi, '');
   return html`<div class="rich-editor" data-rich-editor>
@@ -1031,6 +1049,7 @@ export function richDocumentEditor(value: unknown, name: string, id: string, lab
     <textarea class="rich-editor-source" data-rich-source aria-label="${tAdmin(label)} ${tAdmin('HTML 원본')}" spellcheck="false" hidden></textarea>
     <textarea id=${id} name=${name} class="rich-editor-value" data-rich-value maxlength="30000" hidden>${body}</textarea>
     <div class="rich-editor-footer"><span data-rich-count>0자</span><span data-rich-status>서식 입력</span></div>
+    ${featuredImage ? mediaLibraryDialog(id + "-media") : ""}
   </div>`;
 }
 function caseForm(item?: Record<string, unknown>) { const attrs = formAttrs('case', item); return html`<form data-admin-content-form data-type=${attrs.type} data-id=${attrs.id}><div class="editor-note"><strong>공개 전 체크</strong><span>이름·연락처·주소 등 개인을 알아볼 수 있는 정보는 본문과 요약에서 제거해 주세요.</span></div><div class="field-grid"><div class="field"><label for="case-slug">슬러그</label><input id="case-slug" name="slug" value="${String(item?.slug ?? '')}" pattern="[a-z0-9-]+" placeholder="example-case" required /><small>영문 소문자, 숫자, 하이픈만 사용할 수 있습니다.</small></div><div class="field"><label for="case-category">분류</label><select id="case-category" name="category">${Object.entries(categoryLabels).map(([value, label]) => html`<option value=${value}${item?.category === value ? html` selected` : ''}>${tAdmin(label)}</option>`)}</select></div><div class="field"><label for="case-sort">정렬 순서</label><input id="case-sort" name="sortOrder" type="number" min="0" max="1000000" value="${String(item?.sort_order ?? 0)}" required /><small>숫자가 작을수록 먼저 표시됩니다.</small></div><div class="field full"><label for="case-title">제목</label><input id="case-title" name="title" value="${String(item?.title ?? '')}" maxlength="100" required /></div><div class="field full"><label for="case-summary">요약</label><textarea id="case-summary" name="summary" maxlength="300" required>${String(item?.summary ?? '')}</textarea><small>목록 카드에 표시되는 짧은 설명입니다.</small></div><div class="field full"><label for="case-body">본문</label><textarea id="case-body" name="body" maxlength="10000" required>${String(item?.body ?? '')}</textarea></div></div>${adminToggle('published', Boolean(item?.published), tAdmin('홈페이지에 공개'))}${adminToggle('anonymizedConfirmed', Boolean(item?.published), tAdmin('개인정보 및 식별 가능한 사실을 제거했음을 확인합니다.'))}${formActions('case', item)}</form>`; }

@@ -93,6 +93,9 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     const edit = await (await get('/admin/shop/passes/' + id)).text();
     assert.match(edit, /name="course_ids" value="one"/);
     assert.match(edit, /name="course_ids" value="two"/);
+    // Same layout as the product editor: SEO in the main card, price, identifiers and image in the sidebar.
+    assert.match(edit, /<div class="admin-editor-main">[\s\S]*?id="pass-name"[\s\S]*?<h3>검색 노출<\/h3>[\s\S]*?id="pass-seo-title"[\s\S]*?<aside class="admin-inspector">[\s\S]*?id="pass-price"[\s\S]*?<h3>상품 식별 정보<\/h3>[\s\S]*?id="pass-sku"[\s\S]*?<h3>대표 이미지<\/h3>[\s\S]*?<\/aside>/);
+    assert.match(edit, /data-rich-media-open="featured">미디어에서 선택/);
     const passes = await (await get('/admin/shop/passes?created=1')).text();
     assert.match(passes, /data-course-pass-created/);
     assert.match(passes, /<h2>수강권 목록<\/h2>/);

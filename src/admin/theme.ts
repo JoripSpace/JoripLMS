@@ -99,9 +99,6 @@ export const CMS_THEME = String.raw`
 .admin-body .admin-auth-form .field>input:focus{outline:3px solid #e3efea;outline-offset:0;border-color:#56857e}
 .admin-body .admin-auth-form .field small{font-size:12px;color:#647780}
 .admin-body .admin-auth-captcha{margin:0 0 20px}
-.admin-body .admin-auth-captcha altcha-widget{display:block;width:100%;--altcha-max-width:100%;--altcha-border-radius:8px;--altcha-border-color:#ccd9d5;--altcha-color-base:#f6faf8;--altcha-color-base-content:#203c4b;--altcha-color-success:#21714f;--altcha-checkbox-size:20px;--altcha-padding:12px 14px}
-.admin-body .admin-auth-captcha .altcha-main>div:first-child{align-items:center}
-.admin-body .admin-auth-captcha .altcha-footer{display:none}
 .admin-body .admin-auth-form form>.button{height:48px;margin-top:8px;font-size:15px;border-radius:8px}
 .admin-body .admin-auth-form .form-message:empty{display:none}
 .admin-body .admin-auth-footer{margin:24px 0 0;text-align:center;font-size:13px;color:#647780}

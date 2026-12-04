@@ -1564,7 +1564,12 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-editor-tabs button:focus-visible{outline:3px solid #8eb4f5;outline-offset:2px}
 .admin-body .course-editor-shell [data-course-panel][hidden],.admin-body .course-editor-shell [data-course-settings-form][hidden],.admin-body .course-editor-shell [data-course-save][hidden]{display:none!important}
 .admin-body .course-settings-form,.admin-body .course-editor-shell .course-editor-panel{margin:0}
-.admin-body .course-information-panels:not([hidden]){display:grid;gap:16px}
+.admin-body .learning-edit-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,320px);align-items:start;gap:16px}
+.admin-body .learning-edit-main{display:grid;min-width:0;gap:16px}
+.admin-body .learning-edit-main>.panel,.admin-body .learning-sale-panel{margin:0}
+.admin-body .learning-sale-panel .field-grid{grid-template-columns:minmax(0,1fr);gap:16px}
+.admin-body .learning-sale-panel .field-grid>.field{margin:0}
+@media(max-width:1100px){.admin-body .learning-edit-layout{grid-template-columns:minmax(0,1fr)}}
 .admin-body .course-category-fields{min-width:0;padding:0;border:0}
 .admin-body .course-category-options{display:flex;flex-wrap:wrap;gap:8px 16px}
 .admin-body .course-pass-tags,.admin-body .course-pass-results{margin:0;padding:0;list-style:none}
@@ -1581,8 +1586,11 @@ export const ADMIN_THEME = String.raw`
 .admin-body .course-editor-panel>.panel-heading{margin-bottom:24px}
 .admin-body .course-editor-panel>.field-grid{column-gap:24px;row-gap:20px}
 .admin-body .course-editor-panel>.field-grid>.field{margin:0}
-.admin-body .course-editor-panel .image-preview-box{max-width:480px;margin-bottom:24px}
-.admin-body :is(.course-media-panel,.course-address-panel)>.field{margin-bottom:0}
+.admin-body .course-address-panel>.field{margin-bottom:0}
+/* The basic course tab reuses the product editor layout; its sale fields and delete action sit in the sidebar. */
+.admin-body .course-basic-layout .course-sale-fields{margin:0}
+.admin-body .course-basic-layout .course-category-options{flex-direction:column;gap:8px}
+.admin-body .course-basic-layout .course-editor-danger-actions{justify-content:flex-start;margin-top:4px}
 .admin-body .course-pass-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;min-width:0}
 .admin-body .course-pass-list-label{max-width:100%;padding:2px 7px;border-radius:4px;background:var(--admin-accent-soft);color:var(--admin-accent-strong);font-size:12px;font-weight:650;line-height:17px;white-space:normal;overflow-wrap:anywhere}
 .admin-body .course-bundle-note{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;margin:0}

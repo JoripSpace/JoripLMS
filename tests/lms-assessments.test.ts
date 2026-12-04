@@ -6,7 +6,7 @@ import { grantEnrollment, updateLessonProgress } from '../src/modules/lms/servic
 import { gradeAssessment, normalizeAssessmentQuestions, studentAssessment, submitAssessmentAttempt, type AssessmentQuestion } from '../src/modules/lms/assessment.ts';
 import { registerLmsAssessmentAdminPages } from '../src/modules/lms/assessment-admin.ts';
 import { registerLmsLearningAdminPages } from '../src/modules/lms/learning-admin.ts';
-import { issueAdminSession } from '../src/security.ts';
+import { issueAdminSession, readAdminSession } from '../src/security.ts';
 import type { AppEnv } from '../src/types.ts';
 
 const userId='c'.repeat(32);
@@ -36,13 +36,28 @@ test('learning report applies search and status filters and exports CSV',async()
     const sessionApp=new Hono<AppEnv>();sessionApp.get('/',async c=>{await issueAdminSession(c,'admin');return c.text('ok')});
     const session=await sessionApp.fetch(new Request('https://example.test/'),environment(db),execution);
     const cookie=session.headers.get('Set-Cookie')!.split(';')[0];
-    const app=new Hono<AppEnv>();app.use('*',async(c,next)=>{c.set('enabledModuleIds',new Set(['lms']));await next()});registerLmsLearningAdminPages(app);registerLmsAssessmentAdminPages(app);
+    const app=new Hono<AppEnv>();app.use('*',async(c,next)=>{c.set('enabledModuleIds',new Set(['lms']));const actor=await readAdminSession(c);if(actor)c.set('adminActor',actor);await next()});registerLmsLearningAdminPages(app);registerLmsAssessmentAdminPages(app);
     const request=(path:string)=>app.fetch(new Request('https://example.test'+path,{headers:{Cookie:cookie}}),environment(db),execution);
     const page=await request('/admin/lms/learning?q=learner&state=active');
     assert.equal(page.status,200);
     const pageText=await page.text();assert.ok(pageText.includes('보고서 강의'));assert.ok(pageText.includes('학습 중'));assert.ok(pageText.includes('CSV 다운로드'));assert.match(pageText,/value="learner"[^>]+placeholder="이름, 이메일 또는 강의명"/);
     const unfilteredPage=await request('/admin/lms/learning');const unfilteredHtml=await unfilteredPage.text();assert.match(unfilteredHtml,/value=""[^>]+placeholder="이름, 이메일 또는 강의명"/);assert.doesNotMatch(unfilteredHtml,/value="placeholder=/);
     const quizPage=await request('/admin/lms/courses/course-report/lessons/lesson-report/assessment');assert.equal(quizPage.status,200);const quizHtml=await quizPage.text();assert.match(quizHtml,/placeholder="비우면 제한 없음" value=""/);assert.match(quizHtml,/aria-label="문제 1 선택지 1" placeholder="선택지 1" value=""/);assert.doesNotMatch(quizHtml,/value="(?:aria-label|placeholder)=/);
+    const invalidQuiz = await app.fetch(new Request('https://example.test/admin/lms/courses/course-report/lessons/lesson-report/assessment', {
+      method: 'POST',
+      headers: { Cookie: cookie, Origin: 'https://example.test' },
+      body: new URLSearchParams({
+        title: '검토 중인 퀴즈', status: 'published', pass_percent: '70', question_count: '1',
+        question_0_prompt: '작성한 문제', question_0_type: 'single',
+        question_0_option_0: '첫 선택지', question_0_option_1: '둘째 선택지',
+      }),
+    }), environment(db), execution);
+    assert.equal(invalidQuiz.status, 400);
+    const invalidQuizHtml = await invalidQuiz.text();
+    assert.match(invalidQuizHtml, /data-admin-form-error="공개 퀴즈에는 정답이 있는 문제와 선택지가 필요합니다\./);
+    assert.doesNotMatch(invalidQuizHtml, /class="form-alert error"/);
+    assert.match(invalidQuizHtml, /value="검토 중인 퀴즈"/);
+    assert.match(invalidQuizHtml, /value="첫 선택지"/);
     const csv=await request('/admin/lms/learning.csv?q=learner&state=active');
     assert.equal(csv.status,200);assert.ok((csv.headers.get('Content-Type')||'').includes('text/csv'));assert.ok((await csv.text()).includes('보고서 강의'));
     assert.doesNotMatch(unfilteredHtml, /lms-report-summary|수강생 현황 요약/);

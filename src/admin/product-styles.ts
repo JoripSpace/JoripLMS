@@ -25,7 +25,7 @@ export const PRODUCT_ADMIN_STYLES = String.raw`
 .admin-body .product-editor-actions>.button{white-space:normal}
 .admin-body :is(.product-registration,[data-product-form]) .rich-editor:has(:is(.rich-editor-surface,.ql-editor,.rich-editor-source):focus){outline:2px solid var(--admin-accent);outline-offset:0}
 .admin-body :is(.product-registration,[data-product-form]) .rich-editor :is(.rich-editor-surface,.ql-editor,.rich-editor-source):focus{outline:0;box-shadow:none}
-.admin-body [data-product-form] .editor-description-field{margin-bottom:16px}
+.admin-body :is([data-product-form],.product-pass-form) .editor-description-field{margin-bottom:16px}
 .admin-body [data-product-form] .editor-inline-pair>.field[hidden]{display:none!important}
 .admin-body [data-product-form] .editor-inline-pair:has(>.field[hidden]){grid-template-columns:minmax(0,1fr)}
 .admin-body :is(.product-registration,[data-product-form]) .order-date-range>.button,

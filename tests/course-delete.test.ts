@@ -57,6 +57,27 @@ test('수강 기록이 없는 강의는 차시와 함께 삭제한다', async ()
   assert.ok(runs.some(run => run.sql.includes('audit') && run.args.includes('course.delete')));
 });
 
+test('강의를 삭제하면 그 강의만 판매하던 상품도 강의 링크가 끊기기 전에 함께 지운다', async () => {
+  const { send, runs } = deleteApi({ course: true, enrollments: 0 });
+  assert.equal((await send()).status, 200);
+  const at = (pattern: RegExp) => runs.findIndex(run => pattern.test(run.sql));
+  const courseDelete = at(/^DELETE FROM courses/);
+  const productDelete = at(/^DELETE FROM products WHERE id IN/);
+  assert.ok(productDelete >= 0 && productDelete < courseDelete, 'own sale product is removed before course links cascade');
+  const sql = runs[productDelete].sql;
+  assert.match(sql, /COALESCE\(v\.is_pass,0\)=0/);
+  assert.match(sql, /NOT EXISTS\(SELECT 1 FROM course_products other WHERE other\.product_id=cp\.product_id AND other\.course_id<>cp\.course_id\)/);
+  assert.match(sql, /NOT EXISTS\(SELECT 1 FROM order_items oi WHERE oi\.product_id=cp\.product_id\)/);
+  assert.match(sql, /NOT EXISTS\(SELECT 1 FROM enrollments WHERE course_id=\?\)/);
+  for (const table of ['cart_items', 'inventory_reservations', 'inventory_movements']) {
+    const index = at(new RegExp('^DELETE FROM ' + table + ' WHERE product_id IN'));
+    assert.ok(index >= 0 && index < productDelete, table + ' rows are cleared before the product');
+  }
+  const archive = at(/^UPDATE products SET status='archived'/);
+  assert.ok(archive >= 0 && archive < productDelete, 'a sale product kept for order history is archived');
+  assert.ok(runs.some(run => /^DELETE FROM media_usages WHERE owner_type='product'/.test(run.sql)));
+});
+
 test('수강 기록이 있는 강의는 삭제하지 않고 보관을 안내한다', async () => {
   const { send, runs } = deleteApi({ course: true, enrollments: 2 });
   const response = await send();
@@ -94,12 +115,20 @@ test('삭제 버튼은 확인창에서 강의명과 차시 수를 보여주고 �
   assert.equal(button.disabled, true);
 });
 
-test('강의 편집 기본 정보 탭 오른쪽 아래에 강의 삭제 버튼을 두고 새 강의 등록에는 두지 않는다', () => {
+test('강의 편집 기본 정보 탭 오른쪽 사이드바 아래에 강의 삭제 버튼을 두고 새 강의 등록에는 두지 않는다', () => {
   const lessons = [{ id: 'l1' }, { id: 'l2' }] as Parameters<typeof courseEditorPage>[1];
   const page = String(courseEditorPage(course, lessons));
   const basic = page.slice(page.indexOf('id="course-panel-basic"'), page.indexOf('id="course-panel-lessons"'));
-  assert.match(basic, /<div class="course-editor-danger-actions">\s*<button class="button danger small" type="button" data-course-delete data-id="c{32}" data-title="SAT &quot;입문&quot;" data-lessons="2" data-redirect="\/admin\/lms">강의 삭제<\/button>\s*<\/div>\s*<\/section>\s*<section /);
+  assert.match(basic, /<div class="course-editor-danger-actions">\s*<button class="button danger small" type="button" data-course-delete data-id="c{32}" data-title="SAT &quot;입문&quot;" data-lessons="2" data-redirect="\/admin\/lms">강의 삭제<\/button>\s*<\/div>\s*<\/aside>\s*<\/div>\s*<\/form>/);
   assert.ok(!String(courseEditorPage()).includes('data-course-delete'));
+  // Same layout as the product editor: title and description in the main card, settings and featured image in the sidebar.
+  const main = basic.slice(basic.indexOf('class="admin-editor-main"'), basic.indexOf('class="admin-inspector"'));
+  const sidebar = basic.slice(basic.indexOf('class="admin-inspector"'));
+  assert.match(page, /<div class="admin-editor-layout course-basic-layout" id="course-panel-basic"/);
+  assert.match(main, /class="field editor-title-field"><label for="course-title">/);
+  assert.match(main, /class="field editor-description-field"/);
+  for (const id of ['course-sale-settings', 'course-status', 'course-access', 'course-duration', 'course-slug', 'course-image-heading']) assert.match(sidebar, new RegExp('id="' + id + '"'));
+  assert.ok(sidebar.indexOf('id="course-sale-settings"') < sidebar.indexOf('id="course-image-heading"'));
   assert.match(ADMIN_STYLES, /\.admin-body \.course-editor-danger-actions\{display:flex;justify-content:flex-end;[^}]*\}/);
 });
 

@@ -1,7 +1,7 @@
 import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
 import { richTextLength, sanitizeRichText } from '../posts/rich-text.ts';
 import { courseTitleWithPasses, coursePassNamesSql } from '../shop/course-passes.ts';
-import { courseSalePlan } from './sales.ts';
+import { courseSalePlan, courseSaleStatusLabels, courseStatusLabels } from './sales.ts';
 import { readProductCategoryOptions, type ProductCategoryOption } from '../shop/categories.ts';
 import { Hono, type Context } from 'hono';
 
@@ -9,21 +9,20 @@ import { bodyLimit } from 'hono/body-limit';
 import { auditFor } from '../../admin/audit.ts';
 import { requireEnabledModule, requireModulePage, requireApiPermission, requirePagePermission } from '../../admin/access.ts';
 import { cloudflareStreamSignedEmbed, validateCloudflareStreamSigningKey, videoEmbed, videoProviderFor, type CloudflareStreamSigningKey, type VideoProvider } from '../../cms/video.ts';
+import { draftLessonQuiz, lessonQuizStatements, parseLessonQuiz, registerLmsAssessmentAdminPages } from './assessment-admin.ts';
+import { registerLmsLearningAdminPages } from './learning-admin.ts';
 import { courseCatalogHref, coursePassHref } from '../../admin/modules.ts';
 import { hasPermission } from '../../admin/permissions.ts';
 import { syncMediaUsage } from '../../admin/media.ts';
-import { draftLessonQuiz, lessonQuizStatements, parseLessonQuiz, registerLmsAssessmentAdminPages } from './assessment-admin.ts';
-import { registerLmsLearningAdminPages } from './learning-admin.ts';
 import { integerValue, optionalTextValue, readJson, requiredText, slugValue } from '../../lib/validation.ts';
 import { decryptJson, encryptJson, isSameOrigin, randomHex } from '../../security.ts';
-import { adminLayout, adminListStatus, adminStatusReason, adminListFilters, adminListHeading, adminSearchField, adminToggle, formatDate, pagination, renderAdminPage, richDocumentEditor } from '../../admin/ui.ts';
+import { adminLayout, adminListStatus, adminStatusReason, adminListFilters, adminListHeading, adminSearchField, adminToggle, formatDate, pagination, renderAdminPage, richDocumentEditor, featuredImageField } from '../../admin/ui.ts';
 import type { AppEnv } from '../../types.ts';
 import { siteConfig } from '../../site-config.ts';
 import { grantEnrollment, setEnrollmentStatus, setEnrollmentPeriod } from './service.ts';
 
 type CourseRow={pass_names?:string;id:string;slug:string;title:string;description:string;status:'draft'|'published'|'archived';access_type:'free'|'paid';image_key:string|null;created_at:number;updated_at:number;lesson_count?:number;enrollment_count?:number;subject?:string;level?:string;instructor?:string;duration_days?:number|null;price_label?:string;product_price?:number;product_status?:string;linked_course_count?:number;product_is_pass?:number;product_id?:string|null};
 type LessonRow={id:string;course_id:string;title:string;content:string;sort_order:number;status:'draft'|'published';archived:number;is_required:number;video_url?:string;duration_seconds?:number;is_preview?:number;created_at:number;updated_at:number};
-const courseStatusLabels={draft:'임시저장',published:'공개',archived:'보관'} as const;
 const lmsVideoProviders:readonly VideoProvider[]=(siteConfig as typeof siteConfig & {lmsVideoProviders?:readonly VideoProvider[]}).lmsVideoProviders??['youtube','vimeo'];
 const CLOUDFLARE_STREAM_SETTING_KEY='lms_cloudflare_stream_signing';
 const videoProviderLabels:Record<VideoProvider,string>={'youtube':'YouTube','vimeo':'Vimeo','cloudflare-stream':'Cloudflare Stream'};
@@ -106,59 +105,56 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
       <button id=${'course-tab-' + id} type="button" role="tab" data-course-tab=${id} aria-controls=${'course-panel-' + id}
         aria-selected=${activeTab === id ? 'true' : 'false'} tabindex=${activeTab === id ? '0' : '-1'}>${tAdmin(label)}</button>`)}</nav>
     <form id=${formId} class="admin-editor-form course-settings-form product-registration" data-course-form data-course-settings-form${fromShop ? html` data-course-from-shop` : ''} data-id="${item?.id ?? ''}"${settingsTab ? '' : html` hidden`}>
-      <div class="course-information-panels" id="course-panel-basic" ${panel('basic')}>
-      <section class="panel editor-panel course-editor-panel">
-        <div class="panel-heading"><h3>강의 정보</h3></div>
-        <div class="field"><label for="course-title">강의명</label><input id="course-title" name="title" value="${item?.title ?? ''}" maxlength="150" required/></div>
-        <div class="field"><label for="course-description">강의 설명</label>${richDocumentEditor(item?.description, 'description', 'course-description', '강의 설명')}</div>
-      </section>
-      <section class="panel editor-panel course-editor-panel course-media-panel" aria-labelledby="course-image-heading">
-        <div class="panel-heading"><h3 id="course-image-heading">대표 이미지</h3></div>
-          <div class="image-preview-box ${item?.image_key ? '' : 'is-empty'}" data-image-preview>${item?.image_key ? html`<img class="image-preview" src=${'/media/' + item.image_key} alt="현재 강의 이미지"/>` : ''}<span class="image-preview-empty">대표 이미지 없음</span></div>
-          <div class="field upload-field"><label for="course-file">이미지 파일</label><div class="upload-row"><input id="course-file" type="file" accept="image/jpeg,image/png,image/webp" data-image-file/><button class="button ghost" type="button" data-image-upload>업로드</button></div></div>
-          <input type="hidden" name="image_key" value="${item?.image_key ?? ''}"/>
-      </section>
-      <section class="panel editor-panel course-editor-panel course-address-panel" aria-labelledby="course-address-heading">
-        <div class="panel-heading"><h3 id="course-address-heading">강의 주소</h3></div>
-        ${editing ? html`<div class="field">
-          <label for="course-slug">주소 (영문)</label><input id="course-slug" name="slug" value="${item!.slug}" pattern="[a-z0-9\\-]+" required/>
-          <small>공개 강의 페이지 주소에 쓰입니다. 주소를 바꾸면 기존 링크도 바뀝니다.</small>
-        </div><div class="course-editor-danger-actions">
-          <button class="button danger small" type="button" data-course-delete data-id="${item!.id}" data-title="${item!.title}" data-lessons="${String(lessons.length)}" data-redirect="${listHref}">강의 삭제</button>
-        </div>` : html`<div class="field"><label for="course-slug">주소 (영문)</label><input id="course-slug" placeholder="비우면 자동 생성" readonly/>
-          <small>강의명으로 주소를 자동 생성합니다. 등록 후 강의 편집에서 변경할 수 있습니다.</small></div>`}
-      </section>
-      <section class="panel editor-panel course-editor-panel">
-        <div class="panel-heading"><h3>수강·판매 설정</h3></div>
-        <div class="field-grid">
-          <div class="field"><label for="course-access">수강 방식</label>
-            ${fromShop && !editing ? html`<input type="hidden" name="access_type" value="${paid ? 'paid' : 'free'}"/>
-              <select id="course-access" disabled><option>${tAdmin(paid ? '유료 판매' : '무료 수강')}</option></select>` : html`
-              <select id="course-access" name="access_type"><option value="free"${paid ? '' : html` selected`}>무료 수강</option>${canSell || paid ? html`<option value="paid"${paid ? html` selected` : ''}>유료 판매</option>` : ''}</select>`}
-          </div>
-          <div class="field"><label for="course-status">강의 공개 상태</label><select id="course-status" name="status">${Object.entries(courseStatusLabels).filter(([value]) => editing || value !== 'archived').map(([value, label]) => html`<option value=${value}${(item?.status ?? 'draft') === value ? html` selected` : ''}>${tAdmin(label)}</option>`)}</select>
-            <small>공개로 바꾸면 사이트에 강의가 표시됩니다.</small></div>
-          <div class="field"><label for="course-duration">수강기간 (일)</label>
-            <input id="course-duration" name="duration_days" type="number" min="1" max="3650" value="${String(item?.duration_days ?? '')}"/>
-            <small>비워 두면 기간 제한이 없습니다. 변경한 기간은 새 수강생부터 적용됩니다.</small>
-          </div>
-          ${canSell ? html`<div class="field full course-sale-fields" data-course-sale-fields${paid ? '' : html` hidden`}>
-            ${sharedSale ? html`<div class="editor-note course-bundle-note"><strong>${tAdmin((item?.linked_course_count ?? 0) > 1 ? '이 강의는 묶음 수강권으로 판매됩니다.' : '이 강의는 수강권으로 판매됩니다.')}</strong>${item?.product_id ? html`<a class="button ghost small" href=${coursePassHref(item.product_id)}>수강권 편집</a>` : ''}</div>` : html`<div class="field-grid">
-              <div class="field"><label for="course-sale-price">판매 가격 (원)</label>
-                <input id="course-sale-price" name="sale_price" type="number" min="0" max="1000000000" value="${item?.product_price ?? ''}"${paid ? html` required` : html` disabled`}/></div>
-              <div class="field"><label for="course-sale-status">판매 상태</label><select id="course-sale-status" name="sale_status"${paid ? '' : html` disabled`}>
-                <option value="draft"${item?.product_status === 'draft' || !item?.product_status ? html` selected` : ''}>판매 준비</option>
-                <option value="active"${item?.product_status === 'active' ? html` selected` : ''}>판매 중</option>
-                ${editing ? html`<option value="archived"${item?.product_status === 'archived' ? html` selected` : ''}>판매 종료</option>` : ''}
-              </select><small>유료 강의는 강의가 공개이고 판매 상태가 판매 중일 때 구매할 수 있습니다.</small></div>
-              ${categories.length ? html`<fieldset class="field full course-category-fields" data-course-category-fields${paid ? '' : html` disabled`}>
-                <legend>카테고리</legend><div class="course-category-options">${categories.map(category => html`
-                  <label class="check-row"><input type="checkbox" name="category_ids" value=${category.id}${categoryIds.includes(category.id) ? html` checked` : ''}/> ${category.name}</label>`)}</div>
-              </fieldset>` : ''}
-            </div>`}
-          </div>` : ''}
+      <div class="admin-editor-layout course-basic-layout" id="course-panel-basic" ${panel('basic')}>
+        <div class="admin-editor-main">
+          <div class="field editor-title-field"><label for="course-title">강의명</label><input id="course-title" name="title" value="${item?.title ?? ''}" maxlength="150" placeholder="강의명을 입력하세요" required/></div>
+          <div class="field editor-description-field"><label for="course-description">강의 설명</label>${richDocumentEditor(item?.description, 'description', 'course-description', '강의 설명', { featuredImage: true })}</div>
         </div>
-      </section>
+        <aside class="admin-inspector">
+          <section id="course-sale-settings" class="panel editor-status-panel learning-sale-panel">
+            <div class="field-grid">
+              <div class="field"><label for="course-status">강의 공개 상태</label><select id="course-status" name="status">${Object.entries(courseStatusLabels).filter(([value]) => editing || value !== 'archived').map(([value, label]) => html`<option value=${value}${(item?.status ?? 'draft') === value ? html` selected` : ''}>${tAdmin(label)}</option>`)}</select>
+                <small>강의 공개와 판매 여부는 별개입니다.</small></div>
+              <div class="field"><label for="course-access">수강 방식</label>
+                ${fromShop && !editing ? html`<input type="hidden" name="access_type" value="${paid ? 'paid' : 'free'}"/>
+                  <select id="course-access" disabled><option>${tAdmin(paid ? '유료 판매' : '무료 수강')}</option></select>` : html`
+                  <select id="course-access" name="access_type"><option value="free"${paid ? '' : html` selected`}>무료 수강</option>${canSell || paid ? html`<option value="paid"${paid ? html` selected` : ''}>유료 판매</option>` : ''}</select>`}
+              </div>
+              ${canSell ? html`<div class="field full course-sale-fields" data-course-sale-fields${paid ? '' : html` hidden`}>
+                ${sharedSale ? html`<div class="editor-note course-bundle-note"><strong>${tAdmin((item?.linked_course_count ?? 0) > 1 ? '이 강의는 묶음 수강권으로 판매됩니다.' : '이 강의는 수강권으로 판매됩니다.')}</strong>${item?.product_id ? html`<a class="button ghost small" href=${coursePassHref(item.product_id)}>수강권 편집</a>` : ''}</div>` : html`<div class="field-grid">
+                  <div class="field"><label for="course-sale-status">판매 상태</label><select id="course-sale-status" name="sale_status"${paid ? '' : html` disabled`}>
+                    ${Object.entries(courseSaleStatusLabels).filter(([value]) => editing || value !== 'archived').map(([value,label]) => html`<option value="${value}"${(item?.product_status ?? 'draft') === value ? html` selected` : ''}>${tAdmin(label)}</option>`)}
+                  </select><small>유료 강의는 강의가 공개이고 판매 상태가 판매 중일 때 구매할 수 있습니다.</small></div>
+                  <div class="field"><label for="course-sale-price">판매 가격 (원)</label>
+                    <input id="course-sale-price" name="sale_price" type="number" min="0" max="1000000000" value="${item?.product_price ?? ''}"${paid ? html` required` : html` disabled`}/></div>
+                  ${categories.length ? html`<fieldset class="field full course-category-fields" data-course-category-fields${paid ? '' : html` disabled`}>
+                    <legend>카테고리</legend><div class="course-category-options">${categories.map(category => html`
+                      <label class="check-row"><input type="checkbox" name="category_ids" value=${category.id}${categoryIds.includes(category.id) ? html` checked` : ''}/> ${category.name}</label>`)}</div>
+                  </fieldset>` : ''}
+                </div>`}
+              </div>` : ''}
+              <div class="field"><label for="course-duration">수강기간 (일)</label>
+                <input id="course-duration" name="duration_days" type="number" min="1" max="3650" value="${String(item?.duration_days ?? '')}"/>
+                <small>비워 두면 기간 제한이 없습니다. 변경한 기간은 새 수강생부터 적용됩니다.</small>
+              </div>
+            </div>
+          </section>
+          <section class="panel course-address-panel" aria-labelledby="course-address-heading">
+            <div class="panel-heading"><h3 id="course-address-heading">강의 주소</h3></div>
+            ${editing ? html`<div class="field">
+              <label for="course-slug">주소 (영문)</label><input id="course-slug" name="slug" value="${item!.slug}" pattern="[a-z0-9\\-]+" required/>
+              <small>공개 강의 페이지 주소에 쓰입니다. 주소를 바꾸면 기존 링크도 바뀝니다.</small>
+            </div>` : html`<div class="field"><label for="course-slug">주소 (영문)</label><input id="course-slug" placeholder="비우면 자동 생성" readonly/>
+              <small>강의명으로 주소를 자동 생성합니다. 등록 후 강의 편집에서 변경할 수 있습니다.</small></div>`}
+          </section>
+          <section class="panel image-panel course-media-panel" aria-labelledby="course-image-heading">
+            <div class="panel-heading"><h3 id="course-image-heading">대표 이미지</h3></div>
+            ${featuredImageField(item?.image_key)}
+          </section>
+          ${editing ? html`<div class="course-editor-danger-actions">
+            <button class="button danger small" type="button" data-course-delete data-id="${item!.id}" data-title="${item!.title}" data-lessons="${String(lessons.length)}" data-redirect="${listHref}">강의 삭제</button>
+          </div>` : ''}
+        </aside>
       </div>
     </form>
     <section class="panel editor-panel course-editor-panel course-lessons-panel" id="course-panel-lessons" ${panel('lessons')} data-lesson-batch data-course-id="${item?.id ?? ''}">
@@ -197,7 +193,7 @@ function lessonForm(courseId:string,item?:LessonRow,open=false,nextOrder=1){
         <div class="field"><label>영상 길이 (초)</label><input name="duration_seconds" type="number" min="0" max="86400" value="${String(item?.duration_seconds??0)}"${selectedProvider==='none'?html` disabled`: ''}/></div>
       </div>
       </div>
-      <div class="field lesson-body-field"><label for="${editorId}">차시 내용</label>${richDocumentEditor(item?.content??'','content',editorId,'차시 내용',true)}</div>
+      <div class="field lesson-body-field"><label for="${editorId}">차시 내용</label>${richDocumentEditor(item?.content??'','content',editorId,'차시 내용',{ allowImages: true })}</div>
       <div class="row-actions lesson-actions">${item
         ? html`<a class="button ghost" href="${`/admin/lms/courses/${courseId}/lessons/${item.id}/assessment`}">퀴즈 편집</a>`
         : html`<button class="button ghost" type="button" data-lesson-quiz-toggle aria-expanded="false" aria-controls="${editorId}-quiz">퀴즈 편집</button>`}
@@ -350,7 +346,23 @@ export function registerLmsAdminApi(app:Hono<AppEnv>){
 
     // The course foreign key removes its product links. Pause any pass left without a course in the same transaction.
     const canDelete=`NOT EXISTS(${enrollmentRecord}) AND NOT EXISTS(${orderRecord})`;
+    // The course's own sale product would be left as an orphan row in the course list, so it goes too while the link still exists.
+    // A product with order history is archived instead; references without ON DELETE CASCADE are cleared first.
+    const ownSale=(withoutOrders:boolean)=>`SELECT cp.product_id FROM course_products cp
+      JOIN products p ON p.id=cp.product_id AND p.catalog_type='vod'
+      LEFT JOIN product_vod_details v ON v.product_id=cp.product_id
+      WHERE cp.course_id=? AND COALESCE(v.is_pass,0)=0
+        AND NOT EXISTS(SELECT 1 FROM course_products other WHERE other.product_id=cp.product_id AND other.course_id<>cp.course_id)
+        ${withoutOrders?'AND NOT EXISTS(SELECT 1 FROM order_items oi WHERE oi.product_id=cp.product_id)':''}`;
+    const ownSaleStatement=(sql:string,withoutOrders=true)=>db.prepare(`${sql} IN (${ownSale(withoutOrders)}) AND ${canDelete}`).bind(id,id,id);
+    const saleCleanup=[
+      ownSaleStatement(`UPDATE products SET status='archived',updated_at=${Date.now()} WHERE id`,false),
+      ...['cart_items','inventory_reservations','inventory_movements'].map(table=>ownSaleStatement(`DELETE FROM ${table} WHERE product_id`)),
+      ownSaleStatement(`DELETE FROM media_usages WHERE owner_type='product' AND owner_id`),
+      ownSaleStatement('DELETE FROM products WHERE id'),
+    ];
     const results=await db.batch([
+      ...saleCleanup,
       db.prepare(`UPDATE products SET status='draft',updated_at=? WHERE status='active'
         AND id IN (SELECT cp.product_id FROM course_products cp
           JOIN product_vod_details v ON v.product_id=cp.product_id AND v.is_pass=1
@@ -362,7 +374,7 @@ export function registerLmsAdminApi(app:Hono<AppEnv>){
       db.prepare(`DELETE FROM courses WHERE id=? AND ${canDelete}`).bind(id,id,id),
       db.prepare(`DELETE FROM media_usages WHERE owner_type='course' AND owner_id=? AND NOT EXISTS(SELECT 1 FROM courses WHERE id=?)`).bind(id,id),
     ]);
-    if(!results[2].meta.changes)return (await deletionConflict())??notFound();
+    if(!results[saleCleanup.length+2].meta.changes)return (await deletionConflict())??notFound();
     await auditFor(c,'course.delete','course',id,{title:course.title}).run();
     return c.json({ok:true});
   });

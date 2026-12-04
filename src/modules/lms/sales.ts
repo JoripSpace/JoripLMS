@@ -2,6 +2,9 @@ import { randomHex } from '../../security.ts';
 import { integerValue } from '../../lib/validation.ts';
 import { categoryIdsExist } from '../shop/categories.ts';
 
+export const courseStatusLabels = {draft:'임시저장',published:'공개',archived:'보관'} as const;
+export const courseSaleStatusLabels = {draft:'판매 준비',active:'판매 중',archived:'판매 종료'} as const;
+
 type CourseSale={title:string;description:string;imageKey:string;productId:string;accessType:string};
 export async function courseSalePlan(db:D1Database,input:CourseSale,data:Record<string,unknown>){
   const statements:D1PreparedStatement[]=[];
@@ -13,7 +16,7 @@ export async function courseSalePlan(db:D1Database,input:CourseSale,data:Record<
     || !await categoryIdsExist(db,categoryIds,'vod'))) return {error:'선택한 카테고리를 다시 확인해 주세요.'};
   const price=editingSale?integerValue(data.sale_price,0,1_000_000_000):null;
   const status=String(data.sale_status??'draft');
-  if(editingSale&&(price===null||!['draft','active','archived'].includes(status)))return {error:'판매 가격과 판매 상태를 확인해 주세요.'};
+  if(editingSale&&(price===null||!Object.hasOwn(courseSaleStatusLabels,status)))return {error:'판매 가격과 판매 상태를 확인해 주세요.'};
   let productId=input.productId;
   if(productId){
     const product=await db.prepare("SELECT id,COALESCE((SELECT is_pass FROM product_vod_details WHERE product_id=products.id),0) AS is_pass FROM products WHERE id=? AND catalog_type!='physical'").bind(productId).first<{id:string;is_pass:number}>();

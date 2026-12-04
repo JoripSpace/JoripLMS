@@ -93,7 +93,7 @@ import {
 } from './platform/email.ts';
 import { registerUserAdminApi, registerUserAdminPages } from './modules/users/admin.ts';
 import { registerUserPublicRoutes } from './modules/users/public.ts';
-import { accountCaptchaStyleHash, captchaChallenge, createAccountCaptcha, readCaptchaSettings, verifyAccountCaptcha } from './modules/users/captcha.ts';
+import { accountCaptchaStyleHash, captchaChallenge, createAccountCaptcha, readCaptchaSettings, registerAccountCaptchaStyle, verifyAccountCaptcha } from './modules/users/captcha.ts';
 import { registerShopAdminApi, registerShopAdminCmsPages, registerShopAdminPages } from './modules/shop/admin.ts';
 import { registerBookingAdmin } from './modules/shop/booking/admin.ts';
 import { registerShopOperationsApi, registerShopOperationsPages } from './modules/shop/operations-admin.ts';
@@ -341,6 +341,7 @@ app.use('*', async (c, next) => {
 });
 
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="14" height="36" x="8" y="20" rx="2" fill="#0b2e56"/><rect width="14" height="48" x="25" y="8" rx="2" fill="#1769d2"/><rect width="14" height="29" x="42" y="27" rx="2" fill="#0b2e56"/></svg>';
+registerAccountCaptchaStyle(app);
 app.get('/favicon.svg', (c) => {
   c.header('Content-Type', 'image/svg+xml; charset=utf-8');
   c.header('Cache-Control', 'public, max-age=86400');

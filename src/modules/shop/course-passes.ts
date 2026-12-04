@@ -2,13 +2,15 @@ import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { requireEnabledModule, requireModulePage, requirePagePermission } from '../../admin/access.ts';
 import { auditFor } from '../../admin/audit.ts';
+import { syncMediaUsage } from '../../admin/media.ts';
 import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
 import { courseCatalogEditorHref, coursePassHref, coursePassListHref } from '../../admin/modules.ts';
-import { adminLayout, richDocumentEditor } from '../../admin/ui.ts';
-import { integerValue, optionalTextValue, readJson, requiredText } from '../../lib/validation.ts';
+import { adminLayout, featuredImageField, richDocumentEditor } from '../../admin/ui.ts';
+import { integerValue, optionalTextValue, readJson, requiredText, slugValue } from '../../lib/validation.ts';
 import { randomHex } from '../../security.ts';
 import type { AppEnv } from '../../types.ts';
 import { richTextLength, sanitizeRichText } from '../posts/rich-text.ts';
+import { categoryIdsExist, readProductCategoryOptions, type ProductCategoryOption } from './categories.ts';
 
 export const coursePassNamesSql = (courseIds: string) => `(SELECT json_group_array(name) FROM (
   SELECT DISTINCT pass_product.id,pass_product.name FROM course_products pass_link
@@ -25,10 +27,14 @@ export function courseTitleWithPasses(title: string, names?: string) {
 }
 
 const statuses = { draft: '판매 준비', active: '판매 중', archived: '보관' } as const;
-type Pass = { id: string; name: string; description: string; price: number; status: keyof typeof statuses; duration_days: number | null };
+type Pass = {
+  id: string; name: string; description: string; price: number; status: keyof typeof statuses; duration_days: number | null;
+  slug: string; sku: string | null; image_key: string | null; tags_json: string; seo_title: string; seo_description: string;
+  compare_at_price: number | null;
+};
 type CourseOption = { id: string; title: string; included: number; eligible: number };
 
-function passPage(courses: CourseOption[], pass?: Pass) {
+function passPage(courses: CourseOption[], categories: ProductCategoryOption[], selectedCategories: Set<string>, pass?: Pass) {
   const heading = pass ? '수강권 편집' : '수강권 등록';
   const formId = 'course-pass-form';
   return adminLayout(tAdmin(heading), html`
@@ -38,8 +44,12 @@ function passPage(courses: CourseOption[], pass?: Pass) {
         <a class="button ghost" href=${coursePassListHref}>목록으로</a>
         <button class="button" type="submit" form=${formId}>${tAdmin(pass ? '변경사항 저장' : '수강권 등록')}</button>
       </div></div>
-    <form id=${formId} class="product-registration product-pass-form" method="post" data-course-pass-form data-id="${pass?.id ?? ''}">
-      <section class="panel editor-panel">
+    <form id=${formId} class="admin-editor-form product-registration product-pass-form" method="post" data-course-pass-form data-id="${pass?.id ?? ''}">
+      <div class="admin-editor-layout">
+      <div class="admin-editor-main">
+      <div class="field editor-title-field"><label for="pass-name">수강권 이름</label><input id="pass-name" name="name" value="${pass?.name ?? ''}" placeholder="수강권 이름을 입력하세요" required minlength="2" maxlength="150"/></div>
+      <div class="field editor-description-field"><label for="pass-description">상품 설명</label>${richDocumentEditor(pass?.description, 'description', 'pass-description', '상품 설명', { featuredImage: true })}</div>
+      <section class="panel">
         <div class="panel-heading"><h3>포함 강의</h3></div>
         <div class="field course-pass-picker">
           <label for="pass-course-search">강의 검색</label>
@@ -61,17 +71,43 @@ function passPage(courses: CourseOption[], pass?: Pass) {
             <button type="button" data-pass-remove aria-label="선택 해제">×</button></li></template>
         </div>
       </section>
-      <section class="panel editor-panel">
-        <div class="panel-heading"><h3>수강권 정보</h3></div>
-        <div class="field"><label for="pass-name">수강권 이름</label><input id="pass-name" name="name" value="${pass?.name ?? ''}" required minlength="2" maxlength="150"/></div>
+      <section class="panel">
+        <div class="panel-heading"><h3>판매 정보</h3></div>
         <div class="field-grid">
-          <div class="field"><label for="pass-price">판매 가격 (원)</label><input id="pass-price" name="price" type="number" min="0" max="1000000000" value="${pass?.price ?? ''}" required/></div>
-          <div class="field"><label for="pass-duration">수강 기간 (일)</label><input id="pass-duration" name="duration_days" type="number" min="1" max="3650" value="${pass?.duration_days ?? ''}" aria-describedby="pass-duration-note"/><small id="pass-duration-note">비워 두면 강의별 수강 기간을 적용합니다. 변경한 구성과 기간은 새 주문부터 적용됩니다.</small></div>
-          <div class="field"><label for="pass-status">판매 상태</label><select id="pass-status" name="status">${Object.entries(statuses).filter(([key]) => pass || key !== 'archived').map(([key, label]) => html`<option value="${key}"${key === (pass?.status ?? 'draft') ? html` selected` : ''}>${tAdmin(label)}</option>`)}</select></div>
+          <div class="field"><label for="pass-compare-price">정상가</label><input id="pass-compare-price" type="number" name="compare_at_price" min="0" max="1000000000" value="${pass?.compare_at_price ?? ''}"/></div>
+          <div class="field"><label for="pass-tags">태그</label><input id="pass-tags" name="tags" maxlength="820" placeholder="쉼표로 구분" value="${(JSON.parse(pass?.tags_json || '[]') as string[]).join(', ')}"/></div>
+          ${categories.length ? html`<div class="field"><label for="pass-categories">카테고리</label><select id="pass-categories" name="category_ids" multiple>
+            ${categories.map(category => html`<option value="${category.id}" ${selectedCategories.has(category.id) ? html`selected` : ''}>${category.name}</option>`)}
+          </select></div>` : ''}
         </div>
-        <div class="field"><label for="pass-description">상품 설명</label>${richDocumentEditor(pass?.description, 'description', 'pass-description', '상품 설명')}</div>
-        ${pass ? html`<a class="text-link" href=${'/admin/shop/products/' + encodeURIComponent(pass.id) + '?type=vod&details=1'}>상품 세부 설정</a>` : ''}
       </section>
+      <section class="panel">
+        <div class="panel-heading"><h3>검색 노출</h3></div>
+        <div class="field"><label for="pass-seo-title">SEO 제목</label><input id="pass-seo-title" name="seo_title" maxlength="150" value="${pass?.seo_title ?? ''}"/></div>
+        <div class="field"><label for="pass-seo-description">SEO 설명</label><textarea id="pass-seo-description" name="seo_description" maxlength="320">${pass?.seo_description ?? ''}</textarea></div>
+      </section>
+      </div>
+      <aside class="admin-inspector">
+        <section class="panel editor-status-panel learning-sale-panel">
+          <div class="field-grid">
+            <div class="field"><label for="pass-status">판매 상태</label><select id="pass-status" name="status">${Object.entries(statuses).filter(([key]) => pass || key !== 'archived').map(([key, label]) => html`<option value="${key}"${key === (pass?.status ?? 'draft') ? html` selected` : ''}>${tAdmin(label)}</option>`)}</select></div>
+            <div class="field"><label for="pass-price">판매 가격 (원)</label><input id="pass-price" name="price" type="number" min="0" max="1000000000" value="${pass?.price ?? ''}" aria-describedby="pass-price-note" required/><small id="pass-price-note">이 수강권은 한 주문에 1개만 구매할 수 있습니다.</small></div>
+            <div class="field"><label for="pass-duration">수강 기간 (일)</label><input id="pass-duration" name="duration_days" type="number" min="1" max="3650" value="${pass?.duration_days ?? ''}" aria-describedby="pass-duration-note"/><small id="pass-duration-note">비워 두면 강의별 수강 기간을 적용합니다. 변경한 구성과 기간은 새 주문부터 적용됩니다.</small></div>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><h3>상품 식별 정보</h3></div>
+          <div class="field"><label for="pass-sku">SKU</label><input id="pass-sku" name="sku" maxlength="80" value="${pass?.sku ?? ''}" placeholder="선택 입력"/></div>
+          <div class="field"><label for="pass-slug">상품 주소 (영문)</label><input id="pass-slug" name="slug" pattern="[a-z0-9\\-]+" maxlength="100" value="${pass?.slug ?? ''}"${pass ? html` required` : html` placeholder="비우면 자동 생성"`}/>
+            <small>${pass ? '주소를 바꾸면 기존 상품 링크도 바뀝니다.' : '비워 두면 상품 주소가 자동으로 생성됩니다.'}</small>
+          </div>
+        </section>
+        <section class="panel image-panel">
+          <div class="panel-heading"><h3>대표 이미지</h3></div>
+          ${featuredImageField(pass?.image_key)}
+        </section>
+      </aside>
+      </div>
     </form>`, pass ? coursePassListHref : coursePassHref());
 }
 
@@ -88,7 +124,7 @@ async function renderCoursePass(c: Context<AppEnv>, id?: string) {
     || await requirePagePermission(c, 'shop.manage') || await requirePagePermission(c, 'lms.manage');
   if (denied) return denied;
   const db = c.env.DB;
-  const pass = id ? await db.prepare(`SELECT p.id,p.name,p.description,p.price,p.status,v.duration_days
+  const pass = id ? await db.prepare(`SELECT p.*,v.duration_days
     FROM products p JOIN product_vod_details v ON v.product_id=p.id
     WHERE p.id=? AND p.catalog_type='vod' AND ${passCheck}`).bind(id).first<Pass>() : undefined;
   if (id && !pass) return c.notFound();
@@ -96,7 +132,11 @@ async function renderCoursePass(c: Context<AppEnv>, id?: string) {
     FROM courses c LEFT JOIN course_products cp ON cp.course_id=c.id AND cp.product_id=?
     WHERE (c.access_type='paid' AND c.status='published') OR cp.course_id IS NOT NULL
     ORDER BY included DESC,c.title,c.id`).bind(id ?? '').all<CourseOption>();
-  return c.html(withAdminLocale(c.get('adminLocale'), () => passPage(results, pass ?? undefined)));
+  const [categories, assigned] = await Promise.all([
+    readProductCategoryOptions(db, 'vod'),
+    id ? db.prepare('SELECT category_id FROM product_category_assignments WHERE product_id=?').bind(id).all<{category_id: string}>() : undefined,
+  ]);
+  return c.html(withAdminLocale(c.get('adminLocale'), () => passPage(results, categories, new Set(assigned?.results.map(row => row.category_id)), pass ?? undefined)));
 }
 
 export function registerCoursePassPages(app: Hono<AppEnv>) {
@@ -138,17 +178,51 @@ async function saveCoursePass(c: Context<AppEnv>, existingId?: string) {
   if (status === 'active' && selected.some(course => course.status !== 'published' || course.access_type !== 'paid')) {
     return c.json({ error: 'courses_not_published', message: tAdmin('판매를 시작하려면 포함 강의를 모두 유료 공개 상태로 설정해 주세요.', c.get('adminLocale')) }, 400);
   }
+  const rawSlug = String(data.slug ?? '').trim();
+  const slug = rawSlug ? slugValue(rawSlug) : null;
+  const sku = optionalTextValue(data.sku, 80);
+  const image = optionalTextValue(data.image_key, 250);
+  const seoTitle = optionalTextValue(data.seo_title, 150);
+  const seoDescription = optionalTextValue(data.seo_description, 320);
+  const tags = [...new Set(String(data.tags ?? '').split(',').map(tag => tag.trim()).filter(Boolean))];
+  const comparePrice = String(data.compare_at_price ?? '').trim() ? integerValue(data.compare_at_price, 0, 1_000_000_000) : null;
+  if ((rawSlug && !slug) || sku === null || image === null || seoTitle === null || seoDescription === null
+    || tags.length > 20 || tags.some(tag => tag.length > 40) || (String(data.compare_at_price ?? '').trim() && comparePrice === null)) {
+    return c.json({error:'invalid_product_details',message:tAdmin('상품 주소, 이미지와 추가 정보를 확인해 주세요.', c.get('adminLocale'))},400);
+  }
+  const categoryIds = Array.isArray(data.category_ids) && data.category_ids.length <= 50
+    && data.category_ids.every(value => typeof value === 'string') ? [...new Set<string>(data.category_ids)] : undefined;
+  if (data.category_ids !== undefined && (!categoryIds || !(await categoryIdsExist(db, categoryIds, 'vod')))) {
+    return c.json({error:'invalid_categories',message:tAdmin('선택한 카테고리를 다시 확인해 주세요.', c.get('adminLocale'))},400);
+  }
   const now = Date.now();
-  await db.batch([
-    existingId
-      ? db.prepare("UPDATE products SET name=?,description=?,price=?,status=?,updated_at=? WHERE id=? AND catalog_type='vod'").bind(name, formatted, price, status, now, id)
-      : db.prepare("INSERT INTO products(id,sku,slug,name,description,price,status,catalog_type,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'vod',?,?)")
-        .bind(id, 'PASS-' + id.slice(0, 12).toUpperCase(), 'pass-' + id, name, formatted, price, status, now, now),
-    db.prepare('UPDATE product_vod_details SET duration_days=?,is_pass=1 WHERE product_id=?').bind(duration, id),
-    ...(existingId ? [db.prepare(`DELETE FROM course_products WHERE product_id=? AND course_id NOT IN (${ids.map(() => '?').join(',')})`).bind(id, ...ids)] : []),
-    ...ids.map(courseId => db.prepare('INSERT INTO course_products(course_id,product_id,created_at) VALUES(?,?,?) ON CONFLICT(course_id,product_id) DO NOTHING').bind(courseId, id, now)),
-    auditFor(c, existingId ? 'product.update' : 'product.create', 'product', id, { type: 'vod', courseIds: ids, duration, status }),
-  ]);
+  try {
+    await db.batch([
+      existingId
+        ? db.prepare("UPDATE products SET name=?,description=?,price=?,status=?,slug=COALESCE(?,slug),sku=CASE WHEN ? THEN NULLIF(?,'') ELSE sku END,image_key=CASE WHEN ? THEN NULLIF(?,'') ELSE image_key END,seo_title=COALESCE(?,seo_title),seo_description=COALESCE(?,seo_description),tags_json=COALESCE(?,tags_json),compare_at_price=CASE WHEN ? THEN ? ELSE compare_at_price END,updated_at=? WHERE id=? AND catalog_type='vod'")
+          .bind(name, formatted, price, status, slug, Number(data.sku !== undefined), sku, Number(data.image_key !== undefined), image, data.seo_title === undefined ? null : seoTitle,
+            data.seo_description === undefined ? null : seoDescription, data.tags === undefined ? null : JSON.stringify(tags), Number(data.compare_at_price !== undefined), comparePrice, now, id)
+        : db.prepare("INSERT INTO products(id,sku,slug,name,description,price,status,catalog_type,image_key,seo_title,seo_description,tags_json,compare_at_price,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'vod',?,?,?,?,?,?,?)")
+          .bind(id, sku || 'PASS-' + id.slice(0, 12).toUpperCase(), slug ?? 'pass-' + id, name, formatted, price, status, image || null, seoTitle, seoDescription, JSON.stringify(tags), comparePrice, now, now),
+      db.prepare('UPDATE product_vod_details SET duration_days=?,is_pass=1 WHERE product_id=?').bind(duration, id),
+      ...(existingId ? [db.prepare(`DELETE FROM course_products WHERE product_id=? AND course_id NOT IN (${ids.map(() => '?').join(',')})`).bind(id, ...ids)] : []),
+      ...ids.map(courseId => db.prepare('INSERT INTO course_products(course_id,product_id,created_at) VALUES(?,?,?) ON CONFLICT(course_id,product_id) DO NOTHING').bind(courseId, id, now)),
+      ...(categoryIds ? [
+        db.prepare(`DELETE FROM product_category_assignments WHERE product_id=? AND category_id IN
+          (SELECT id FROM product_categories WHERE enabled=1 AND (catalog_type IS NULL OR catalog_type='vod'))`).bind(id),
+        ...categoryIds.map((categoryId, index) => db.prepare(
+          'INSERT INTO product_category_assignments(product_id,category_id,is_primary,created_at) VALUES(?,?,?,?)',
+        ).bind(id, categoryId, index === 0 ? 1 : 0, now)),
+      ] : []),
+      auditFor(c, existingId ? 'product.update' : 'product.create', 'product', id, { type: 'vod', courseIds: ids, duration, status }),
+    ]);
+  } catch (error) {
+    if (/UNIQUE constraint failed: products\.(?:sku|slug)/i.test(String(error))) {
+      return c.json({error:'product_conflict',message:tAdmin('이미 사용 중인 SKU 또는 상품 주소입니다.', c.get('adminLocale'))},409);
+    }
+    throw error;
+  }
+  if (data.image_key !== undefined) await syncMediaUsage(db, image, 'product', id, 'image');
   return c.json({ ok: true, id }, existingId ? 200 : 201);
 }
 
