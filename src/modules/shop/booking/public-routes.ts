@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { consumeRateLimit, isSameOrigin, rateLimitKey } from '../../../security.ts';
 import { readJson } from '../../../lib/validation.ts';
 import { readShopSettings } from '../settings.ts';
+import { listCheckoutPaymentMethods } from '../service.ts';
 import type { AppEnv } from '../../../types.ts';
 import { isMonth, kstDate, sessionTimes, type BookingProduct, type BookingSettings } from './domain.ts';
 import {
@@ -22,10 +23,11 @@ export function publicBookingProduct(product: BookingProduct) {
   };
 }
 
-async function publicSettings(db: D1Database, settings: BookingSettings) {
-  const shop = await readShopSettings(db);
+/** open 은 예약 신청 저장과 같은 조건(무통장 입금 사용·계좌 정보 완비)으로 계산한다. */
+async function publicSettings(env: AppEnv['Bindings'], settings: BookingSettings) {
+  const [shop, methods] = await Promise.all([readShopSettings(env.DB), listCheckoutPaymentMethods(env)]);
   return {
-    open: Boolean(settings.consentText) && shop.operatingStatus === 'open' && Boolean(shop.bankAccount),
+    open: Boolean(settings.consentText) && shop.operatingStatus === 'open' && methods.some(method => method.provider === 'manual'),
     depositHours: shop.bankDepositHours, expiryAction: 'auto_cancel',
     bank: { name: shop.bankName, account: shop.bankAccount, holder: shop.bankHolder },
     refundRules: settings.refundRules, consentText: settings.consentText, notice: settings.notice,
@@ -42,7 +44,7 @@ export function registerBookingDelivery(app: Hono<AppEnv>) {
 
   app.get(base, async c => {
     const [products, settings] = await Promise.all([listBookingProducts(c.env.DB, true), loadBookingSettings(c.env.DB)]);
-    return c.json({ data: { products: products.map(publicBookingProduct), settings: await publicSettings(c.env.DB, settings), today: kstDate(Date.now()) }, meta: { apiVersion: 'v1' } });
+    return c.json({ data: { products: products.map(publicBookingProduct), settings: await publicSettings(c.env, settings), today: kstDate(Date.now()) }, meta: { apiVersion: 'v1' } });
   });
 
   app.get(base + '/products/:slug/availability', async c => {

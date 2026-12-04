@@ -78,13 +78,13 @@ test('강의를 삭제하면 그 강의만 판매하던 상품도 강의 링크�
   assert.ok(runs.some(run => /^DELETE FROM media_usages WHERE owner_type='product'/.test(run.sql)));
 });
 
-test('수강 기록이 있는 강의는 삭제하지 않고 보관을 안내한다', async () => {
+test('수강 기록이 있는 강의는 삭제하지 않고 판매 종료를 안내한다', async () => {
   const { send, runs } = deleteApi({ course: true, enrollments: 2 });
   const response = await send();
   assert.equal(response.status, 409);
   const body = await response.json() as { error: string; message: string };
   assert.equal(body.error, 'course_has_enrollments');
-  assert.match(body.message, /수강 기록이 있는 강의\(2명\)는 삭제할 수 없습니다.*보관/);
+  assert.match(body.message, /수강 기록이 있는 강의\(2명\)는 삭제할 수 없습니다.*판매 종료/);
   assert.equal(runs.length, 0);
 });
 

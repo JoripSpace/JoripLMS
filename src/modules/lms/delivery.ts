@@ -12,6 +12,14 @@ import { siteConfig } from '../../site-config.ts';
 
 const lmsVideoProviders:readonly VideoProvider[]=(siteConfig as typeof siteConfig & {lmsVideoProviders?:readonly VideoProvider[]}).lmsVideoProviders??['youtube','vimeo'];
 const courseDescriptionText = (value: string) => /<\/?[a-z][^>]*>/i.test(value) ? richTextPlainText(value) : value;
+// The public price comes from the current sale: free, the course's own product on sale, or a pass on sale.
+const coursePriceSql = `(SELECT p.price FROM course_products cp JOIN products p ON p.id=cp.product_id AND p.status='active'
+    LEFT JOIN product_vod_details v ON v.product_id=p.id WHERE cp.course_id=c.id AND COALESCE(v.is_pass,0)=0 LIMIT 1) sale_price,
+  EXISTS(SELECT 1 FROM course_products cp JOIN products p ON p.id=cp.product_id AND p.status='active'
+    JOIN product_vod_details v ON v.product_id=p.id AND v.is_pass=1 WHERE cp.course_id=c.id) pass_sale`;
+type CoursePrice = { access_type: string; price_label: string; sale_price: number | null; pass_sale: number };
+const withCoursePrice = <T extends CoursePrice>({ pass_sale, ...row }: T) => ({ ...row,
+  price_label: row.access_type === 'free' ? '무료' : row.sale_price != null ? row.sale_price.toLocaleString('ko-KR') + '원' : pass_sale ? '수강권으로 수강' : row.price_label });
 const CLOUDFLARE_STREAM_SETTING_KEY='lms_cloudflare_stream_signing';
 
 export function registerLearningDelivery(app: Hono<AppEnv>) {
@@ -50,16 +58,16 @@ export function registerLearningDelivery(app: Hono<AppEnv>) {
     if(q) {if(q.length>100)return c.json({error:'invalid_search'},400);conditions.push('c.title LIKE ?');values.push(`%${q}%`);}
     const where=conditions.join(' AND ');
     const [rows,count]=await Promise.all([
-      c.env.DB.prepare(`SELECT c.id,c.slug,c.title,c.description,c.image_key,c.access_type,c.subject,c.level,c.instructor,c.duration_days,c.price_label,(SELECT COUNT(*) FROM lessons l WHERE l.course_id=c.id AND l.status='published' AND l.archived=0) lesson_count FROM courses c WHERE ${where} ORDER BY c.created_at DESC,c.id LIMIT ? OFFSET ?`).bind(...values,pageSize,(page-1)*pageSize).all<{description:string}>(),
+      c.env.DB.prepare(`SELECT c.id,c.slug,c.title,c.description,c.image_key,c.access_type,c.subject,c.level,c.instructor,c.duration_days,c.price_label,${coursePriceSql},(SELECT COUNT(*) FROM lessons l WHERE l.course_id=c.id AND l.status='published' AND l.archived=0) lesson_count FROM courses c WHERE ${where} ORDER BY c.created_at DESC,c.id LIMIT ? OFFSET ?`).bind(...values,pageSize,(page-1)*pageSize).all<CoursePrice&{description:string}>(),
       c.env.DB.prepare(`SELECT COUNT(*) total FROM courses c WHERE ${where}`).bind(...values).first<{total:number}>(),
     ]);
-    return c.json({data:rows.results.map(row=>({...row,description:courseDescriptionText(row.description)})),meta:{apiVersion:'v1',page,pageSize,total:count?.total||0,totalPages:Math.ceil((count?.total||0)/pageSize)}});
+    return c.json({data:rows.results.map(row=>({...withCoursePrice(row),description:courseDescriptionText(row.description)})),meta:{apiVersion:'v1',page,pageSize,total:count?.total||0,totalPages:Math.ceil((count?.total||0)/pageSize)}});
   });
   app.get(`${root}/courses/:slug`, async c => {
-    const course=await c.env.DB.prepare(`SELECT id,slug,title,description,image_key,access_type,subject,level,instructor,duration_days,price_label FROM courses WHERE slug=? AND status='published'`).bind(c.req.param('slug')).first<{id:string;description:string}>();
+    const course=await c.env.DB.prepare(`SELECT c.id,c.slug,c.title,c.description,c.image_key,c.access_type,c.subject,c.level,c.instructor,c.duration_days,c.price_label,${coursePriceSql} FROM courses c WHERE c.slug=? AND c.status='published'`).bind(c.req.param('slug')).first<CoursePrice&{id:string;description:string}>();
     if(!course)return c.json({error:'not_found'},404);
     const lessons=await c.env.DB.prepare(`SELECT id,title,sort_order,is_required,is_preview,duration_seconds FROM lessons WHERE course_id=? AND status='published' AND archived=0 ORDER BY sort_order,created_at,id`).bind(course.id).all();
-    return c.json({data:{...course,description:courseDescriptionText(course.description),descriptionHtml:sanitizeRichText(course.description),lessons:lessons.results},meta:{apiVersion:'v1'}});
+    return c.json({data:{...withCoursePrice(course),description:courseDescriptionText(course.description),descriptionHtml:sanitizeRichText(course.description),lessons:lessons.results},meta:{apiVersion:'v1'}});
   });
   app.get(`${root}/me/courses`,async c=>{const now=Date.now();
     const rows=await c.env.DB.prepare(`SELECT c.id,c.slug,c.title,c.subject,c.level,c.image_key,e.status,e.starts_at,e.expires_at,e.enrolled_at,${enrollmentAccessSql} has_access,(SELECT min(g.starts_at) FROM course_access_grants g WHERE g.enrollment_id=e.id AND g.status='active' AND g.starts_at>?) next_start,

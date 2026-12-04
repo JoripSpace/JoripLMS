@@ -1,7 +1,7 @@
 import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.ts';
 import { richTextLength, sanitizeRichText } from '../posts/rich-text.ts';
 import { courseTitleWithPasses, coursePassNamesSql } from '../shop/course-passes.ts';
-import { courseFreeConfirm, courseProductStatus, courseSalePlan, courseStatusLabels, type CourseStatus } from './sales.ts';
+import { courseFreeConfirm, courseProductStatus, courseSalePlan, courseStatusLabels, passesFollowCourse, type CourseStatus } from './sales.ts';
 import { readProductCategoryOptions, type ProductCategoryOption } from '../shop/categories.ts';
 import { Hono, type Context } from 'hono';
 
@@ -92,8 +92,9 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
   const formId = 'course-editor-form';
   const listHref = fromShop ? courseCatalogHref : '/admin/lms';
   const newVod = fromShop && !editing && !freeFromShop;
-  const createTitle = tAdmin(newVod ? '유료 강의 등록' : fromShop && freeFromShop ? '무료 강의 등록' : '강의 등록');
-  const paid = newVod || item?.access_type === 'paid';
+  // One registration screen: the sale price decides whether a course is paid or free.
+  const createTitle = tAdmin('강의 등록');
+  const paid = !editing || item?.access_type === 'paid';
   const sharedSale = Boolean(item?.product_is_pass);
   const tabs = [['basic', '강의 정보'], ['lessons', '영상·차시']];
   const activeTab = tabs.some(([id]) => id === tab) ? tab : 'basic';
@@ -112,7 +113,7 @@ export function courseEditorPage(item?: CourseRow, lessons: LessonRow[] = [], {
     <nav class="course-editor-tabs" role="tablist" aria-label="강의 편집 항목">${tabs.map(([id, label]) => html`
       <button id=${'course-tab-' + id} type="button" role="tab" data-course-tab=${id} aria-controls=${'course-panel-' + id}
         aria-selected=${activeTab === id ? 'true' : 'false'} tabindex=${activeTab === id ? '0' : '-1'}>${tAdmin(label)}</button>`)}</nav>
-    <form id=${formId} class="admin-editor-form course-settings-form product-registration" data-course-form data-course-settings-form${fromShop ? html` data-course-from-shop` : ''}${paid ? html` data-course-free-confirm="${courseFreeConfirm}"` : ''} data-id="${item?.id ?? ''}"${settingsTab ? '' : html` hidden`}>
+    <form id=${formId} class="admin-editor-form course-settings-form product-registration" data-course-form data-course-settings-form${fromShop ? html` data-course-from-shop` : ''}${paid && canSell && !sharedSale ? html` data-course-free-confirm="${courseFreeConfirm}"` : ''} data-id="${item?.id ?? ''}"${settingsTab ? '' : html` hidden`}>
       <div class="admin-editor-layout course-basic-layout" id="course-panel-basic" ${panel('basic')}>
         <div class="admin-editor-main">
           <div class="field editor-title-field"><label for="course-title">강의명</label><input id="course-title" name="title" value="${item?.title ?? ''}" maxlength="150" placeholder="강의명을 입력하세요" required/></div>
@@ -270,7 +271,7 @@ export function courseSlugFromTitle(title:string){return title.toLowerCase().rep
 export async function uniqueCourseSlug(db:D1Database,base:string){const prefix=base.slice(0,90);const{results}=await db.prepare('SELECT slug FROM courses WHERE substr(slug,1,?)=?').bind(prefix.length,prefix).all<{slug:string}>();const used=new Set(results.map(row=>row.slug));if(!used.has(base))return base;for(let suffix=2;;suffix+=1){const ending='-'+suffix,candidate=base.slice(0,100-ending.length)+ending;if(!used.has(candidate))return candidate;}}
 const isCourseSlugConflict=(error:unknown)=>/UNIQUE constraint failed: courses\.slug/i.test(String(error)+String((error as {cause?:unknown})?.cause??''));
 const courseSlugConflict={error:'slug_conflict',message:'이미 사용 중인 강의 주소입니다. 다른 주소를 입력해 주세요.'};
-const courseHasEnrollments=(count:number)=>({error:'course_has_enrollments',message:`수강 기록이 있는 강의(${count}명)는 삭제할 수 없습니다. 수강생의 학습 기록을 보존하려면 강의 편집에서 상태를 '보관'으로 바꿔 주세요.`});
+const courseHasEnrollments=(count:number)=>({error:'course_has_enrollments',message:`수강 기록이 있는 강의(${count}명)는 삭제할 수 없습니다. 수강생의 학습 기록을 보존하려면 강의 편집에서 상태를 '판매 종료'로 바꿔 주세요.`});
 function lessonInput(data:Record<string,unknown>){const title=requiredText(data.title,2,150),content=optionalTextValue(data.content,30000),sortOrder=integerValue(data.sort_order,0,1_000_000),status=String(data.status||''),required=data.is_required===true||data.is_required==='true';if(!title||content===null||sortOrder===null||!['draft','published'].includes(status))return null;const providerValue=String(data.video_provider??'');let videoUrl='';if(providerValue&&providerValue!=='none'){if(!lmsVideoProviders.includes(providerValue as VideoProvider))return null;const raw=optionalTextValue(data[videoProviderFieldName(providerValue as VideoProvider)],500);if(raw===null||!raw||videoProviderFor(raw)!==providerValue||!videoEmbed(raw,[providerValue as VideoProvider]))return null;videoUrl=raw;}else if(data.video_provider===undefined&&data.video_url!==undefined){const raw=optionalTextValue(data.video_url,500);if(raw===null)return null;if(raw){const provider=videoProviderFor(raw);if(!provider||!lmsVideoProviders.includes(provider)||!videoEmbed(raw,lmsVideoProviders))return null;videoUrl=raw;}}const duration=videoUrl?integerValue(data.duration_seconds??0,0,86400):0,preview=data.is_preview===true||data.is_preview==='true';if(duration===null)return null;const rawQuiz = data.quiz;
   const quiz = rawQuiz && typeof rawQuiz === 'object' && !Array.isArray(rawQuiz) ? parseLessonQuiz(rawQuiz as Record<string, unknown>) : null;
   return{title,content,sortOrder,status,required,videoUrl,duration,preview,quiz};}
@@ -315,6 +316,7 @@ export function registerLmsAdminApi(app:Hono<AppEnv>){
       db.prepare(`UPDATE products SET status=?,updated_at=? WHERE id IN (${ownProduct})`).bind(courseProductStatus[status as CourseStatus],now,id),
       db.prepare(`UPDATE courses SET access_type='free' WHERE id=? AND ?='published' AND access_type='paid'
         AND NOT EXISTS(SELECT 1 FROM course_products cp WHERE cp.course_id=courses.id)`).bind(id,status),
+      ...passesFollowCourse(db,id,status),
     ]);
     if(!results[0].meta.changes)return c.json({error:'not_found'},404);
     await auditFor(c,'course.status','course',id,{status}).run();
@@ -329,7 +331,7 @@ export function registerLmsAdminApi(app:Hono<AppEnv>){
     if(!input)return c.json({error:'invalid_input',message},400);
     const sale=await courseSalePlan(c.env.DB,input,data,c.req.param('id'));if(sale.error)return c.json({error:'invalid_sale',message:sale.error},400);
     if(sale.needsShop){const saleDenied=requireEnabledModule(c,'shop');if(saleDenied)return saleDenied;}
-    input.productId=sale.productId!;input.accessType=sale.accessType!;const now=Date.now();const statements=[c.env.DB.prepare('UPDATE courses SET slug=?,title=?,description=?,status=?,access_type=?,image_key=?,updated_at=?,subject=?,level=?,instructor=?,duration_days=?,price_label=? WHERE id=?').bind(input.slug,input.title,input.description,input.status,input.accessType,input.imageKey||null,now,input.subject,input.level,input.instructor,input.durationDays,input.priceLabel,c.req.param('id')),auditFor(c,'course.update','course',c.req.param('id'),{status:input.status,accessType:input.accessType})];statements.push(...sale.statements!);if(input.productId)statements.push(c.env.DB.prepare(`INSERT INTO course_products(course_id,product_id,created_at) VALUES(?,?,?) ON CONFLICT(course_id,product_id) DO NOTHING`).bind(c.req.param('id'),input.productId,now));let results:D1Result[];try{results=await c.env.DB.batch(statements);}catch(error){if(isCourseSlugConflict(error))return c.json(courseSlugConflict,409);throw error;}if(!results[0].meta.changes)return c.json({error:'not_found'},404);await syncMediaUsage(c.env.DB,input.imageKey,'course',c.req.param('id'),'image');return c.json({ok:true});});
+    input.productId=sale.productId!;input.accessType=sale.accessType!;const now=Date.now();const statements=[c.env.DB.prepare('UPDATE courses SET slug=?,title=?,description=?,status=?,access_type=?,image_key=?,updated_at=?,subject=?,level=?,instructor=?,duration_days=?,price_label=? WHERE id=?').bind(input.slug,input.title,input.description,input.status,input.accessType,input.imageKey||null,now,input.subject,input.level,input.instructor,input.durationDays,input.priceLabel,c.req.param('id')),auditFor(c,'course.update','course',c.req.param('id'),{status:input.status,accessType:input.accessType})];statements.push(...sale.statements!,...passesFollowCourse(c.env.DB,c.req.param('id'),input.status));if(input.productId)statements.push(c.env.DB.prepare(`INSERT INTO course_products(course_id,product_id,created_at) VALUES(?,?,?) ON CONFLICT(course_id,product_id) DO NOTHING`).bind(c.req.param('id'),input.productId,now));let results:D1Result[];try{results=await c.env.DB.batch(statements);}catch(error){if(isCourseSlugConflict(error))return c.json(courseSlugConflict,409);throw error;}if(!results[0].meta.changes)return c.json({error:'not_found'},404);await syncMediaUsage(c.env.DB,input.imageKey,'course',c.req.param('id'),'image');return c.json({ok:true});});
   // Enrollments keep learner history, so only courses without them are deleted; lessons, quizzes and product links go with the course.
   app.delete('/api/admin/lms/courses/:id',async c=>{
     const denied=requireEnabledModule(c,'lms');if(denied)return denied;
@@ -342,7 +344,7 @@ export function registerLmsAdminApi(app:Hono<AppEnv>){
     const enrollmentRecord='SELECT 1 FROM enrollments WHERE course_id=?';
     const deletionConflict=async()=>{
       if(await db.prepare(orderRecord).bind(id).first()){
-        return c.json({error:'course_has_orders',message:'주문 기록이 있는 강의는 삭제할 수 없습니다. 상태를 보관으로 변경해 주세요.'},409);
+        return c.json({error:'course_has_orders',message:'주문 기록이 있는 강의는 삭제할 수 없습니다. 상태를 판매 종료로 바꿔 주세요.'},409);
       }
       const count=await db.prepare('SELECT COUNT(*) count FROM enrollments WHERE course_id=?').bind(id).first<{count:number}>();
       return Number(count?.count)>0 ? c.json(courseHasEnrollments(Number(count!.count)),409) : null;

@@ -5,19 +5,51 @@ if (productEditorForm) {
   const id = form.dataset.id;
   const submit = one('[data-product-submit]');
   const file = one('[name=digital_file]', form);
+  const saleHint = one('[data-product-sale-hint]', form);
+  const stock = form.elements.namedItem('stock_quantity');
+  const originalStock = one('[data-product-original-stock]', form);
   let saving = false;
 
-  if (file) {
+  // A download product can be put on sale only once a file is attached.
+  const syncSaleWithFile = attached => {
+    if (!saleHint) return;
     const status = one('[name=status]', form);
     const active = one('option[value=active]', status);
-    const hint = one('[data-product-sale-hint]', form);
-    const syncFile = () => {
-      active.disabled = !file.files.length;
-      if (active.disabled && status.value === 'active') status.value = 'draft';
-      hint.hidden = !active.disabled;
-    };
-    file.addEventListener('change', syncFile);
-    syncFile();
+    active.disabled = !attached;
+    if (active.disabled && status.value === 'active') status.value = 'draft';
+    saleHint.hidden = attached;
+  };
+  if (file) {
+    file.addEventListener('change', () => syncSaleWithFile(file.files.length > 0));
+    syncSaleWithFile(file.files.length > 0);
+  }
+
+  const downloadForm = one('[data-product-download-form]');
+  if (downloadForm) {
+    const downloadSubmit = one('[data-digital-submit]');
+    downloadForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const replacement = one('#digital-file');
+      if (replacement?.files[0]?.size > 10 * 1024 * 1024) {
+        showFormErrorModal(null, '다운로드 파일은 10MB 이하여야 합니다.');
+        return;
+      }
+      downloadSubmit.disabled = true;
+      showFormStatusModal(null, '다운로드 설정을 저장하고 있습니다.');
+      try {
+        const result = await request(downloadForm.action, {method:'POST', body:new FormData(downloadForm)});
+        if (result.fileName) {
+          one('[data-digital-file-name]').textContent = result.fileName;
+          replacement.value = '';
+          syncSaleWithFile(true);
+        }
+        showFormStatusModal(null, result.message || '다운로드 설정을 저장했습니다.', 'success');
+      } catch (error) {
+        showFormErrorModal(null, error.message);
+      } finally {
+        downloadSubmit.disabled = false;
+      }
+    });
   }
 
   form.addEventListener('invalid', event => {
@@ -43,7 +75,9 @@ if (productEditorForm) {
       if (id) {
         const data = Object.fromEntries(body);
         data.category_ids = body.getAll('category_ids');
-        await request('/api/admin/shop/products/' + encodeURIComponent(id), {method:'PATCH', body:JSON.stringify(data)});
+        const result = await request('/api/admin/shop/products/' + encodeURIComponent(id), {method:'PATCH', body:JSON.stringify(data)});
+        // Show the stored stock, which already reflects orders placed while the page was open.
+        if (typeof result.stock === 'number' && stock && originalStock) stock.value = originalStock.value = String(result.stock);
         message(form, '상품을 저장했습니다.', 'success');
         return;
       }

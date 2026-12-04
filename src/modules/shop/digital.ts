@@ -2,11 +2,11 @@ import { tAdmin, adminHtml as html, withAdminLocale } from '../../admin/locale.t
 import { Hono } from 'hono';
 
 import { bodyLimit } from 'hono/body-limit';
-import { requireModulePage, requirePagePermission } from '../../admin/access.ts';
+import { requireEnabledModule } from '../../admin/access.ts';
 import { auditFor } from '../../admin/audit.ts';
 import { formatDate } from '../../admin/ui.ts';
 import { layout } from '../../site.ts';
-import { isSameOrigin, randomHex, readUserSession } from '../../security.ts';
+import { randomHex, readUserSession } from '../../security.ts';
 import { integerValue } from '../../lib/validation.ts';
 import type { AppEnv } from '../../types.ts';
 
@@ -21,27 +21,46 @@ export async function grantDigitalAccessForOrder(db:D1Database,orderId:string){
 export async function revokeDigitalOrderAccess(db:D1Database,orderId:string){
   await db.prepare("UPDATE digital_access_grants SET status='revoked' WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id=?)").bind(orderId).run();
 }
-export function digitalProductFields(item: { digital_file_name?: string; digital_duration_days?: number | null } | undefined, downloadFormId: string) {
+export const digitalFileRequiredMessage = '다운로드 파일을 연결한 뒤 판매를 시작하세요.';
+// One rule for every path that can put a product on sale: a download product needs an attached file.
+export function digitalSaleNeedsFile(catalogType: string | undefined, status: string, fileAttached: boolean) {
+  return catalogType === 'digital' && status === 'active' && !fileAttached;
+}
+export async function digitalSaleBlocked(db: D1Database, productId: string, status: string) {
+  if (status !== 'active') return false;
+  const row = await db.prepare('SELECT p.catalog_type,d.file_id FROM products p LEFT JOIN product_digital_details d ON d.product_id=p.id WHERE p.id=?')
+    .bind(productId).first<{ catalog_type: string; file_id: string | null }>();
+  return Boolean(row && digitalSaleNeedsFile(row.catalog_type, status, Boolean(row.file_id)));
+}
+export function digitalProductFields(item: { id?: string; digital_file_name?: string; digital_duration_days?: number | null } | undefined, downloadFormId: string) {
   const linkedForm = item ? html` form="${downloadFormId}"` : '';
   return html`<section class="panel product-fulfillment-panel" data-product-download>
     <div class="panel-heading"><h3>다운로드 파일</h3></div>
-    ${item ? html`<p>현재 파일: <strong>${item.digital_file_name ?? tAdmin('미등록')}</strong></p>` : ''}
+    ${item ? html`<p>현재 파일: <strong data-digital-file-name>${item.digital_file_name ?? tAdmin('미등록')}</strong></p>` : ''}
     <div class="field">
       <label for="digital-file">PDF 또는 ZIP 파일 · 최대 10MB</label>
-      <input id="digital-file" name="${item ? 'file' : 'digital_file'}" type="file" accept=".pdf,.zip"${linkedForm}${item ? html` required` : ''}/>
+      <input id="digital-file" name="${item ? 'file' : 'digital_file'}" type="file" accept=".pdf,.zip"${linkedForm}/>
+      ${item ? html`<small>새 파일을 선택하지 않으면 다운로드 기간만 저장합니다.</small>` : ''}
     </div>
     <div class="field">
       <label for="digital-period">다운로드 가능 기간 (일)</label>
       <input id="digital-period" name="duration_days" type="number" min="1" max="3650" value="${item?.digital_duration_days ?? ''}"${linkedForm}/>
       <small>${item ? tAdmin('비우면 기간 제한이 없습니다. 새 구매부터 적용됩니다.') : tAdmin('비우면 기간 제한이 없습니다.')}</small>
     </div>
-    ${item ? html`<small>교체 전 구매자는 구매 당시 파일을 받습니다.</small><div class="form-actions"><button class="button" type="submit"${linkedForm}>파일 저장</button><a class="button ghost" href="/account/downloads">구매자 다운로드 화면</a></div>` : ''}
+    ${item ? html`<small>교체 전 구매자는 구매 당시 파일을 받습니다.</small><div class="form-actions"><button class="button" type="submit"${linkedForm} data-digital-submit>다운로드 설정 저장</button><a class="button ghost" href="/account/downloads">구매자 다운로드 화면</a></div>` : ''}
   </section>`;
 }
 type DigitalUpload = {id:string;key:string;name:string;mime:string;bytes:Uint8Array<ArrayBuffer>;duration:number|null};
+const digitalPeriodMessage = '다운로드 가능 기간은 1일에서 3650일 사이로 입력해 주세요.';
+// Empty means no limit; undefined means the value is invalid.
+export function digitalDuration(value: unknown): number | null | undefined {
+  if (value === '' || value === undefined || value === null) return null;
+  return integerValue(value, 1, 3650) ?? undefined;
+}
 export async function digitalUpload(file: unknown, durationDays: unknown): Promise<DigitalUpload | {error:string}> {
-  const duration=durationDays===''||durationDays===undefined?null:integerValue(durationDays,1,3650);
-  if(!(file instanceof File)||!file.size||file.size>10*1024*1024||(durationDays!==''&&durationDays!==undefined&&duration===null))return {error:'파일 크기와 다운로드 기간을 확인하세요.'} as const;
+  const duration=digitalDuration(durationDays);
+  if(duration===undefined)return {error:digitalPeriodMessage} as const;
+  if(!(file instanceof File)||!file.size||file.size>10*1024*1024)return {error:'파일 크기와 다운로드 기간을 확인하세요.'} as const;
   const bytes=new Uint8Array(await file.arrayBuffer());
   const pdf=bytes[0]===37&&bytes[1]===80&&bytes[2]===68&&bytes[3]===70&&bytes[4]===45;
   const zip=bytes[0]===80&&bytes[1]===75&&((bytes[2]===3&&bytes[3]===4)||(bytes[2]===5&&bytes[3]===6));
@@ -58,20 +77,34 @@ export function attachDigitalUpload(db: D1Database, productId: string, upload: D
     db.prepare('UPDATE product_digital_details SET file_id=?,duration_days=? WHERE product_id=?').bind(upload.id,upload.duration,productId),
   ];
 }
-export function registerDigitalAdminPages(app:Hono<AppEnv>){
-  app.use('/admin/shop/products/:id/file',bodyLimit({maxSize:11*1024*1024}));
-  app.post('/admin/shop/products/:id/file',async c=>{
-    const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'shop.manage');if(denied)return denied;
-    if(!isSameOrigin(c))return c.text('요청 출처를 확인하세요.',403);
-    const product=await c.env.DB.prepare("SELECT id FROM products WHERE id=? AND catalog_type='digital'").bind(c.req.param('id')).first<{id:string}>();if(!product)return c.notFound();
-    const body=await c.req.parseBody(),upload=await digitalUpload(body.file,body.duration_days);
-    if('error' in upload)return c.text(upload.error,400);
+export function registerDigitalAdminApi(app:Hono<AppEnv>){
+  app.post('/api/admin/shop/products/:id/file',bodyLimit({
+    maxSize:11*1024*1024,
+    onError:c=>c.json({error:'file_too_large',message:tAdmin('다운로드 파일은 10MB 이하여야 합니다.',c.get('adminLocale'))},413),
+  }),async c=>{
+    const denied=requireEnabledModule(c,'shop');if(denied)return denied;
+    const locale=c.get('adminLocale');
+    const product=await c.env.DB.prepare("SELECT id FROM products WHERE id=? AND catalog_type='digital'").bind(c.req.param('id')).first<{id:string}>();
+    if(!product)return c.json({error:'not_found',message:tAdmin('다운로드 상품을 찾을 수 없습니다.',locale)},404);
+    const body=await c.req.parseBody(),file=body.file;
+    // Without a new file only the download period changes; the attached file stays.
+    if(!(file instanceof File)||!(file.name||file.size)){
+      const duration=digitalDuration(body.duration_days);
+      if(duration===undefined)return c.json({error:'invalid_duration',message:tAdmin(digitalPeriodMessage,locale)},400);
+      await c.env.DB.batch([
+        c.env.DB.prepare('UPDATE product_digital_details SET duration_days=? WHERE product_id=?').bind(duration,product.id),
+        auditFor(c,'product.download-period','product',product.id,{durationDays:duration}),
+      ]);
+      return c.json({ok:true,durationDays:duration,message:tAdmin('다운로드 기간을 저장했습니다.',locale)});
+    }
+    const upload=await digitalUpload(file,body.duration_days);
+    if('error' in upload)return c.json({error:'invalid_digital_file',message:tAdmin(upload.error,locale)},400);
     await c.env.STORAGE.put(upload.key,upload.bytes,{httpMetadata:{contentType:upload.mime}});
     try{await c.env.DB.batch([
       ...attachDigitalUpload(c.env.DB,product.id,upload),
       auditFor(c,'product.file-upload','product',product.id,{fileId:upload.id,size:upload.bytes.byteLength}),
     ]);}catch(error){await c.env.STORAGE.delete(upload.key);throw error;}
-    return c.redirect('/admin/shop/products/'+product.id,303);
+    return c.json({ok:true,fileName:upload.name,durationDays:upload.duration,message:tAdmin('다운로드 파일을 저장했습니다.',locale)});
   });
 }
 const downloadsSql=`SELECT g.order_item_id,g.starts_at,g.expires_at,g.status,f.original_name,i.product_name FROM digital_access_grants g JOIN digital_files f ON f.id=g.file_id JOIN order_items i ON i.id=g.order_item_id WHERE g.user_id=? ORDER BY g.starts_at DESC`;

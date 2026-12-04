@@ -51,10 +51,12 @@ test('digital files use paid immutable snapshots, member checks, expiry and sour
   assert.equal(sqlite.prepare('SELECT requires_shipping FROM product_physical_details WHERE product_id=?').get(physicalId)!.requires_shipping,0);
   const edit=await request('/api/admin/shop/products/'+physicalId,{method:'PATCH',headers:{cookie:admin,origin:'https://example.test','content-type':'application/json'},body:JSON.stringify({...physical,requires_shipping:1,weight_grams:800})});assert.equal(edit.status,200,await edit.clone().text());
   assert.equal(sqlite.prepare('SELECT weight_grams FROM product_catalog WHERE id=?').get(physicalId)!.weight_grams,800);
-  const upload=async(name:string,content:string,origin='https://example.test')=>{const body=new FormData();body.set('file',new File([content],name,{type:'application/pdf'}));body.set('duration_days','3');return request('/admin/shop/products/'+product+'/file',{method:'POST',headers:{cookie:admin,origin},body})};
-  assert.equal((await upload('bad.pdf','not pdf')).status,400);
+  const upload=async(name:string,content:string,origin='https://example.test')=>{const body=new FormData();body.set('file',new File([content],name,{type:'application/pdf'}));body.set('duration_days','3');return request('/api/admin/shop/products/'+product+'/file',{method:'POST',headers:{cookie:admin,origin},body})};
+  const badUpload=await upload('bad.pdf','not pdf');assert.equal(badUpload.status,400);
+  assert.equal((await badUpload.json() as {message:string}).message,'PDF 또는 ZIP 파일을 선택하세요.');
   assert.equal((await upload('guide.pdf','%PDF-1.7 guide','https://evil.test')).status,403);
-  assert.equal((await upload('guide.pdf','%PDF-1.7 guide')).status,303);
+  const saved=await upload('guide.pdf','%PDF-1.7 guide');assert.equal(saved.status,200);
+  assert.deepEqual(await saved.json(),{ok:true,fileName:'guide.pdf',durationDays:3,message:'다운로드 파일을 저장했습니다.'});
   const original=sqlite.prepare('SELECT file_id FROM product_digital_details WHERE product_id=?').get(product)!.file_id;
   const input={items:[{productId:product,quantity:1}],customer:{name:'구매자',email:'buyer@example.test',phone:'01012345678',postalCode:'',address:'',addressDetail:''},paymentProvider:'manual'};
   assert.equal((await createCheckout(env,null,input,'guest-digital-12345')).status,409);
@@ -63,7 +65,19 @@ test('digital files use paid immutable snapshots, member checks, expiry and sour
   const item=sqlite.prepare('SELECT id FROM order_items WHERE order_id=?').get(order)!.id;
   assert.equal(sqlite.prepare('SELECT count(*) n FROM inventory_reservations WHERE order_id=?').get(order)!.n,0);
   await grantDigitalAccessForOrder(db,String(order));assert.equal(sqlite.prepare('SELECT count(*) n FROM digital_access_grants WHERE order_item_id=?').get(item)!.n,0);
-  assert.equal((await upload('replacement.pdf','%PDF-1.7 replacement')).status,303);
+  assert.equal((await upload('replacement.pdf','%PDF-1.7 replacement')).status,200);
+  // The download period can change without uploading the file again.
+  const replacementFile=sqlite.prepare('SELECT file_id FROM product_digital_details WHERE product_id=?').get(product)!.file_id;
+  const period=(days:string)=>{const body=new FormData();body.set('duration_days',days);body.set('file',new File([],''));return request('/api/admin/shop/products/'+product+'/file',{method:'POST',headers:{cookie:admin,origin:'https://example.test'},body})};
+  const invalidPeriod=await period('0');assert.equal(invalidPeriod.status,400);
+  assert.equal((await invalidPeriod.json() as {message:string}).message,'다운로드 가능 기간은 1일에서 3650일 사이로 입력해 주세요.');
+  const periodOnly=await period('7');assert.equal(periodOnly.status,200);
+  assert.equal((await periodOnly.json() as {message:string}).message,'다운로드 기간을 저장했습니다.');
+  assert.deepEqual({...sqlite.prepare('SELECT file_id,duration_days FROM product_digital_details WHERE product_id=?').get(product)},{file_id:replacementFile,duration_days:7});
+  assert.equal((await period('')).status,200);
+  assert.equal(sqlite.prepare('SELECT duration_days FROM product_digital_details WHERE product_id=?').get(product)!.duration_days,null);
+  assert.equal((await period('3')).status,200);
+  assert.equal((await request('/api/admin/shop/products/'+physicalId+'/file',{method:'POST',headers:{cookie:admin,origin:'https://example.test'},body:new FormData()})).status,404);
   assert.throws(()=>sqlite.prepare('UPDATE order_item_digital_snapshots SET file_id=? WHERE order_item_id=?').run(original,item),/immutable/);
   const now=Date.now();sqlite.prepare("UPDATE orders SET workflow_status='paid' WHERE id=?").run(order);sqlite.prepare("UPDATE payments SET status='paid',paid_at=? WHERE order_id=?").run(now,order);
   await grantDigitalAccessForOrder(db,String(order));await grantDigitalAccessForOrder(db,String(order));

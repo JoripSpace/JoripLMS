@@ -70,8 +70,22 @@ test('one course status drives visibility and the own sale product, and an empty
     assert.equal((await write('/api/admin/lms/courses/passonly', 'PATCH', { ...base, title: '수강권 전용 강의', slug: 'passonly', sale_price: '' })).status, 200);
     assert.equal(course('passonly').access_type, 'paid');
 
+    // A course in a pass keeps paid access when its own price is cleared, and taking it off sale pauses the pass.
+    sqlite.exec("INSERT INTO course_products(course_id,product_id,created_at) VALUES ('sold','pass',1)");
+    assert.equal((await write('/api/admin/lms/courses/sold', 'PATCH', { ...base, sale_price: '' })).status, 200);
+    assert.equal(course('sold').access_type, 'paid');
+    assert.equal((await write('/api/admin/lms/courses/sold/status', 'PATCH', { status: 'archived' })).status, 200);
+    assert.equal(productStatus('pass'), 'draft');
+    sqlite.exec("UPDATE courses SET status='published' WHERE id='sold'; UPDATE products SET status='active' WHERE id='pass'");
+
     const storefront = await (await get('/api/cms/v1/courses?catalog=storefront')).json() as { data: { id: string }[] };
     assert.deepEqual(storefront.data.map(item => item.id).sort(), ['passonly', 'sold', 'unpriced']);
+    // The public price follows the current sale rather than the stored price note.
+    const prices = Object.fromEntries((storefront.data as { id: string; price_label: string }[]).map(item => [item.id, item.price_label]));
+    assert.deepEqual(prices, { passonly: '수강권으로 수강', sold: '수강권으로 수강', unpriced: '무료' });
+    sqlite.exec("INSERT INTO products(id,slug,name,price,catalog_type,status,created_at,updated_at) VALUES ('own2','own2','개별',23000,'vod','active',1,1); INSERT INTO course_products(course_id,product_id,created_at) VALUES ('sold','own2',1)");
+    assert.equal((await (await get('/api/cms/v1/courses/sold')).json() as { data: { price_label: string } }).data.price_label, '23,000원');
+    sqlite.exec("DELETE FROM course_products WHERE product_id='own2'");
     assert.equal((await get('/api/cms/v1/courses/ended/lessons/lesson')).status, 404);
     assert.equal((await get('/api/cms/v1/courses/ended/lessons/lesson', member)).status, 200);
     const mine = await (await get('/api/cms/v1/me/courses', member)).json() as { data: { slug: string }[] };

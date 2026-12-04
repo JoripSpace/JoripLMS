@@ -26,7 +26,7 @@ export function courseTitleWithPasses(title: string, names?: string) {
     html`<span class="course-pass-list-label">${tAdmin('수강권')} · ${name}</span>`)}</span>`;
 }
 
-const statuses = { draft: '판매 준비', active: '판매 중', archived: '보관' } as const;
+const statuses = { draft: '판매 준비', active: '판매 중', archived: '판매 종료' } as const;
 type Pass = {
   id: string; name: string; description: string; price: number; status: keyof typeof statuses; duration_days: number | null;
   slug: string; sku: string | null; image_key: string | null; tags_json: string; seo_title: string; seo_description: string;
@@ -128,9 +128,11 @@ async function renderCoursePass(c: Context<AppEnv>, id?: string) {
     FROM products p JOIN product_vod_details v ON v.product_id=p.id
     WHERE p.id=? AND p.catalog_type='vod' AND ${passCheck}`).bind(id).first<Pass>() : undefined;
   if (id && !pass) return c.notFound();
-  const { results } = await db.prepare(`SELECT c.id,c.title,cp.course_id IS NOT NULL AS included,(c.access_type='paid' AND c.status='published') AS eligible
+  // Any course except one already open for free can join a pass; it then sells only through passes.
+  const passable = `NOT (c.access_type='free' AND c.status='published')`;
+  const { results } = await db.prepare(`SELECT c.id,c.title,cp.course_id IS NOT NULL AS included,(${passable}) AS eligible
     FROM courses c LEFT JOIN course_products cp ON cp.course_id=c.id AND cp.product_id=?
-    WHERE (c.access_type='paid' AND c.status='published') OR cp.course_id IS NOT NULL
+    WHERE ${passable} OR cp.course_id IS NOT NULL
     ORDER BY included DESC,c.title,c.id`).bind(id ?? '').all<CourseOption>();
   const [categories, assigned] = await Promise.all([
     readProductCategoryOptions(db, 'vod'),
@@ -172,11 +174,11 @@ async function saveCoursePass(c: Context<AppEnv>, existingId?: string) {
   const { results: selected } = await db.prepare(`SELECT c.id,c.status,c.access_type,cp.course_id IS NOT NULL AS included
     FROM courses c LEFT JOIN course_products cp ON cp.course_id=c.id AND cp.product_id=? WHERE c.id IN (${ids.map(() => '?').join(',')})`)
     .bind(id, ...ids).all<{ id: string; status: string; access_type: string; included: number }>();
-  if (selected.length !== ids.length || selected.some(course => !course.included && (course.access_type !== 'paid' || course.status !== 'published'))) {
+  if (selected.length !== ids.length || selected.some(course => !course.included && course.access_type === 'free' && course.status === 'published')) {
     return c.json({ error: 'invalid_courses', message: tAdmin('포함할 수 없는 강의가 있습니다. 목록을 다시 확인해 주세요.', c.get('adminLocale')) }, 400);
   }
-  if (status === 'active' && selected.some(course => course.status !== 'published' || course.access_type !== 'paid')) {
-    return c.json({ error: 'courses_not_published', message: tAdmin('판매를 시작하려면 포함 강의를 모두 유료 공개 상태로 설정해 주세요.', c.get('adminLocale')) }, 400);
+  if (status === 'active' && selected.some(course => course.status !== 'published')) {
+    return c.json({ error: 'courses_not_published', message: tAdmin('판매를 시작하려면 포함 강의를 모두 판매 중으로 바꿔 주세요.', c.get('adminLocale')) }, 400);
   }
   const rawSlug = String(data.slug ?? '').trim();
   const slug = rawSlug ? slugValue(rawSlug) : null;
@@ -207,6 +209,7 @@ async function saveCoursePass(c: Context<AppEnv>, existingId?: string) {
       db.prepare('UPDATE product_vod_details SET duration_days=?,is_pass=1 WHERE product_id=?').bind(duration, id),
       ...(existingId ? [db.prepare(`DELETE FROM course_products WHERE product_id=? AND course_id NOT IN (${ids.map(() => '?').join(',')})`).bind(id, ...ids)] : []),
       ...ids.map(courseId => db.prepare('INSERT INTO course_products(course_id,product_id,created_at) VALUES(?,?,?) ON CONFLICT(course_id,product_id) DO NOTHING').bind(courseId, id, now)),
+      db.prepare(`UPDATE courses SET access_type='paid' WHERE access_type='free' AND status<>'published' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids),
       ...(categoryIds ? [
         db.prepare(`DELETE FROM product_category_assignments WHERE product_id=? AND category_id IN
           (SELECT id FROM product_categories WHERE enabled=1 AND (catalog_type IS NULL OR catalog_type='vod'))`).bind(id),

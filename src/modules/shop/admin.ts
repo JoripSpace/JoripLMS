@@ -2,14 +2,14 @@ import { courseFreeConfirm, courseStatusLabels } from '../lms/sales.ts';
 import { courseTitleWithPasses, coursePassNamesSql } from './course-passes.ts';
 import { tAdmin, adminHtml as html, withAdminLocale, formatAdminWon } from '../../admin/locale.ts';
 import { registerInventoryPage } from './inventory-admin.ts';
-import { attachDigitalUpload, digitalProductFields, digitalUpload, registerDigitalAdminPages } from './digital.ts';
+import { attachDigitalUpload, digitalFileRequiredMessage, digitalProductFields, digitalSaleBlocked, digitalSaleNeedsFile, digitalUpload, registerDigitalAdminApi } from './digital.ts';
 import { registerCommerceAdminPages, registerCommerceAdminApi } from './commerce-admin.ts';
 import { Hono, type Context } from "hono";
 
 import { bodyLimit } from 'hono/body-limit';
 import { categoryIdsExist, categoryScope, readProductCategoryOptions } from './categories.ts';
 import { bookingDetailsStatement, bookingFieldsSection } from './booking/admin-fields.ts';
-import { readBookingDetails, type BookingDetails } from './booking/domain.ts';
+import { normalizePhone, readBookingDetails, type BookingDetails } from './booking/domain.ts';
 import { expireBookingOrders } from './booking/service.ts';
 import { loadBookingOrderPanel, renderBookingOrderPanel } from './booking/admin.ts';
 import { adminProductKinds, courseCatalogCreateHref, courseCatalogEditorHref, freeCourseCatalogCreateHref, coursePassHref, coursePassListHref, productCatalogHref, productCategoriesHref, productRegistrationHref } from '../../admin/modules.ts';
@@ -31,7 +31,7 @@ import {
   requiredText,
   slugValue,
 } from "../../lib/validation.ts";
-import { decryptJson, randomHex } from "../../security.ts";
+import { decryptJson, hashOpaqueToken, randomHex } from "../../security.ts";
 import {
   adminLayout,
   adminListFilters,
@@ -60,11 +60,13 @@ import {
   type OrderStatusGroup,
 } from "./domain.ts";
 import {
+  bookingExpiredMessage,
   processPaymentWebhook,
   requestRefund,
   transitionOrder,
 } from "./service.ts";
 import { processCommerceAccessOutbox } from "./entitlements.ts";
+import { ensureShopDatabaseInvariants } from "./schema.ts";
 import {
   readShopSettings,
   shopSettingKeys,
@@ -88,6 +90,7 @@ type ProductRow = {
   image_key: string | null;
   product_type: string;
   catalog_type?: string;
+  digital_file_id?:string|null;
   digital_file_name?:string;
   digital_duration_days?:number|null;
   course_only?:number;
@@ -117,12 +120,19 @@ type OrderRow = {
   item_preview?: string;
   requires_shipping?: number;
   user_email?: string | null;
+  user_id?: string | null;
+  /** 비회원 주문(예약 포함)의 주문자 이름. 목록 화면에서 암호화된 주문 정보를 풀어 채운다. */
+  customer_name?: string | null;
+  booking_slot?: string | null;
   provider: string;
   payment_status: string;
   refund_pending_amount: number;
 };
 type OrderItemRow = {
   requires_shipping?:number;
+  catalog_type?: string | null;
+  has_course?: number;
+  has_digital?: number;
   product_name: string;
   product_sku: string | null;
   unit_price: number;
@@ -174,8 +184,10 @@ const productEditHref = (item: ProductRow) => item.course_only
 const productStatusLabels = {
   draft: "판매 준비",
   active: "판매 중",
-  archived: "보관",
+  archived: "판매 종료",
 } as const;
+// Physical goods and plain services sell from a counted quantity; booking, download and VOD products do not.
+const stockTracked = (catalogType?: string) => !catalogType || catalogType === 'physical' || catalogType === 'service';
 const won = formatAdminWon;
 
 type ShopFilters = {
@@ -246,6 +258,35 @@ function catalogControls(filters: ShopFilters) {
 
 const orderSearchClause = `(instr(o.order_number,?)>0 OR instr(COALESCE(u.email,''),?)>0
   OR EXISTS (SELECT 1 FROM order_items searched WHERE searched.order_id=o.id AND instr(searched.product_name,?)>0))`;
+/** 이름 검색 때 풀어 보는 최근 예약 주문 수 */
+const bookingNameScanLimit = 500;
+type CustomerSnapshot = { name?: unknown; depositor?: unknown };
+const readSnapshot = (env: AppEnv['Bindings'], cipher: string) => decryptJson<CustomerSnapshot>(cipher, env.DATA_ENCRYPTION_KEY).catch(() => null);
+
+/** 주문 검색 조건. 예약자 연락처는 저장된 해시로, 이름·입금자명은 최근 예약 주문의 암호화된 주문 정보를 풀어 찾는다. */
+async function orderSearchFilter(env: AppEnv['Bindings'], search: string) {
+  const digits = normalizePhone(search);
+  const phone = digits.length >= 9 ? await hashOpaqueToken(digits, env.SESSION_HASH_SALT) : '';
+  const { results } = await env.DB.prepare(`SELECT o.id,o.customer_snapshot_cipher FROM orders o WHERE o.customer_snapshot_cipher IS NOT NULL
+    AND EXISTS(SELECT 1 FROM order_item_bookings b WHERE b.order_id=o.id) ORDER BY o.created_at DESC LIMIT ${bookingNameScanLimit}`).all<{ id: string; customer_snapshot_cipher: string }>();
+  const needle = search.toLowerCase();
+  const snapshots = await Promise.all(results.map(async row => ({ id: row.id, customer: await readSnapshot(env, row.customer_snapshot_cipher) })));
+  const named = snapshots.filter(({ customer }) => [customer?.name, customer?.depositor].some(value => typeof value === 'string' && value.toLowerCase().includes(needle))).map(row => row.id);
+  const clauses = [orderSearchClause, ...(phone ? ['EXISTS(SELECT 1 FROM order_item_bookings sb WHERE sb.order_id=o.id AND sb.phone_hash=?)'] : []), ...(named.length ? ['o.id IN (SELECT value FROM json_each(?))'] : [])];
+  return { clause: `(${clauses.join(' OR ')})`, values: [search, search, search, ...(phone ? [phone] : []), ...(named.length ? [JSON.stringify(named)] : [])] };
+}
+
+/** 회원이 아닌 주문(예약 포함)은 암호화된 주문 정보에서 주문자 이름만 꺼내 목록에 보여 준다. */
+function withCustomerNames(env: AppEnv['Bindings'], rows: Array<OrderRow & { customer_snapshot_cipher?: string | null }>): Promise<OrderRow[]> {
+  return Promise.all(rows.map(async ({ customer_snapshot_cipher: cipher, ...row }) => {
+    if (row.user_email || row.user_id || !cipher) return row;
+    const customer = await readSnapshot(env, cipher);
+    return { ...row, customer_name: typeof customer?.name === 'string' ? customer.name : null };
+  }));
+}
+
+/** 예약 신청 목록에서 고를 수 있는 주문 상태(배송 단계 제외) */
+const bookingOrderStatuses: OrderStatus[] = ['pending_payment', 'payment_review', 'paid', 'cancel_requested', 'cancelled', 'completed', 'partially_refunded', 'refunded'];
 
 function orderListStatus(item: OrderRow) {
   if (item.refund_pending_amount > 0) return { label: '환불 처리 중', tone: 'pending' };
@@ -291,6 +332,7 @@ export function orderGroupFilterTabs(filters: ShopFilters) {
       if (filters.search) query.set("q", filters.search);
       if (filters.from) query.set("from", filters.from);
       if (filters.to) query.set("to", filters.to);
+      if (filters.catalogType === "booking") query.set("type", "booking");
       return html`<a class="${`filter-chip ${(filters.status ?? "") === tab.status ? "active" : ""}`}" href="${`/admin/shop/orders?${query.toString()}`}">${tAdmin(tab.label)}</a>`;
     })}
   </nav>`;
@@ -311,7 +353,7 @@ export function shopPage(
   const canReorder = Boolean(selected === "products" && filters.canManageShop && (!filters.passList || canEditPass) && !filters.search && !narrowedCatalog && total > 1);
   const courseList = filters.catalogType === 'vod' && !filters.passList;
   const showType = !filters.catalogType;
-  const showStock = showType || filters.catalogType === 'physical';
+  const showStock = showType || filters.catalogType === 'physical' || filters.catalogType === 'service';
   const catalogListUrl = filters.passList ? coursePassListHref : filters.catalogType ? '/admin/shop?type=' + filters.catalogType : '/admin/shop';
   const productCreateUrl = filters.catalogType ? productRegistrationHref(filters.catalogType) : '';
   const listTitle = filters.passList ? tAdmin('수강권 목록') : filters.catalogType === 'vod' ? tAdmin('강의 목록')
@@ -323,6 +365,7 @@ export function shopPage(
     group: filters.group ?? "",
     from: filters.from ?? "",
     to: filters.to ?? "",
+    ...(filters.catalogType === "booking" ? { type: "booking" } : {}),
   }).toString();
   const hasOrderFilters = Boolean(filters.search || filters.status || filters.group || filters.from || filters.to);
   const statusOptions = filters.group
@@ -330,19 +373,21 @@ export function shopPage(
     : [];
   const bookingOrders = filters.catalogType === 'booking';
   const orderTitle = bookingOrders ? tAdmin('예약 신청 목록') : tAdmin('주문 관리');
-  const orderFilters = adminListFilters('/admin/shop/orders', adminSearchField('shop-order-search', filters.search ?? '', tAdmin('상품명, 주문번호 또는 구매자 이메일'), tAdmin('주문 검색')), html`
+  const orderFilters = adminListFilters('/admin/shop/orders', adminSearchField('shop-order-search', filters.search ?? '', tAdmin(bookingOrders ? '상품명, 주문번호, 예약자 이름 또는 연락처' : '상품명, 주문번호 또는 구매자 이메일'), tAdmin('주문 검색')), html`
     ${bookingOrders ? html`<input type="hidden" name="type" value="booking" />` : ''}
     ${filters.group ? html`<input type="hidden" name="group" value=${filters.group} />` : ""}
     <select name="status" aria-label="주문 상태">
       <option value="">${filters.group ? tAdmin("묶음 전체") : tAdmin("전체 상태")}</option>
       ${filters.group
         ? statusOptions.map((value) => html`<option value="${value}"${filters.status === value ? html` selected` : ""}>${tAdmin(orderStatusLabels[value])}</option>`)
-        : html`<option value="preparing,ready_to_ship"${filters.status === "preparing,ready_to_ship" ? html` selected` : ""}>배송 전</option>
+        : bookingOrders
+          ? bookingOrderStatuses.map((value) => html`<option value="${value}"${filters.status === value ? html` selected` : ''}>${tAdmin(orderStatusLabels[value])}</option>`)
+          : html`<option value="preparing,ready_to_ship"${filters.status === "preparing,ready_to_ship" ? html` selected` : ""}>배송 전</option>
           ${Object.entries(orderStatusLabels).map(([value, label]) => html`<option value="${value}"${filters.status === value ? html` selected` : ''}>${tAdmin(label)}</option>`)}`}
     </select>
     <div class="order-date-range"><label class="date-filter">시작일<input name="from" type="date" value="${filters.from ?? ''}"/></label>
     <label class="date-filter">종료일<input name="to" type="date" value="${filters.to ?? ''}"/></label></div>
-    `, hasOrderFilters ? '/admin/shop/orders' : '', html`<a class="button ghost small" href="${`/admin/shop/orders/export.csv?${exportQuery}`}" download>CSV 내려받기</a>`);
+    `, hasOrderFilters ? orderListUrl({ catalogType: filters.catalogType }) : '', html`<a class="button ghost small" href="${`/admin/shop/orders/export.csv?${exportQuery}`}" download>CSV 내려받기</a>`);
   const productTable = products.length
     ? html`<div class="admin-table-wrap">
         <table class="admin-table admin-catalog-table">
@@ -372,16 +417,16 @@ export function shopPage(
                   </div></td>
                   ${filters.passList ? html`<td data-label="포함 강의">${item.course_count}</td>` : ''}
                   ${showType ? html`<td data-label="유형">${tAdmin(catalogTypes[item.catalog_type ?? 'physical'] ?? '상품')}</td>` : ''}
-                  <td class="admin-number" data-label="판매가">${item.course_only?(courseList && coursePassOnly(item)?tAdmin('수강권 전용'):tAdmin('무료')):won(item.price)}</td>
-                  ${showStock ? html`<td class="admin-number" data-label="재고">${item.catalog_type === 'physical' || !item.catalog_type ? `${item.stock_quantity-item.reserved_quantity} / ${item.stock_quantity}` : '—'}</td>` : ''}
+                  <td class="admin-number" data-label="판매가">${item.course_only?(coursePassOnly(item)?tAdmin('수강권 전용'):tAdmin('무료')):won(item.price)}</td>
+                  ${showStock ? html`<td class="admin-number" data-label="재고">${stockTracked(item.catalog_type) ? `${item.stock_quantity-item.reserved_quantity} / ${item.stock_quantity}` : '—'}</td>` : ''}
                   <td data-label="상태">
-                    ${courseList
+                    ${courseList || item.course_id
                       ? item.course_id && item.course_status ? adminListStatus(item.course_status,item.name,courseStatusLabels,
                         filters.canManageCourses ? '/api/admin/lms/courses/' + encodeURIComponent(item.course_id) + '/status' : '',
                         {tone:item.course_status==='published'?'on':'off',confirm:{archived:'강의 판매를 종료하시겠습니까?',...(courseBecomesFree(item)?{published:courseFreeConfirm}:{})}}) : '—'
                       : adminListStatus(item.status, item.name, productStatusLabels,
                         (filters.passList ? canEditPass : filters.canManageShop) ? '/api/admin/shop/products/' + encodeURIComponent(item.id) + '/status' : '',
-                        {tone:item.status==='active'?'on':item.status==='draft'?'pending':'off', confirm:{archived:'상품을 보관하시겠습니까?'}})}
+                        {tone:item.status==='active'?'on':item.status==='draft'?'pending':'off', confirm:{archived:'상품 판매를 종료하시겠습니까?'}})}
                   </td>
                   <td data-label="수정일">${formatDate(item.updated_at)}</td>
                   <td data-label="동작">
@@ -408,8 +453,8 @@ export function shopPage(
   >
     <select name="action" aria-label="선택한 주문 작업">
       <option value="">선택 작업</option>
-      <option value="preparing">상품 준비 시작</option>
-      <option value="completed">배송 완료</option>
+      ${bookingOrders ? '' : html`<option value="preparing">상품 준비 시작</option>
+      <option value="completed">배송 완료</option>`}
       <option value="cancelled">결제 전 취소</option></select
     ><button class="button ghost small" type="submit">일괄 적용</button>
   </form>`;
@@ -431,10 +476,11 @@ export function shopPage(
                   ${items.length ? items.map(product => html`<strong>${product.product_name} <span class="muted">× ${product.quantity}</span></strong>`)
                     : html`<strong>상품 정보 없음</strong>`}
                   ${remaining > 0 ? html`<small>외 ${remaining}개 상품</small>` : ''}
+                  ${item.booking_slot ? html`<small>${tAdmin('이용 일시')} ${item.booking_slot}</small>` : ''}
                   <small class="order-list-number">${item.order_number}</small>
                 </a>
               </td>
-              <td data-label="구매자">${item.user_email ?? tAdmin("탈퇴 회원")}</td>
+              <td data-label="구매자">${item.user_email ?? (item.user_id ? tAdmin("탈퇴 회원") : item.customer_name ? html`${item.customer_name}<small>${tAdmin("비회원")}</small>` : tAdmin("비회원"))}</td>
               <td data-label="주문 상태">
                 ${orderListState(item, href, Boolean(filters.canFulfillOrders))}
               </td>
@@ -457,8 +503,7 @@ export function shopPage(
         total,
         selected === "products"
           ? html`${canReorder ? adminOrderToggle() : ''}
-              ${filters.passList ? (canEditPass ? html`<a class="button" href=${coursePassHref()}>수강권 등록</a>` : '') : html`${productCreateUrl && filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? tAdmin('유료 강의 등록') : tAdmin('상품 등록')}</a>` : ''}
-              ${filters.catalogType === 'vod' && filters.canManageCourses ? html`<a class="button ghost" href="${freeCourseCatalogCreateHref}">무료 강의 등록</a>` : ''}`}`
+              ${filters.passList ? (canEditPass ? html`<a class="button" href=${coursePassHref()}>수강권 등록</a>` : '') : html`${productCreateUrl && filters.canManageShop && (filters.catalogType !== 'vod' || filters.canManageCourses) ? html`<a class="button" href=${productCreateUrl}>${filters.catalogType === 'vod' ? tAdmin('강의 등록') : tAdmin('상품 등록')}</a>` : ''}`}`
           : html`<a class="button" href="/admin/shop/orders/new">주문 추가</a>`,
       )}
       <section
@@ -508,8 +553,9 @@ export function productEditorPage(
   const title = editing ? tAdmin('상품 편집') : kindLabel + ' ' + tAdmin('등록');
   const descriptionLabel = kind === 'service' ? '서비스 제공 안내' : '상품 설명';
   const selectedStatus = item?.status ?? 'draft';
-  const needsShipping = (item?.requires_shipping ?? (productType === 'physical' ? 1 : 0)) !== 0;
-  const shippingField = productType === 'physical' ? html` data-product-shipping-field` : html` data-product-shipping-field hidden`;
+  // A download product cannot go on sale until a file is attached; a legacy active row keeps its current choice.
+  const fileMissing = digital && !item?.digital_file_id;
+  const stockHidden = bookable || productType === 'digital';
   const formId = 'product-editor-form';
   const downloadFormId = 'product-download-form';
 
@@ -536,33 +582,11 @@ export function productEditorPage(
             ${bookable ? bookingFieldsSection(booking) : ''}
             ${digital ? digitalProductFields(item, downloadFormId) : ''}
             <section class="panel product-fulfillment-panel">
-              <div class="panel-heading"><h3>${productType === 'physical' ? tAdmin('판매·배송 정보') : tAdmin('판매 정보')}</h3></div>
+              <div class="panel-heading"><h3>판매 정보</h3></div>
+              ${editing ? '' : html`<input type="hidden" name="product_type" value="${productType}"/>`}
               <div class="field-grid">
-                <div class="field">
-                  <label for="product-kind">상품 유형</label>
-                  ${bookable || vod || !editing ? html`<input id="product-kind" value="${kindLabel}" readonly/><input type="hidden" name="product_type" value="${productType}"/>` : html`
-                    <select id="product-kind" name="product_type">
-                      <option value="physical"${productType === 'physical' ? html` selected` : ''}>배송 상품</option>
-                      <option value="no_shipping"${productType === 'no_shipping' ? html` selected` : ''}>서비스</option>
-                      <option value="digital"${productType === 'digital' ? html` selected` : ''}>디지털 상품</option>
-                    </select>`}
-                </div>
                 <div class="field"><label for="product-compare-price">정상가</label><input id="product-compare-price" name="compare_at_price" type="number" min="0" max="1000000000" value="${item?.compare_at_price ?? ''}" placeholder="판매가보다 큰 경우 표시"/></div>
-                <div class="field"${shippingField}>
-                  <label for="product-requires-shipping">배송 필요</label><select id="product-requires-shipping" name="requires_shipping"><option value="1"${needsShipping ? html` selected` : ''}>필요</option><option value="0"${needsShipping ? '' : html` selected`}>필요 없음</option></select>
-                </div>
-                <div class="field"${shippingField}><label for="product-shipping-class">배송 클래스</label><input id="product-shipping-class" name="shipping_class" value="${item?.shipping_class ?? ''}" maxlength="80"/></div>
-                <div class="field"${shippingField}><label for="product-weight">무게(g)</label><input id="product-weight" name="weight_grams" type="number" min="0" value="${item?.weight_grams ?? ''}"/></div>
-                <div class="field"${shippingField}>
-                  <label id="product-dimensions">크기(mm)</label>
-                  <div class="product-dimension-inputs" role="group" aria-labelledby="product-dimensions">
-                    <input name="length_mm" aria-label="길이(mm)" type="number" min="0" value="${item?.length_mm ?? ''}" placeholder="길이"/>
-                    <input name="width_mm" aria-label="너비(mm)" type="number" min="0" value="${item?.width_mm ?? ''}" placeholder="너비"/>
-                    <input name="height_mm" aria-label="높이(mm)" type="number" min="0" value="${item?.height_mm ?? ''}" placeholder="높이"/>
-                  </div>
-                </div>
               </div>
-              <div class="field"><label for="product-tags">태그</label><input id="product-tags" name="tags" value="${(JSON.parse(item?.tags_json || '[]') as string[]).join(', ')}" maxlength="820" placeholder="쉼표로 구분"/></div>
               <div class="field">
                 <label for="product-categories">카테고리</label>
                 <select id="product-categories" name="category_ids" multiple size=${String(Math.min(6, Math.max(3, categories.length)))}>
@@ -580,15 +604,16 @@ export function productEditorPage(
           <aside class="admin-inspector">
             <section class="panel editor-status-panel">
               <div class="field">
-                <label for="product-status">판매 상태</label><select id="product-status" name="status"${!editing && digital ? html` aria-describedby="product-sale-hint"` : ''}>
-                  ${Object.entries(productStatusLabels).filter(([value]) => editing || value !== 'archived').map(([value, label]) => html`<option value="${value}"${selectedStatus === value ? html` selected` : ''}${!editing && digital && value === 'active' ? html` disabled` : ''}>${tAdmin(label)}</option>`)}
+                <label for="product-status">판매 상태</label><select id="product-status" name="status"${fileMissing ? html` aria-describedby="product-sale-hint"` : ''}>
+                  ${Object.entries(productStatusLabels).filter(([value]) => editing || value !== 'archived').map(([value, label]) => html`<option value="${value}"${selectedStatus === value ? html` selected` : ''}${fileMissing && value === 'active' && selectedStatus !== 'active' ? html` disabled` : ''}>${tAdmin(label)}</option>`)}
                 </select>
-                ${!editing && digital ? html`<small id="product-sale-hint" data-product-sale-hint>파일을 연결해야 판매할 수 있습니다.</small>` : ''}
+                ${fileMissing ? html`<small id="product-sale-hint" data-product-sale-hint>파일을 연결해야 판매할 수 있습니다.</small>` : ''}
               </div>
               <div class="field-grid editor-inline-pair">
                 <div class="field"><label for="product-price">판매가</label><input id="product-price" name="price" type="number" min="0" max="1000000000" value="${item?.price ?? ''}" required/></div>
-                <div class="field"${bookable ? '' : html` data-product-stock-field`}${bookable || productType === 'digital' ? html` hidden` : ''}>
-                  <label for="product-stock">재고</label><input id="product-stock" name="stock_quantity" type="number" min="0" max="1000000" value="${item?.stock_quantity ?? (productType === 'physical' ? '' : 0)}" required/>
+                <div class="field"${stockHidden ? html` hidden` : ''}>
+                  <label for="product-stock">${kind === 'service' ? tAdmin('판매 가능 수량') : tAdmin('재고')}</label><input id="product-stock" name="stock_quantity" type="number" min="0" max="1000000" value="${item?.stock_quantity ?? (stockHidden ? 0 : '')}" required/>
+                  ${item ? html`<input type="hidden" name="original_stock_quantity" value="${item.stock_quantity}" data-product-original-stock/>` : ''}
                 </div>
               </div>
             </section>
@@ -613,7 +638,7 @@ export function productEditorPage(
       <div class="panel-heading"><h3>연결 강의</h3></div>
       ${linkedCourses.length ? html`<ul>${linkedCourses.map(course => html`<li><a href=${courseCatalogEditorHref(course.id) + '&tab=lessons'}>${course.title}</a></li>`)}</ul>` : html`<p class="muted">연결된 강의가 없습니다.</p>`}
     </section>` : ''}
-    ${item && digital ? html`<form id=${downloadFormId} method="post" action=${'/admin/shop/products/' + item.id + '/file'} enctype="multipart/form-data"></form>` : ''}
+    ${item && digital ? html`<form id=${downloadFormId} method="post" action=${'/api/admin/shop/products/' + encodeURIComponent(item.id) + '/file'} enctype="multipart/form-data" data-product-download-form></form>` : ''}
     <noscript><p class="notice">상품을 등록하려면 브라우저에서 자바스크립트를 켜 주세요.</p></noscript>`, editing ? catalogHref : '/admin/shop/products/new');
 }
 
@@ -636,6 +661,23 @@ type OrderDetail = OrderRow & {
   carrier: string | null;
   tracking_number: string | null;
 };
+
+type DigitalGrantRow = { product_name: string; expires_at: number | null; status: string | null };
+type OrderDetailExtras = { error?: string; booking?: boolean; bookingExpired?: boolean; digitalGrants?: DigitalGrantRow[] };
+/** 주문 상세로 돌아온 ?error 코드의 안내 문구. 관리자 모달로 띄운다. */
+const orderDetailErrors: Record<string, string> = {
+  invalid_transition: '이 예약은 이용 완료로 바꿀 수 없습니다. 예약금 입금이 확인된 예약만 처리할 수 있습니다.',
+  booking_expired: bookingExpiredMessage,
+  payment_not_found: '결제 정보를 찾을 수 없습니다.',
+  invalid_payment_state: '현재 상태에서는 입금 확인을 처리할 수 없습니다.',
+};
+
+function digitalGrantLabel(grant: DigitalGrantRow) {
+  if (grant.status === 'revoked') return tAdmin('권한 회수됨');
+  if (grant.status !== 'active') return tAdmin('결제 확인 후 지급됩니다.');
+  if (!grant.expires_at) return tAdmin('기간 제한 없음');
+  return grant.expires_at <= Date.now() ? tAdmin('기간 만료') : `${tAdmin('다운로드 기한')} ${formatDate(grant.expires_at)}`;
+}
 
 function orderDetailPage(
   item: OrderDetail,
@@ -663,22 +705,31 @@ function orderDetailPage(
   }>,
   notes: OrderNoteRow[],
   bookingPanel: unknown = '',
+  extras: OrderDetailExtras = {},
 ) {
   const needsShipping=items.some(row=>row.requires_shipping!==0);
+  const hasCourse = items.some(row => row.catalog_type === 'vod' || Boolean(row.has_course));
+  const hasDigital = items.some(row => row.catalog_type === 'digital' || Boolean(row.has_digital));
   const canPrepare = needsShipping && item.workflow_status === "paid";
   const canShip = needsShipping && ["preparing", "ready_to_ship"].includes(item.workflow_status);
   const canComplete = needsShipping && item.workflow_status === "shipped";
+  // 배송 없는 주문의 완료 처리. 예약은 예약 정보의 이용 완료·노쇼로 마감한다.
+  const canCompleteUnshipped = !needsShipping && !extras.booking && item.workflow_status === "paid" && !item.refund_pending_amount;
   const canCancel = item.workflow_status === "pending_payment";
+  const hasActions = canPrepare || canShip || canComplete || canCompleteUnshipped || canCancel;
+  const fulfillmentTitle = needsShipping ? '배송 처리' : hasCourse ? '수강 권한' : hasDigital ? '다운로드 권한' : '주문 처리';
+  const errorMessage = extras.error ? orderDetailErrors[extras.error] ?? '요청을 처리하지 못했습니다.' : '';
   const refundable =
     item.payment_status === "paid" &&
     item.total_amount - item.refunded_amount - item.refund_pending_amount > 0;
   const canConfirmBank =
     item.provider === "manual" &&
     item.payment_status === "requested" &&
-    item.workflow_status === "pending_payment";
+    item.workflow_status === "pending_payment" &&
+    !extras.bookingExpired;
   return adminLayout(
     tAdmin("주문 상세"),
-    html`<div class="admin-breadcrumb">
+    html`${errorMessage ? html`<div hidden data-admin-form-error="${tAdmin(errorMessage)}"></div>` : ''}<div class="admin-breadcrumb">
         <a href="/admin/shop?view=orders">주문</a><span>/</span
         ><span>${item.order_number}</span>
       </div>
@@ -855,8 +906,8 @@ function orderDetailPage(
                 </form>
               </section>`
             : ""}
-          <section class="panel" id="order-fulfillment">
-            <div class="panel-heading"><h3>${needsShipping?tAdmin('배송 처리'):tAdmin('수강 권한')}</h3></div>
+          ${needsShipping || hasCourse || hasDigital || hasActions ? html`<section class="panel" id="order-fulfillment">
+            <div class="panel-heading"><h3>${tAdmin(fulfillmentTitle)}</h3></div>
             ${canPrepare
               ? html`<form data-order-transition data-id="${item.id}">
                   <input type="hidden" name="status" value="preparing" /><button
@@ -893,6 +944,16 @@ function orderDetailPage(
                   </button>
                   <div class="form-message" data-form-message></div>
                 </form>`
+              : ""}${canCompleteUnshipped
+              ? html`<form data-order-transition data-id="${item.id}">
+                  <input type="hidden" name="status" value="completed" /><button
+                    class="button full-button"
+                    type="submit"
+                  >
+                    완료 처리
+                  </button>
+                  <div class="form-message" data-form-message></div>
+                </form>`
               : ""}${canCancel
               ? html`<form data-order-transition data-id="${item.id}">
                   <input type="hidden" name="status" value="cancelled" /><button
@@ -903,15 +964,17 @@ function orderDetailPage(
                   </button>
                   <div class="form-message" data-form-message></div>
                 </form>`
-              : ""}${!canPrepare && !canShip && !canComplete && !canCancel
-              ? html`<p class="muted">
-                  ${needsShipping ? tAdmin('현재 단계에서 처리할 배송 작업이 없습니다.') : tAdmin('배송이 없는 상품입니다. 결제 후 지급된 수강권과 기간을 확인하세요.')}
-                </p>
-                ${!needsShipping && item.user_id
+              : ""}${needsShipping && !hasActions
+              ? html`<p class="muted">${tAdmin('현재 단계에서 처리할 배송 작업이 없습니다.')}</p>`
+              : ""}${hasCourse && !needsShipping
+              ? html`<p class="muted">${tAdmin('배송이 없는 상품입니다. 결제 후 지급된 수강권과 기간을 확인하세요.')}</p>
+                ${item.user_id
                   ? html`<div><a class="button ghost" href=${`/admin/lms/access?userId=${item.user_id}`}>수강 권한 관리</a></div>`
                   : ''}`
+              : ""}${hasDigital && extras.digitalGrants?.length
+              ? html`<div class="history-list">${extras.digitalGrants.map(grant => html`<div><strong>${grant.product_name}</strong><small>${digitalGrantLabel(grant)}</small></div>`)}</div>`
               : ""}
-          </section>
+          </section>` : ""}
           <section class="panel">
             <div class="panel-heading"><h3>환불 요청</h3></div>
             ${refundable
@@ -1175,13 +1238,6 @@ function shopSettingsPage(settings: ShopSettings) {
             <div class="settings-section-heading">
               <div><h3>재고·주문</h3></div>
             </div>
-            <label class="toggle-row"
-              ><input
-                name="blockInsufficientStock"
-                type="checkbox"
-                ${settings.blockInsufficientStock ? html` checked` : ""}
-              /><span>재고 부족 상품의 주문 차단</span></label
-            >
             <div class="field">
               <label for="shop-auto-complete">배송 후 자동완료 기간</label
               ><input
@@ -1208,7 +1264,6 @@ function shopSettingsPage(settings: ShopSettings) {
 export function registerShopAdminPages(app: Hono<AppEnv>) {
   registerCoursePassPages(app);
   registerCommerceAdminPages(app);
-  registerDigitalAdminPages(app);
   const renderShopList = async (c: Context<AppEnv>, forcedView?: "orders" | "passes") => {
     const passList = forcedView === "passes";
     const denied = await requireModulePage(c, "shop") || (passList ? await requireModulePage(c, "lms") : null);
@@ -1236,8 +1291,9 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         values: Array<string | number> = [];
       if (bookingOnly) clauses.push("EXISTS(SELECT 1 FROM order_item_bookings b WHERE b.order_id=o.id)");
       if (search) {
-        clauses.push(orderSearchClause);
-        values.push(search, search, search);
+        const match = await orderSearchFilter(c.env, search);
+        clauses.push(match.clause);
+        values.push(...match.values);
       }
       if (selectedStatuses.length) {
         clauses.push(`o.workflow_status IN (${selectedStatuses.map(() => '?').join(',')})`);
@@ -1254,7 +1310,8 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
       const [items, count] = await Promise.all([
         c.env.DB.prepare(
-          `SELECT o.id,o.order_number,o.workflow_status,o.total_amount,o.created_at,u.email user_email,
+          `SELECT o.id,o.order_number,o.workflow_status,o.total_amount,o.created_at,u.email user_email,o.user_id,o.customer_snapshot_cipher,
+            (SELECT b.visit_date||CASE WHEN b.session_time<>'' THEN ' '||b.session_time ELSE '' END FROM order_item_bookings b WHERE b.order_id=o.id ORDER BY b.visit_date,b.session_time LIMIT 1) booking_slot,
             (SELECT COUNT(*) FROM order_items i WHERE i.order_id=o.id) item_count,
             (SELECT json_group_array(json_object('product_name',summary.product_name,'quantity',summary.quantity))
               FROM (SELECT product_name,quantity FROM order_items WHERE order_id=o.id ORDER BY rowid LIMIT 3) summary) item_preview,
@@ -1265,17 +1322,18 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
            FROM orders o LEFT JOIN users u ON u.id=o.user_id ${where} ORDER BY o.created_at DESC,o.id DESC LIMIT ? OFFSET ?`,
         )
           .bind(...values, pageSize, offset)
-          .all<OrderRow>(),
+          .all<OrderRow & { customer_snapshot_cipher: string | null }>(),
         c.env.DB.prepare(
           `SELECT COUNT(*) count FROM orders o LEFT JOIN users u ON u.id=o.user_id${where}`,
         )
           .bind(...values)
           .first<{ count: number }>(),
       ]);
+      const orders = await withCustomerNames(c.env, items.results);
       return c.html(
         withAdminLocale(c.get('adminLocale'), () => shopPage(
           [],
-          items.results,
+          orders,
           view,
           page,
           Number(count?.count || 0),
@@ -1366,9 +1424,11 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
       clauses: string[] = [],
       values: Array<string | number> = [];
     const selectedStatuses = resolveOrderStatusFilter(requestedStatus, requestedGroup).statuses;
+    if (c.req.query("type") === "booking") clauses.push("EXISTS(SELECT 1 FROM order_item_bookings b WHERE b.order_id=o.id)");
     if (search) {
-      clauses.push(orderSearchClause);
-      values.push(search, search, search);
+      const match = await orderSearchFilter(c.env, search);
+      clauses.push(match.clause);
+      values.push(...match.values);
     }
     if (selectedStatuses.length) {
       clauses.push(`o.workflow_status IN (${selectedStatuses.map(() => '?').join(',')})`);
@@ -1479,16 +1539,21 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
   app.get("/admin/shop/orders/:id", async (c) => {
     const denied = await requireModulePage(c, "shop");
     if (denied) return denied;
+    // 입금 기한이 지난 예약은 먼저 취소해 두어야 입금 확인 버튼이 보이지 않는다.
+    await expireBookingOrders(c.env.DB);
     const item = await c.env.DB.prepare(
-      `SELECT o.id,o.order_number,o.workflow_status,o.subtotal_amount,o.shipping_amount,o.discount_amount,o.total_amount,o.created_at,o.customer_snapshot_cipher,o.user_id,ae.entry_type admin_entry_type,ae.reason admin_reason,ae.actor_id admin_actor,u.email user_email,p.id payment_id,p.status payment_status,p.refunded_amount,p.refund_pending_amount,p.provider,p.provider_payment_id,s.carrier,s.tracking_number,(SELECT COUNT(*) FROM order_items WHERE order_id=o.id) item_count FROM orders o LEFT JOIN users u ON u.id=o.user_id JOIN payments p ON p.order_id=o.id LEFT JOIN shipments s ON s.order_id=o.id LEFT JOIN admin_order_entries ae ON ae.order_id=o.id WHERE o.id=?`,
+      `SELECT o.id,o.order_number,o.workflow_status,o.reservation_expires_at,o.subtotal_amount,o.shipping_amount,o.discount_amount,o.total_amount,o.created_at,o.customer_snapshot_cipher,o.user_id,ae.entry_type admin_entry_type,ae.reason admin_reason,ae.actor_id admin_actor,u.email user_email,p.id payment_id,p.status payment_status,p.refunded_amount,p.refund_pending_amount,p.provider,p.provider_payment_id,s.carrier,s.tracking_number,(SELECT COUNT(*) FROM order_items WHERE order_id=o.id) item_count FROM orders o LEFT JOIN users u ON u.id=o.user_id JOIN payments p ON p.order_id=o.id LEFT JOIN shipments s ON s.order_id=o.id LEFT JOIN admin_order_entries ae ON ae.order_id=o.id WHERE o.id=?`,
     )
       .bind(c.req.param("id"))
-      .first<OrderDetail>();
+      .first<OrderDetail & { reservation_expires_at: number | null }>();
     if (!item) return c.notFound();
-    const [itemResult, historyResult, refundResult, noteResult] =
+    const [itemResult, historyResult, refundResult, noteResult, grantResult] =
       await Promise.all([
         c.env.DB.prepare(
-          `SELECT product_name,product_sku,unit_price,quantity,requires_shipping FROM order_items WHERE order_id=? ORDER BY rowid`,
+          `SELECT i.product_name,i.product_sku,i.unit_price,i.quantity,i.requires_shipping,p.catalog_type,
+            EXISTS(SELECT 1 FROM order_item_course_snapshots cs WHERE cs.order_item_id=i.id) has_course,
+            EXISTS(SELECT 1 FROM order_item_digital_snapshots ds WHERE ds.order_item_id=i.id) has_digital
+           FROM order_items i LEFT JOIN products p ON p.id=i.product_id WHERE i.order_id=? ORDER BY i.rowid`,
         )
           .bind(item.id)
           .all<OrderItemRow>(),
@@ -1519,9 +1584,15 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         )
           .bind(item.id)
           .all<OrderNoteRow>(),
+        c.env.DB.prepare(
+          `SELECT i.product_name,g.expires_at,g.status FROM order_items i LEFT JOIN products p ON p.id=i.product_id LEFT JOIN digital_access_grants g ON g.order_item_id=i.id
+           WHERE i.order_id=? AND (p.catalog_type='digital' OR EXISTS(SELECT 1 FROM order_item_digital_snapshots ds WHERE ds.order_item_id=i.id)) ORDER BY i.rowid`,
+        )
+          .bind(item.id)
+          .all<DigitalGrantRow>(),
       ]);
     const bookingPanel = await loadBookingOrderPanel(c.env, item.id);
-    let customer = {};
+    let customer: Record<string, string> = {};
     if (item.customer_snapshot_cipher) {
       try {
         customer = await decryptJson(
@@ -1540,7 +1611,13 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
         historyResult.results,
         refundResult.results,
         noteResult.results,
-        bookingPanel ? renderBookingOrderPanel(bookingPanel) : '',
+        bookingPanel ? renderBookingOrderPanel(bookingPanel, customer) : '',
+        {
+          error: c.req.query("error"),
+          booking: Boolean(bookingPanel),
+          bookingExpired: Boolean(bookingPanel && item.reservation_expires_at !== null && item.reservation_expires_at <= Date.now()),
+          digitalGrants: grantResult.results,
+        },
       )),
     );
   });
@@ -1587,106 +1664,91 @@ export function registerShopAdminPages(app: Hono<AppEnv>) {
   });
 }
 
-function productInput(data: Record<string, unknown>) {
-  const sku = optionalTextValue(data.sku, 80),
-    slug = slugValue(data.slug),
-    name = requiredText(data.name, 2, 150),
-    description = optionalTextValue(data.description, 30000),
-    price = integerValue(data.price, 0, 1_000_000_000),
-    stock = integerValue(data.stock_quantity, 0, 1_000_000),
-    status = String(data.status || ""),
-    imageKey = optionalTextValue(data.image_key, 250),
-    productType = String(data.product_type || "physical"),
-    requiresShipping = String(data.requires_shipping ?? "1") !== "0",
-    shippingClass = optionalTextValue(data.shipping_class, 80),
-    seoTitle = optionalTextValue(data.seo_title, 150),
-    seoDescription = optionalTextValue(data.seo_description, 320);
-  const optionalInteger = (
-      value: unknown,
-      max: number,
-    ): number | null | undefined => {
-      if (String(value ?? "").trim() === "") return null;
-      const parsed = integerValue(value, 0, max);
-      return parsed === null ? undefined : parsed;
-    },
-    compareAtPrice = optionalInteger(data.compare_at_price, 1_000_000_000),
-    weightGrams = optionalInteger(data.weight_grams, 10_000_000),
-    lengthMm = optionalInteger(data.length_mm, 1_000_000),
-    widthMm = optionalInteger(data.width_mm, 1_000_000),
-    heightMm = optionalInteger(data.height_mm, 1_000_000);
-  const tags = [
-    ...new Set(
-      String(data.tags || "")
-        .split(",")
-        .map((value) => value.trim())
-        .filter(Boolean),
-    ),
-  ];
-  const categoryIds = [
-    ...new Set(
-      Array.isArray(data.category_ids) ? data.category_ids.map(String) : [],
-    ),
-  ];
-  if (
-    sku === null ||
-    !slug ||
-    !name ||
-    description === null ||
-    price === null ||
-    stock === null ||
-    !(status in productStatusLabels) ||
-    imageKey === null ||
-    !["physical", "no_shipping", "digital"].includes(productType) ||
-    shippingClass === null ||
-    seoTitle === null ||
-    seoDescription === null ||
-    tags.length > 20 ||
-    tags.some((tag) => tag.length > 40) ||
-    categoryIds.length > 20 ||
-    categoryIds.some((id) => !/^[a-f0-9]{32}$/.test(id)) ||
-    [compareAtPrice, weightGrams, lengthMm, widthMm, heightMm].some(
-      (value) => value === undefined,
-    )
-  )
-    return null;
-  if (typeof compareAtPrice === "number" && compareAtPrice <= price)
-    return null;
-  const formattedDescription = sanitizeRichText(description).replace(/<img\b[^>]*>/gi, '');
-  if (richTextLength(formattedDescription) > 10000) return null;
+// Shipping details and tags are no longer edited in the product form; when a request omits them the stored values stay.
+const physicalDetailLimits = { weight_grams: 10_000_000, length_mm: 1_000_000, width_mm: 1_000_000, height_mm: 1_000_000 } as const;
+type PhysicalDetailColumn = 'requires_shipping' | 'shipping_class' | keyof typeof physicalDetailLimits;
+type ProductInput = {
+  sku: string; slug: string; name: string; description: string; price: number; compareAtPrice: number | null;
+  stock: number; status: string; imageKey: string; productType: string; seoTitle: string; seoDescription: string;
+  tagsJson: string | null; categoryIds: string[]; physical: Partial<Record<PhysicalDetailColumn, string | number | null>>;
+};
+
+/** Validates the product form and returns either the normalized input or a Korean message for the admin modal. */
+function productInput(data: Record<string, unknown>): ProductInput | string {
+  const has = (key: string) => Object.hasOwn(data, key);
+  // Empty numeric inputs are missing values, not zero.
+  const optionalInteger = (value: unknown, max: number): number | null | undefined => {
+    if (String(value ?? "").trim() === "") return null;
+    return integerValue(value, 0, max) ?? undefined;
+  };
+  const productType = String(data.product_type || "physical");
+  if (!["physical", "no_shipping", "digital"].includes(productType)) return '상품 유형을 확인해 주세요.';
+  const name = requiredText(data.name, 2, 150);
+  if (!name) return '상품명을 2자 이상 150자 이하로 입력해 주세요.';
+  const slug = slugValue(data.slug);
+  if (!slug) return '상품 주소는 영문 소문자, 숫자, 하이픈으로 100자 이하로 입력해 주세요.';
+  const sku = optionalTextValue(data.sku, 80);
+  if (sku === null) return 'SKU는 80자 이하로 입력해 주세요.';
+  const price = optionalInteger(data.price, 1_000_000_000);
+  if (typeof price !== 'number') return '판매가를 0원 이상 10억 원 이하의 정수로 입력해 주세요.';
+  const compareAtPrice = optionalInteger(data.compare_at_price, 1_000_000_000);
+  if (compareAtPrice === undefined) return '정상가를 0원 이상 10억 원 이하의 정수로 입력해 주세요.';
+  if (compareAtPrice !== null && compareAtPrice <= price) return '정상가는 판매가보다 커야 합니다. 할인 표시가 필요 없으면 비워 두세요.';
+  const stock = optionalInteger(data.stock_quantity, 1_000_000);
+  if (typeof stock !== 'number') {
+    return productType === 'no_shipping' ? '판매 가능 수량을 0 이상 1,000,000 이하의 정수로 입력해 주세요.' : '재고를 0 이상 1,000,000 이하의 정수로 입력해 주세요.';
+  }
+  const status = String(data.status || "");
+  if (!Object.hasOwn(productStatusLabels, status)) return '판매 상태를 다시 선택해 주세요.';
+  const imageKey = optionalTextValue(data.image_key, 250);
+  if (imageKey === null) return '대표 이미지를 다시 선택해 주세요.';
+  const seoTitle = optionalTextValue(data.seo_title, 150), seoDescription = optionalTextValue(data.seo_description, 320);
+  if (seoTitle === null || seoDescription === null) return 'SEO 제목은 150자, SEO 설명은 320자 이하로 입력해 주세요.';
+  const description = optionalTextValue(data.description, 30000);
+  const formattedDescription = description === null ? null : sanitizeRichText(description).replace(/<img\b[^>]*>/gi, '');
+  if (formattedDescription === null || richTextLength(formattedDescription) > 10000) return '상품 설명은 10,000자 이하로 입력해 주세요.';
+  const tags = [...new Set(String(data.tags || "").split(",").map((value) => value.trim()).filter(Boolean))];
+  if (tags.length > 20 || tags.some((tag) => tag.length > 40)) return '태그는 40자 이하로 20개까지 입력할 수 있습니다.';
+  const categoryIds = [...new Set(Array.isArray(data.category_ids) ? data.category_ids.map(String) : [])];
+  if (categoryIds.length > 20) return '카테고리는 20개까지 선택할 수 있습니다.';
+  if (categoryIds.some((id) => !/^[a-f0-9]{32}$/.test(id))) return '선택한 카테고리를 다시 확인해 주세요.';
+  const physical: ProductInput['physical'] = {};
+  if (has('requires_shipping')) physical.requires_shipping = String(data.requires_shipping) === '0' ? 0 : 1;
+  if (has('shipping_class')) {
+    const shippingClass = optionalTextValue(data.shipping_class, 80);
+    if (shippingClass === null) return '배송 정보(배송 클래스, 무게, 크기)를 확인해 주세요.';
+    physical.shipping_class = shippingClass;
+  }
+  for (const [column, max] of Object.entries(physicalDetailLimits) as [keyof typeof physicalDetailLimits, number][]) {
+    if (!has(column)) continue;
+    const value = optionalInteger(data[column], max);
+    if (value === undefined) return '배송 정보(배송 클래스, 무게, 크기)를 확인해 주세요.';
+    physical[column] = value;
+  }
   return {
-    sku: sku.toUpperCase(),
-    slug,
-    name,
-    description: formattedDescription,
-    price,
-    compareAtPrice,
-    stock,
-    status,
-    imageKey,
-    productType,
-    requiresShipping: productType === "physical" && requiresShipping,
-    shippingClass: shippingClass!,
-    weightGrams,
-    lengthMm,
-    widthMm,
-    heightMm,
-    seoTitle: seoTitle!,
-    seoDescription: seoDescription!,
-    tagsJson: JSON.stringify(tags),
-    categoryIds,
+    sku: sku.toUpperCase(), slug, name, description: formattedDescription, price, compareAtPrice, stock, status, imageKey,
+    productType, seoTitle, seoDescription, tagsJson: has('tags') ? JSON.stringify(tags) : null, categoryIds, physical,
   };
 }
 
-function physicalProductStatement(db:D1Database,id:string,input:NonNullable<ReturnType<typeof productInput>>) {
-  return db.prepare(`INSERT INTO product_physical_details(product_id,requires_shipping,shipping_class,weight_grams,length_mm,width_mm,height_mm)
-    SELECT id,?,?,?,?,?,? FROM products WHERE id=? AND catalog_type='physical'
-    ON CONFLICT(product_id) DO UPDATE SET requires_shipping=excluded.requires_shipping,shipping_class=excluded.shipping_class,weight_grams=excluded.weight_grams,length_mm=excluded.length_mm,width_mm=excluded.width_mm,height_mm=excluded.height_mm`)
-    .bind(input.requiresShipping?1:0,input.shippingClass,input.weightGrams??null,input.lengthMm??null,input.widthMm??null,input.heightMm??null,id);
+/** Writes only the shipping details present in the request; the subtype trigger already created the row with defaults. */
+function physicalProductStatements(db:D1Database,id:string,input:ProductInput) {
+  // Column names come from the fixed PhysicalDetailColumn keys parsed in productInput.
+  const columns = Object.keys(input.physical) as PhysicalDetailColumn[];
+  if (!columns.length) return [];
+  return [db.prepare(`INSERT INTO product_physical_details(product_id,${columns.join(',')})
+    SELECT id,${columns.map(() => '?').join(',')} FROM products WHERE id=? AND catalog_type='physical'
+    ON CONFLICT(product_id) DO UPDATE SET ${columns.map(column => `${column}=excluded.${column}`).join(',')}`)
+    .bind(...columns.map(column => input.physical[column] ?? null), id)];
 }
-const inputCatalogType=(input:NonNullable<ReturnType<typeof productInput>>)=>input.productType==='physical'?'physical':input.productType==='digital'?'digital':'service';
+const inputCatalogType=(input:ProductInput)=>input.productType==='physical'?'physical':input.productType==='digital'?'digital':'service';
+const storedProductType=(catalogType:string)=>catalogType==='physical'?'physical':catalogType==='service'?'no_shipping':'digital';
+const stockConflict=(error:unknown)=>/stock_below_reserved|CHECK constraint failed: stock_quantity/i.test(String(error)+String((error as {cause?:unknown})?.cause??''));
+const stockBelowReservedMessage='예약된 수량보다 재고를 적게 설정할 수 없습니다.';
 
 export function registerShopAdminApi(app: Hono<AppEnv>) {
   registerCoursePassApi(app);
+  registerDigitalAdminApi(app);
   app.post('/api/admin/shop/catalog/order/:id', async c => {
     const denied = requireEnabledModule(c, 'shop');
     if (denied) return denied;
@@ -1749,6 +1811,9 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     if (status === 'active' && await coursePassHasUnavailableCourses(c.env.DB, id)) {
       return c.json({ error: 'courses_not_published', message: tAdmin('판매를 시작하려면 포함 강의를 모두 유료 공개 상태로 설정해 주세요.', c.get('adminLocale')) }, 400);
     }
+    if (await digitalSaleBlocked(c.env.DB, id, status)) {
+      return c.json({ error: 'digital_file_required', message: tAdmin(digitalFileRequiredMessage, c.get('adminLocale')) }, 400);
+    }
     const result = await c.env.DB.prepare('UPDATE products SET status=?,updated_at=? WHERE id=?').bind(status,Date.now(),id).run();
     if (!result.meta.changes) return c.json({ error: 'not_found' }, 404);
     await auditFor(c, 'product.status', 'product', id, { status }).run();
@@ -1784,18 +1849,19 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       data.sku=String(data.sku??'').trim()||prefix+'-'+id.slice(0,12).toUpperCase();
       if(typeof data.category_ids==='string')data.category_ids=data.category_ids?[data.category_ids]:[];
     }
+    const locale = c.get('adminLocale');
     const input = productInput(data);
-    if (!input) return c.json({ error: "invalid_input", message:'상품명, 상품 주소, 가격과 재고를 확인해 주세요.' }, 400);
+    if (typeof input === 'string') return c.json({ error: "invalid_input", message: tAdmin(input, locale) }, 400);
     const booking = data.booking === '1' ? readBookingDetails(data as Record<string, unknown>, input.price) : null;
     if (data.booking === '1' && (!booking || input.productType !== 'no_shipping'))
-      return c.json({ error: 'invalid_booking', message: tAdmin('예약 정보를 확인해 주세요. 회차 방식은 시간(HH:MM)을 하나 이상 입력하고, 예약금은 판매 가격 이하여야 합니다.', c.get('adminLocale')) }, 400);
+      return c.json({ error: 'invalid_booking', message: tAdmin('예약 정보를 확인해 주세요. 회차 방식은 시간(HH:MM)을 하나 이상 입력하고, 예약금은 판매 가격 이하여야 합니다.', locale) }, 400);
     if (!(await categoryIdsExist(c.env.DB,input.categoryIds,inputCatalogType(input))))
-      return c.json({ error: "invalid_categories", message:'선택한 카테고리를 다시 확인해 주세요.' }, 400);
+      return c.json({ error: "invalid_categories", message: tAdmin('선택한 카테고리를 다시 확인해 주세요.', locale) }, 400);
     const digital=multipart&&input.productType==='digital';
     const file=data.digital_file;
     const upload=digital&&file instanceof File&&(file.name||file.size)?await digitalUpload(file,data.duration_days):null;
-    if(upload&&'error' in upload)return c.json({error:'invalid_digital_file',message:upload.error},400);
-    if(digital&&!upload&&input.status==='active')return c.json({error:'digital_file_required',message:'다운로드 파일을 연결한 뒤 판매를 시작하세요.'},400);
+    if(upload&&'error' in upload)return c.json({error:'invalid_digital_file',message:tAdmin(upload.error,locale)},400);
+    if(digitalSaleNeedsFile(inputCatalogType(input),input.status,Boolean(upload)))return c.json({error:'digital_file_required',message:tAdmin(digitalFileRequiredMessage,locale)},400);
     if(upload)await c.env.STORAGE.put(upload.key,upload.bytes,{httpMetadata:{contentType:upload.mime}});
     try {
       await c.env.DB.batch([
@@ -1815,12 +1881,12 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
         inputCatalogType(input),
         input.seoTitle,
         input.seoDescription,
-        input.tagsJson,
+        input.tagsJson ?? '[]',
         now,
         now,
       ),
       c.env.DB.prepare('UPDATE products SET catalog_type=? WHERE id=?').bind(inputCatalogType(input),id),
-      physicalProductStatement(c.env.DB,id,input),
+      ...physicalProductStatements(c.env.DB,id,input),
       ...(booking?[bookingDetailsStatement(c.env.DB,id,booking,now)]:[]),
       ...(upload?attachDigitalUpload(c.env.DB,id,upload):[]),
       c.env.DB.prepare(
@@ -1839,7 +1905,7 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     } catch(error) {
       if(upload)await c.env.STORAGE.delete(upload.key).catch(()=>undefined);
       if(/unique constraint failed: products\.(?:sku|slug)/i.test(String(error)+String((error as {cause?:unknown})?.cause??''))){
-        return c.json({error:'product_conflict',message:'이미 사용 중인 SKU 또는 상품 주소입니다.'},409);
+        return c.json({error:'product_conflict',message:tAdmin('이미 사용 중인 SKU 또는 상품 주소입니다.',locale)},409);
       }
       throw error;
     }
@@ -1849,40 +1915,41 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
   app.patch("/api/admin/shop/products/:id", async (c) => {
     const denied = requireEnabledModule(c, "shop");
     if (denied) return denied;
+    const locale = c.get('adminLocale');
     const data = await readJson(c.req);
-    const input = productInput(data);
-    if (!input) return c.json({ error: "invalid_input" }, 400);
+    const current = await c.env.DB.prepare(
+      "SELECT p.stock_quantity,p.reserved_quantity,p.catalog_type,d.file_id digital_file_id FROM products p LEFT JOIN product_digital_details d ON d.product_id=p.id WHERE p.id=?",
+    )
+      .bind(c.req.param("id"))
+      .first<{ stock_quantity: number; reserved_quantity: number; catalog_type: string; digital_file_id: string | null }>();
+    if (!current) return c.json({ error: "not_found" }, 404);
+    // The product type is fixed after creation: switching it would drop subtype details such as the download file.
+    const input = productInput({ ...data, product_type: storedProductType(current.catalog_type) });
+    if (typeof input === 'string') return c.json({ error: "invalid_input", message: tAdmin(input, locale) }, 400);
     const bookingProduct = data.booking === '1' || Boolean(await c.env.DB.prepare('SELECT 1 FROM product_booking_details WHERE product_id=?').bind(c.req.param("id")).first());
     const booking = bookingProduct ? readBookingDetails(data, input.price) : null;
     if (bookingProduct && (!booking || input.productType !== 'no_shipping'))
-      return c.json({ error: 'invalid_booking', message: tAdmin('예약 정보를 확인해 주세요. 회차 방식은 시간(HH:MM)을 하나 이상 입력하고, 예약금은 판매 가격 이하여야 합니다.', c.get('adminLocale')) }, 400);
-    const current = await c.env.DB.prepare(
-      "SELECT stock_quantity,reserved_quantity,catalog_type FROM products WHERE id=?",
-    )
-      .bind(c.req.param("id"))
-      .first<{ stock_quantity: number; reserved_quantity: number; catalog_type: string }>();
-    if (!current) return c.json({ error: "not_found" }, 404);
-    if (input.stock < current.reserved_quantity)
-      return c.json(
-        {
-          error: "stock_below_reserved",
-          message: "예약된 수량보다 재고를 적게 설정할 수 없습니다.",
-        },
-        409,
-      );
+      return c.json({ error: 'invalid_booking', message: tAdmin('예약 정보를 확인해 주세요. 회차 방식은 시간(HH:MM)을 하나 이상 입력하고, 예약금은 판매 가격 이하여야 합니다.', locale) }, 400);
+    // Apply only the change made in the form so stock used by orders after the page loaded is kept.
+    const hasOriginal = data.original_stock_quantity !== undefined && String(data.original_stock_quantity).trim() !== '';
+    const originalStock = hasOriginal ? integerValue(data.original_stock_quantity, 0, 1_000_000) : current.stock_quantity;
+    if (originalStock === null) return c.json({ error: "invalid_input", message: tAdmin('재고 정보를 확인하지 못했습니다. 화면을 새로고침한 뒤 다시 저장해 주세요.', locale) }, 400);
+    const delta = input.stock - originalStock;
+    if (current.stock_quantity + delta < Math.max(0, current.reserved_quantity))
+      return c.json({ error: "stock_below_reserved", message: tAdmin(stockBelowReservedMessage, locale) }, 409);
     const linkedCourse=await c.env.DB.prepare('SELECT 1 FROM course_products WHERE product_id=? LIMIT 1').bind(c.req.param("id")).first();
     const vod = current.catalog_type === 'vod' || Boolean(linkedCourse);
     if (!(await categoryIdsExist(c.env.DB,input.categoryIds,vod?'vod':inputCatalogType(input))))
-      return c.json({ error: 'invalid_categories' }, 400);
+      return c.json({ error: 'invalid_categories', message: tAdmin('선택한 카테고리를 다시 확인해 주세요.', locale) }, 400);
     if (vod && input.status === 'active' && await coursePassHasUnavailableCourses(c.env.DB, c.req.param('id'))) {
-      return c.json({ error: 'courses_not_published', message: tAdmin('판매를 시작하려면 포함 강의를 모두 유료 공개 상태로 설정해 주세요.', c.get('adminLocale')) }, 400);
+      return c.json({ error: 'courses_not_published', message: tAdmin('판매를 시작하려면 포함 강의를 모두 유료 공개 상태로 설정해 주세요.', locale) }, 400);
     }
-    if (vod && input.productType === 'physical') return c.json({error:'vod_requires_digital_type',message:'VOD 수강 상품은 배송 상품으로 변경할 수 없습니다.'},409);
-    const delta = input.stock - current.stock_quantity,
-      now = Date.now();
+    if (digitalSaleNeedsFile(current.catalog_type, input.status, Boolean(current.digital_file_id)))
+      return c.json({ error: 'digital_file_required', message: tAdmin(digitalFileRequiredMessage, locale) }, 400);
+    const now = Date.now();
     const statements = [
       c.env.DB.prepare(
-        "UPDATE products SET sku=?,slug=?,name=?,description=?,price=?,compare_at_price=?,stock_quantity=?,status=?,image_key=?,catalog_type=?,seo_title=?,seo_description=?,tags_json=?,updated_at=? WHERE id=?",
+        "UPDATE products SET sku=?,slug=?,name=?,description=?,price=?,compare_at_price=?,stock_quantity=stock_quantity+?,status=?,image_key=?,seo_title=?,seo_description=?,tags_json=COALESCE(?,tags_json),updated_at=? WHERE id=?",
       ).bind(
         input.sku || null,
         input.slug,
@@ -1890,17 +1957,16 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
         input.description,
         input.price,
         input.compareAtPrice ?? null,
-        input.stock,
+        delta,
         input.status,
         input.imageKey || null,
-        vod ? 'vod' : inputCatalogType(input),
         input.seoTitle,
         input.seoDescription,
         input.tagsJson,
         now,
         c.req.param("id"),
       ),
-      physicalProductStatement(c.env.DB,c.req.param('id'),input),
+      ...physicalProductStatements(c.env.DB,c.req.param('id'),input),
       ...(booking?[bookingDetailsStatement(c.env.DB,c.req.param('id'),booking,now)]:[]),
       auditFor(c, "product.update", "product", c.req.param("id"), {
         status: input.status,
@@ -1928,7 +1994,17 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
           now,
         ),
       );
-    await c.env.DB.batch(statements);
+    // The stock invariant triggers abort the whole batch if an order reserved the stock in the meantime.
+    if (delta) await ensureShopDatabaseInvariants(c.env.DB);
+    try {
+      await c.env.DB.batch(statements);
+    } catch (error) {
+      if (stockConflict(error)) return c.json({ error: "stock_below_reserved", message: tAdmin(stockBelowReservedMessage, locale) }, 409);
+      if (/unique constraint failed: products\.(?:sku|slug)/i.test(String(error)+String((error as {cause?:unknown})?.cause??''))) {
+        return c.json({ error: 'product_conflict', message: tAdmin('이미 사용 중인 SKU 또는 상품 주소입니다.', locale) }, 409);
+      }
+      throw error;
+    }
     await syncMediaUsage(
       c.env.DB,
       input.imageKey,
@@ -1936,7 +2012,8 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       c.req.param("id"),
       "image",
     );
-    return c.json({ ok: true });
+    const stock = await c.env.DB.prepare('SELECT stock_quantity FROM products WHERE id=?').bind(c.req.param("id")).first<number>('stock_quantity');
+    return c.json({ ok: true, stock });
   });
   app.patch('/api/admin/shop/categories/:id/status', async c => {
     const denied = requireEnabledModule(c, 'shop');
@@ -1986,28 +2063,25 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     const data = await readJson(c.req),
       delta = integerValue(data.quantityDelta, -1000000, 1000000),
       reason = requiredText(data.reason, 2, 200);
+    const locale = c.get("adminLocale");
     if (delta === null || delta === 0 || !reason)
-      return c.json({ error: "invalid_input" }, 400);
+      return c.json({ error: "invalid_input", message: tAdmin("0이 아닌 증감 수량과 2자 이상의 조정 사유를 입력해 주세요.", locale) }, 400);
     const product = await c.env.DB.prepare(
       `SELECT stock_quantity,reserved_quantity FROM products WHERE id=?`,
     )
       .bind(c.req.param("id"))
       .first<{ stock_quantity: number; reserved_quantity: number }>();
     if (!product) return c.json({ error: "not_found" }, 404);
-    const next = product.stock_quantity + delta;
-    if (next < product.reserved_quantity || next < 0)
-      return c.json(
-        {
-          error: "stock_below_reserved",
-          message: "예약 수량보다 재고를 낮출 수 없습니다.",
-        },
-        409,
-      );
+    const belowReserved = () => c.json({ error: "stock_below_reserved", message: tAdmin("예약 수량보다 재고를 낮출 수 없습니다.", locale) }, 409);
+    const projected = product.stock_quantity + delta;
+    if (projected < product.reserved_quantity || projected < 0) return belowReserved();
     const now = Date.now();
-    await c.env.DB.batch([
+    // Add the delta in SQL so orders placed between the read and the write are not undone.
+    await ensureShopDatabaseInvariants(c.env.DB);
+    try { await c.env.DB.batch([
       c.env.DB.prepare(
-        `UPDATE products SET stock_quantity=?,updated_at=? WHERE id=?`,
-      ).bind(next, now, c.req.param("id")),
+        `UPDATE products SET stock_quantity=stock_quantity+?,updated_at=? WHERE id=?`,
+      ).bind(delta, now, c.req.param("id")),
       c.env.DB.prepare(
         `INSERT INTO inventory_movements(id,product_id,quantity_delta,reason,reference_type,reference_id,created_at) VALUES(?,?,?,?,?,?,?)`,
       ).bind(
@@ -2022,10 +2096,13 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
       auditFor(c, "inventory.adjust", "product", c.req.param("id"), {
         delta,
         reason,
-        next,
       }),
-    ]);
-    return c.json({ ok: true, stock: next });
+    ]); } catch (error) {
+      if (stockConflict(error)) return belowReserved();
+      throw error;
+    }
+    const stock = await c.env.DB.prepare('SELECT stock_quantity FROM products WHERE id=?').bind(c.req.param("id")).first<number>('stock_quantity');
+    return c.json({ ok: true, stock });
   });
   app.post("/api/admin/shop/orders/:id/notes", async (c) => {
     const denied = requireApiPermission(c, "orders.fulfill");
@@ -2101,6 +2178,7 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
         carrier: String(data.carrier || ""),
         trackingNumber: String(data.trackingNumber || ""),
       },
+      { completeUnshipped: true },
     );
     if (result.status === 200)
       await auditFor(c, "order.transition", "order", c.req.param("id"), {
@@ -2192,8 +2270,6 @@ export function registerShopAdminApi(app: Hono<AppEnv>) {
     const values: Record<string, string> = {
       shop_shipping_fee: String(shippingFee),
       shop_free_shipping_threshold: String(freeShippingThreshold),
-      shop_block_insufficient_stock:
-        data.blockInsufficientStock === true ? "1" : "0",
       shop_auto_complete_days: String(autoCompleteDays),
     };
     const now = Date.now();

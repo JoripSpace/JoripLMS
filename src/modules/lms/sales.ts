@@ -3,11 +3,18 @@ import { integerValue } from '../../lib/validation.ts';
 import { categoryIdsExist } from '../shop/categories.ts';
 
 // One status controls both visibility and sales; ended courses stay open to learners who already enrolled.
-export const courseStatusLabels = {draft:'준비',published:'판매 중',archived:'판매 종료'} as const;
+export const courseStatusLabels = {draft:'판매 준비',published:'판매 중',archived:'판매 종료'} as const;
 export type CourseStatus = keyof typeof courseStatusLabels;
 // A course's own sale product follows the course status.
 export const courseProductStatus: Record<CourseStatus,'draft'|'active'|'archived'> = {draft:'draft',published:'active',archived:'archived'};
 export const courseFreeConfirm = '판매 가격이 없어 무료 강의로 공개됩니다.';
+
+/** A pass cannot sell a course that is off sale, so active passes that include it go back to draft. */
+export function passesFollowCourse(db:D1Database,courseId:string,status:string){
+  if(status==='published')return [];
+  return [db.prepare(`UPDATE products SET status='draft',updated_at=? WHERE status='active' AND id IN (
+    SELECT cp.product_id FROM course_products cp JOIN product_vod_details v ON v.product_id=cp.product_id AND v.is_pass=1 WHERE cp.course_id=?)`).bind(Date.now(),courseId)];
+}
 
 type CourseSale={title:string;description:string;imageKey:string;productId:string;accessType:string;status:string};
 type CourseSalePlan={error?:string;productId?:string;accessType?:'free'|'paid';needsShop?:boolean;statements?:D1PreparedStatement[]};
@@ -40,13 +47,14 @@ export async function courseSalePlan(db:D1Database,input:CourseSale,data:Record<
     return {productId:input.productId,accessType:input.accessType==='paid'?'paid':'free',statements,...categoryPlan(db,own,categoryIds,statements)};
   }
   if(price===null){
-    if(pass)return {productId:input.productId,accessType:'paid',statements};
     if(own){
-      // Keep the product for order history, but stop selling it and detach it from the now free course.
+      // Keep the product for order history, but stop selling it and detach it from the course.
       statements.push(db.prepare("UPDATE products SET status='archived',updated_at=? WHERE id=?").bind(Date.now(),own));
       if(courseId)statements.push(db.prepare('DELETE FROM course_products WHERE course_id=? AND product_id=?').bind(courseId,own));
     }
-    return {productId:'',accessType:'free',statements};
+    // A course included in any pass stays paid and is sold only through the pass.
+    const inPass=pass||Boolean(courseId&&await db.prepare(`SELECT 1 FROM course_products cp JOIN product_vod_details v ON v.product_id=cp.product_id AND v.is_pass=1 WHERE cp.course_id=?`).bind(courseId).first());
+    return {productId:'',accessType:inPass?'paid':'free',statements};
   }
   if(pass)return {error:'수강권의 판매 조건은 수강권 편집에서 변경해 주세요.'};
   let productId=own;

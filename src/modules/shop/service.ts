@@ -819,6 +819,8 @@ export async function confirmNicePayPayment(env: Bindings, input: {
   }
 }
 
+export const bookingExpiredMessage = '입금 기한이 지난 예약입니다. 자리가 다른 예약으로 넘어갔을 수 있으니 예약을 새로 받아 주세요.';
+
 export async function confirmManualPayment(env: Bindings, orderId: string, actorId: string) {
   const row = await env.DB.prepare(
     `SELECT o.id,o.total_amount,p.id payment_id,p.provider_payment_id,p.status
@@ -830,7 +832,7 @@ export async function confirmManualPayment(env: Bindings, orderId: string, actor
   if (row.status !== 'requested') return { status: 409, body: { error: 'invalid_payment_state' } };
   const expiredBooking = await env.DB.prepare(`SELECT 1 FROM orders o WHERE o.id=? AND o.reservation_expires_at<=? AND EXISTS(SELECT 1 FROM order_item_bookings b WHERE b.order_id=o.id)`)
     .bind(orderId, Date.now()).first();
-  if (expiredBooking) return { status: 409, body: { error: 'booking_expired', message: '입금 기한이 지난 예약입니다. 자리가 다른 예약으로 넘어갔을 수 있으니 예약을 새로 받아 주세요.' } };
+  if (expiredBooking) return { status: 409, body: { error: 'booking_expired', message: bookingExpiredMessage } };
   await env.DB.prepare(`UPDATE payments SET payment_method='bank_transfer',updated_at=? WHERE id=?`).bind(Date.now(),row.payment_id).run();
   const event:PaymentWebhook={provider:'manual',eventId:`manual-confirm:${row.payment_id}`,paymentId:row.provider_payment_id,type:'payment.paid',amount:row.total_amount};
   const result=await processPaymentWebhook(env,event,JSON.stringify({...event,actorId}));
@@ -875,12 +877,18 @@ export async function transitionOrder(
   next: OrderStatus,
   actorId: string,
   shipment?: { carrier: string; trackingNumber: string },
+  options: { completeUnshipped?: boolean } = {},
 ) {
   await ensureShopDatabaseInvariants(db);
-  const current = await db.prepare('SELECT workflow_status FROM orders WHERE id=?').bind(orderId).first<{ workflow_status: OrderStatus }>();
+  const current = await db.prepare(`SELECT workflow_status,EXISTS(SELECT 1 FROM order_items i WHERE i.order_id=orders.id AND i.requires_shipping=1) needs_shipping FROM orders WHERE id=?`)
+    .bind(orderId).first<{ workflow_status: OrderStatus; needs_shipping: number }>();
   if (!current) return { status: 404, body: { error: 'not_found' } };
   if (!canTransitionOrder(current.workflow_status, next) || !['preparing', 'shipped', 'completed', 'cancelled'].includes(next)) {
     return { status: 409, body: { error: 'invalid_transition' } };
+  }
+  // 결제 완료에서 바로 완료하는 길은 배송 없는 주문의 단건 '완료 처리'에만 연다.
+  if (current.workflow_status === 'paid' && next === 'completed' && (!options.completeUnshipped || current.needs_shipping)) {
+    return { status: 409, body: { error: 'invalid_transition', message: current.needs_shipping ? '배송 상품이 있는 주문은 배송 절차로 완료해 주세요.' : '이 주문은 주문 상세에서 완료 처리해 주세요.' } };
   }
   if (next === 'cancelled' && current.workflow_status !== 'pending_payment') {
     return { status: 409, body: { error: 'refund_required', message: '결제된 주문은 취소·환불 요청 절차로 처리해 주세요.' } };

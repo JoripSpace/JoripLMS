@@ -101,7 +101,8 @@ export const refundStatusLabels: Record<string, string> = {
 const transitions: Record<OrderStatus, ReadonlySet<OrderStatus>> = {
   pending_payment: new Set(['payment_review','paid','cancel_requested','cancelled','failed']),
   payment_review: new Set(['paid','cancelled','failed']),
-  paid: new Set(['preparing','cancel_requested','cancelled','partially_refunded','refunded']),
+  // paid→completed is only for orders without shipping items; transitionOrder enforces that.
+  paid: new Set(['preparing','completed','cancel_requested','cancelled','partially_refunded','refunded']),
   preparing: new Set(['ready_to_ship','shipped','cancel_requested','cancelled','partially_refunded','refunded']),
   ready_to_ship: new Set(['shipped','cancel_requested','cancelled','partially_refunded','refunded']),
   shipped: new Set(['delivered','completed','return_requested','exchange_requested','partially_refunded','refunded']),

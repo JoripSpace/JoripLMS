@@ -10,10 +10,10 @@ import type { AppEnv } from '../../../types.ts';
 import { productCatalogHref } from '../../../admin/modules.ts';
 import {
   addDays, bookingAttendanceLabels, isDate, isTime, kstDate, readBookingSettings, refundPercent,
-  type BookingAttendance, type BookingClosure, type BookingProduct, type BookingSettings, type DayAvailability,
+  type BookingAttendance, type BookingClosure, type BookingProduct, type BookingSettings, type DayAvailability, type SlotAvailability,
 } from './domain.ts';
 import {
-  availability, bookingOrderSql, expireBookingOrders, listBookingProducts, loadBookingSettings, recordAttendance, saveBookingSettings,
+  availability, bookingOrderSql, expireBookingOrders, holdingSql, listBookingProducts, loadBookingSettings, recordAttendance, saveBookingSettings,
   type BookingOrderRow, type RefundAccount,
 } from './service.ts';
 
@@ -33,7 +33,7 @@ const errorMessages: Record<string, string> = {
 
 function notice(c: AdminContext) {
   const error = c.req.query('error');
-  if (error) return html`<p class="notice" role="alert">${tAdmin(errorMessages[error] ?? '입력값을 확인해 주세요.')}</p>`;
+  if (error) return html`<div hidden data-admin-form-error="${tAdmin(errorMessages[error] ?? '입력값을 확인해 주세요.')}"></div>`;
   return c.req.query('saved') ? html`<p class="form-message" role="status">${tAdmin('저장했습니다.')}</p>` : '';
 }
 
@@ -51,6 +51,8 @@ function section(title: string, description: string, body: ReturnType<typeof htm
 
 /** 주문 상세 화면의 예약 정보 패널 */
 export type BookingOrderPanel = { row: BookingOrderRow; settings: BookingSettings; refund: RefundAccount | null };
+/** 예약 신청 때 암호화해 둔 예약자 입력값 */
+export type BookingCustomer = { email?: string; depositor?: string; memo?: string };
 
 export async function loadBookingOrderPanel(env: Bindings, orderId: string): Promise<BookingOrderPanel | null> {
   const row = await env.DB.prepare(`${bookingOrderSql} WHERE o.id=?`).bind(orderId).first<BookingOrderRow & { refund_cipher?: string | null }>();
@@ -63,7 +65,7 @@ export async function loadBookingOrderPanel(env: Bindings, orderId: string): Pro
   return { row, settings: await loadBookingSettings(env.DB), refund };
 }
 
-export function renderBookingOrderPanel({ row, settings, refund }: BookingOrderPanel) {
+export function renderBookingOrderPanel({ row, settings, refund }: BookingOrderPanel, customer: BookingCustomer = {}) {
   const percent = refundPercent(settings.refundRules, row.visit_date, Date.now());
   const suggested = row.refund_suggested ?? Math.floor(row.deposit_amount * percent / 100);
   const canRecord = ['paid', 'preparing'].includes(row.workflow_status);
@@ -74,6 +76,9 @@ export function renderBookingOrderPanel({ row, settings, refund }: BookingOrderP
       <div><dt>${tAdmin('이용 금액')}</dt><dd>${won(row.list_amount)}</dd></div>
       <div><dt>${tAdmin('예약금')}</dt><dd>${won(row.deposit_amount)}</dd></div>
       <div><dt>${tAdmin('현장 잔금')}</dt><dd>${won(row.list_amount - row.deposit_amount)}</dd></div>
+      <div><dt>${tAdmin('입금자명')}</dt><dd>${customer.depositor || '—'}</dd></div>
+      <div><dt>${tAdmin('이메일')}</dt><dd>${customer.email || '—'}</dd></div>
+      <div><dt>${tAdmin('요청 사항')}</dt><dd>${customer.memo || '—'}</dd></div>
       ${row.workflow_status === 'cancel_requested' || refund ? html`<div><dt>${tAdmin('환불 안내 금액')}</dt><dd>${won(suggested)} <span class="muted">(${tAdmin('환불 규정')} ${percent}%)</span></dd></div>
         <div><dt>${tAdmin('환불 계좌')}</dt><dd>${refund ? `${refund.bank} ${refund.account} (${refund.holder})` : '—'}</dd></div>` : ''}
     </dl>
@@ -84,16 +89,26 @@ export function renderBookingOrderPanel({ row, settings, refund }: BookingOrderP
   </section>`;
 }
 
+const slotRank: Record<SlotAvailability['state'], number> = { open: 0, full: 1, closed: 2, unavailable: 3 };
+/** 정원 공유 그룹은 상품마다 회차가 다를 수 있으므로 모든 상품의 회차를 합친다. 같은 회차는 예약 가능한 쪽을 보여 준다. */
+function mergeSlots(current: readonly SlotAvailability[], next: readonly SlotAvailability[]) {
+  const slots = new Map(current.map(slot => [slot.time, slot]));
+  for (const slot of next) {
+    const existing = slots.get(slot.time);
+    if (!existing || slotRank[slot.state] < slotRank[existing.state]) slots.set(slot.time, slot);
+  }
+  return [...slots.values()].sort((a, b) => a.time.localeCompare(b.time));
+}
+
 function scheduleView(date: string, products: Array<{ product: BookingProduct; day: DayAvailability; reservations: Array<BookingOrderRow> }>) {
   const groups = new Map<string, { titles: string[]; unit: string; enabled: boolean; day: DayAvailability; reservations: BookingOrderRow[] }>();
   for (const { product, day, reservations } of products) {
     const key = product.capacity_group || 'product:' + product.id;
     const group = groups.get(key);
-    if (group) {
-      group.titles.push(product.name);
-      group.enabled ||= product.status === 'active';
-      group.reservations.push(...reservations);
-    } else groups.set(key, { titles: [product.name], unit: product.unit_label, enabled: product.status === 'active', day, reservations: [...reservations] });
+    groups.set(key, group ? {
+      ...group, titles: [...group.titles, product.name], enabled: group.enabled || product.status === 'active',
+      day: { ...group.day, slots: mergeSlots(group.day.slots, day.slots) }, reservations: [...group.reservations, ...reservations],
+    } : { titles: [product.name], unit: product.unit_label, enabled: product.status === 'active', day, reservations: [...reservations] });
   }
   const nav = html`<a class="button ghost small" href="${base + '/schedule?date=' + addDays(date, -1)}">${tAdmin('← 이전 날')}</a><a class="button ghost small" href="${base + '/schedule?date=' + addDays(date, 1)}">${tAdmin('다음 날 →')}</a>`;
   return html`${adminListHeading('예약 현황', '날짜별로 회차마다 예약된 수량과 남은 정원을 봅니다. 입금 대기 예약도 자리를 차지하고, 정원 공유 그룹은 그룹 전체로 계산합니다.', null, nav)}
@@ -170,10 +185,12 @@ export function registerBookingAdmin(app: Hono<AppEnv>) {
     await expireBookingOrders(c.env.DB);
     const query = c.req.query('date') ?? '', date = isDate(query) ? query : kstDate(Date.now());
     const products = await listBookingProducts(c.env.DB, false);
-    const { results } = await c.env.DB.prepare(`${bookingOrderSql} WHERE b.visit_date=? AND o.workflow_status NOT IN ('cancelled','failed','refunded') ORDER BY b.session_time,o.created_at`)
-      .bind(date).all<BookingOrderRow>();
+    // 목록과 예약 수는 같은 정원 점유 조건(holdingSql)으로 센다.
+    const now = Date.now();
+    const { results } = await c.env.DB.prepare(`${bookingOrderSql} WHERE b.visit_date=? AND ${holdingSql} ORDER BY b.session_time,o.created_at`)
+      .bind(date, now).all<BookingOrderRow>();
     const sections = await Promise.all(products.map(async product => ({
-      product, day: (await availability(c.env.DB, product, date, date))[0], reservations: results.filter(row => row.product_id === product.id),
+      product, day: (await availability(c.env.DB, product, date, date, now))[0], reservations: results.filter(row => row.product_id === product.id),
     })));
     return page(c, '예약 현황', base + '/schedule', () => scheduleView(date, sections));
   });

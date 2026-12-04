@@ -11,7 +11,7 @@ import {
   resolveOrderStatusFilter,
   orderStatusGroupTabs,
 } from '../src/modules/shop/domain.ts';
-import { readShippingAmount, readTaxQuote, shopSettingsFromRows } from '../src/modules/shop/settings.ts';
+import { readShippingAmount, readTaxQuote, shopSettingsFromRows, shopSettingsToRows } from '../src/modules/shop/settings.ts';
 import { verifyWebhookSignature, verifyWebhookTimestamp } from '../src/modules/shop/service.ts';
 import { hashOpaqueToken } from '../src/security.ts';
 import { validateModuleConfiguration } from '../src/admin/modules.ts';
@@ -131,7 +131,9 @@ test('쇼핑몰 설정은 허용 범위 밖 값을 안전한 기본값으로 복
   });
   assert.equal(settings.shippingFee, 0);
   assert.equal(settings.freeShippingThreshold, 50_000);
-  assert.equal(settings.blockInsufficientStock, false);
+  // The unused insufficient-stock switch is ignored; stock is always enforced at checkout.
+  assert.equal(Object.hasOwn(settings, 'blockInsufficientStock'), false);
+  assert.equal(Object.hasOwn(shopSettingsToRows(settings), 'shop_block_insufficient_stock'), false);
   assert.equal(settings.autoCompleteDays, 7);
   assert.equal(Object.hasOwn(settings, 'paymentProvider'), false);
   assert.equal(settings.operatingStatus, 'preparing');

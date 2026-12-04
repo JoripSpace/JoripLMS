@@ -149,7 +149,7 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.equal((await get('/admin/lms/enrollments')).headers.get('location'), '/admin/lms/learning');
     const newVod=await get('/admin/shop/products/new?type=vod');assert.equal(newVod.headers.get('location'),'/admin/lms/courses/new?from=shop');
     const vodEditor = await (await get('/admin/lms/courses/new?from=shop')).text();
-    assert.match(vodEditor, /<h2>유료 강의 등록<\/h2>/);
+    assert.match(vodEditor, /<h2>강의 등록<\/h2>/);
     // Access follows the sale price: an empty price means free, so paid registration only asks before opening it for free.
     assert.doesNotMatch(vodEditor, /name="access_type"/);
     assert.match(vodEditor, /name="sale_price"[^>]* placeholder="비우면 무료"/);
@@ -158,9 +158,9 @@ test('one catalog includes VOD, free courses and physical goods without duplicat
     assert.match(vodEditor, /href="?\/admin\/shop\?type=vod"?>강의 목록/);
     assert.doesNotMatch(vodEditor, /수강 방식 선택/);
     const freeEditor = await (await get('/admin/lms/courses/new?from=shop&access=free')).text();
-    assert.match(freeEditor, /<h2>무료 강의 등록<\/h2>/);
+    assert.match(freeEditor, /<h2>강의 등록<\/h2>/);
     assert.match(freeEditor, /name="sale_price"/);
-    assert.doesNotMatch(freeEditor, /data-course-free-confirm|name="access_type"/);
+    assert.doesNotMatch(freeEditor, /name="access_type"/);
     assert.match(freeEditor, /data-admin-server-navigation/);
     assert.doesNotMatch(freeEditor, /id=admin-subnav-lms(?: |>|&gt;)/);
     const editor=await (await get('/admin/lms/courses/new')).text();

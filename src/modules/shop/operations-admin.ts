@@ -81,7 +81,7 @@ function shopSettingsInput(data: Record<string, unknown>): ShopSettings | null {
     ecommerceRegistrationNumber: ecommerceRegistrationNumber!, businessAddress: businessAddress!,
     supportPhone: supportPhone!, supportEmail: supportEmail!, privacyOfficer: privacyOfficer!,
     termsUrl: termsUrl!, privacyUrl: privacyUrl!, refundPolicyUrl: refundPolicyUrl!,
-    shippingFee, freeShippingThreshold, blockInsufficientStock: checkbox(data.blockInsufficientStock),
+    shippingFee, freeShippingThreshold,
     autoCompleteDays, bankName:bankName!, bankAccount:bankAccount!, bankHolder:bankHolder!, bankDepositHours,
   };
 }
@@ -220,7 +220,11 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     const denied=await requireModulePage(c,'shop')||await requirePagePermission(c,'payments.manage');
     if(denied)return denied;
     const result=await confirmManualPayment(c.env,c.req.param('id'),c.get('adminActor').username);
-    if(result.status!==200)return c.text(result.status===404?'결제 정보를 찾을 수 없습니다.':'현재 상태에서는 입금 확인을 처리할 수 없습니다.',result.status as 404|409);
+    // 실패 사유는 주문 상세가 ?error 코드로 관리자 모달에 띄운다.
+    if(result.status!==200){
+      const error=String((result.body as {error?:unknown}).error??'');
+      return c.redirect(`/admin/shop/orders/${encodeURIComponent(c.req.param('id'))}?error=${['payment_not_found','booking_expired'].includes(error)?error:'invalid_payment_state'}`,303);
+    }
     await processCommerceAccessOutbox(c.env);
     await auditFor(c,'payment.manual.confirm','order',c.req.param('id'),{}).run();
     return c.redirect(`/admin/shop/orders/${c.req.param('id')}?payment=confirmed`,303);
@@ -230,7 +234,8 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     const denied = await requireModulePage(c, 'shop');
     if (denied) return denied;
     const [products, variants] = await Promise.all([
-      c.env.DB.prepare(`SELECT id,name,stock_quantity FROM products WHERE status<>'archived' ORDER BY name`).all<VariantProductRow>(),
+      // Checkout supports option combinations only for shipped goods.
+      c.env.DB.prepare(`SELECT id,name,stock_quantity FROM products WHERE status<>'archived' AND catalog_type='physical' ORDER BY name`).all<VariantProductRow>(),
       c.env.DB.prepare(`SELECT v.id,v.product_id,p.name product_name,v.sku,v.option_values_json,v.price_adjustment,v.stock_quantity,v.reserved_quantity,v.status FROM product_variants v JOIN products p ON p.id=v.product_id ORDER BY p.name,v.created_at`).all<VariantAdminRow>(),
     ]);
     const status = c.req.query('status');
@@ -249,8 +254,9 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
     const stockQuantity = integerValue(body.stockQuantity, 0, 1_000_000);
     const status = String(body.status || '');
     if (!/^[a-f0-9]{32}$/.test(productId) || !values || sku === null || priceAdjustment === null || stockQuantity === null || !['active','sold_out'].includes(status)) return c.text('옵션 값을 확인해 주세요.', 400);
-    const product = await c.env.DB.prepare(`SELECT stock_quantity,(SELECT COALESCE(SUM(stock_quantity),0) FROM product_variants WHERE product_id=products.id AND status<>'archived') variant_stock FROM products WHERE id=? AND status<>'archived'`).bind(productId).first<{stock_quantity:number;variant_stock:number}>();
+    const product = await c.env.DB.prepare(`SELECT catalog_type,stock_quantity,(SELECT COALESCE(SUM(stock_quantity),0) FROM product_variants WHERE product_id=products.id AND status<>'archived') variant_stock FROM products WHERE id=? AND status<>'archived'`).bind(productId).first<{catalog_type:string;stock_quantity:number;variant_stock:number}>();
     if (!product) return c.notFound();
+    if (product.catalog_type !== 'physical') return c.text(tAdmin('옵션은 배송 상품에만 추가할 수 있습니다.', c.get('adminLocale')), 400);
     if (Number(product.variant_stock) + stockQuantity > product.stock_quantity) return c.redirect('/admin/shop/variants?status=stock', 303);
     const id = randomHex(16), now = Date.now(), optionJson = JSON.stringify(values);
     try {
@@ -362,15 +368,19 @@ export function registerShopOperationsPages(app: Hono<AppEnv>) {
       (SELECT p.status FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) payment_status,
       (SELECT p.amount FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) payment_amount,
       (SELECT p.refunded_amount FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) refunded_amount,
+      (SELECT p.refund_pending_amount FROM payments p WHERE p.order_id=o.id ORDER BY p.created_at DESC LIMIT 1) refund_pending_amount,
+      (SELECT b.refund_suggested FROM order_item_bookings b WHERE b.order_id=o.id LIMIT 1) refund_suggested,
       (SELECT h.previous_status FROM order_status_history h WHERE h.order_id=o.id AND h.next_status IN ('cancel_requested','return_requested','exchange_requested') ORDER BY h.created_at DESC LIMIT 1) original_status
-      FROM return_requests r JOIN orders o ON o.id=r.order_id WHERE r.id=?`).bind(c.req.param('id')).first<{id:string;order_id:string;request_type:'cancel'|'return'|'exchange';status:string;workflow_status:OrderStatus;payment_status:string;payment_amount:number;refunded_amount:number;original_status:OrderStatus|null}>();
+      FROM return_requests r JOIN orders o ON o.id=r.order_id WHERE r.id=?`).bind(c.req.param('id')).first<{id:string;order_id:string;request_type:'cancel'|'return'|'exchange';status:string;workflow_status:OrderStatus;payment_status:string;payment_amount:number;refunded_amount:number;refund_pending_amount:number|null;refund_suggested:number|null;original_status:OrderStatus|null}>();
     if(!request)return c.notFound();
     if(!returnStatusTransitions[request.status]?.includes(nextStatus))return c.text('허용되지 않은 상태 변경입니다.',409);
     let orderStatus:OrderStatus=request.workflow_status;
     if(['rejected','cancelled'].includes(nextStatus))orderStatus=request.original_status??(request.request_type==='cancel'?'pending_payment':'completed');
     if(nextStatus==='collecting'||nextStatus==='received')orderStatus=request.request_type==='return'?'return_in_progress':'exchange_in_progress';
     if(nextStatus==='completed') {
-      if(request.request_type==='cancel'&&request.payment_status==='paid'&&request.refunded_amount<request.payment_amount)return c.text('결제 환불을 완료한 뒤 취소 요청을 마감해 주세요.',409);
+      // 예약 취소는 규정 환불액(0원 포함)을 돌려준 뒤 마감한다. 남은 예약금은 취소 수수료로 남는다.
+      const bookingRefundSettled=request.refund_suggested!==null&&request.refunded_amount>=request.refund_suggested&&!request.refund_pending_amount;
+      if(request.request_type==='cancel'&&request.payment_status==='paid'&&request.refunded_amount<request.payment_amount&&!bookingRefundSettled)return c.text(request.refund_suggested!==null?'환불 안내 금액만큼 환불을 완료한 뒤 취소 요청을 마감해 주세요.':'결제 환불을 완료한 뒤 취소 요청을 마감해 주세요.',409);
       orderStatus=request.request_type==='cancel'?(request.payment_status==='refunded'?'refunded':'cancelled'):request.request_type==='return'?'returned':'exchanged';
     }
     const now=Date.now(),statements=[

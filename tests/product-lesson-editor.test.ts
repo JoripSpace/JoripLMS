@@ -8,30 +8,37 @@ import { adminModulesPage, richDocumentEditor } from '../src/admin/ui.ts';
 import { productEditorPage } from '../src/modules/shop/admin.ts';
 import { courseEditorPage } from '../src/modules/lms/admin.ts';
 
-test('digital and nonshipping product editors hide physical fulfillment fields on first render', () => {
-  for (const product_type of ['digital', 'no_shipping', 'physical']) {
-    const item = { id:'a'.repeat(32),name:'상품',slug:'product',product_type,status:'active',tags_json:'[]' } as Parameters<typeof productEditorPage>[0];
+test('product editors keep the type fixed and drop unused shipping, tag and type fields', () => {
+  for (const [product_type, catalog_type] of [['digital', 'digital'], ['no_shipping', 'service'], ['physical', 'physical']]) {
+    const item = { id:'a'.repeat(32),name:'상품',slug:'product',product_type,catalog_type,status:'draft',stock_quantity:4,tags_json:'["기존"]' } as Parameters<typeof productEditorPage>[0];
     const page = String(productEditorPage(item));
     assert.match(page, /data-rich-media-open="featured">미디어에서 선택/);
     assert.equal((page.match(/data-rich-media-dialog hidden/g) ?? []).length, 1);
     assert.doesNotMatch(page, /data-image-file/);
-    assert.equal((page.match(/data-product-shipping-field hidden/g)||[]).length, product_type === 'physical' ? 0 : 4);
-    for (const label of ['길이(mm)','너비(mm)','높이(mm)']) assert.ok(page.includes(`aria-label="${label}"`));
+    assert.doesNotMatch(page, /name="(?:product_type|requires_shipping|shipping_class|weight_grams|length_mm|width_mm|height_mm|tags)"|id="product-kind"|상품 유형/);
+    assert.match(page, /name="original_stock_quantity" value="4"/);
   }
-  assert.match(ADMIN_THEME, /\.field>\.product-dimension-inputs\{order:3;display:grid;grid-template-columns:repeat\(3/);
+  const created = String(productEditorPage(undefined, [], [], 'physical', undefined, undefined, 'physical'));
+  assert.match(created, /type="hidden" name="product_type" value="physical"/);
+  assert.doesNotMatch(created, /id="product-kind"|name="original_stock_quantity"/);
+  assert.doesNotMatch(ADMIN_THEME, /product-dimension-inputs|data-product-shipping-field/);
+  assert.doesNotMatch(ADMIN_CLIENT_JS, /syncProductShipping|data-product-shipping-field/);
 });
 
-test('switching product type hides fields without deleting their values', () => {
-  let listener: () => void = () => {};
-  const type = { value:'digital',addEventListener:(_event:string,handler:()=>void)=>{listener=handler} };
-  const fields = [{hidden:false,value:'500'},{hidden:false,value:'200'}];
-  const begin=ADMIN_CLIENT_JS.indexOf('const productForm=');
-  const end=ADMIN_CLIENT_JS.indexOf('const shopCategoryForm=',begin);
-  vm.runInNewContext(ADMIN_CLIENT_JS.slice(begin,end), {one:(selector:string)=>selector==='[data-product-form]'?{}:type,all:()=>fields});
-  assert.ok(fields.every(field=>field.hidden));
-  type.value='physical';listener();
-  assert.ok(fields.every(field=>!field.hidden));
-  assert.deepEqual(fields.map(field=>field.value),['500','200']);
+test('service products ask for a required available quantity with no default and download products need a file to sell', () => {
+  const service = String(productEditorPage(undefined, [], [], 'no_shipping', undefined, undefined, 'service'));
+  assert.match(service, /<label for="product-stock">판매 가능 수량<\/label><input id="product-stock" name="stock_quantity" type="number" min="0" max="1000000" value="" required\/>/);
+  const physical = String(productEditorPage(undefined, [], [], 'physical', undefined, undefined, 'physical'));
+  assert.match(physical, /<label for="product-stock">재고<\/label>[^>]*value="" required/);
+  const digitalItem = { id:'b'.repeat(32),name:'자료',slug:'file',product_type:'digital',catalog_type:'digital',status:'draft',stock_quantity:0,tags_json:'[]' } as Parameters<typeof productEditorPage>[0];
+  const withoutFile = String(productEditorPage(digitalItem));
+  assert.match(withoutFile, /<option value="active" disabled>판매 중<\/option>/);
+  assert.match(withoutFile, /data-product-sale-hint>파일을 연결해야 판매할 수 있습니다\./);
+  assert.match(withoutFile, /action=\/api\/admin\/shop\/products\/b{32}\/file[^>]*data-product-download-form/);
+  assert.doesNotMatch(withoutFile, /id="digital-file"[^>]* required/);
+  const withFile = String(productEditorPage({ ...digitalItem!, digital_file_id:'c'.repeat(32), digital_file_name:'guide.pdf' }));
+  assert.match(withFile, /<option value="active">판매 중<\/option>/);
+  assert.doesNotMatch(withFile, /data-product-sale-hint/);
 });
 
 test('lessons render as collapsible editors with unique rich text controls and publish switches', () => {

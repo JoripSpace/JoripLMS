@@ -222,7 +222,7 @@ app.use('*', async (c, next) => {
         (SELECT COUNT(*) FROM orders WHERE workflow_status='failed') AS failed,
         (SELECT COUNT(*) FROM refunds WHERE status='requested') AS refund_requested,
         (SELECT COUNT(*) FROM refunds WHERE status='completed') AS refund_completed,
-        (SELECT COUNT(*) FROM products WHERE status='active' AND stock_quantity-reserved_quantity<=low_stock_threshold) AS low_stock`).first<Record<string, number>>().then(buildShopNavCounts).catch(() => buildShopNavCounts(null))
+        (SELECT COUNT(*) FROM products WHERE status='active' AND catalog_type='physical' AND stock_quantity-reserved_quantity<=low_stock_threshold) AS low_stock`).first<Record<string, number>>().then(buildShopNavCounts).catch(() => buildShopNavCounts(null))
     : Promise.resolve({} as Record<string, number>);
   await next();
   if (blockedPublicGet) {
@@ -1170,7 +1170,7 @@ app.get('/admin/dashboard', async (c) => {
         (SELECT COUNT(*) FROM orders WHERE workflow_status='paid') shop_preparing,
         (SELECT COUNT(*) FROM orders WHERE workflow_status='preparing') shop_shipping,
         (SELECT COUNT(*) FROM refunds WHERE status='requested') shop_refunds,
-        (SELECT COUNT(*) FROM products WHERE status='active' AND stock_quantity-reserved_quantity<=5) shop_low_stock`,
+        (SELECT COUNT(*) FROM products WHERE status='active' AND catalog_type='physical' AND stock_quantity-reserved_quantity<=5) shop_low_stock`,
     ).bind(since, since).first<Record<string, number>>();
     counts.shopTodayOrders = Number(shop?.shop_today_orders || 0);
     counts.shopTodaySales = Number(shop?.shop_today_sales || 0);

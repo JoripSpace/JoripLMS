@@ -1530,9 +1530,6 @@ export const ADMIN_THEME = String.raw`
 .admin-body .product-fulfillment-panel>.panel-heading{margin-bottom:24px}
 .admin-body :is(.product-fulfillment-panel,[data-booking-fields])>.field-grid{row-gap:20px;column-gap:24px;margin-bottom:24px}
 .admin-body :is(.product-fulfillment-panel,[data-booking-fields])>.field-grid>.field{margin:0}
-.admin-body [data-product-shipping-field][hidden]{display:none!important}
-.admin-body .field>.product-dimension-inputs{order:3;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;min-width:0}
-.admin-body .product-dimension-inputs input{min-width:0}
 .admin-body .course-lessons-panel{width:100%;max-width:none;margin:32px 0}
 .admin-body .course-lessons-panel>.panel-heading{margin-bottom:24px}
 .admin-body .lesson-list{display:grid;gap:12px;margin-bottom:12px}
@@ -1552,7 +1549,7 @@ export const ADMIN_THEME = String.raw`
 .admin-body .lesson-publish-options .admin-toggle{margin:0}
 .admin-body .lesson-body-field .rich-editor{width:100%;min-width:0}
 .admin-body .lesson-body-field .rich-editor-surface,.admin-body .lesson-body-field .rich-editor-surface .ql-editor,.admin-body .lesson-body-field .rich-editor-source{min-height:260px}
-@media(max-width:600px){.admin-body .lesson-item>summary,.admin-body .lesson-item .lesson-editor{padding:18px}.admin-body .lesson-publish-options{align-items:flex-start;flex-direction:column;gap:16px}.admin-body .field>.product-dimension-inputs{gap:8px}}
+@media(max-width:600px){.admin-body .lesson-item>summary,.admin-body .lesson-item .lesson-editor{padding:18px}.admin-body .lesson-publish-options{align-items:flex-start;flex-direction:column;gap:16px}}
 
 /* Course editor tabs follow the shared admin content width. */
 .admin-body .course-editor-shell{width:100%;max-width:var(--admin-page-max);min-width:0;margin:0}

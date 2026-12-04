@@ -43,7 +43,9 @@ test('course passes validate sales, preserve standalone prices and snapshot each
     const formMarkup = await (await get(page)).text();
     assert.match(formMarkup, /수강권 등록/);
     assert.match(formMarkup, /data-pass-option\s+data-id="one"/);
-    assert.doesNotMatch(formMarkup, /data-pass-option\s+data-id="(?:free|three)"/);
+    // A course still being prepared can join a pass; a course already open for free cannot.
+    assert.match(formMarkup, /data-pass-option\s+data-id="three"/);
+    assert.doesNotMatch(formMarkup, /data-pass-option\s+data-id="free"/);
     assert.match(formMarkup, /data-rich-editor/);
     for (const invalid of [{course_ids:[]}, {course_ids:['one','free']}, {course_ids:['one','three']}, {course_ids:['one','missing']}, {duration_days:'0'}]) {
       assert.equal((await write(api + 'new', 'POST', { ...form, ...invalid })).status, 400);
