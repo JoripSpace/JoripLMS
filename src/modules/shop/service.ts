@@ -438,7 +438,10 @@ export async function createCheckout(
       amount: totals.total,
       currency: shopSettings.currency,
     });
-    const snapshot = await encryptJson(input.customer, env.DATA_ENCRYPTION_KEY);
+    const snapshot = await encryptJson(
+      { ...input.customer, phone: input.customer.phone.replace(/\D/g, "") },
+      env.DATA_ENCRYPTION_KEY,
+    );
     const evidenceCipher=input.evidence?await encryptJson({identifier:input.evidence.identifier,email:input.evidence.email},env.DATA_ENCRYPTION_KEY):null;
     const statements = [
       env.DB.prepare(

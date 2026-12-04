@@ -120,8 +120,8 @@ type OrderRow = {
   item_count: number;
   item_preview?: string;
   requires_shipping?: number;
-  user_email?: string | null;
   user_id?: string | null;
+  user_email?: string | null;
   /** 비회원 주문(예약 포함)의 주문자 이름. 목록 화면에서 암호화된 주문 정보를 풀어 채운다. */
   customer_name?: string | null;
   booking_slot?: string | null;
@@ -564,10 +564,9 @@ export function productEditorPage(
     <div class="admin-breadcrumb"><a href=${catalogHref}>${item?.is_pass ? tAdmin('수강권 목록') : kindLabel + ' ' + tAdmin('목록')}</a><span aria-hidden="true">/</span><span>${item?.name ?? title}</span></div>
     <div class="admin-editor-heading">
       <div><h2>${title}</h2></div>
-      <div class="admin-editor-heading-actions product-editor-actions">
+      <div class="admin-editor-heading-actions">
         <a class="button ghost" href=${catalogHref}>목록으로</a>
         ${adminViewOnSiteLink(item?.status === 'active' && !bookable && !vod ? '/shop/' + encodeURIComponent(item.slug) : null)}
-        <button class="button" type="submit" form=${formId} data-product-submit>${editing ? tAdmin('변경사항 저장') : tAdmin('상품 등록')}</button>
       </div>
     </div>
     <section class="panel editor-panel">
@@ -606,7 +605,11 @@ export function productEditorPage(
           <aside class="admin-inspector">
             <section class="panel editor-status-panel">
               <div class="field">
-                <label for="product-status">판매 상태</label><select id="product-status" name="status"${fileMissing ? html` aria-describedby="product-sale-hint"` : ''}>
+                <div class="editor-status-head">
+                  <label for="product-status">판매 상태</label>
+                  <button class="button" type="submit" form=${formId} data-product-submit>${editing ? tAdmin('변경사항 저장') : tAdmin('상품 등록')}</button>
+                </div>
+                <select id="product-status" name="status"${fileMissing ? html` aria-describedby="product-sale-hint"` : ''}>
                   ${Object.entries(productStatusLabels).filter(([value]) => editing || value !== 'archived').map(([value, label]) => html`<option value="${value}"${selectedStatus === value ? html` selected` : ''}${fileMissing && value === 'active' && selectedStatus !== 'active' ? html` disabled` : ''}>${tAdmin(label)}</option>`)}
                 </select>
                 ${fileMissing ? html`<small id="product-sale-hint" data-product-sale-hint>파일을 연결해야 판매할 수 있습니다.</small>` : ''}
@@ -687,6 +690,9 @@ function orderDetailPage(
   customer: {
     name?: string;
     phone?: string;
+    email?: string;
+    depositor?: string;
+    memo?: string;
     postalCode?: string;
     address?: string;
     addressDetail?: string;
@@ -709,6 +715,7 @@ function orderDetailPage(
   bookingPanel: unknown = '',
   extras: OrderDetailExtras = {},
 ) {
+  const isBookingOrder = Boolean(bookingPanel);
   const needsShipping=items.some(row=>row.requires_shipping!==0);
   const hasCourse = items.some(row => row.catalog_type === 'vod' || Boolean(row.has_course));
   const hasDigital = items.some(row => row.catalog_type === 'digital' || Boolean(row.has_digital));
@@ -719,7 +726,7 @@ function orderDetailPage(
   const canCompleteUnshipped = !needsShipping && !extras.booking && item.workflow_status === "paid" && !item.refund_pending_amount;
   const canCancel = item.workflow_status === "pending_payment";
   const hasActions = canPrepare || canShip || canComplete || canCompleteUnshipped || canCancel;
-  const fulfillmentTitle = needsShipping ? '배송 처리' : hasCourse ? '수강 권한' : hasDigital ? '다운로드 권한' : '주문 처리';
+  const fulfillmentTitle = needsShipping ? '배송 처리' : isBookingOrder ? '예약 취소' : hasCourse ? '수강 권한' : hasDigital ? '다운로드 권한' : '주문 처리';
   const errorMessage = extras.error ? orderDetailErrors[extras.error] ?? '요청을 처리하지 못했습니다.' : '';
   const refundable =
     item.payment_status === "paid" &&
@@ -757,10 +764,13 @@ function orderDetailPage(
               ${items.map(
                 (orderItem) =>
                   html`<div>
-                    <strong>${orderItem.product_name}</strong
-                    >${orderItem.product_sku
-                      ? html`<small>SKU ${orderItem.product_sku}</small>`
-                      : ""}<span
+                    <div class="order-item-main">
+                      <strong>${orderItem.product_name}</strong>
+                      ${orderItem.product_sku
+                        ? html`<small>SKU ${orderItem.product_sku}</small>`
+                        : ""}
+                    </div>
+                    <span class="order-item-price"
                       >${won(orderItem.unit_price)} ×
                       ${orderItem.quantity}</span
                     >
@@ -772,12 +782,14 @@ function orderDetailPage(
                 <dt>상품 금액</dt>
                 <dd>${won(item.subtotal_amount)}</dd>
               </div>
-              <div>
-                <dt>배송비</dt>
-                <dd>
-                  ${item.shipping_amount ? won(item.shipping_amount) : tAdmin("무료")}
-                </dd>
-              </div>
+              ${needsShipping
+                ? html`<div>
+                    <dt>배송비</dt>
+                    <dd>
+                      ${item.shipping_amount ? won(item.shipping_amount) : tAdmin("무료")}
+                    </dd>
+                  </div>`
+                : ""}
               ${item.discount_amount
                 ? html`<div>
                     <dt>할인</dt>
@@ -791,7 +803,9 @@ function orderDetailPage(
               <div>
                 <dt>결제</dt>
                 <dd>
-                  ${item.admin_entry_type?html`관리자 등록 · ${item.admin_entry_type==='complimentary'?tAdmin('무료 제공'):tAdmin('외부 결제 확인')}`:html`${tAdmin(paymentProviderLabel(item.provider))} · ${tAdmin(paymentStatusLabel(item.provider, item.payment_status, item.refund_pending_amount))} · ${item.provider_payment_id??'-'}`}
+                  ${item.admin_entry_type
+                    ? html`관리자 등록 · ${item.admin_entry_type==='complimentary'?tAdmin('무료 제공'):tAdmin('외부 결제 확인')}`
+                    : html`${tAdmin(paymentProviderLabel(item.provider))} · ${tAdmin(paymentStatusLabel(item.provider, item.payment_status, item.refund_pending_amount))}${item.provider_payment_id ? html`<small class="order-payment-ref">${item.provider_payment_id}</small>` : ''}`}
                 </dd>
               </div>
               <div>
@@ -804,35 +818,40 @@ function orderDetailPage(
             </dl>
           </section>
           <section class="panel">
-            <div class="panel-heading"><h3>${needsShipping?tAdmin('구매자·배송지'):tAdmin('구매 회원')}</h3></div>${item.admin_entry_type?html`<p class="notice">${item.admin_actor} · ${item.admin_reason}</p>`:''}
+            <div class="panel-heading"><h3>${needsShipping?tAdmin('구매자·배송지'):isBookingOrder?tAdmin('예약자 정보'):tAdmin('구매 회원')}</h3></div>${item.admin_entry_type?html`<p class="notice">${item.admin_actor} · ${item.admin_reason}</p>`:''}
             <dl class="contact-list">
               <div>
                 <dt>회원</dt>
-                <dd>${item.user_email ?? tAdmin("비회원")}</dd>
+                <dd>${item.user_email ?? (item.user_id ? tAdmin("탈퇴 회원") : tAdmin("비회원"))}</dd>
               </div>
               <div>
-                <dt>받는 분</dt>
+                <dt>${isBookingOrder ? tAdmin("예약자") : tAdmin("받는 분")}</dt>
                 <dd>${customer.name ?? "-"}</dd>
               </div>
               <div>
                 <dt>연락처</dt>
                 <dd>${customer.phone ?? "-"}</dd>
               </div>
-              <div>
-                <dt>주소</dt>
-                <dd>
-                  ${customer.postalCode ?? ""} ${customer.address ?? ""}
-                  ${customer.addressDetail ?? ""}
-                </dd>
-              </div>
-              <div>
-                <dt>배송</dt>
-                <dd>
-                  ${item.tracking_number
-                    ? `${item.carrier} ${item.tracking_number}`
-                    : needsShipping?tAdmin("미등록"):tAdmin("배송 없음")}
-                </dd>
-              </div>
+              ${customer.email ? html`<div><dt>이메일</dt><dd>${customer.email}</dd></div>` : ""}
+              ${customer.depositor ? html`<div><dt>입금자명</dt><dd>${customer.depositor}</dd></div>` : ""}
+              ${customer.memo ? html`<div><dt>요청사항</dt><dd>${customer.memo}</dd></div>` : ""}
+              ${needsShipping
+                ? html`<div>
+                    <dt>주소</dt>
+                    <dd>
+                      ${customer.postalCode ?? ""} ${customer.address ?? ""}
+                      ${customer.addressDetail ?? ""}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>배송</dt>
+                    <dd>
+                      ${item.tracking_number
+                        ? `${item.carrier} ${item.tracking_number}`
+                        : tAdmin("미등록")}
+                    </dd>
+                  </div>`
+                : ""}
             </dl>
           </section>
           <section class="panel">
@@ -849,7 +868,7 @@ function orderDetailPage(
                 <label>메모</label
                 ><textarea name="body" maxlength="2000" required></textarea>
               </div>
-              <button class="button ghost small" type="submit">
+              <button class="button ghost" type="submit">
                 메모 추가
               </button>
               <div class="form-message" data-form-message></div>
@@ -877,18 +896,20 @@ function orderDetailPage(
             <div class="panel-heading"><h3>처리 이력</h3></div>
             <div class="history-list">
               ${history.map(
-                (entry) =>
-                  html`<div>
+                (entry) => {
+                  const prevLabel = entry.previous_status
+                    ? tAdmin(orderStatusLabels[entry.previous_status as OrderStatus] ?? entry.previous_status)
+                    : "";
+                  const nextLabel = tAdmin(orderStatusLabels[entry.next_status as OrderStatus] ?? entry.next_status);
+                  const actorLabel = entry.actor_type === "user" ? tAdmin("고객") : entry.actor_type === "admin" ? tAdmin("관리자") : entry.actor_type === "system" ? tAdmin("시스템") : entry.actor_type;
+                  return html`<div>
                     <strong
-                      >${entry.previous_status
-                        ? `${entry.previous_status} → `
-                        : ""}${entry.next_status}</strong
+                      >${prevLabel ? `${prevLabel} → ` : ""}${nextLabel}</strong
                     ><span
-                      >${entry.actor_type}${entry.reason
-                        ? ` · ${entry.reason}`
-                        : ""}</span
+                      >${actorLabel}${entry.reason ? ` · ${entry.reason}` : ""}</span
                     ><small>${formatDate(entry.created_at)}</small>
-                  </div>`,
+                  </div>`;
+                },
               )}
             </div>
           </section>
@@ -1020,7 +1041,7 @@ function orderDetailPage(
                   ${refunds.map(
                     (refund) =>
                       html`<div>
-                        <strong>${won(refund.amount)} · ${refund.status}</strong
+                        <strong>${won(refund.amount)} · ${tAdmin(refundStatusLabels[refund.status as keyof typeof refundStatusLabels] ?? refund.status)}</strong
                         ><span>${refund.reason}</span
                         ><small>${formatDate(refund.created_at)}</small>
                       </div>`,

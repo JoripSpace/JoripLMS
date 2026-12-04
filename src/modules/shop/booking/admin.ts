@@ -82,9 +82,9 @@ export function renderBookingOrderPanel({ row, settings, refund }: BookingOrderP
       ${row.workflow_status === 'cancel_requested' || refund ? html`<div><dt>${tAdmin('환불 안내 금액')}</dt><dd>${won(suggested)} <span class="muted">(${tAdmin('환불 규정')} ${percent}%)</span></dd></div>
         <div><dt>${tAdmin('환불 계좌')}</dt><dd>${refund ? `${refund.bank} ${refund.account} (${refund.holder})` : '—'}</dd></div>` : ''}
     </dl>
-    ${canRecord ? html`<form class="admin-heading-actions" method="post" action="${base + '/orders/' + row.order_id + '/attendance'}">
-      <button class="button small" type="submit" name="attendance" value="attended">${tAdmin('이용 완료')}</button>
-      <button class="button ghost small" type="submit" name="attendance" value="no_show">${tAdmin('노쇼')}</button>
+    ${canRecord ? html`<form class="booking-order-actions" method="post" action="${base + '/orders/' + row.order_id + '/attendance'}">
+      <button class="button" type="submit" name="attendance" value="attended">${tAdmin('이용 완료')}</button>
+      <button class="button ghost" type="submit" name="attendance" value="no_show">${tAdmin('노쇼')}</button>
     </form>` : ''}
   </section>`;
 }
@@ -116,8 +116,8 @@ function scheduleView(date: string, products: Array<{ product: BookingProduct; d
       <form class="admin-list-filters" method="get" action="${base}/schedule"><label class="date-filter">${tAdmin('날짜')}<input type="date" name="date" value="${date}" required/></label><button class="button ghost small" type="submit">${tAdmin('이동')}</button></form>
       ${groups.size ? html`<div class="admin-table-wrap"><table class="admin-table">
         <thead><tr><th class="admin-title-cell">예약 상품</th><th>회차</th><th>예약/정원</th><th>상태</th><th class="admin-title-cell">예약</th></tr></thead>
-        <tbody>${[...groups.values()].flatMap(group => group.day.slots.map((slot, index) => html`<tr>
-          <td data-label="예약 상품" class="admin-title-cell">${index === 0 ? html`<div class="table-title"><strong>${group.titles.join(' · ')}</strong>${group.titles.length > 1 ? html`<small>${tAdmin('정원 공유')}</small>` : group.enabled ? '' : html`<small>${tAdmin('판매 중지')}</small>`}</div>` : ''}</td>
+        <tbody>${[...groups.values()].flatMap(group => group.day.slots.map(slot => html`<tr>
+          <td data-label="예약 상품" class="admin-title-cell"><div class="table-title"><strong>${group.titles.join(' · ')}</strong>${group.titles.length > 1 ? html`<small>${tAdmin('정원 공유')}</small>` : group.enabled ? '' : html`<small>${tAdmin('판매 중지')}</small>`}</div></td>
           <td data-label="회차">${slotLabel(slot.time)}</td>
           <td data-label="예약/정원">${slot.booked} / ${quantity(slot.capacity, group.unit)}</td>
           <td data-label="상태"><span class="${'publish-state ' + (slot.state === 'open' ? 'on' : slot.state === 'full' ? 'pending' : 'off')}">${tAdmin(slotStateLabels[slot.state])}</span></td>
@@ -153,7 +153,8 @@ function settingsView(settings: BookingSettings) {
       </div>`)}<p class="field-hint">${tAdmin('예: 4일 전부터 100%, 3일 전부터 80% … 0일 전(당일) 0%. 가장 가까운 규정을 적용합니다.')}</p>`)}
       ${section('안내 문구', '', html`
         ${field('booking-consent', '개인정보 수집·이용 동의 안내', html`<textarea id="booking-consent" name="consentText" maxlength="5000">${settings.consentText}</textarea>`, '비어 있으면 홈페이지에서 예약을 받지 않습니다.')}
-        ${field('booking-page-notice', '예약 화면 안내', html`<textarea id="booking-page-notice" name="notice" maxlength="3000">${settings.notice}</textarea>`, '예약 화면 맨 위에 보입니다. 비워도 됩니다.')}`)}
+        ${field('booking-page-notice', '예약 화면 안내', html`<textarea id="booking-page-notice" name="notice" maxlength="3000">${settings.notice}</textarea>`, '예약 화면 맨 위에 보입니다. 비워도 됩니다.')}
+        ${field('booking-cancel-notice', '예약 취소 안내', html`<textarea id="booking-cancel-notice" name="cancelNotice" maxlength="1000">${settings.cancelNotice ?? ''}</textarea>`, '예약 조회 페이지의 취소 영역에 보입니다. 비워 두면 기본 안내 문구를 표시합니다.')}`)}
       <div class="form-actions"><button class="button" type="submit">${tAdmin('설정 저장')}</button></div>
     </form></section>`;
 }
@@ -237,7 +238,7 @@ export function registerBookingAdmin(app: Hono<AppEnv>) {
     const days = formValues(body, 'refund_days'), percents = formValues(body, 'refund_percent');
     const refundRules = days.map((daysBefore, index) => ({ daysBefore: daysBefore.trim(), percent: (percents[index] ?? '').trim() }))
       .filter(rule => rule.daysBefore !== '' || rule.percent !== '');
-    const settings = readBookingSettings({ consentText: formValue(body, 'consentText'), notice: formValue(body, 'notice'), refundRules });
+    const settings = readBookingSettings({ consentText: formValue(body, 'consentText'), notice: formValue(body, 'notice'), cancelNotice: formValue(body, 'cancelNotice'), refundRules });
     if (!settings) return c.redirect(base + '/settings?error=invalid_settings', 303);
     await saveBookingSettings(c.env.DB, settings);
     await auditFor(c, 'booking.settings.save', 'settings', 'booking_settings').run();

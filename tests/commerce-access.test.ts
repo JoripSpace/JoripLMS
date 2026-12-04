@@ -25,7 +25,7 @@ function order(requestId='d'.repeat(32),starts=Date.now()-1000,ends=Date.now()+8
 test('product parent owns exactly one subtype and rejects mismatched children',()=>{
   const {sqlite,close}=memoryD1();try{
     fixture(sqlite);
-    assert.equal(sqlite.prepare('SELECT catalog_type FROM products').get()!.catalog_type,'vod');
+    assert.equal(sqlite.prepare('SELECT catalog_type FROM products WHERE id=?').get(product)!.catalog_type,'vod');
     assert.equal(sqlite.prepare('SELECT count(*) n FROM product_vod_details').get()!.n,1);
     assert.equal(sqlite.prepare('SELECT count(*) n FROM product_digital_details').get()!.n,0);
     assert.throws(()=>sqlite.prepare('INSERT INTO product_physical_details(product_id) VALUES(?)').run(product),/product_subtype_mismatch/);
@@ -101,7 +101,7 @@ test('VOD checkout requires membership and snapshots content without consuming p
     const result=await createCheckout(env,user,input,'member-request-key-123');assert.equal(result.status,201,JSON.stringify(result.body));
     assert.equal(sqlite.prepare('SELECT count(*) n FROM order_item_course_snapshots').get()!.n,1);
     assert.equal(sqlite.prepare('SELECT count(*) n FROM inventory_reservations').get()!.n,0);
-    assert.equal(sqlite.prepare('SELECT stock_quantity FROM products').get()!.stock_quantity,0);
+    assert.equal(sqlite.prepare('SELECT stock_quantity FROM products WHERE id=?').get(product)!.stock_quantity,0);
   }finally{close();}
 });
 

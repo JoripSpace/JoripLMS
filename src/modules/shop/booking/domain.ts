@@ -1,16 +1,19 @@
 /** 예약 상품: 날짜·회차를 골라 예약하는 서비스 상품의 규칙 */
 export type BookingMode = 'session' | 'daily';
 export type RefundRule = { daysBefore: number; percent: number };
-export type BookingSettings = { consentText: string; notice: string; refundRules: RefundRule[] };
+export type BookingSettings = { consentText: string; notice: string; cancelNotice?: string; refundRules: RefundRule[] };
 
+export type BookingExtraField = { label: string; value: string };
 export type BookingDetails = {
   deposit: number; duration_minutes: number | null; booking_mode: BookingMode; session_times: string; capacity: number;
   capacity_group: string; unit_label: string; min_quantity: number; max_quantity: number; weekdays: number;
   starts_on: string | null; ends_on: string | null; min_notice_hours: number; book_ahead_days: number;
+  extra_fields_json: string;
 };
 /** 판매 상품 정보와 예약 정보를 합친 행 */
 export type BookingProduct = BookingDetails & {
-  id: string; slug: string; name: string; description: string; price: number; status: string; image_key: string | null; updated_at: number;
+  id: string; slug: string; name: string; description: string; price: number; compare_at_price: number | null;
+  status: string; image_key: string | null; tags_json: string; seo_title: string; seo_description: string; updated_at: number;
 };
 export type BookingClosure = { id: string; product_id: string | null; closed_on: string; session_time: string | null; note: string };
 
@@ -19,7 +22,7 @@ export const defaultRefundRules: RefundRule[] = [
   { daysBefore: 4, percent: 100 }, { daysBefore: 3, percent: 80 }, { daysBefore: 2, percent: 70 },
   { daysBefore: 1, percent: 50 }, { daysBefore: 0, percent: 0 },
 ];
-export const defaultBookingSettings: BookingSettings = { consentText: '', notice: '', refundRules: defaultRefundRules };
+export const defaultBookingSettings: BookingSettings = { consentText: '', notice: '', cancelNotice: '', refundRules: defaultRefundRules };
 export const bookingAttendanceLabels = { pending: '이용 전', attended: '이용 완료', no_show: '노쇼' } as const;
 export type BookingAttendance = keyof typeof bookingAttendanceLabels;
 
@@ -57,8 +60,8 @@ export function readBookingSettings(input: unknown): BookingSettings | null {
     const value = source[key] ?? '';
     return typeof value === 'string' && value.trim().length <= max ? value.trim() : null;
   };
-  const consentText = text('consentText', 5000), notice = text('notice', 3000), refundRules = readRefundRules(source.refundRules);
-  return consentText === null || notice === null || !refundRules ? null : { consentText, notice, refundRules };
+  const consentText = text('consentText', 5000), notice = text('notice', 3000), cancelNotice = text('cancelNotice', 1000), refundRules = readRefundRules(source.refundRules);
+  return consentText === null || notice === null || cancelNotice === null || !refundRules ? null : { consentText, notice, cancelNotice, refundRules };
 }
 
 export function parseStoredBookingSettings(value: string | null | undefined): BookingSettings {
@@ -80,6 +83,49 @@ export function sessionTimes(details: Pick<BookingDetails, 'booking_mode' | 'ses
   }
 }
 
+export function parseExtraFields(raw: string | null | undefined): BookingExtraField[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const fields: BookingExtraField[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const label = typeof item.label === 'string' ? item.label.trim() : '';
+      const value = typeof item.value === 'string' ? item.value.trim() : '';
+      if (label && value && label.length <= 40 && value.length <= 300) fields.push({ label, value });
+      if (fields.length >= 20) break;
+    }
+    return fields;
+  } catch {
+    return [];
+  }
+}
+
+export function readExtraFields(input: unknown): BookingExtraField[] | null {
+  if (input === undefined || input === null || input === '') return [];
+  let parsed: unknown = input;
+  if (typeof input === 'string') {
+    try {
+      parsed = JSON.parse(input);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(parsed) || parsed.length > 20) return null;
+  const fields: BookingExtraField[] = [];
+  for (const item of parsed) {
+    if (!item || typeof item !== 'object') return null;
+    const record = item as Record<string, unknown>;
+    const label = typeof record.label === 'string' ? record.label.trim() : '';
+    const value = typeof record.value === 'string' ? record.value.trim() : '';
+    if (!label && !value) continue;
+    if (!label || !value || label.length > 40 || value.length > 300) return null;
+    fields.push({ label, value });
+  }
+  return fields;
+}
+
 /**
  * 상품 등록·수정 폼의 booking_* 값을 읽는다. 요일은 편집 화면이 같은 이름의 값을 하나로 합치므로
  * booking_weekday_0 ~ booking_weekday_6 처럼 요일마다 따로 받는다.
@@ -95,10 +141,11 @@ export function readBookingDetails(source: Record<string, unknown>, price: numbe
   const notice = integer(text('booking_min_notice_hours') || '0', 0, 8760), ahead = integer(text('booking_book_ahead_days') || '60', 1, 730);
   const group = text('booking_capacity_group'), unit = text('booking_unit_label') || '명';
   const startsOn = text('booking_starts_on') || null, endsOn = text('booking_ends_on') || null;
+  const extraFields = readExtraFields(source.booking_extra_fields);
   let weekdays = 0;
   for (let day = 0; day < 7; day += 1) if (['1', 'on', 'true'].includes(text('booking_weekday_' + day))) weekdays |= 1 << day;
   if (!mode || deposit === null || deposit > price || (durationText && duration === null) || capacity === null || minQuantity === null
-    || maxQuantity === null || minQuantity > maxQuantity || notice === null || ahead === null || weekdays < 1
+    || maxQuantity === null || minQuantity > maxQuantity || notice === null || ahead === null || weekdays < 1 || extraFields === null
     || (group && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(group)) || group.length > 40 || unit.length > 10 || /[<>"']/.test(unit)
     || (startsOn !== null && !isDate(startsOn)) || (endsOn !== null && !isDate(endsOn)) || (startsOn && endsOn && startsOn > endsOn)) return null;
   if (mode === 'session' && (!times.length || times.length > 24 || !times.every(isTime))) return null;
@@ -106,6 +153,7 @@ export function readBookingDetails(source: Record<string, unknown>, price: numbe
     deposit, duration_minutes: duration, booking_mode: mode, session_times: JSON.stringify(mode === 'session' ? times : []),
     capacity, capacity_group: group, unit_label: unit, min_quantity: minQuantity, max_quantity: maxQuantity, weekdays,
     starts_on: startsOn, ends_on: endsOn, min_notice_hours: notice, book_ahead_days: ahead,
+    extra_fields_json: JSON.stringify(extraFields),
   };
 }
 

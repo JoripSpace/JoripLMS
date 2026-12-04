@@ -17,15 +17,19 @@ export function parseProductMenuTypes(value: unknown): string[] | null {
   return defaultProductMenuTypes.filter(type => value.includes(type));
 }
 
-export async function readProductMenuTypes(db: D1Database): Promise<readonly string[]> {
-  const row = await db.prepare('SELECT setting_value FROM site_settings WHERE setting_key=?')
-    .bind(productMenuSettingKey).first<{ setting_value: string }>();
-  if (!row) return defaultProductMenuTypes;
+export function parseStoredProductMenuTypes(raw: string | null | undefined): readonly string[] {
+  if (!raw) return defaultProductMenuTypes;
   try {
-    return parseProductMenuTypes(JSON.parse(row.setting_value)) ?? defaultProductMenuTypes;
+    return parseProductMenuTypes(JSON.parse(raw)) ?? defaultProductMenuTypes;
   } catch {
     return defaultProductMenuTypes;
   }
+}
+
+export async function readProductMenuTypes(db: D1Database): Promise<readonly string[]> {
+  const row = await db.prepare('SELECT setting_value FROM site_settings WHERE setting_key=?')
+    .bind(productMenuSettingKey).first<{ setting_value: string }>();
+  return parseStoredProductMenuTypes(row?.setting_value);
 }
 
 export function productCatalogHref(type: string) {
@@ -88,8 +92,23 @@ export type AdminNavigationChild = {
 
 export const adminLandingSettingKey = 'admin_landing_page';
 
-export const adminLandingPages = [
+export type AdminLandingPageOption = {
+  id: string;
+  moduleId: string;
+  label: string;
+  href: string;
+  productType?: string;
+  legacy?: boolean;
+};
+
+export const adminLandingPages: readonly AdminLandingPageOption[] = [
+  { id: 'booking-products', moduleId: 'shop', productType: 'booking', label: '예약 상품', href: '/admin/shop?type=booking' },
+  { id: 'booking-schedule', moduleId: 'shop', productType: 'booking', label: '예약 현황', href: '/admin/shop/bookings/schedule' },
+  { id: 'physical-products', moduleId: 'shop', productType: 'physical', label: '배송 상품', href: '/admin/shop?type=physical' },
+  { id: 'digital-products', moduleId: 'shop', productType: 'digital', label: '디지털 상품', href: '/admin/shop?type=digital' },
+  { id: 'service-products', moduleId: 'shop', productType: 'service', label: '서비스', href: '/admin/shop?type=service' },
   { id: 'orders', moduleId: 'shop', label: '주문 관리', href: '/admin/shop/orders' },
+  { id: 'payments', moduleId: 'shop', label: '결제 설정', href: '/admin/shop/payments' },
   { id: 'courses', moduleId: 'lms', label: '강의 목록', href: '/admin/lms' },
   { id: 'students', moduleId: 'lms', label: '수강생 관리', href: '/admin/lms/learning' },
   { id: 'posts', moduleId: 'posts', label: '게시글 관리', href: '/admin/posts' },
@@ -99,8 +118,19 @@ export const adminLandingPages = [
   { id: 'inquiries', moduleId: 'inquiries', label: '고객 문의', href: '/admin/inquiries' },
   { id: 'media', moduleId: 'media', label: '미디어 목록', href: '/admin/media' },
   { id: 'settings', moduleId: 'settings', label: '기본 설정', href: '/admin/settings' },
-  { id: 'dashboard', moduleId: 'dashboard', label: '대시보드', href: '/admin/dashboard' },
-] as const;
+  { id: 'dashboard', moduleId: 'dashboard', label: '대시보드', href: '/admin/dashboard', legacy: true },
+];
+
+export function isAdminLandingPageAvailable(
+  page: AdminLandingPageOption,
+  enabledIds: ReadonlySet<string>,
+  productMenuTypes: readonly string[] = defaultProductMenuTypes,
+) {
+  if (page.legacy) return false;
+  if (!enabledIds.has(page.moduleId)) return false;
+  if (page.productType && !productMenuTypes.includes(page.productType)) return false;
+  return true;
+}
 
 export const adminSettingsSections = [
   { id: "general", label: "기본 설정", href: "/admin/settings", description: "관리자 첫 페이지와 연락처를 설정합니다." },

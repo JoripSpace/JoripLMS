@@ -4,22 +4,42 @@ import { consumeRateLimit, isSameOrigin, rateLimitKey } from '../../../security.
 import { readJson } from '../../../lib/validation.ts';
 import { readShopSettings } from '../settings.ts';
 import { listCheckoutPaymentMethods } from '../service.ts';
+import { sanitizeRichText } from '../../posts/rich-text.ts';
 import type { AppEnv } from '../../../types.ts';
-import { isMonth, kstDate, sessionTimes, type BookingProduct, type BookingSettings } from './domain.ts';
+import { isMonth, kstDate, parseExtraFields, sessionTimes, type BookingProduct, type BookingSettings } from './domain.ts';
 import {
-  bookingProduct, cancelBookingOrder, createBookingOrder, expireBookingOrders, findBookingOrder, listBookingProducts,
-  loadBookingSettings, monthAvailability, publicBookingOrder,
+  bookingProduct, cancelBookingOrder, createBookingOrder, expireBookingOrders, findBookingOrder, listBookingCategories, listBookingProducts,
+  loadBookingSettings, monthAvailability, publicBookingOrder, type BookingCategory,
 } from './service.ts';
 
 const base = '/api/cms/v1/bookings';
 const plainText = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+function parseTags(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(item => String(item).trim()).filter(Boolean).slice(0, 20) : [];
+  } catch {
+    return [];
+  }
+}
 
-export function publicBookingProduct(product: BookingProduct) {
+export function publicBookingProduct(product: BookingProduct, categories: BookingCategory[] = []) {
   return {
-    id: product.id, slug: product.slug, title: product.name, summary: plainText(product.description), price: product.price, deposit: product.deposit,
+    id: product.id, slug: product.slug, title: product.name, summary: plainText(product.description),
+    descriptionHtml: sanitizeRichText(product.description),
+    imageUrl: product.image_key ? '/media/' + product.image_key : null,
+    price: product.price, compareAtPrice: product.compare_at_price ?? null, deposit: product.deposit,
     durationMinutes: product.duration_minutes, bookingMode: product.booking_mode, sessionTimes: sessionTimes(product).filter(Boolean),
     capacity: product.capacity, unitLabel: product.unit_label, minParty: product.min_quantity, maxParty: product.max_quantity,
-    bookAheadDays: product.book_ahead_days, version: product.updated_at,
+    weekdays: product.weekdays, startsOn: product.starts_on, endsOn: product.ends_on,
+    bookAheadDays: product.book_ahead_days,
+    tags: parseTags(product.tags_json),
+    categories,
+    extraFields: parseExtraFields(product.extra_fields_json),
+    seoTitle: product.seo_title || '',
+    seoDescription: product.seo_description || '',
+    version: product.updated_at,
   };
 }
 
@@ -30,7 +50,7 @@ async function publicSettings(env: AppEnv['Bindings'], settings: BookingSettings
     open: Boolean(settings.consentText) && shop.operatingStatus === 'open' && methods.some(method => method.provider === 'manual'),
     depositHours: shop.bankDepositHours, expiryAction: 'auto_cancel',
     bank: { name: shop.bankName, account: shop.bankAccount, holder: shop.bankHolder },
-    refundRules: settings.refundRules, consentText: settings.consentText, notice: settings.notice,
+    refundRules: settings.refundRules, consentText: settings.consentText, notice: settings.notice, cancelNotice: settings.cancelNotice ?? '',
   };
 }
 
@@ -44,7 +64,16 @@ export function registerBookingDelivery(app: Hono<AppEnv>) {
 
   app.get(base, async c => {
     const [products, settings] = await Promise.all([listBookingProducts(c.env.DB, true), loadBookingSettings(c.env.DB)]);
-    return c.json({ data: { products: products.map(publicBookingProduct), settings: await publicSettings(c.env, settings), today: kstDate(Date.now()) }, meta: { apiVersion: 'v1' } });
+    const { categories, byProduct } = await listBookingCategories(c.env.DB, products.map(item => item.id));
+    return c.json({
+      data: {
+        products: products.map(item => publicBookingProduct(item, byProduct.get(item.id) ?? [])),
+        categories,
+        settings: await publicSettings(c.env, settings),
+        today: kstDate(Date.now()),
+      },
+      meta: { apiVersion: 'v1' },
+    });
   });
 
   app.get(base + '/products/:slug/availability', async c => {
@@ -52,8 +81,11 @@ export function registerBookingDelivery(app: Hono<AppEnv>) {
     if (!isMonth(month)) return c.json({ error: 'invalid_month' }, 400);
     const product = await bookingProduct(c.env.DB, c.req.param('slug') ?? '');
     if (!product) return c.json({ error: 'not_found' }, 404);
-    const days = await monthAvailability(c.env.DB, product, month);
-    return c.json({ data: { product: publicBookingProduct(product), month, days }, meta: { apiVersion: 'v1' } });
+    const [days, catMap] = await Promise.all([
+      monthAvailability(c.env.DB, product, month),
+      listBookingCategories(c.env.DB, [product.id]),
+    ]);
+    return c.json({ data: { product: publicBookingProduct(product, catMap.byProduct.get(product.id) ?? []), month, days }, meta: { apiVersion: 'v1' } });
   });
 
   app.post(base, async c => {

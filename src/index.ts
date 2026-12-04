@@ -78,7 +78,7 @@ import {
 import { auditFor, auditStatement } from './admin/audit.ts';
 import { adminAuthHref, adminReturnTo, redirectToAdminAuth, requireApiPermission, requireEnabledModule, requireModulePage, requirePagePermission } from './admin/access.ts';
 import { hasPermission, isSuperAdmin, permissionForModule, type AdminPermission, type AdminRole } from './admin/permissions.ts';
-import { adminLandingPages, adminLandingSettingKey, adminNavigation, adminSettingsSections, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage, normalizeModuleIds, parseProductMenuTypes, productMenuSettingKey, readProductMenuTypes } from './admin/modules.ts';
+import { adminLandingPages, adminLandingSettingKey, adminNavigation, adminSettingsSections, buildShopNavCounts, formatAdminNavCount, readEnabledModuleIds, validateModuleConfiguration, fixedAdminModules, retainedAdminModules, moduleConfigurationMessage, normalizeModuleIds, parseProductMenuTypes, parseStoredProductMenuTypes, productMenuSettingKey, readProductMenuTypes } from './admin/modules.ts';
 import { mediaPolicyKeys, mediaPolicyFromSettings, mediaPolicyOptions, mediaStorageKeysFromHtml, mediaTypeAllowed, syncMediaUsage, syncMediaUsageList } from './admin/media.ts';
 import { ApiError } from './lib/errors.ts';
 import { sanitizeRichText } from './modules/posts/rich-text.ts';
@@ -360,8 +360,8 @@ app.get('/assets/site.css', (c) => {
 });
 // 빌드가 아래 주소의 버전을 실제 자산 해시로 바꾼다. 배포가 전파되는 동안 이전 워커가 새 버전 주소를
 // 받아 응답하면 엣지에 옛 내용이 1년간 고정되므로, 현재 버전이 아닌 요청은 캐시하지 않는다.
-const ADMIN_CSS_HREF = '/assets/admin.css?v=20261119-36';
-const ADMIN_JS_HREF = '/assets/admin.js?v=20261119-30';
+const ADMIN_CSS_HREF = '/assets/admin.css?v=20261204-1';
+const ADMIN_JS_HREF = '/assets/admin.js?v=20261204-1';
 function adminAssetCacheControl(requested: string | undefined, href: string) {
   return requested === href.split('?v=')[1] ? 'public, max-age=31536000, immutable' : 'no-store';
 }
@@ -1126,8 +1126,8 @@ app.get('/admin', async (c) => {
     const permission = permissionForModule(id, 'read');
     return !permission || hasPermission(role, permission);
   }));
-  const preferredPage = (await settings(c.env.DB, [adminLandingSettingKey]))[adminLandingSettingKey];
-  return c.redirect(adminLandingPath(visibleModules, preferredPage));
+  const landingSettings = await settings(c.env.DB, [adminLandingSettingKey, productMenuSettingKey]);
+  return c.redirect(adminLandingPath(visibleModules, landingSettings[adminLandingSettingKey], parseStoredProductMenuTypes(landingSettings[productMenuSettingKey])));
 });
 app.get('/admin/dashboard', async (c) => {
   const denied = await requireAdminPage(c, 'dashboard.read');
@@ -1521,6 +1521,7 @@ app.get('/admin/settings/:section?', async (c) => {
   if (section.id === 'media' && !c.get('enabledModuleIds').has('media')) return c.notFound();
   const currentSettings = await settings(c.env.DB, [
     adminLandingSettingKey,
+    productMenuSettingKey,
     'phone', 'email', 'kakao_url', 'office_hours', 'map_url', 'privacy_retention',
     'registration_enabled', 'registration_message', 'registration_email_verification_required', 'terms_title', 'terms_version', 'terms_content',
     'privacy_title', 'privacy_version', 'privacy_content',

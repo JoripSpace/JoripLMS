@@ -27,7 +27,7 @@ async function cookie(db:D1Database,kind:'member'|'admin'|'editor'){
 function formFixture(sqlite:ReturnType<typeof memoryD1>['sqlite'],capacity=1):FormRow{
   const fields=JSON.stringify([{key:'name',label:'이름',type:'text',required:true,options:[]},{key:'email',label:'이메일',type:'email',required:true,options:[]}]);
   sqlite.prepare(`INSERT INTO forms(id,slug,title,description,kind,fields_json,consent_text,enabled,capacity,created_at,updated_at) VALUES('form-a','neutral-event','행사 신청','설명','event',?,'테스트 동의 안내',1,?,1,1)`).run(fields,capacity);
-  return sqlite.prepare('SELECT * FROM forms').get() as FormRow;
+  return sqlite.prepare('SELECT * FROM forms WHERE id=?').get('form-a') as FormRow;
 }
 test('enrollment periods expire at the boundary and validate dates',()=>{
   assert.equal(canLearn({status:'completed',starts_at:100,expires_at:200},199),true);

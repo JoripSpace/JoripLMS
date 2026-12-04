@@ -43,7 +43,10 @@ test('booking details validate per product and slots respect closures and notice
   assert.equal(readBookingDetails({ ...base, booking_session_times: '' }, 30000), null);
   assert.equal(readBookingDetails({ ...base, booking_weekday_1: '' }, 30000), null, 'at least one weekday');
   const details = readBookingDetails({ ...base, booking_deposit: '10000', booking_unit_label: '팀', booking_weekday_6: 'on' }, 30000)!;
-  assert.deepEqual([details.weekdays, details.unit_label, details.session_times], [0b1000010, '팀', '["11:00","14:00"]']);
+  assert.deepEqual([details.weekdays, details.unit_label, details.session_times, details.extra_fields_json], [0b1000010, '팀', '["11:00","14:00"]', '[]']);
+  const withExtra = readBookingDetails({ ...base, booking_extra_fields: JSON.stringify([{ label: '장소', value: '본관 2층' }, { label: '', value: '' }]) }, 30000)!;
+  assert.equal(withExtra.extra_fields_json, JSON.stringify([{ label: '장소', value: '본관 2층' }]));
+  assert.equal(readBookingDetails({ ...base, booking_extra_fields: JSON.stringify([{ label: '장소', value: '' }]) }, 30000), null, 'incomplete extra field rejected');
   const product = { ...details, id: 'p', slug: 'p', name: 'p', description: '', price: 30000, status: 'active', image_key: null, updated_at: 1, weekdays: 127, min_notice_hours: 0 } as BookingProduct;
   const now = Date.parse('2026-12-01T00:00:00+09:00');
   const closed = dayAvailability(product, '2026-12-05', new Map(), [{ id: 'c', product_id: null, closed_on: '2026-12-05', session_time: '14:00', note: '' }], now);
@@ -216,6 +219,31 @@ test('a rejected booking can be corrected and resent with the same request key',
     const date = visit(8);
     assert.equal((await createBookingOrder(env, { ...order(productA, date, 1), consent: false }, 'booking-key-000401')).status, 400);
     assert.equal((await createBookingOrder(env, order(productA, date, 1), 'booking-key-000401')).status, 201);
+  } finally {
+    close();
+  }
+});
+
+test('the public booking API returns categories, extra detail fields and the cancellation notice', async () => {
+  const { env, sqlite, close } = setup();
+  try {
+    sqlite.exec(`
+      INSERT INTO product_categories(id,name,slug,enabled,sort_order,catalog_type,created_at,updated_at) VALUES
+        ('cat-class','원데이 클래스','one-day',1,0,'service',1,1),('cat-unused','미사용','unused',1,1,'service',1,1),('cat-goods','굿즈','goods',1,0,'physical',1,1);
+      INSERT INTO product_category_assignments(product_id,category_id,is_primary,created_at) VALUES('${productA}','cat-class',1,1),('${productA}','cat-goods',0,1);
+      UPDATE product_booking_details SET extra_fields_json='[{"label":"장소","value":"본관 2층"}]' WHERE product_id='${productA}';
+      UPDATE site_settings SET setting_value=json_set(setting_value,'$.cancelNotice','취소는 하루 전까지 가능합니다.') WHERE setting_key='booking_settings';`);
+    const listing = await (await worker.fetch(new Request(origin + '/api/cms/v1/bookings'), env, ctx)).json() as { data: {
+      products: Array<{ slug: string; categories: Array<{ slug: string }>; extraFields: Array<{ label: string; value: string }> }>;
+      categories: Array<{ slug: string }>; settings: { cancelNotice: string };
+    } };
+    assert.deepEqual(listing.data.categories.map(category => category.slug), ['one-day'], 'only used booking categories are listed');
+    const classA = listing.data.products.find(item => item.slug === 'class-a')!;
+    const classB = listing.data.products.find(item => item.slug === 'class-b')!;
+    assert.deepEqual(classA.categories.map(category => category.slug), ['one-day']);
+    assert.deepEqual(classA.extraFields, [{ label: '장소', value: '본관 2층' }]);
+    assert.deepEqual([classB.categories, classB.extraFields], [[], []]);
+    assert.equal(listing.data.settings.cancelNotice, '취소는 하루 전까지 가능합니다.');
   } finally {
     close();
   }

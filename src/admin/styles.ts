@@ -37,7 +37,7 @@ export const ADMIN_THEME = String.raw`
   --admin-radius:10px;
   --admin-control-height:42px;
   min-width:0;
-  overflow-x:hidden;
+  overflow-x:clip;
   background:var(--admin-canvas);
   color:var(--admin-ink);
   font-family:"SUIT Variable",SUIT,Pretendard,"Noto Sans KR",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -434,6 +434,8 @@ export const ADMIN_THEME = String.raw`
 .admin-body .status-flow-steps .status-step.current i{background:var(--admin-accent);color:#fff}
 .admin-body .inquiry-detail{display:grid;grid-template-columns:minmax(0,1fr) 360px;align-items:start;gap:20px;min-width:0}
 .admin-body .inquiry-detail>div,.admin-body .inquiry-detail>aside{min-width:0}
+.admin-body .inquiry-detail>aside{position:sticky;top:24px}
+.admin-body .panel>form+.history-list,.admin-body .panel>form+p.muted{margin-top:16px;padding-top:14px;border-top:1px solid var(--admin-line-soft)}
 .admin-body .inquiry-content-panel,.admin-body .inquiry-reply-panel,.admin-body .inquiry-process-panel,.admin-body .inquiry-client-panel{min-width:0}
 .admin-body .message-box{min-width:0;padding:16px;border-radius:8px;background:#f5f7f9;color:#314151;white-space:pre-wrap;overflow-wrap:anywhere}
 .admin-body .reply-editor{margin:0 0 12px;padding:16px;border:1px solid var(--admin-line);border-radius:8px;background:#fbfdff}
@@ -445,10 +447,18 @@ export const ADMIN_THEME = String.raw`
 .admin-body .inquiry-process-panel form+form{margin-top:20px;padding-top:20px;border-top:1px solid var(--admin-line-soft)}
 .admin-body .inquiry-process-panel form+form textarea{min-height:170px}
 .admin-body .contact-list{margin:0}
-.admin-body .contact-list>div{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;min-width:0;padding:11px 0;border-bottom:1px solid var(--admin-line-soft)}
+.admin-body .contact-list>div{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;min-width:0;padding:12px 0;border-bottom:1px solid var(--admin-line-soft)}
 .admin-body .contact-list>div:last-child{border-bottom:0}
 .admin-body .contact-list dt{color:var(--admin-muted);font-size:13px;line-height:20px;font-weight:700}
 .admin-body .contact-list dd{min-width:0;margin:0;color:#314151;font-size:14px;line-height:21px;font-weight:650;overflow-wrap:anywhere}
+.admin-body .order-item-list{display:grid;gap:10px;margin:0 0 16px}
+.admin-body .order-item-list>div{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid var(--admin-line-soft);border-radius:var(--admin-control-radius);background:var(--admin-surface,#f8fafc)}
+.admin-body .order-item-main{display:grid;gap:3px;min-width:0}
+.admin-body .order-item-main strong{font-size:15px;line-height:22px;color:var(--admin-ink);font-weight:700}
+.admin-body .order-item-main small{font-size:12px;line-height:18px;color:var(--admin-muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.admin-body .order-item-price{flex:0 0 auto;font-size:14px;line-height:20px;font-weight:700;color:var(--admin-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.admin-body .order-payment-ref{display:block;margin-top:2px;font-size:12px;font-weight:500;color:var(--admin-muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.admin-body .booking-order-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid var(--admin-line-soft)}
 .admin-body .status-history{display:grid;gap:0;margin:0;padding:0;list-style:none}
 .admin-body .status-history li{display:grid;gap:3px;padding:11px 0;border-bottom:1px solid var(--admin-line-soft)}
 .admin-body .status-history li:last-child{border-bottom:0}
@@ -1267,6 +1277,10 @@ export const ADMIN_THEME = String.raw`
 .admin-body .admin-editor-form .admin-inspector .image-preview-box{aspect-ratio:3/2;min-height:0;background:#eceff3}
 .admin-body .admin-editor-form .editor-inline-pair{column-gap:12px}
 .admin-body .editor-status-panel .editor-status-actions .form-message{display:none}
+.admin-body .editor-status-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.admin-body .editor-status-head label,.admin-body .editor-status-head h3{margin:0;display:flex;align-items:center;gap:8px}
+.admin-body .editor-status-head .button{flex:0 0 auto;height:var(--admin-control-height);min-height:var(--admin-control-height);border-radius:var(--admin-control-radius);font-size:14px}
+.admin-body .admin-editor-heading:has([type="submit"]){position:sticky;top:0;z-index:20;padding:12px 0;margin-top:-12px;background:var(--admin-canvas)}
 .admin-body .admin-inspector .upload-row{flex-wrap:nowrap}
 .admin-body .admin-inspector .upload-row input[type=file]{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .admin-body .editor-title-field>label,.admin-body .editor-body-field>label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -1305,6 +1319,7 @@ export const ADMIN_THEME = String.raw`
   .admin-body .admin-editor-form .admin-editor-layout{grid-template-columns:minmax(0,1fr);gap:0}
   .admin-body .admin-editor-form .admin-inspector{position:static;margin-top:24px;padding:24px 0 0;border-left:0;border-top:1px solid var(--admin-line-soft)}
   .admin-body .inquiry-detail{grid-template-columns:minmax(0,1fr)}
+  .admin-body .inquiry-detail>aside{position:static}
   .admin-body .module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .admin-body .module-config-panel .module-grid{grid-template-columns:minmax(0,1fr)}
 }

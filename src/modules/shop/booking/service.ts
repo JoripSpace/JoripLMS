@@ -18,9 +18,9 @@ const maxPendingPerPhone = 3;
 /** 이용 시작이 가까워도 입금할 시간을 최소 1시간은 준다. */
 const minimumDepositWindow = 3_600_000;
 
-const productColumns = `p.id,p.slug,p.name,p.description,p.price,p.status,p.image_key,p.updated_at,
+const productColumns = `p.id,p.slug,p.name,p.description,p.price,p.compare_at_price,p.status,p.image_key,p.tags_json,p.seo_title,p.seo_description,p.updated_at,
   b.deposit,b.duration_minutes,b.booking_mode,b.session_times,b.capacity,b.capacity_group,b.unit_label,b.min_quantity,b.max_quantity,
-  b.weekdays,b.starts_on,b.ends_on,b.min_notice_hours,b.book_ahead_days`;
+  b.weekdays,b.starts_on,b.ends_on,b.min_notice_hours,b.book_ahead_days,b.extra_fields_json`;
 const productJoin = `FROM products p JOIN product_booking_details b ON b.product_id=p.id WHERE p.catalog_type='service'`;
 
 /** 정원을 차지하는 주문. 입금 대기는 입금 기한이 남아 있을 때만 자리를 잡는다. 취소 요청은 마감(취소 완료)될 때까지 자리를 지킨다. */
@@ -41,10 +41,53 @@ export async function saveBookingSettings(db: D1Database, settings: BookingSetti
     .bind(bookingSettingsKey, JSON.stringify(settings), Date.now()).run();
 }
 
+export type BookingCategory = { id: string; slug: string; name: string };
+
 export async function listBookingProducts(db: D1Database, activeOnly: boolean) {
-  const { results } = await db.prepare(`SELECT ${productColumns} ${productJoin}${activeOnly ? " AND p.status='active'" : " AND p.status<>'archived'"}
-    ORDER BY p.created_at,p.id LIMIT 200`).all<BookingProduct>();
-  return results;
+  const [rows, orderRow] = await Promise.all([
+    db.prepare(`SELECT ${productColumns} ${productJoin}${activeOnly ? " AND p.status='active'" : " AND p.status<>'archived'"}
+      ORDER BY p.created_at,p.id LIMIT 200`).all<BookingProduct>(),
+    db.prepare("SELECT setting_value FROM site_settings WHERE setting_key='admin_catalog_order'").first<{ setting_value: string }>(),
+  ]);
+  if (!orderRow?.setting_value) return rows.results;
+  try {
+    const order = JSON.parse(orderRow.setting_value);
+    if (!Array.isArray(order) || !order.length) return rows.results;
+    const rank = new Map(order.map((key, index) => [String(key), index]));
+    return [...rows.results].sort((a, b) => {
+      const ra = rank.get('product:' + a.id);
+      const rb = rank.get('product:' + b.id);
+      if (ra !== undefined && rb !== undefined) return ra - rb;
+      if (ra !== undefined) return -1;
+      if (rb !== undefined) return 1;
+      return 0;
+    });
+  } catch {
+    return rows.results;
+  }
+}
+
+export async function listBookingCategories(db: D1Database, productIds: readonly string[]) {
+  const categories = (await db.prepare(
+    `SELECT id,slug,name FROM product_categories WHERE enabled=1 AND catalog_type='service' ORDER BY sort_order,name LIMIT 100`,
+  ).all<BookingCategory>()).results;
+  const byProduct = new Map<string, BookingCategory[]>();
+  if (!productIds.length || !categories.length) return { categories: [] as BookingCategory[], byProduct };
+  const placeholders = productIds.map(() => '?').join(',');
+  const links = (await db.prepare(
+    `SELECT a.product_id,c.id,c.slug,c.name FROM product_category_assignments a
+     JOIN product_categories c ON c.id=a.category_id
+     WHERE a.product_id IN (${placeholders}) AND c.enabled=1 AND c.catalog_type='service'
+     ORDER BY a.is_primary DESC,c.sort_order,c.name`,
+  ).bind(...productIds).all<{ product_id: string; id: string; slug: string; name: string }>()).results;
+  const usedIds = new Set<string>();
+  for (const link of links) {
+    usedIds.add(link.id);
+    const list = byProduct.get(link.product_id) ?? [];
+    list.push({ id: link.id, slug: link.slug, name: link.name });
+    byProduct.set(link.product_id, list);
+  }
+  return { categories: categories.filter(cat => usedIds.has(cat.id)), byProduct };
 }
 
 export function bookingProduct(db: D1Database, idOrSlug: string, activeOnly = true) {
@@ -134,7 +177,8 @@ export async function createBookingOrder(env: Bindings, input: BookingOrderInput
     const orderId = randomHex(16), itemId = randomHex(16), paymentId = randomHex(16), number = orderNumber(now, shop.orderPrefix);
     const environment = config?.environment ?? 'test';
     const intent = await paymentProvider('manual', env, environment).createIntent({ orderId, orderNumber: number, amount: deposit, currency: shop.currency });
-    const snapshot = await encryptJson({ name, phone, postalCode: '', address: '', addressDetail: '', email, depositor, memo }, env.DATA_ENCRYPTION_KEY);
+    const normalizedPhone = normalizePhone(phone);
+    const snapshot = await encryptJson({ name, phone: normalizedPhone, postalCode: '', address: '', addressDetail: '', email, depositor, memo }, env.DATA_ENCRYPTION_KEY);
     try {
       await env.DB.batch([
         env.DB.prepare(`INSERT INTO orders(id,order_number,user_id,status,workflow_status,subtotal_amount,shipping_amount,discount_amount,tax_amount,total_amount,currency,

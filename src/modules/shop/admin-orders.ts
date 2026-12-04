@@ -65,7 +65,7 @@ export async function createAdminOrder(db:D1Database,encryptionKey:string,input:
   const now=Date.now(),id=randomHex(16),itemId=randomHex(16),number=`ADM-${now}-${id.slice(0,6)}`;
   const customer=await encryptJson({
     name:shipping ? fulfillment.recipient : user.name, email:user.email,
-    phone:shipping ? fulfillment.phone : '', postalCode:shipping ? fulfillment.postalCode : '', address:shipping ? fulfillment.address : '',
+    phone:shipping ? fulfillment.phone.replace(/\D/g, '') : '', postalCode:shipping ? fulfillment.postalCode : '', address:shipping ? fulfillment.address : '',
   },encryptionKey);
   const unitPrice = Math.ceil((input.amount - shippingAmount) / quantity);
   const subtotal = unitPrice * quantity;
