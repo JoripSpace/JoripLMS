@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { git, gitOrThrow, syncSingleConsumer } from './sync-consumers.mjs';
+import { consumerChecks, git, gitOrThrow, syncSingleConsumer } from './sync-consumers.mjs';
 import { executeDeployPipeline } from './ci-deploy.mjs';
 
 function parseArgs(argv) {
@@ -73,7 +73,7 @@ async function runSyncMode(opts, config) {
           continue;
         }
         const checkResults = [];
-        for (const cmd of consumer.checks ?? []) {
+        for (const cmd of consumerChecks(consumer)) {
           const r = spawnSync(cmd, { cwd: workDir, shell: true, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
           checkResults.push({ command: cmd, ok: r.status === 0 });
           if (r.status !== 0) break;

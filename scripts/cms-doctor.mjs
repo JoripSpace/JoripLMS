@@ -123,6 +123,26 @@ if (projectMetadata?.frontendMode === 'external') {
   }
 }
 
+// One verify command keeps local checks, CI and consumer sync in the same order.
+const packageJson = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+const verifyScript = packageJson.scripts?.verify ?? '';
+const verifyStep = (...forms) => Math.max(...forms.map((form) => verifyScript.indexOf(form)));
+const verifyOrder = [
+  verifyStep('npm run cms:doctor'),
+  verifyStep('npm run build'),
+  verifyStep('npm run typecheck'),
+  verifyStep('npm test', 'npm run test'),
+];
+if (!verifyScript) record('warning', 'verify_script', 'package.json has no verify script (cms:doctor → build → typecheck → test)');
+else if (verifyOrder.some((position, index) => position < 0 || (index && position < verifyOrder[index - 1]))) {
+  record('error', 'verify_order', `verify must run cms:doctor, build, typecheck and test in that order: ${verifyScript}`);
+} else record('pass', 'verify_script', 'verify runs cms:doctor, build, typecheck and test in order');
+if (!packageJson.engines?.node) record('warning', 'node_engine', 'package.json does not declare the supported Node version');
+const ciPath = '.github/workflows/ci.yml';
+if (!(await exists(ciPath))) record('warning', 'ci_verify', `${ciPath} is missing`);
+else if (!/npm run verify/.test(await readFile(path.join(root, ciPath), 'utf8'))) record('warning', 'ci_verify', `${ciPath} does not run npm run verify`);
+else record('pass', 'ci_verify', `${ciPath} runs npm run verify`);
+
 const git = spawnSync('git', ['diff', '--name-status', '--', 'migrations'], { cwd: root, encoding: 'utf8' });
 if (git.status === 0) {
   const destructive = git.stdout.split(/\r?\n/).filter((line) => /^[MD]\s/.test(line));

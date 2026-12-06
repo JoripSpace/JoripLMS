@@ -45,6 +45,12 @@ export function classifyPath(filePath, manifest, bridgeFiles = ['src/index.ts'])
   return { category: 'unknown', action: 'stop-and-report' };
 }
 
+// A consumer without its own check list still runs the shared verify command.
+export const defaultConsumerChecks = ['npm run verify'];
+export function consumerChecks(consumer) {
+  return consumer.checks?.length ? consumer.checks : defaultConsumerChecks;
+}
+
 export function git(cwd, args, options = {}) {
   const result = spawnSync('git', ['-C', cwd, ...args], {
     encoding: 'utf8',
@@ -175,7 +181,7 @@ export function buildPrBody({
     '### 검증 결과',
     ...(testResults?.length
       ? testResults.map((r) => `- ${r.ok ? '✅' : '❌'} \`${r.command}\`${r.detail ? ` (${r.detail})` : ''}`)
-      : consumer.checks.map((cmd) => `- [ ] \`${cmd}\` (GitHub Actions PR 필수 검사에서 실행)`)),
+      : consumerChecks(consumer).map((cmd) => `- [ ] \`${cmd}\` (GitHub Actions PR 필수 검사에서 실행)`)),
     '',
     `<!-- joripcms-sync:from=${fromCommit || ''} to=${toCommit} migrations=${newMigrations.join(',')} -->`,
   );
@@ -376,7 +382,7 @@ export function syncSingleConsumer({
 
   const testResults = [];
   if (runChecks && !dryRun) {
-    for (const command of consumer.checks ?? []) {
+    for (const command of consumerChecks(consumer)) {
       const res = spawnSync(command, { cwd: consumerDir, shell: true, encoding: 'utf8' });
       testResults.push({
         command,
