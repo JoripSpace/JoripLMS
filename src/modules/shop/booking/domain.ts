@@ -53,6 +53,12 @@ export function readRefundRules(input: unknown): RefundRule[] | null {
   return rules.sort((a, b) => b.daysBefore - a.daysBefore);
 }
 
+// Some SQLite builds store the seeded refund rules as a JSON string instead of an array.
+const storedJson = (value: unknown) => {
+  if (typeof value !== 'string') return value;
+  try { return JSON.parse(value); } catch { return null; }
+};
+
 export function readBookingSettings(input: unknown): BookingSettings | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const source = input as Record<string, unknown>;
@@ -60,7 +66,7 @@ export function readBookingSettings(input: unknown): BookingSettings | null {
     const value = source[key] ?? '';
     return typeof value === 'string' && value.trim().length <= max ? value.trim() : null;
   };
-  const consentText = text('consentText', 5000), notice = text('notice', 3000), cancelNotice = text('cancelNotice', 1000), refundRules = readRefundRules(source.refundRules);
+  const consentText = text('consentText', 5000), notice = text('notice', 3000), cancelNotice = text('cancelNotice', 1000), refundRules = readRefundRules(storedJson(source.refundRules));
   return consentText === null || notice === null || cancelNotice === null || !refundRules ? null : { consentText, notice, cancelNotice, refundRules };
 }
 
