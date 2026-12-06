@@ -13,6 +13,11 @@
 - 운영 배포: `npm run deploy:consumers -- --target <id>`(전체는 `--target` 생략)로 배포 순서(`assets:upload` → `build` → `deploy`)·DB 보류 게이트·응답 유실 복구·운영 스모크 체크를 실행한다. 신규 DB 마이그레이션은 운영 적용 후 `--migration-approved`로 배포한다.
 - 소비 프로젝트에서 JoripCMS로 자동 역동기화하지 않으며 `princetax`의 로컬 `admin:sync`/`admin:pull`은 자동화에서 호출하지 않는다.
 
+## 검사
+
+- 커밋·push 전에 `npm run verify`(상태 점검 → 빌드 → 타입 검사 → 테스트)를 통과시킨다. CI도 같은 명령을 Node 22와 24에서 실행하므로 검사 순서를 따로 정하지 않는다.
+- 지원 Node 버전은 `package.json`의 `engines`(22 이상)를 따른다.
+
 <!-- joripcms:start -->
 
 # JoripCMS 템플릿 경계

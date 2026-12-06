@@ -14,12 +14,7 @@
       "manifestPath": "template.manifest.json",
       "metadataPath": ".joripspace/cms-template.json",
       "bridgeFiles": ["src/index.ts"],
-      "checks": [
-        "npm run cms:doctor",
-        "npm run typecheck",
-        "npm test",
-        "npm run build"
-      ],
+      "checks": ["npm run verify"],
       "deploySteps": [
         { "name": "assets:upload", "command": "npm run assets:upload" },
         { "name": "build", "command": "npm run build" },
@@ -46,12 +41,7 @@
       "manifestPath": "template.manifest.json",
       "metadataPath": ".joripspace/cms-template.json",
       "bridgeFiles": ["src/index.ts"],
-      "checks": [
-        "npm run cms:doctor",
-        "npm run typecheck",
-        "npm run build",
-        "npm test"
-      ],
+      "checks": ["npm run verify"],
       "deploySteps": [
         { "name": "build", "command": "npm run build" },
         { "name": "deploy", "command": "npx --yes @joripspace/cli@latest deploy --cwd . --dir dist --entrypoint worker.js" }
@@ -74,12 +64,7 @@
       "manifestPath": "template.manifest.json",
       "metadataPath": ".joripspace/cms-template.json",
       "bridgeFiles": ["src/index.ts"],
-      "checks": [
-        "npm run cms:doctor",
-        "npm run typecheck",
-        "npm test",
-        "npm run build"
-      ],
+      "checks": ["npm run verify"],
       "deploySteps": [
         { "name": "build", "command": "npm run build" },
         { "name": "deploy", "command": "npx --yes @joripspace/cli@latest deploy --cwd . --dir dist --entrypoint worker.js" }
@@ -103,12 +88,7 @@
       "manifestPath": "admin-platform-template/template.manifest.json",
       "metadataPath": ".joripspace/cms-template.json",
       "bridgeFiles": ["src/index.ts"],
-      "checks": [
-        "npm run cms:doctor",
-        "npm run typecheck",
-        "npm test",
-        "npm run build"
-      ],
+      "checks": ["npm run verify"],
       "deploySteps": [
         { "name": "build", "command": "npm run build" },
         { "name": "deploy", "command": "npx --yes @joripspace/cli@latest deploy --cwd . --dir dist --entrypoint worker.js" }
