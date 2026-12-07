@@ -16,7 +16,7 @@ import {
   readUserSession,
   verifyPassword,
 } from '../../security.ts';
-import { layout } from '../../site.ts';
+import { learningShell } from '../../../frontend/routes.ts';
 import type { AppEnv } from '../../types.ts';
 import { captchaEnabled, captchaSettingsKeys } from './captcha-settings.ts';
 import { accountCaptchaWidget, captchaChallenge, createAccountCaptcha, verifyAccountCaptcha } from './captcha.ts';
@@ -90,7 +90,12 @@ function registrationAvailable(settings: MemberSettings, c: { env: AppEnv['Bindi
 }
 
 function accountShell(title: string, content: ReturnType<typeof html>) {
-  return layout(title, html`<section class="section account-section"><div class="container"><div class="account-shell">${content}</div></div></section>`);
+  return learningShell(title, content, title === '내 정보');
+}
+
+function loginReturnPath(value: string | undefined) {
+  if (value === '/account/courses') return value;
+  return value && /^\/courses\/[\w%-]+(?:\/lessons\/[\w%-]+)?$/.test(value) ? value : '/account';
 }
 
 function alert(message: string, kind: 'error' | 'success' = 'error') {
@@ -119,8 +124,9 @@ function registerPage(settings: MemberSettings, message = '', previewUrl = '', m
   return accountShell('회원가입', html`<div class="account-heading"><h1>회원가입</h1><p>주문과 수강 내역을 한 곳에서 확인할 수 있습니다.</p></div>${message ? alert(message, previewUrl ? 'success' : 'error') : ''}${settings.registration_message && enabled ? html`<p class="notice">${settings.registration_message}</p>` : ''}${previewUrl ? html`<p class="preview-link"><a class="button" href=${previewUrl}>이메일 인증 계속하기</a></p>` : ''}${enabled && !previewUrl ? html`<form class="panel account-form" method="post" action="/account/register"><div class="field"><label for="register-name">이름</label><input id="register-name" name="name" value="${typeof metaValues.name === 'string' ? metaValues.name : ''}" maxlength="80" autocomplete="name" required/></div><div class="field"><label for="register-email">이메일</label><input id="register-email" name="email" value="${typeof metaValues.email === 'string' ? metaValues.email : ''}" type="email" maxlength="254" autocomplete="email" required/></div><div class="field"><label for="register-password">비밀번호</label><input id="register-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required/><small>12자 이상 입력하세요.</small></div><div class="field"><label for="register-confirm">비밀번호 확인</label><input id="register-confirm" name="passwordConfirm" type="password" minlength="12" maxlength="72" autocomplete="new-password" required/></div>${accountCaptchaWidget(settings, 'registration')}${metaFields.length ? html`<div class="field-grid account-meta-fields">${registrationMetaFields(metaFields, metaValues)}</div>` : ''}<div class="registration-consent-row"><label class="checkbox"><input name="terms" type="checkbox" value="yes" required/><span>${termsTitle}에 동의합니다. (필수)</span></label><a class="registration-consent-view" href="/terms" target="_blank" rel="noopener noreferrer" aria-label="${termsTitle} 본문 확인">본문 확인</a></div><div class="registration-consent-row"><label class="checkbox"><input name="privacy" type="checkbox" value="yes" required/><span>${privacyTitle}에 동의합니다. (필수)</span></label><a class="registration-consent-view" href="/privacy" target="_blank" rel="noopener noreferrer" aria-label="${privacyTitle} 본문 확인">본문 확인</a></div><button class="button" type="submit">가입하기</button></form>` : !previewUrl ? html`<div class="panel empty"><strong>현재 회원가입을 받지 않습니다.</strong><p>서비스 이용에 관한 문의는 운영자에게 남겨 주세요.</p></div>` : ''}<p class="account-links"><a href="/account/login">이미 계정이 있나요? 로그인</a></p>`);
 }
 
-function loginPage(settings: MemberSettings, message = '', success = false, available = true) {
-  return accountShell('로그인', html`<div class="account-heading"><h1>로그인</h1><p>계정이 있다면 로그인해 주세요.</p></div>${message ? alert(message, success ? 'success' : 'error') : ''}${available ? html`<form class="panel account-form" method="post" action="/account/login"><div class="field"><label for="login-email">이메일</label><input id="login-email" name="email" type="email" maxlength="254" autocomplete="email" required/></div><div class="field"><label for="login-password">비밀번호</label><input id="login-password" name="password" type="password" maxlength="72" autocomplete="current-password" required/></div>${accountCaptchaWidget(settings, 'member_login')}<button class="button" type="submit">로그인</button></form>` : ''}<p class="account-links"><a href="/account/forgot-password">비밀번호를 잊으셨나요?</a><a href="/account/register">회원가입</a></p>`);
+function loginPage(settings: MemberSettings, message = '', success = false, available = true, returnTo = '/account') {
+  const action = returnTo === '/account' ? '/account/login' : '/account/login?' + new URLSearchParams({ returnTo });
+  return accountShell('로그인', html`<div class="account-heading"><h1>로그인</h1><p>계정이 있다면 로그인해 주세요.</p></div>${message ? alert(message, success ? 'success' : 'error') : ''}${available ? html`<form class="panel account-form" method="post" action="${action}"><div class="field"><label for="login-email">이메일</label><input id="login-email" name="email" type="email" maxlength="254" autocomplete="email" required/></div><div class="field"><label for="login-password">비밀번호</label><input id="login-password" name="password" type="password" maxlength="72" autocomplete="current-password" required/></div>${accountCaptchaWidget(settings, 'member_login')}<button class="button" type="submit">로그인</button></form>` : ''}<p class="account-links"><a href="/account/forgot-password">비밀번호를 잊으셨나요?</a><a href="/account/register">회원가입</a></p>`);
 }
 
 function forgotPage(message = '', previewUrl = '') {
@@ -131,8 +137,12 @@ function resetPage(token: string, message = '') {
   return accountShell('새 비밀번호 설정', html`<div class="account-heading"><h1>새 비밀번호 설정</h1><p>새 비밀번호를 저장하면 기존 로그인은 모두 종료됩니다.</p></div>${message ? alert(message) : ''}<form class="panel account-form" method="post" action="/account/reset-password"><input type="hidden" name="token" value=${token}/><div class="field"><label for="reset-password">새 비밀번호</label><input id="reset-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required/></div><div class="field"><label for="reset-confirm">새 비밀번호 확인</label><input id="reset-confirm" name="passwordConfirm" type="password" minlength="12" maxlength="72" autocomplete="new-password" required/></div><button class="button" type="submit">비밀번호 변경</button></form>`);
 }
 
-function dashboardPage(user: { name: string; email: string }, orders: number, enrollments: number) {
-  return accountShell('내 정보', html`<div class="account-heading"><h1>${user.name}님</h1><p>${user.email}</p></div><div class="account-summary"><a class="panel" href="/account/orders" aria-label=${`주문 내역 ${orders}건 보기`} style="color:inherit;text-decoration:none"><span>주문 내역</span><strong>${orders}건</strong></a><section class="panel"><span>수강 중인 강의</span><strong>${enrollments}개</strong></section></div><form method="post" action="/account/logout"><button class="button ghost" type="submit">로그아웃</button></form>`);
+function dashboardPage(user: { name: string; email: string }, orders: number | null, enrollments: number) {
+  return accountShell('내 정보', html`<div class="account-heading"><h1>${user.name}님</h1><p>${user.email}</p></div>
+    <div class="account-summary">
+      ${orders === null ? '' : html`<a class="panel" href="/account/orders"><span>주문 내역</span><strong>${orders}건</strong></a>`}
+      <a class="panel" href="/account/courses"><span>수강 중인 강의</span><strong>${enrollments}개</strong></a>
+    </div><form method="post" action="/account/logout"><button class="button outline" type="submit">로그아웃</button></form>`);
 }
 
 async function formData(c: { req: { parseBody: () => Promise<Record<string, string | File | (string | File)[]>> } }) {
@@ -329,7 +339,8 @@ export function registerUserPublicRoutes(app: Hono<AppEnv>) {
 
   app.get('/account/login', async (c) => {
     if (!moduleIsEnabled('users')) return c.notFound();
-    if (await readUserSession(c)) return c.redirect('/account');
+    const returnTo = loginReturnPath(c.req.query('returnTo'));
+    if (await readUserSession(c)) return c.redirect(returnTo);
     const settings = await readMemberSettings(c.env.DB);
     if (captchaEnabled(settings, 'member_login') && !c.env.ALTCHA_SECRET?.trim()) return c.html(loginPage(settings, '현재 로그인할 수 없습니다.', false, false), 503);
     const verified = c.req.query('verified') === '1';
@@ -339,41 +350,45 @@ export function registerUserPublicRoutes(app: Hono<AppEnv>) {
       settings,
       verified ? '이메일 인증이 완료되었습니다. 로그인해 주세요.' : registered ? '가입이 완료되었습니다. 로그인해 주세요.' : reset ? '비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.' : '',
       verified || registered || reset,
+      true,
+      returnTo,
     ));
   });
 
   app.post('/account/login', async (c) => {
     if (!moduleIsEnabled('users')) return c.notFound();
     const settings = await readMemberSettings(c.env.DB);
-    if (!isSameOrigin(c)) return c.html(loginPage(settings, '요청 출처를 확인할 수 없습니다.'), 403);
+    const returnTo = loginReturnPath(c.req.query('returnTo'));
+    const page = (message: string, available = true) => loginPage(settings, message, false, available, returnTo);
+    if (!isSameOrigin(c)) return c.html(page('요청 출처를 확인할 수 없습니다.'), 403);
     const enabledCaptcha = captchaEnabled(settings, 'member_login');
     const captcha = enabledCaptcha ? await createAccountCaptcha(c.env, settings, 'member_login') : null;
-    if (enabledCaptcha && !captcha) return c.html(loginPage(settings, '현재 로그인할 수 없습니다.', false, false), 503);
+    if (enabledCaptcha && !captcha) return c.html(page('현재 로그인할 수 없습니다.', false), 503);
     const data = await formData(c);
     if (captcha && !(await verifyAccountCaptcha(c, captcha, data.altcha))) {
-      return c.html(loginPage(settings, '자동 로그인 방지 확인을 완료해 주세요.'), 400);
+      return c.html(page('자동 로그인 방지 확인을 완료해 주세요.'), 400);
     }
     const email = normalizeEmail(data.email);
     const password = typeof data.password === 'string' ? data.password : '';
-    if (!email || !password) return c.html(loginPage(settings, '이메일 또는 비밀번호를 확인해 주세요.'), 400);
+    if (!email || !password) return c.html(page('이메일 또는 비밀번호를 확인해 주세요.'), 400);
     if (!(await accountRateAllowed(c, 'login', email))) {
-      return c.html(loginPage(settings, '잠시 후 다시 시도해 주세요.'), 429);
+      return c.html(page('잠시 후 다시 시도해 주세요.'), 429);
     }
     const user = await c.env.DB.prepare(
       `SELECT id,email,name,password_salt,password_hash,status,email_verified_at FROM users WHERE email=?`,
     ).bind(email).first<UserAuthRow>();
     if (!user || !user.password_salt || !user.password_hash
       || !(await verifyPassword(password, user.password_salt, user.password_hash))) {
-      return c.html(loginPage(settings, '이메일 또는 비밀번호를 확인해 주세요.'), 401);
+      return c.html(page('이메일 또는 비밀번호를 확인해 주세요.'), 401);
     }
-    if (user.status !== 'active') return c.html(loginPage(settings, '사용할 수 없는 계정입니다.'), 403);
-    if (!user.email_verified_at) return c.html(loginPage(settings, '이메일 인증을 먼저 완료해 주세요.'), 403);
+    if (user.status !== 'active') return c.html(page('사용할 수 없는 계정입니다.'), 403);
+    if (!user.email_verified_at) return c.html(page('이메일 인증을 먼저 완료해 주세요.'), 403);
     if (!(await issueUserSession(c, user.id, { email, passwordHash: user.password_hash }))) {
-      return c.html(loginPage(settings, '이메일 또는 비밀번호를 확인해 주세요.'), 401);
+      return c.html(page('이메일 또는 비밀번호를 확인해 주세요.'), 401);
     }
     const now = Date.now();
     await c.env.DB.prepare('UPDATE users SET last_login_at=?,updated_at=? WHERE id=?').bind(now, now, user.id).run();
-    return c.redirect('/account', 303);
+    return c.redirect(returnTo, 303);
   });
 
   app.get('/account/forgot-password', (c) => {
@@ -440,11 +455,12 @@ export function registerUserPublicRoutes(app: Hono<AppEnv>) {
     if (!moduleIsEnabled('users')) return c.notFound();
     const actor = await readUserSession(c);
     if (!actor) return c.redirect('/account/login');
+    const showOrders = c.get('enabledModuleIds')?.has('shop') ?? moduleIsEnabled('shop');
     const [orders, enrollments] = await Promise.all([
-      c.env.DB.prepare('SELECT COUNT(*) count FROM orders WHERE user_id=?').bind(actor.id).first<{ count: number }>(),
+      showOrders ? c.env.DB.prepare('SELECT COUNT(*) count FROM orders WHERE user_id=?').bind(actor.id).first<{ count: number }>() : null,
       c.env.DB.prepare("SELECT COUNT(*) count FROM enrollments WHERE user_id=? AND status='active'").bind(actor.id).first<{ count: number }>(),
     ]);
-    return c.html(dashboardPage(actor, Number(orders?.count || 0), Number(enrollments?.count || 0)));
+    return c.html(dashboardPage(actor, showOrders ? Number(orders?.count || 0) : null, Number(enrollments?.count || 0)));
   });
 
   app.post('/account/logout', async (c) => {

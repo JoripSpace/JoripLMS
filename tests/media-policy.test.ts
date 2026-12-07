@@ -24,7 +24,7 @@ test('media preferences control served policy, allowed uploads, and thumbnail si
     async put(key: string, bytes: Uint8Array) { stored.set(key, bytes); },
     async delete(key: string) { stored.delete(key); },
   };
-  const env = { DB: db, STORAGE: storage as unknown as R2Bucket, SESSION_HASH_SALT: 'media-test-salt', DATA_ENCRYPTION_KEY: 'media-test-data' };
+  const env = { DB: db, STORAGE: storage as unknown as R2Bucket, SESSION_HASH_SALT: 'media-test-salt', DATA_ENCRYPTION_KEY: 'media-test-data', ADMIN_SETUP_TOKEN: 'local-media-test-fixture-setup-token' };
   const context = { waitUntil() {}, passThroughOnException() {} } as ExecutionContext;
   const base = 'https://example.test';
   let cookie = '';
@@ -38,7 +38,7 @@ test('media preferences control served policy, allowed uploads, and thumbnail si
   const binary = (path: string, body: BodyInit) => request(path, { method: 'POST', body });
   try {
     const password = 'MediaAdminFixture123!';
-    const setup = await json('/api/admin/setup', { username: 'media-admin', displayName: 'Media admin', password, passwordConfirm: password });
+    const setup = await json('/api/admin/setup', { username: 'media-admin', displayName: 'Media admin', password, passwordConfirm: password, setupToken: env.ADMIN_SETUP_TOKEN });
     assert.equal(setup.status, 200);
     cookie = setup.headers.get('set-cookie')!.split(';')[0];
     assert.equal((await json('/api/admin/onboarding', { displayName: 'Media admin', modules: ['media', 'settings'] })).status, 200);

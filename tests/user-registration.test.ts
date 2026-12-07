@@ -24,6 +24,7 @@ function setup(required?: boolean) {
     DB: db,
     STORAGE: {} as R2Bucket,
     SESSION_HASH_SALT: 'fixture-salt',
+    ADMIN_SETUP_TOKEN: 'local-registration-fixture-setup-token',
     DATA_ENCRYPTION_KEY: 'fixture-encryption-key',
     ALTCHA_SECRET: 'fixture-altcha-secret',
   };
@@ -138,7 +139,7 @@ test('관리자 ALTCHA 설정이 회원 로그인·회원가입과 챌린지 생
     const headers = { Origin: 'https://example.test', 'Content-Type': 'application/json' };
     const setupAdmin = await request('/api/admin/setup', {
       method: 'POST', headers,
-      body: JSON.stringify({ username: 'fixture-admin', displayName: '관리자', password, passwordConfirm: password }),
+      body: JSON.stringify({ username: 'fixture-admin', displayName: '관리자', password, passwordConfirm: password, setupToken: env.ADMIN_SETUP_TOKEN }),
     });
     assert.equal(setupAdmin.status, 200);
     const cookie = setupAdmin.headers.get('Set-Cookie')!.split(';')[0];

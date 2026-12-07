@@ -1,12 +1,12 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "jorip-admin",
+  "name": "joriplms",
   "main": "src/index.ts",
   "compatibility_date": "2026-09-28",
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "jorip-admin-local",
+      "database_name": "joriplms-local",
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
@@ -14,7 +14,7 @@
   "r2_buckets": [
     {
       "binding": "STORAGE",
-      "bucket_name": "jorip-admin-local"
+      "bucket_name": "joriplms-local"
     }
   ]
 }

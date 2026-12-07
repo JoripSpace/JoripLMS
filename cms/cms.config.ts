@@ -1,10 +1,10 @@
 export const cmsConfig = {
-  id: 'jorip-admin',
-  name: 'JoripCMS',
+  id: 'joriplms',
+  name: 'JoripLMS',
   adminTitle: 'JoripCMS',
-  adminDescription: '홈페이지 운영 및 콘텐츠 관리',
-  adminBaseUrl: 'https://jorip-admin.joripspace.run/admin',
-  emailDomain: 'jorip-admin.joripspace.run',
+  adminDescription: '강좌·차시·수강생 관리',
+  adminBaseUrl: 'https://joriplms.joripspace.run/admin',
+  emailDomain: 'joriplms.joripspace.run',
   lmsVideoProviders: ['youtube', 'vimeo', 'cloudflare-stream'],
   modules: [
     'dashboard',

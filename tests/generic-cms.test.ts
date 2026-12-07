@@ -101,12 +101,12 @@ test('new CMS posts default to general posts while notice edits retain notice ty
 test('arbitrary boards support typed fields, public filters, PDFs, roles and module revocation',async()=>{
   const {sql,db}=database();
   const objects=new Map<string,Uint8Array>();
-  const env={DB:db,STORAGE:{async put(k:string,v:Uint8Array){objects.set(k,v)},async delete(k:string){objects.delete(k)},async get(k:string){const body=objects.get(k);return body?{body}:null}},SESSION_HASH_SALT:randomBytes(32).toString('hex'),DATA_ENCRYPTION_KEY:randomBytes(32).toString('hex')} as unknown as AppEnv['Bindings'];
+  const env={DB:db,STORAGE:{async put(k:string,v:Uint8Array){objects.set(k,v)},async delete(k:string){objects.delete(k)},async get(k:string){const body=objects.get(k);return body?{body}:null}},SESSION_HASH_SALT:randomBytes(32).toString('hex'),DATA_ENCRYPTION_KEY:randomBytes(32).toString('hex'),ADMIN_SETUP_TOKEN:randomBytes(32).toString('hex')} as unknown as AppEnv['Bindings'];
   const origin='https://cms.example.test';
   const request=(path:string,method='GET',body?:unknown,cookie='')=>worker.request(origin+path,{method,headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})},env);
   try {
     const password=randomBytes(24).toString('hex');
-    const setup=await request('/api/admin/setup','POST',{username:'first-admin',displayName:'관리자',password,passwordConfirm:password});
+    const setup=await request('/api/admin/setup','POST',{username:'first-admin',displayName:'관리자',password,passwordConfirm:password,setupToken:env.ADMIN_SETUP_TOKEN});
     assert.equal(setup.status,200);
     const cookie=setup.headers.get('set-cookie')!.split(';')[0];
     assert.equal((await request('/api/admin/setup','POST',{})).status,409);
@@ -160,10 +160,10 @@ test('arbitrary boards support typed fields, public filters, PDFs, roles and mod
 
 test('concurrent initial registration creates exactly one highest-privilege account',async()=>{
   const {sql,db}=database();
-  const env={DB:db,SESSION_HASH_SALT:randomBytes(32).toString('hex')} as unknown as AppEnv['Bindings'];
+  const env={DB:db,SESSION_HASH_SALT:randomBytes(32).toString('hex'),ADMIN_SETUP_TOKEN:randomBytes(32).toString('hex')} as unknown as AppEnv['Bindings'];
   try {
     const password=randomBytes(24).toString('hex');
-    const responses=await Promise.all(['first-admin','second-admin'].map(username=>worker.request('https://cms.example.test/api/admin/setup',{method:'POST',headers:{Origin:'https://cms.example.test','Content-Type':'application/json'},body:JSON.stringify({username,displayName:'관리자',password,passwordConfirm:password})},env)));
+    const responses=await Promise.all(['first-admin','second-admin'].map(username=>worker.request('https://cms.example.test/api/admin/setup',{method:'POST',headers:{Origin:'https://cms.example.test','Content-Type':'application/json'},body:JSON.stringify({username,displayName:'관리자',password,passwordConfirm:password,setupToken:env.ADMIN_SETUP_TOKEN})},env)));
     assert.deepEqual(responses.map(response=>response.status).sort(),[200,409]);
     assert.equal((sql.prepare("SELECT COUNT(*) n FROM admin_accounts WHERE role='super_admin'").get() as any).n,1);
   } finally {sql.close()}

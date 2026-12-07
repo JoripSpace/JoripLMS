@@ -13,12 +13,14 @@ test('board reorder requires permission and changes public order', async()=>{
  const db={prepare(query:string){let values:any[]=[];return {bind(...args:any[]){values=args;return this},async first(){return sql.prepare(query).get(...values)||null},async all(){return {success:true,results:sql.prepare(query).all(...values)}},execute(){const r=sql.prepare(query).run(...values);return {success:true,meta:{changes:Number(r.changes),last_row_id:Number(r.lastInsertRowid)}}},async run(){return this.execute()}}},async batch(statements:any[]){sql.exec('BEGIN');try{const results=statements.map(s=>s.execute());sql.exec('COMMIT');return results}catch(e){sql.exec('ROLLBACK');throw e}}};
  const objects=new Map<string,Uint8Array>();
  const storage={async get(key:string){const data=objects.get(key);return data?{async arrayBuffer(){return data}}:null},async put(key:string,data:Uint8Array){objects.set(key,data)},async delete(key:string){objects.delete(key)}};
- const env:any={DB:db,STORAGE:storage,SESSION_HASH_SALT:randomBytes(32).toString('hex'),DATA_ENCRYPTION_KEY:randomBytes(32).toString('hex')};
+ const env:any={DB:db,STORAGE:storage,SESSION_HASH_SALT:randomBytes(32).toString('hex'),DATA_ENCRYPTION_KEY:randomBytes(32).toString('hex'),ADMIN_SETUP_TOKEN:randomBytes(32).toString('hex')};
  const origin='https://cms.example.test';
  const request=(path:string,method='GET',body?:unknown,cookie='')=>worker.request(origin+path,{method,headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})},env);
  try {
   const password=randomBytes(24).toString('hex');
-  const setup=await request('/api/admin/setup','POST',{username:'first-admin',displayName:'관리자',password,passwordConfirm:password});
+  const credentials={username:'first-admin',displayName:'관리자',password,passwordConfirm:password};
+  assert.equal((await request('/api/admin/setup','POST',credentials)).status,403);
+  const setup=await request('/api/admin/setup','POST',{...credentials,setupToken:env.ADMIN_SETUP_TOKEN});
   assert.equal(setup.status,200);const cookie=setup.headers.get('set-cookie')!.split(';')[0];
   assert.equal((await request('/api/admin/onboarding','POST',{displayName:'관리자',modules:['users','posts','media','operations']},cookie)).status,200);
   assert.equal((await request('/api/admin/boards','POST',{slug:'reorder-test',name:'자료',description:'자료'},cookie)).status,201);

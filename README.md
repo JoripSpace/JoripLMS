@@ -1,4 +1,19 @@
-# JoripCMS Template
+# JoripLMS
+
+JoripCMS를 사용하는 LMS 작업공간입니다. 기본 설정에서 강의, 회원, 미디어 관리를 사용할 수 있습니다.
+
+```sh
+npm ci
+npm run db:migrate
+npm run verify
+npm run dev -- --ip 127.0.0.1
+```
+
+로컬 서버의 `/admin/setup`에서 최초 관리자를 설정합니다. `/`와 `/courses`에서 강의 목록을 확인할 수 있습니다. 로컬에서 예제 강의와 차시를 보려면 마이그레이션 후 `npm run db:demo`를 실행합니다. 예제 데이터는 운영 마이그레이션에 포함되지 않습니다.
+
+수강생 프론트는 `frontend/`에서 관리하고 `/api/cms/v1`을 사용합니다. 운영에서 최초 관리자를 만들려면 프로젝트 Secret에 임의의 32~128자 영문·숫자·밑줄·하이픈으로 구성한 `ADMIN_SETUP_TOKEN`을 등록하고 `/admin/setup`에 입력합니다. 첫 계정을 만든 뒤에는 등록 화면이 닫히며 해당 Secret을 제거할 수 있습니다.
+
+## JoripCMS 원본 안내
 
 Hono + Cloudflare Workers + D1 + R2용 공통 CMS 템플릿이다. 프로젝트별 공개 프론트와 분리하여 설치·업데이트하며 다음 공용 영역을 제공한다.
 

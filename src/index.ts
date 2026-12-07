@@ -2,6 +2,7 @@ import { postSlugValue } from './lib/validation.ts';
 import { parseAdminLocale, readAdminLocale, saveAdminLocale, tAdmin, withAdminLocale } from './admin/locale.ts';
 import { accountCaptchaModes, accountCaptchaStrengths, captchaEnabled, captchaScopeKey, captchaScopes, captchaSettingsKeys, type CaptchaScope } from './modules/users/captcha-settings.ts';
 import { Hono, type Context } from 'hono';
+import { html, raw } from 'hono/html';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { CLIENT_JS } from './client.ts';
@@ -54,9 +55,7 @@ import {
   publicBoardPage,
   publicBoardPostPage,
   publicBoardWritePage,
-  privacyPage,
   servicesIndexPage,
-  termsPage,
 } from './site.ts';
 import {
   clearAdminSession,
@@ -99,7 +98,7 @@ import { registerBookingAdmin } from './modules/shop/booking/admin.ts';
 import { registerShopOperationsApi, registerShopOperationsPages } from './modules/shop/operations-admin.ts';
 import { registerShopPublicRoutes } from './modules/shop/public.ts';
 import { registerLmsAdminApi, registerLmsAdminCmsPages, registerLmsAdminPages } from './modules/lms/admin.ts';
-import { registerLmsPublicRoutes } from './modules/lms/public.ts';
+import { learningShell, registerLearningFrontend } from '../frontend/routes.ts';
 import { registerOperationsAdminApi, registerOperationsAdminPages } from './modules/operations/admin.ts';
 import { runMaintenance } from './platform/maintenance.ts';
 import {
@@ -175,7 +174,8 @@ app.use('*', async (c, next) => {
   const isAdminAsset = path.startsWith('/assets/') || path.startsWith('/media/') || path === '/favicon.svg' || path === '/favicon.ico' || path === '/health';
   const isPublicModuleRequest = /^\/(?:account|shop|cart|courses)(?:\/|$)/.test(path) || /^\/api\/payments(?:\/|$)/.test(path);
   const isAltchaChallenge = path === '/altcha/challenge';
-  const isAllowedRequest = isAdminRequest || isCmsDeliveryRequest || isAdminAsset || isPublicModuleRequest || isAltchaChallenge || path === '/';
+  const isAllowedRequest = isAdminRequest || isCmsDeliveryRequest || isAdminAsset || isPublicModuleRequest || isAltchaChallenge
+    || ['/', '/terms', '/privacy'].includes(path);
   const blockedPublicGet = !isAllowedRequest && c.req.method === 'GET' && !path.startsWith('/api/');
   if (!isAllowedRequest && !blockedPublicGet) {
     return c.json({ error: 'not_found' }, 404);
@@ -325,6 +325,10 @@ app.use('*', async (c, next) => {
   const fontSources = path.startsWith('/admin') ? "'self' https://cdn.jsdelivr.net" : "'self'";
   const scriptNonce = randomHex(16);
   const tossCheckout = path.startsWith('/shop/payments/toss/');
+  const lessonPage = /^\/courses\/[^/]+\/lessons\/[^/]+$/.test(path);
+  const frameSources = tossCheckout ? 'https://*.tosspayments.com'
+    : lessonPage ? 'https://www.youtube-nocookie.com https://player.vimeo.com https://*.cloudflarestream.com'
+    : "'none'";
   const altchaAccountPage = ['/account/login', '/account/register', '/admin/login', '/cart', '/shop/checkout'].includes(path);
   const scriptSources = [
     "'self'",
@@ -335,9 +339,9 @@ app.use('*', async (c, next) => {
   ].filter(Boolean).join(' ');
   c.header(
     'Content-Security-Policy',
-    `default-src 'self'; img-src 'self' data:; font-src ${fontSources}; style-src 'self' 'nonce-${adminStyleNonce}'${altchaAccountPage ? ` '${accountCaptchaStyleHash}'` : ''}; script-src ${scriptSources}; ${altchaAccountPage ? "worker-src 'self' blob:; " : ''}connect-src 'self' https://cloudflareinsights.com${tossCheckout ? ' https://api.tosspayments.com https://*.tosspayments.com' : ''}; frame-src ${tossCheckout ? 'https://*.tosspayments.com' : "'none'"}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
+    `default-src 'self'; img-src 'self' data:; font-src ${fontSources}; style-src 'self' 'nonce-${adminStyleNonce}'${altchaAccountPage ? ` '${accountCaptchaStyleHash}'` : ''}; script-src ${scriptSources}; ${altchaAccountPage ? "worker-src 'self' blob:; " : ''}connect-src 'self' https://cloudflareinsights.com${tossCheckout ? ' https://api.tosspayments.com https://*.tosspayments.com' : ''}; frame-src ${frameSources}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
   );
-  if (path.startsWith('/admin') || path.startsWith('/api/admin') || path.startsWith('/api/inquiries')) {
+  if (path.startsWith('/admin') || path.startsWith('/api/admin') || path.startsWith('/api/inquiries') || /^\/account(?:\/|$)/.test(path)) {
     c.header('Cache-Control', 'private, no-store');
     c.header('Vary', 'Cookie');
   }
@@ -639,7 +643,7 @@ async function publicActivities(db: D1Database, visibilityClause = "p.visibility
 
 // jorip-admin is an admin-only deployment. Keep the public site routes in the
 // codebase for shared content APIs, but never expose the public homepage here.
-app.get('/', (c) => c.redirect('/admin', 302));
+registerLearningFrontend(app);
 app.get('/cases', async (c) => {
   const access = await accessiblePublicBoard(c, 'case');
   if (!access) return c.html(notFoundPage(), 404);
@@ -935,11 +939,17 @@ app.post('/boards/:slug/:postSlug/comments', async (c) => {
 });
 app.get('/terms', async (c) => {
   const current = await settings(c.env.DB, ['terms_title', 'terms_content']);
-  return c.html(termsPage(current.terms_title || '이용약관', current.terms_content || ''));
+  const title = current.terms_title || '이용약관';
+  return c.html(learningShell(title, html`<h1>${title}</h1><div class="prose">
+    ${current.terms_content ? raw(sanitizeRichText(current.terms_content)) : '등록된 이용약관이 없습니다.'}
+  </div>`));
 });
 app.get('/privacy', async (c) => {
-  const current = await settings(c.env.DB, ['privacy_retention', 'privacy_content', 'privacy_title']);
-  return c.html(privacyPage(current.privacy_retention || '', current.privacy_content || '', current.privacy_title || '개인정보처리방침'));
+  const current = await settings(c.env.DB, ['privacy_content', 'privacy_title']);
+  const title = current.privacy_title || '개인정보처리방침';
+  return c.html(learningShell(title, html`<h1>${title}</h1><div class="prose">
+    ${current.privacy_content ? raw(sanitizeRichText(current.privacy_content)) : '등록된 개인정보처리방침이 없습니다.'}
+  </div>`));
 });
 app.get('/api/public-settings', async (c) => {
   const current = await settings(c.env.DB, ['phone', 'email', 'kakao_url', 'office_hours']);
@@ -1097,6 +1107,24 @@ app.post('/admin/language', async (c) => {
   return c.redirect(adminReturnTo(requested), 303);
 });
 app.get('/admin/', (c) => c.redirect('/admin', 301));
+
+function isLoopbackSetup(url: string) {
+  const { protocol, hostname } = new URL(url);
+  return protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+}
+
+function adminSetupToken(value: unknown) {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{32,128}$/.test(value) ? value : '';
+}
+
+function matchesSetupToken(input: unknown, expected: string) {
+  const actual = adminSetupToken(input);
+  if (!actual || actual.length !== expected.length) return false;
+  let difference = 0;
+  for (let index = 0; index < expected.length; index++) difference |= actual.charCodeAt(index) ^ expected.charCodeAt(index);
+  return difference === 0;
+}
+
 app.get('/admin/login', async (c) => {
   const returnTo = adminReturnTo(c.req.query('returnTo'));
   const actor = c.get('adminActor') || await readAdminSession(c);
@@ -1110,7 +1138,10 @@ app.get('/admin/login', async (c) => {
 });
 app.get('/admin/setup', async (c) => {
   const configured = Boolean(await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first());
-  return configured ? c.redirect('/admin/login') : c.html(withAdminLocale(c.get('adminLocale'), () => adminSetupPage()));
+  if (configured) return c.redirect('/admin/login');
+  const requiresToken = !isLoopbackSetup(c.req.url);
+  if (requiresToken && !adminSetupToken(c.env.ADMIN_SETUP_TOKEN)) return c.notFound();
+  return c.html(withAdminLocale(c.get('adminLocale'), () => adminSetupPage(requiresToken)));
 });
 app.get('/admin/onboarding', async (c) => {
   const actor = c.get('adminActor') || await readAdminSession(c);
@@ -1594,7 +1625,6 @@ registerLmsAdminCmsPages(app);
 registerOperationsAdminPages(app);
 registerUserPublicRoutes(app);
 registerShopPublicRoutes(app);
-registerLmsPublicRoutes(app);
 
 app.use('/api/admin/*', bodyLimit({ maxSize: 55 * 1024 * 1024 }));
 app.get('/altcha/challenge', async c => {
@@ -1637,14 +1667,20 @@ async function adminLogin(c: Context<AppEnv>, native: boolean) {
 app.post('/admin/login', bodyLimit({ maxSize: 16 * 1024 }), c => adminLogin(c, true));
 app.post('/api/admin/login', bodyLimit({ maxSize: 16 * 1024 }), c => adminLogin(c, false));
 
-app.post('/api/admin/setup', async (c) => {
+app.post('/api/admin/setup', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
   if (!isSameOrigin(c)) return c.json({ error: 'invalid_origin' }, 403);
+  const requiresToken = !isLoopbackSetup(c.req.url);
+  const expectedToken = adminSetupToken(c.env.ADMIN_SETUP_TOKEN);
+  if (requiresToken && !expectedToken) return c.json({ error: 'setup_unavailable' }, 403);
   const existing = await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first();
   if (existing) return c.json({ error: 'already_configured' }, 409);
   if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, 'admin-setup'), 5, 15 * 60_000))) {
     return c.json({ error: 'rate_limited' }, 429);
   }
   const data = await jsonBody(c);
+  if (requiresToken && !matchesSetupToken(data.setupToken, expectedToken)) {
+    return c.json({ error: 'invalid_setup_token', message: '관리자 등록 키를 확인해 주세요.' }, 403);
+  }
   const username = text(data.username, 3, 40);
   const displayName = text(data.displayName, 1, 80);
   const password = text(data.password, 12, 72);
