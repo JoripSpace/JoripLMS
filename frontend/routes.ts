@@ -24,7 +24,7 @@ const statusLabel: Record<string, string> = { active: '수강 중', completed: '
 const canLearn = (course?: CmsEnrollment) => course?.state === 'active' || course?.state === 'completed';
 const minutes = (seconds: number) => seconds > 0 ? `${Math.ceil(seconds / 60)}분` : '';
 
-function layout(title: string, section: 'catalog' | 'account' | 'lesson', signedIn: boolean, body: ReturnType<typeof html>, version?: string) {
+function layout(title: string, section: 'catalog' | 'account' | 'lesson', signedIn: boolean, body: ReturnType<typeof html>, version?: string, samplePreview = false) {
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${title} | JoripLMS</title><link rel="stylesheet" href="${version ? cssPath + '?v=' + version : cssPath}">
@@ -34,7 +34,10 @@ function layout(title: string, section: 'catalog' | 'account' | 'lesson', signed
       <nav aria-label="주 메뉴"><a href="${catalogPath}" aria-current="${section === 'catalog' ? 'page' : 'false'}">강의 탐색</a>
       <a href="${accountPath}" aria-current="${section === 'account' ? 'page' : 'false'}">내 강의</a></nav>
       <a class="button outline account" href="${signedIn ? '/account' : '/account/login'}">${signedIn ? '내 계정' : '로그인'}</a>
-    </div></header><main class="wrap" id="main">${body}</main>
+    </div></header><main class="wrap" id="main">
+      ${samplePreview ? html`<p class="sample-notice"><strong>템플릿 미리보기</strong> 체험 계정에서는 학습 기록을 저장하지 않습니다.</p>` : ''}
+      ${body}
+    </main>
     <footer class="site-footer"><div class="footer-inner">
       <a class="footer-brand" href="/">JoripLMS</a>
       <nav aria-label="하단 메뉴">
@@ -90,7 +93,7 @@ function filterField(name: string, label: string, selected: string, values: stri
 
 async function respond(c: PageContext, title: string, section: 'catalog' | 'account' | 'lesson', signedIn: boolean, body: ReturnType<typeof html>, status: 200 | 403 | 404 | 503 = 200) {
   c.header('Cache-Control', 'private, no-store');
-  return c.html(layout(title, section, signedIn, body, await styleVersion()), status);
+  return c.html(layout(title, section, signedIn, body, await styleVersion(), c.get('samplePreview')), status);
 }
 
 function errorPage(c: PageContext, section: 'catalog' | 'account' | 'lesson', status: 403 | 404 | 503, title: string, message: string, href = catalogPath, action = '강의 탐색') {
@@ -216,7 +219,7 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
         </section><aside class="card detail-side">${cover(course)}<div class="card-body actions">
           <strong class="price">${price(course)}</strong>
           ${enrolled && first ? html`<a class="button" href="${lessonPath(slug, first.id)}">학습하기</a>`
-            : course.access_type === 'free' && !enrolled ? (mine ? html`<form method="post" action="${coursePath(slug)}/enroll"><button class="button">무료 수강 등록</button></form>`
+            : course.access_type === 'free' && !enrolled && !c.get('samplePreview') ? (mine ? html`<form method="post" action="${coursePath(slug)}/enroll"><button class="button">무료 수강 등록</button></form>`
               : html`<a class="button" href="${loginPath(coursePath(slug))}">로그인 후 수강 등록</a>`) : ''}
           ${preview ? html`<a class="button outline" href="${lessonPath(slug, preview.id)}">무료 미리보기</a>` : ''}
         </div></aside></div>`);
@@ -289,7 +292,7 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
             <p>${lesson.assessment.latestAttempt?.passed ? '평가를 통과했습니다.' : '이 차시에는 평가가 포함되어 있습니다.'}</p></section>` : ''}
           <div class="lesson-actions">
             ${previousHref ? html`<a class="button outline" href="${previousHref}">← 이전 차시</a>` : ''}
-            ${lesson.canSaveProgress && !lesson.progress?.completed_at
+            ${lesson.canSaveProgress && !lesson.progress?.completed_at && !c.get('samplePreview')
               ? html`<form method="post" action="${lessonPath(slug, id)}/progress"><button class="button">${nextHref ? '완료하고 다음 차시' : '학습 완료'}</button></form>`
               : html`${lesson.progress?.completed_at ? html`<span class="meta">✓ 학습 완료</span>` : ''}${nextHref ? html`<a class="button" href="${nextHref}">다음 차시 →</a>` : ''}`}
             ${!lesson.canSaveProgress ? html`<a class="button outline" href="${detailHref}">강의 상세</a>` : ''}

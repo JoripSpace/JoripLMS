@@ -99,6 +99,7 @@ import { registerShopOperationsApi, registerShopOperationsPages } from './module
 import { registerShopPublicRoutes } from './modules/shop/public.ts';
 import { registerLmsAdminApi, registerLmsAdminCmsPages, registerLmsAdminPages } from './modules/lms/admin.ts';
 import { learningShell, registerLearningFrontend } from '../frontend/routes.ts';
+import { registerSamplePreview } from '../cms/extensions/sample-preview.ts';
 import { registerOperationsAdminApi, registerOperationsAdminPages } from './modules/operations/admin.ts';
 import { runMaintenance } from './platform/maintenance.ts';
 import {
@@ -175,12 +176,12 @@ app.use('*', async (c, next) => {
   const isPublicModuleRequest = /^\/(?:account|shop|cart|courses)(?:\/|$)/.test(path) || /^\/api\/payments(?:\/|$)/.test(path);
   const isAltchaChallenge = path === '/altcha/challenge';
   const isAllowedRequest = isAdminRequest || isCmsDeliveryRequest || isAdminAsset || isPublicModuleRequest || isAltchaChallenge
-    || ['/', '/terms', '/privacy'].includes(path);
+    || ['/', '/terms', '/privacy', '/demo'].includes(path);
   const blockedPublicGet = !isAllowedRequest && c.req.method === 'GET' && !path.startsWith('/api/');
   if (!isAllowedRequest && !blockedPublicGet) {
     return c.json({ error: 'not_found' }, 404);
   }
-  const needsModuleContext = isAdminRequest || isCmsDeliveryRequest || isAltchaChallenge
+  const needsModuleContext = isAdminRequest || isCmsDeliveryRequest || isAltchaChallenge || path === '/demo'
     || path.startsWith('/account') || path.startsWith('/shop') || path.startsWith('/cart')
     || path.startsWith('/courses') || path.startsWith('/api/payments') || path.startsWith('/media/attachments/');
   const [enabledModules, shellActor] = await Promise.all([
@@ -348,6 +349,7 @@ app.use('*', async (c, next) => {
 });
 
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="14" height="36" x="8" y="20" rx="2" fill="#0b2e56"/><rect width="14" height="48" x="25" y="8" rx="2" fill="#1769d2"/><rect width="14" height="29" x="42" y="27" rx="2" fill="#0b2e56"/></svg>';
+registerSamplePreview(app);
 registerAccountCaptchaStyle(app);
 app.get('/favicon.svg', (c) => {
   c.header('Content-Type', 'image/svg+xml; charset=utf-8');

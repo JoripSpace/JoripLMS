@@ -220,11 +220,11 @@ export async function issueUserSession(
   c: Context<AppEnv>,
   userId: string,
   credentials?: { email: string; passwordHash: string },
+  maxAge = 60 * 60 * 24 * 30,
 ) {
   const token = randomHex(32);
   const sessionHash = await hmac(token, c.env.SESSION_HASH_SALT);
   const now = Date.now();
-  const maxAge = 60 * 60 * 24 * 30;
   const sessionValues = [sessionHash, userId, now + maxAge * 1000, now, now] as const;
   const insert = 'INSERT INTO user_sessions(session_hash,user_id,expires_at,last_used_at,created_at)';
   const result = await (credentials
