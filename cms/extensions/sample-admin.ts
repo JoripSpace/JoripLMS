@@ -9,19 +9,19 @@ import { sampleCourseId, sampleCourseSlug } from './sample-preview.ts';
 
 const listPath = '/admin/lms';
 const operationsPath = '/admin/demo/operations';
-const coursePath = `${listPath}/courses/${sampleCourseId}`;
-const samplePages = new Set(['/admin', '/admin/demo', listPath, coursePath, operationsPath]);
+const samplePages = new Set(['/admin', '/admin/demo', listPath, operationsPath]);
+const demoCoursePath = /^\/admin\/lms\/courses\/demo-[a-z0-9-]+$/;
 
 // The demo cookie never authenticates general admin routes, even for read requests.
 export function allowsSampleAdminSession(path: string, method: string) {
-  return ((method === 'GET' || method === 'HEAD') && samplePages.has(path))
+  return ((method === 'GET' || method === 'HEAD') && (samplePages.has(path) || demoCoursePath.test(path)))
     || (method === 'POST' && (path === '/admin/demo' || path === '/api/admin/logout'));
 }
 
 export function sampleAdminNavigation(path: string) {
   return html`<nav class="admin-nav" aria-label="관리자 메뉴">
-    <a class=${path === operationsPath ? 'admin-nav-parent' : 'admin-nav-parent is-active'} href=${listPath}>강의 목록</a>
-    <a class=${path === operationsPath ? 'admin-nav-parent is-active' : 'admin-nav-parent'} href=${operationsPath}>콘텐츠와 주문</a>
+    <a class="${path === operationsPath ? 'admin-nav-parent' : 'admin-nav-parent is-active'}" href=${listPath}>강의 목록</a>
+    <a class="${path === operationsPath ? 'admin-nav-parent is-active' : 'admin-nav-parent'}" href=${operationsPath}>콘텐츠와 주문</a>
   </nav>`;
 }
 
@@ -79,37 +79,38 @@ export function registerSampleAdmin(app: Hono<AppEnv>) {
   app.get(listPath, async (c, next) => {
     if (!isSampleAdmin(c)) return next();
     if (!c.get('enabledModuleIds').has('lms')) return c.notFound();
-    const course = await sampleCourse(c.env.DB);
-    if (!course) return c.notFound();
+    const { results: courses } = await c.env.DB.prepare(`SELECT id,title,access_type FROM courses
+      WHERE id LIKE 'demo-%' AND status='published' ORDER BY created_at DESC,id`).all<{ id: string; title: string; access_type: string }>();
     return c.html(adminLayout('강의 목록', html`
-      ${adminListHeading('강의 목록', '강의와 차시를 읽기 전용으로 둘러볼 수 있습니다.', 1)}
+      ${adminListHeading('강의 목록', '강의와 차시를 읽기 전용으로 둘러볼 수 있습니다.', courses.length)}
       <section class="panel admin-list-panel"><div class="admin-table-wrap">
         <table class="admin-table"><thead><tr><th>강의</th><th>상태</th><th>수강 방식</th></tr></thead>
-        <tbody><tr><td data-label="강의"><a class="table-title" href=${coursePath}>${course.title}</a></td>
+        <tbody>${courses.map(course => html`<tr><td data-label="강의"><a class="table-title" href="${listPath}/courses/${course.id}">${course.title}</a></td>
           <td data-label="상태"><span class="publish-state on">공개</span></td>
-          <td data-label="수강 방식">무료</td></tr></tbody></table>
+          <td data-label="수강 방식">${course.access_type === 'paid' ? '유료' : '무료'}</td></tr>`)}</tbody></table>
       </div></section>`, listPath));
   });
 
-  app.get(coursePath, async (c, next) => {
+  app.get(`${listPath}/courses/:id`, async (c, next) => {
     if (!isSampleAdmin(c)) return next();
     if (!c.get('enabledModuleIds').has('lms')) return c.notFound();
-    const { results: rows } = await c.env.DB.prepare(`SELECT c.title,c.subject,c.level,c.instructor,l.title AS lesson_title
+    const courseId = c.req.param('id');
+    const { results: rows } = await c.env.DB.prepare(`SELECT c.slug,c.title,c.subject,c.level,c.instructor,l.title AS lesson_title
       FROM courses c LEFT JOIN lessons l ON l.course_id=c.id AND l.status='published' AND l.archived=0
-      WHERE c.id=? AND c.slug=? AND c.status='published' AND c.access_type='free'
+      WHERE c.id=? AND c.id LIKE 'demo-%' AND c.status='published'
       ORDER BY l.sort_order,l.id`)
-      .bind(sampleCourseId, sampleCourseSlug).all<{
-        title: string; subject: string; level: string; instructor: string; lesson_title: string | null;
+      .bind(courseId).all<{
+        slug: string; title: string; subject: string; level: string; instructor: string; lesson_title: string | null;
       }>();
     const [course] = rows;
     if (!course) return c.notFound();
     return c.html(adminLayout(course.title, html`
       <div class="admin-breadcrumb"><a href=${listPath}>강의 목록</a><span>/</span><span>${course.title}</span></div>
       ${adminListHeading(course.title, [course.subject, course.level, course.instructor].filter(Boolean).join(' · '), null,
-        html`<a class="button ghost" href=${'/courses/' + sampleCourseSlug}>수강생 화면에서 보기</a>`)}
+        html`<a class="button ghost" href=${'/courses/' + course.slug}>수강생 화면에서 보기</a>`)}
       <section class="panel editor-panel"><h3>영상·차시</h3>
         <ol class="admin-instruction-list">${rows.flatMap(row => row.lesson_title === null ? [] : html`<li>${row.lesson_title}</li>`)}</ol>
-      </section>`, coursePath));
+      </section>`, c.req.path));
   });
 
   app.get(operationsPath, async c => {

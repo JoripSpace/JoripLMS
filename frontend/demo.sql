@@ -46,10 +46,16 @@ INSERT INTO site_settings (setting_key,setting_value,updated_at) VALUES
 ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at;
 
 INSERT OR IGNORE INTO courses
-  (id,slug,title,description,status,access_type,subject,level,instructor,duration_days,image_key,created_at,updated_at)
+  (id,slug,title,description,status,access_type,subject,level,instructor,duration_days,created_at,updated_at)
 VALUES
-  ('demo-components','component-workshop','컴포넌트 실무','<p>버튼, 입력창, 카드의 상태와 변형을 정리하고 팀에서 함께 관리하는 컴포넌트 문서를 만듭니다.</p>','published','paid','디자인','초급','한서윤',30,'site/demo/design-system-cover-6e623049f8.webp',6,6),
-  ('demo-web-lab','web-production-lab','웹 제작 실습','<p>작은 소개 페이지를 만들며 시맨틱 HTML, 반응형 레이아웃과 접근성을 적용합니다.</p>','published','paid','개발','초급','김도현',30,'site/demo/web-publishing-cover-269d09112e.webp',5,5);
+  ('demo-components','component-workshop','컴포넌트 실무','<p>버튼, 입력창, 카드의 상태와 변형을 정리하고 팀에서 함께 관리하는 컴포넌트 문서를 만듭니다.</p>','published','paid','디자인','초급','한서윤',30,6,6),
+  ('demo-web-lab','web-production-lab','웹 제작 실습','<p>작은 소개 페이지를 만들며 시맨틱 HTML, 반응형 레이아웃과 접근성을 적용합니다.</p>','published','paid','개발','초급','김도현',30,5,5);
+
+UPDATE courses SET image_key=CASE id
+  WHEN 'demo-components' THEN 'site/demo/component-workshop-cover-bd2f8da40c.webp'
+  WHEN 'demo-web-lab' THEN 'site/demo/web-production-lab-cover-fffab76750.webp'
+END
+WHERE (id,slug) IN (('demo-components','component-workshop'),('demo-web-lab','web-production-lab'));
 
 INSERT OR IGNORE INTO lessons
   (id,course_id,title,content,sort_order,status,is_required,is_preview,video_url,duration_seconds,created_at,updated_at)
@@ -60,10 +66,17 @@ VALUES
   ('demo-web-lab-responsive','demo-web-lab','반응형 페이지 완성','<p>그리드와 이미지 비율을 조정하고 작은 화면에서 조작 순서를 점검합니다.</p>',2,'published',1,0,'https://vimeo.com/76979871',62,2,2);
 
 INSERT OR IGNORE INTO products
-  (id,slug,name,description,price,status,catalog_type,taxable,image_key,created_at,updated_at)
+  (id,slug,name,description,price,status,catalog_type,taxable,created_at,updated_at)
 VALUES
-  ('36f1a8d5b3814096869009216475f00a','component-workshop','컴포넌트 실무','버튼·입력창·카드를 설계하고 팀에서 사용할 컴포넌트 문서를 만듭니다.',19000,'active','vod',0,'site/demo/design-system-cover-6e623049f8.webp',1,1),
-  ('91bfc350811a4b6da9be843b75dfb017','ui-starter-pass','UI 실무 스타터 수강권','컴포넌트 실무와 웹 제작 실습을 한 번에 시작하세요.',39000,'active','vod',0,'site/demo/web-publishing-cover-269d09112e.webp',2,2);
+  ('36f1a8d5b3814096869009216475f00a','component-workshop','컴포넌트 실무','버튼·입력창·카드를 설계하고 팀에서 사용할 컴포넌트 문서를 만듭니다.',19000,'active','vod',0,1,1),
+  ('91bfc350811a4b6da9be843b75dfb017','ui-starter-pass','UI 실무 스타터 수강권','컴포넌트 실무와 웹 제작 실습을 한 번에 시작하세요.',39000,'active','vod',0,2,2);
+
+UPDATE products SET image_key=CASE slug
+  WHEN 'component-workshop' THEN 'site/demo/component-workshop-cover-bd2f8da40c.webp'
+  WHEN 'ui-starter-pass' THEN 'site/demo/web-production-lab-cover-fffab76750.webp'
+END
+WHERE (id,slug) IN (('36f1a8d5b3814096869009216475f00a','component-workshop'),
+                    ('91bfc350811a4b6da9be843b75dfb017','ui-starter-pass'));
 
 INSERT OR IGNORE INTO product_vod_details (product_id,duration_days,is_pass) VALUES
   ('36f1a8d5b3814096869009216475f00a',30,0),('91bfc350811a4b6da9be843b75dfb017',30,1);

@@ -28,6 +28,7 @@ test('the template preview saves sample progress and starts fresh at midnight in
     assert.equal(root.headers.get('set-cookie'), null);
     const home = await root.text();
     assert.match(home, /추천 강의[\s\S]*수강 후기[\s\S]*공지사항/);
+    assert.match(home, /class="button outline" href="\/shop">수강권 보기/);
     assert.doesNotMatch(home, /샘플|템플릿 미리보기/);
     assert.equal((await request('/', { headers: { 'Sec-Purpose': 'prefetch' } })).status, 200);
     assert.equal((await request('/', undefined, false)).status, 200);
@@ -114,6 +115,7 @@ test('the demo collects an inquiry and grants a purchased bundle to its own visi
 
   assert.match(await (await request('/notices')).text(), /새 강의, 컴포넌트 실무와 웹 제작 실습/);
   assert.match(await (await request('/help')).text(), /결제하면 바로 수강할 수 있나요/);
+  assert.match(await (await request('/contact/learning-inquiry')).text(), /<option value="영상 재생">영상 재생<\/option>/);
   assert.match(await (await request('/shop/ui-starter-pass')).text(), /웹 제작 실습[\s\S]*39,000원/);
   const protectedLesson = '/courses/component-workshop/lessons/demo-components-states';
   assert.equal((await request(protectedLesson, { headers: { Cookie: alice } })).status, 403);
@@ -173,7 +175,7 @@ test('demo images use the hash of the served WebP for immutable caching', async 
   assert.equal((await request(assetUrl, undefined, new Uint8Array([0]))).status, 404);
 });
 
-test('demo admin sessions can view only the sample course and do not replace normal admin setup', async t => {
+test('demo admin sessions can view published demo courses and do not replace normal admin setup', async t => {
   let now = Date.parse('2026-12-07T12:00:00Z');
   t.mock.method(Date, 'now', () => now);
   const { db, sqlite, close } = memoryD1();
@@ -209,14 +211,15 @@ test('demo admin sessions can view only the sample course and do not replace nor
   assert.equal(list.status, 200);
   const listHtml = await list.text();
   assert.match(listHtml, /강의 목록[\s\S]*디자인 시스템 기초/);
-  assert.doesNotMatch(listHtml, /웹 퍼블리싱 입문|강의 등록/);
+  assert.match(listHtml, /웹 퍼블리싱 입문/);
+  assert.doesNotMatch(listHtml, /강의 등록/);
   const detail = await request('/admin/lms/courses/demo-design', { headers });
   assert.equal(detail.status, 200);
   const detailHtml = await detail.text();
   assert.match(detailHtml, /컴포넌트 설계/);
   assert.doesNotMatch(detailHtml, /패턴과 변형 관리/);
 
-  for (const path of ['/admin/lms/courses/demo-web', '/admin/lms/learning', '/admin/settings', '/admin/dashboard']) {
+  for (const path of ['/admin/lms/courses/another-course', '/admin/lms/learning', '/admin/settings', '/admin/dashboard']) {
     assert.match((await request(path, { headers })).headers.get('location') ?? '', /^\/admin\/login/);
   }
   assert.equal((await request('/api/admin/lms/courses/demo-design', { method: 'DELETE', headers })).status, 401);

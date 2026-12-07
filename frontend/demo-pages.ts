@@ -32,7 +32,7 @@ const actions = (...items: Html[]) => html`<div class="page-actions">${items}</d
 const sectionTitle = (title: string, href: string, label: string) =>
   html`<div class="section-heading"><h2>${title}</h2>${link(href, label)}</div>`;
 const button = (href: string, label: string, secondary = false) =>
-  html`<a class=${secondary ? 'button outline' : 'button'} href=${href}>${label}</a>`;
+  html`<a class="${secondary ? 'button outline' : 'button'}" href="${href}">${label}</a>`;
 
 function postList(board: Board, items: CmsPostSummary[]) {
   return html`<ul class="post-list">${items.map(item => html`<li><a href=${postPath(board, item.slug)}>
@@ -188,9 +188,9 @@ export function registerDemoPages(app: Hono<AppEnv>, { client, requestCms, respo
         <p>강의 소식, 수강생 질문과 학습 자료를 확인하세요.</p></div>
         <nav class="lounge-tabs" aria-label="게시판">${(Object.keys(boardTitles) as Board[]).map(key => html`
           <a href=${postPath(key)} aria-current=${key === board ? 'page' : 'false'}>${boardTitles[key]}</a>`)}</nav>
-        <div class="detail-grid"><section aria-label=${boardTitles[board]}>
+        <div class="detail-grid"><section aria-label="${boardTitles[board]}">
           <form class="board-search" action=${postPath(board)} method="get"><label class="sr-only" for="post-search">게시글 검색</label>
-            <input id="post-search" type="search" name="q" value=${q} placeholder="게시글 검색"><button class="button outline">검색</button></form>
+            <input id="post-search" type="search" name="q" value="${q}" placeholder="게시글 검색"><button class="button outline">검색</button></form>
           ${data.length ? postList(board, data) : emptyState(q ? '검색 결과가 없습니다' : '게시글이 없습니다', '다른 게시판을 둘러보거나 검색어를 바꿔보세요.')}
           ${pager(page, meta.totalPages, n => postPath(board) + '?' + new URLSearchParams({ q, page: String(n) }))}
         </section><aside class="checkout-panel"><h2>학습에 도움이 필요하세요?</h2>
@@ -266,8 +266,8 @@ export function registerDemoPages(app: Hono<AppEnv>, { client, requestCms, respo
         ${status === 400 ? html`<p class="notice" role="alert">선택 항목과 확인란을 점검해 주세요.</p>` : ''}
         <input type="hidden" name="version" value=${form.version}><input type="hidden" name="key" value=${crypto.randomUUID()}>
         ${form.fields.filter(field => field.type === 'select').map(field => html`<label>${field.label}
-          <select name=${field.key} required=${field.required}><option value="">선택하세요</option>
-            ${field.options.map(option => html`<option value=${option}>${option}</option>`)}</select></label>`)}
+          <select name="${field.key}"${field.required ? html` required` : ''}><option value="">선택하세요</option>
+            ${field.options.map(option => html`<option value="${option}">${option}</option>`)}</select></label>`)}
         <label class="consent"><input type="checkbox" name="consent" value="yes" required>${form.consentText}</label>
         <button class="button">접수하기</button></form>`}`, status);
 

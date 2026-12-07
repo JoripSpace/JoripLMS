@@ -262,14 +262,17 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
         return [key,rows.results.map(row=>row.value_text)] as const;
       })),
     ]);
-    const postFields = await getPostFieldValuesBatch(c.env.DB,rows.results.map(row=>row.id),board.slug,false);
-    const attachmentCounts = rows.results.length
-      ? await c.env.DB.prepare(`SELECT post_id,COUNT(*) AS count FROM post_attachments WHERE deleted_at IS NULL AND post_id IN (${rows.results.map(()=>'?').join(',')}) GROUP BY post_id`).bind(...rows.results.map(row=>row.id)).all<{post_id:number;count:number}>()
-      : {results:[]};
+    const ids = rows.results.map(row => row.id);
+    const [postFields, attachmentCounts] = await Promise.all([
+      fields.length && ids.length ? getPostFieldValuesBatch(c.env.DB, ids, board.slug, false) : null,
+      ids.length
+        ? c.env.DB.prepare(`SELECT post_id,COUNT(*) AS count FROM post_attachments WHERE deleted_at IS NULL AND post_id IN (${ids.map(()=>'?').join(',')}) GROUP BY post_id`).bind(...ids).all<{post_id:number;count:number}>()
+        : {results:[]},
+    ]);
     const attachmentsByPost = new Map(attachmentCounts.results.map(row=>[row.post_id,Number(row.count)]));
     const total=Number(count?.count||0);
     const payload: CmsPaginatedResponse<CmsPostSummary> = {
-      data:rows.results.map(row=>({...postSummary(row,Object.fromEntries((postFields.get(row.id)||[]).map(field=>[field.field_key,field.value]))),attachmentCount:attachmentsByPost.get(row.id)||0})),
+      data:rows.results.map(row=>({...postSummary(row,Object.fromEntries((postFields?.get(row.id)||[]).map(field=>[field.field_key,field.value]))),attachmentCount:attachmentsByPost.get(row.id)||0})),
       meta:{apiVersion:CMS_API_VERSION,page,pageSize,total,totalPages:Math.max(1,Math.ceil(total/pageSize)),facets:Object.fromEntries(facetRows)},
     };
     if (!protectedBoard) c.header('Cache-Control','public, max-age=0, must-revalidate');
