@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "template": "jorip-cms",
   "templateVersion": "2.0.0-dev",
-  "sourceCommit": "919662fc64dea6da434b88a610f0b4fc6cb205ef",
+  "sourceCommit": "aa84842b2f6d2d539cfe37a654f5a80965bac6bb",
   "cmsApiVersion": "v1",
   "compatibility": "managed",
   "frontendMode": "integrated",

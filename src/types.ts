@@ -35,6 +35,7 @@ export type AppEnv = {
     adminLocale: AdminLocale;
     adminActor: AdminActor;
     userActor: UserActor;
+    userSession: Promise<UserActor | null> | undefined;
     enabledModuleIds: ReadonlySet<string>;
   };
 };

@@ -178,26 +178,38 @@ export async function clearAdminSession(c: Context<AppEnv>) {
   });
 }
 
-export async function readUserSession(c: Context<AppEnv>) {
+export function readUserSession(c: Context<AppEnv>) {
+  const existing = c.get('userSession');
+  if (existing) return existing;
+  const session = loadUserSession(c);
+  c.set('userSession', session);
+  return session;
+}
+
+async function loadUserSession(c: Context<AppEnv>) {
   const token = getCookie(c, userSessionCookieName(c.req.url));
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
   const sessionHash = await hmac(token, c.env.SESSION_HASH_SALT);
   const session = await c.env.DB.prepare(
-    `SELECT s.session_hash,u.id,u.email,u.name
+    `SELECT s.session_hash,s.last_used_at,u.id,u.email,u.name
      FROM user_sessions s
      JOIN users u ON u.id=s.user_id
      WHERE s.session_hash=? AND s.expires_at>? AND u.status='active'`,
   ).bind(sessionHash, Date.now()).first<{
     session_hash: string;
+    last_used_at: number;
     id: string;
     email: string;
     name: string;
   }>();
   if (!session) return null;
   const now = Date.now();
-  await c.env.DB.prepare(
-    'UPDATE user_sessions SET last_used_at=? WHERE session_hash=? AND last_used_at<?',
-  ).bind(now, session.session_hash, now - 5 * 60_000).run();
+  const threshold = now - 5 * 60_000;
+  if (session.last_used_at < threshold) {
+    await c.env.DB.prepare(
+      'UPDATE user_sessions SET last_used_at=? WHERE session_hash=? AND last_used_at<?',
+    ).bind(now, session.session_hash, threshold).run();
+  }
   return {
     id: session.id,
     email: session.email,
@@ -244,6 +256,7 @@ export async function issueUserSession(
 }
 
 export async function clearUserSession(c: Context<AppEnv>) {
+  c.set('userSession', Promise.resolve(null));
   const token = getCookie(c, userSessionCookieName(c.req.url));
   if (token && /^[a-f0-9]{64}$/.test(token)) {
     await c.env.DB.prepare('DELETE FROM user_sessions WHERE session_hash=?')
@@ -271,18 +284,15 @@ export async function consumeRateLimit(
 ) {
   const now = Date.now();
   const threshold = now - windowMs;
-  await db
+  const row = await db
     .prepare(
       `INSERT INTO request_limits(rate_key,window_start,request_count) VALUES(?,?,1)
        ON CONFLICT(rate_key) DO UPDATE SET
          request_count=CASE WHEN window_start<? THEN 1 ELSE request_count+1 END,
-         window_start=CASE WHEN window_start<? THEN excluded.window_start ELSE window_start END`,
+         window_start=CASE WHEN window_start<? THEN excluded.window_start ELSE window_start END
+       RETURNING request_count`,
     )
     .bind(key, now, threshold, threshold)
-    .run();
-  const row = await db
-    .prepare('SELECT request_count FROM request_limits WHERE rate_key=?')
-    .bind(key)
     .first<{ request_count: number }>();
   return (row?.request_count ?? limit + 1) <= limit;
 }
