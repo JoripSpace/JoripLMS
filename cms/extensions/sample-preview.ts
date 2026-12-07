@@ -3,9 +3,25 @@ import { grantEnrollment } from '../../src/modules/lms/service.ts';
 import { clearUserSession, consumeRateLimit, issueUserSession, rateLimitKey, readUserSession } from '../../src/security.ts';
 import type { AppEnv } from '../../src/types.ts';
 
-const sampleLearnerId = 'joriplms-sample-learner';
-const sampleEmail = 'learner@joriplms-preview.invalid';
+const sampleLearnerPrefix = 'joriplms-sample-learner';
 const sampleCourseId = 'demo-design';
+const sampleCourseSlug = 'design-system-basics';
+
+function previewDate(now = Date.now()) {
+  return new Date(now + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function isSampleLearner(id: string) {
+  return id === sampleLearnerPrefix || /^joriplms-sample-learner-\d{4}-\d{2}-\d{2}$/.test(id);
+}
+
+function isSampleProgressPath(path: string) {
+  const segments = path.split('/');
+  return (segments.length === 6 && segments[1] === 'courses' && segments[2] === sampleCourseSlug
+      && segments[3] === 'lessons' && segments[4] !== '' && segments[5] === 'progress')
+    || (segments.length === 8 && segments[1] === 'api' && segments[2] === 'cms' && segments[3] === 'v1'
+      && segments[4] === 'me' && segments[5] === 'progress' && segments[6] === sampleCourseId && segments[7] !== '');
+}
 
 export function registerSamplePreview(app: Hono<AppEnv>) {
   app.use('*', async (c, next) => {
@@ -14,15 +30,20 @@ export function registerSamplePreview(app: Hono<AppEnv>) {
       || path.startsWith('/assets/') || path.startsWith('/media/')
       || /^\/(?:api\/)?admin(?:\/|$)/.test(path)) return next();
     const actor = await readUserSession(c);
-    if (actor?.id !== sampleLearnerId) return next();
+    if (!actor || !isSampleLearner(actor.id)) return next();
     if (c.env.JORIPLMS_SAMPLE_PREVIEW !== '1') {
       await clearUserSession(c);
       c.header('Cache-Control', 'private, no-store');
       return c.redirect('/courses', 303);
     }
+    if (actor.id !== `${sampleLearnerPrefix}-${previewDate()}`) {
+      await clearUserSession(c);
+      c.header('Cache-Control', 'private, no-store');
+      return path.startsWith('/api/') ? c.json({ error: 'sample_day_changed' }, 409) : c.redirect('/demo', 303);
+    }
     c.set('samplePreview', true);
-    if (method !== 'GET' && method !== 'HEAD' && path !== '/account/logout') {
-      return c.json({ error: 'sample_read_only' }, 403, { 'Cache-Control': 'private, no-store' });
+    if (method !== 'GET' && method !== 'HEAD' && !(method === 'POST' && (path === '/account/logout' || isSampleProgressPath(path)))) {
+      return c.json({ error: 'sample_action_unavailable' }, 403, { 'Cache-Control': 'private, no-store' });
     }
     return next();
   });
@@ -40,11 +61,14 @@ export function registerSamplePreview(app: Hono<AppEnv>) {
     }
 
     const db = c.env.DB;
-    const course = await db.prepare("SELECT id FROM courses WHERE id=? AND slug='design-system-basics' AND status='published' AND access_type='free'")
-      .bind(sampleCourseId).first<{ id: string }>();
+    const course = await db.prepare("SELECT id FROM courses WHERE id=? AND slug=? AND status='published' AND access_type='free'")
+      .bind(sampleCourseId, sampleCourseSlug).first<{ id: string }>();
     if (!course) return c.text('미리보기 강의가 준비되면 다시 열어 주세요.', 503);
 
     const now = Date.now();
+    const date = previewDate(now);
+    const sampleLearnerId = `${sampleLearnerPrefix}-${date}`;
+    const sampleEmail = `learner+${date}@joriplms-preview.invalid`;
     await db.prepare("INSERT INTO users (id, email, name, status, email_verified_at, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?, ?) ON CONFLICT(id) DO NOTHING")
       .bind(sampleLearnerId, sampleEmail, '체험 수강생', now, now, now).run();
     const guest = await db.prepare("SELECT id FROM users WHERE id=? AND email=? AND status='active' AND password_hash IS NULL")

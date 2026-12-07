@@ -4,7 +4,9 @@ import test from 'node:test';
 import worker from '../src/index.ts';
 import { memoryD1 } from './support/sqlite.ts';
 
-test('the optional template preview starts a read-only learner session without admin access', async () => {
+test('the template preview saves sample progress and starts fresh at midnight in Seoul', async t => {
+  let now = Date.parse('2026-12-07T14:59:59.900Z');
+  t.mock.method(Date, 'now', () => now);
   const { db, sqlite, close } = memoryD1();
   const origin = 'https://preview.example.test';
   const context = { waitUntil() {}, passThroughOnException() {} } as ExecutionContext;
@@ -42,18 +44,34 @@ test('the optional template preview starts a read-only learner session without a
     assert.equal(lesson.status, 200);
     const lessonHtml = await lesson.text();
     assert.match(lessonHtml, /컴포넌트 설계/);
-    assert.doesNotMatch(lessonHtml, /완료하고 다음 차시/);
-    for (const path of [lessonPath + '/progress', '/api/cms/v1/me/progress/demo-design/demo-design-components', '/courses/web-publishing-basics/enroll']) {
+    assert.match(lessonHtml, /완료하고 다음 차시/);
+    const saved = await request(lessonPath + '/progress', { method: 'POST', headers: { Cookie, Origin: origin } });
+    assert.equal(saved.status, 303);
+    assert.match(await (await request('/account/courses', { headers: { Cookie } })).text(), /1 \/ 2 완료/);
+    for (const path of ['/api/cms/v1/me/progress/another-course/demo-design-components', '/courses/web-publishing-basics/enroll']) {
       const blocked = await request(path, { method: 'POST', headers: { Cookie, Origin: origin } });
       assert.equal(blocked.status, 403);
-      assert.deepEqual(await blocked.json(), { error: 'sample_read_only' });
+      assert.deepEqual(await blocked.json(), { error: 'sample_action_unavailable' });
     }
-    assert.equal(sqlite.prepare('SELECT COUNT(*) total FROM lesson_progress').get()?.total, 0);
     const admin = await request('/admin', { headers: { Cookie } });
     assert.equal(admin.status, 302);
     assert.match(admin.headers.get('location') ?? '', /^\/admin\/login/);
 
-    const disabled = await request('/account/courses', { headers: { Cookie } }, false);
+    now += 100;
+    const staleSave = await request('/api/cms/v1/me/progress/demo-design/demo-design-patterns', {
+      method: 'POST', headers: { Cookie, Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ completed: true, lastPosition: null }),
+    });
+    assert.equal(staleSave.status, 409);
+    assert.deepEqual(await staleSave.json(), { error: 'sample_day_changed' });
+    assert.equal(sqlite.prepare('SELECT COUNT(*) total FROM lesson_progress').get()?.total, 1);
+
+    const tomorrow = await request('/demo');
+    const tomorrowCookie = tomorrow.headers.get('set-cookie')!.split(';')[0];
+    assert.equal(tomorrow.status, 303);
+    assert.match(await (await request('/account/courses', { headers: { Cookie: tomorrowCookie } })).text(), /0 \/ 2 완료/);
+
+    const disabled = await request('/account/courses', { headers: { Cookie: tomorrowCookie } }, false);
     assert.equal(disabled.headers.get('location'), '/courses');
     assert.equal(sqlite.prepare('SELECT COUNT(*) total FROM user_sessions').get()?.total, 0);
   } finally {

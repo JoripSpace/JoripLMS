@@ -35,7 +35,7 @@ function layout(title: string, section: 'catalog' | 'account' | 'lesson', signed
       <a href="${accountPath}" aria-current="${section === 'account' ? 'page' : 'false'}">내 강의</a></nav>
       <a class="button outline account" href="${signedIn ? '/account' : '/account/login'}">${signedIn ? '내 계정' : '로그인'}</a>
     </div></header><main class="wrap" id="main">
-      ${samplePreview ? html`<p class="sample-notice"><strong>템플릿 미리보기</strong> 체험 계정에서는 학습 기록을 저장하지 않습니다.</p>` : ''}
+      ${samplePreview ? html`<p class="sample-notice"><strong>템플릿 미리보기</strong> 체험 진도는 한국시간 매일 00시에 초기화됩니다.</p>` : ''}
       ${body}
     </main>
     <footer class="site-footer"><div class="footer-inner">
@@ -292,7 +292,7 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
             <p>${lesson.assessment.latestAttempt?.passed ? '평가를 통과했습니다.' : '이 차시에는 평가가 포함되어 있습니다.'}</p></section>` : ''}
           <div class="lesson-actions">
             ${previousHref ? html`<a class="button outline" href="${previousHref}">← 이전 차시</a>` : ''}
-            ${lesson.canSaveProgress && !lesson.progress?.completed_at && !c.get('samplePreview')
+            ${lesson.canSaveProgress && !lesson.progress?.completed_at
               ? html`<form method="post" action="${lessonPath(slug, id)}/progress"><button class="button">${nextHref ? '완료하고 다음 차시' : '학습 완료'}</button></form>`
               : html`${lesson.progress?.completed_at ? html`<span class="meta">✓ 학습 완료</span>` : ''}${nextHref ? html`<a class="button" href="${nextHref}">다음 차시 →</a>` : ''}`}
             ${!lesson.canSaveProgress ? html`<a class="button outline" href="${detailHref}">강의 상세</a>` : ''}
