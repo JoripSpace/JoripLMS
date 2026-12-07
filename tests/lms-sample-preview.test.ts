@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import worker from '../src/index.ts';
+import { demoBrandUrl } from '../frontend/demo-images.ts';
 import { memoryD1 } from './support/sqlite.ts';
 
 test('the template preview saves sample progress and starts fresh at midnight in Seoul', async t => {
@@ -59,6 +60,7 @@ test('the template preview saves sample progress and starts fresh at midnight in
     assert.equal(lesson.status, 200);
     const lessonHtml = await lesson.text();
     assert.match(lessonHtml, /컴포넌트 설계/);
+    assert.match(lessonHtml, /<iframe[^>]*src="https:\/\/player\.vimeo\.com\/video\/76979871\?/);
     assert.match(lessonHtml, /완료하고 다음 차시/);
     const saved = await request(lessonPath + '/progress', { method: 'POST', headers: { Cookie, Origin: origin } });
     assert.equal(saved.status, 303);
@@ -92,6 +94,37 @@ test('the template preview saves sample progress and starts fresh at midnight in
   } finally {
     close();
   }
+});
+
+test('demo images use the hash of the served WebP for immutable caching', async () => {
+  assert.ok(demoBrandUrl);
+  const assetUrl = new URL(demoBrandUrl, 'https://preview.example.test');
+  const file = assetUrl.pathname.split('/').at(-1);
+  const contents = readFileSync(`frontend/demo-assets/${file}`);
+  const request = (url: URL, init?: RequestInit, body = new Uint8Array(contents)) =>
+    worker.fetch(new Request(url, init), {
+      STORAGE: {
+        async get(key: string) {
+          return key === `site/demo/${file}` ? new Response(body).blob() : null;
+        },
+      },
+    }, { waitUntil() {}, passThroughOnException() {} });
+
+  const response = await request(assetUrl);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/webp');
+  assert.match(response.headers.get('cache-control') ?? '', /immutable/);
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), new Uint8Array(contents));
+  const etag = response.headers.get('etag');
+  assert.ok(etag);
+  const notModified = await request(assetUrl, { headers: { 'If-None-Match': `W/${etag}` } });
+  assert.equal(notModified.status, 304);
+  assert.equal(await notModified.text(), '');
+
+  const stale = new URL(assetUrl);
+  stale.searchParams.set('v', 'stale');
+  assert.doesNotMatch((await request(stale)).headers.get('cache-control') ?? '', /immutable/);
+  assert.equal((await request(assetUrl, undefined, new Uint8Array([0]))).status, 404);
 });
 
 test('demo admin sessions can view only the sample course and do not replace normal admin setup', async t => {

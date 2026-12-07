@@ -1,5 +1,6 @@
 import { html, raw } from 'hono/html';
 import type { CmsCourse, CmsCourseDetail, CmsEnrollment, CmsLearningAssessment, CmsLessonSummary } from '../src/cms/contracts.ts';
+import { demoBrandUrl, demoImageUrl } from './demo-images.ts';
 
 export type Html = ReturnType<typeof html>;
 export type Section = 'catalog' | 'account' | 'lesson';
@@ -23,10 +24,11 @@ const lockIcon = raw('<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><
 export function layout(title: string, section: Section, signedIn: boolean, body: Html, version?: string, samplePreview = false) {
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>${title} | JoripLMS</title><link rel="stylesheet" href="${version ? cssPath + '?v=' + version : cssPath}">
+    <title>${title} | JoripLMS</title><link rel="icon" type="image/webp" href=${demoBrandUrl}>
+    <link rel="stylesheet" href="${version ? cssPath + '?v=' + version : cssPath}">
     </head><body class="page-${section}"><a href="#main" class="skip">본문으로 건너뛰기</a>
     <header><div class="topbar">
-      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>JoripLMS</a>
+      <a class="brand" href="/"><img class="brand-mark" src=${demoBrandUrl} width="32" height="32" alt="">JoripLMS</a>
       <nav aria-label="주 메뉴"><a href="${catalogPath}" aria-current="${section === 'catalog' ? 'page' : 'false'}">강의 탐색</a>
       <a href="${accountPath}" aria-current="${section === 'account' ? 'page' : 'false'}">내 강의</a></nav>
       <a class="button outline account" href="${signedIn ? '/account' : '/account/login'}">${signedIn ? '내 계정' : '로그인'}</a>
@@ -35,7 +37,7 @@ export function layout(title: string, section: Section, signedIn: boolean, body:
       ${body}
     </main>
     <footer class="site-footer"><div class="footer-inner">
-      <a class="footer-brand" href="/">JoripLMS</a>
+      <a class="footer-brand" href="/"><img class="brand-mark" src=${demoBrandUrl} width="32" height="32" alt="">JoripLMS</a>
       <nav aria-label="하단 메뉴">
         <a href="${catalogPath}">강의 탐색</a><a href="${accountPath}">내 강의</a>
         <a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a>
@@ -53,7 +55,7 @@ function artVariant(slug: string) {
 export function cover(course: Pick<CmsCourse, 'image_key' | 'slug'>, featured = false) {
   const key = course.image_key;
   return /^site\/[a-z0-9/_-]+\.(?:jpe?g|png|webp|gif)$/i.test(key ?? '')
-    ? html`<img class="cover" src="/media/${key}" alt="" loading="${featured ? 'eager' : 'lazy'}">`
+    ? html`<img class="cover" src=${demoImageUrl(key ?? '') ?? `/media/${key}`} alt="" loading="${featured ? 'eager' : 'lazy'}">`
     : html`<div class="cover artwork art-${artVariant(course.slug)}" aria-hidden="true"><span><i></i><i></i><i></i></span></div>`;
 }
 

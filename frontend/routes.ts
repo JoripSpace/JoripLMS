@@ -6,6 +6,7 @@ import type { CmsEnrollment, CmsLearningLesson } from '../src/cms/contracts.ts';
 import type { AppEnv } from '../src/types.ts';
 import { staticCache } from '../src/lib/static-cache.ts';
 import { styles } from './styles.ts';
+import { registerDemoImages } from './demo-images.ts';
 import {
   accessActions, accountPath, assessmentSection, canLearn, catalogPath, courseCard, coursePath, cssPath, emptyState,
   enrolledCard, featuredCourse, filterSelect, layout, learnerActions, lessonPath, loginPath, minutes, pager,
@@ -41,6 +42,7 @@ const lessonDone = (lesson: CmsLearningLesson) =>
   Boolean(lesson.progress?.completed_at) && (!lesson.assessment || Boolean(lesson.assessment.latestAttempt?.passed));
 
 export function registerLearningFrontend(app: Hono<AppEnv>) {
+  registerDemoImages(app);
   // Use the public CMS API on the same Worker without a network request to itself.
   async function requestCms(c: PageContext, url: string, init: RequestInit = {}) {
     const headers = new Headers(init.headers);

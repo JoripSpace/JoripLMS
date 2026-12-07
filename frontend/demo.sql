@@ -1,4 +1,4 @@
--- Sample catalog for the local development database.
+-- Sample catalog for demo databases.
 INSERT OR IGNORE INTO courses
   (id, slug, title, description, status, access_type, subject, level, instructor, created_at, updated_at)
 VALUES
@@ -7,8 +7,18 @@ VALUES
   ('demo-data', 'practical-data-visualization', '실무 데이터 시각화', '<p>데이터에 맞는 차트를 고르고, 읽는 사람이 핵심을 쉽게 찾도록 표현하는 방법을 익힙니다.</p>', 'published', 'free', '업무 활용', '초급', '이지연', 2, 2),
   ('demo-automation', 'work-automation', '업무 자동화 시작하기', '<p>반복 업무를 작은 단계로 정리하고 입력, 처리, 결과를 연결하는 흐름을 설계합니다.</p>', 'published', 'free', '업무 활용', '입문', '박지훈', 1, 1);
 
-UPDATE courses SET image_key = 'site/demo/design-system-cover.jpg'
-WHERE id = 'demo-design' AND slug = 'design-system-basics' AND COALESCE(image_key, '') = '';
+UPDATE courses SET image_key = CASE id
+  WHEN 'demo-design' THEN 'site/demo/design-system-cover-6e623049f8.webp'
+  WHEN 'demo-web' THEN 'site/demo/web-publishing-cover-269d09112e.webp'
+  WHEN 'demo-data' THEN 'site/demo/data-visualization-cover-73e83dd9d6.webp'
+  WHEN 'demo-automation' THEN 'site/demo/work-automation-cover-a9ce83f386.webp'
+END
+WHERE (id, slug) IN (
+  ('demo-design', 'design-system-basics'),
+  ('demo-web', 'web-publishing-basics'),
+  ('demo-data', 'practical-data-visualization'),
+  ('demo-automation', 'work-automation')
+);
 
 INSERT OR IGNORE INTO lessons
   (id, course_id, title, content, sort_order, status, is_required, is_preview, duration_seconds, created_at, updated_at)
@@ -19,3 +29,13 @@ VALUES
   ('demo-web-markup', 'demo-web', 'HTML 문서의 구조', '<p>제목과 문단으로 내용을 구분하고, 링크에는 이동할 위치를 설명하는 문구를 붙입니다.</p>', 1, 'published', 1, 1, 420, 1, 1),
   ('demo-data-chart', 'demo-data', '질문에 맞는 차트', '<p>크기를 비교할 때는 막대, 시간에 따른 변화를 볼 때는 선을 먼저 고려해 봅니다.</p>', 1, 'published', 1, 1, 360, 1, 1),
   ('demo-automation-input', 'demo-automation', '반복 업무에서 입력 찾기', '<p>업무가 시작되는 사건과 필요한 정보, 최종 결과를 적고 세 항목을 연결해 봅니다.</p>', 1, 'published', 1, 1, 360, 1, 1);
+
+UPDATE lessons SET video_url = 'https://vimeo.com/76979871', duration_seconds = 62
+WHERE archived = 0 AND (id, course_id) IN (
+  ('demo-design-preview', 'demo-design'),
+  ('demo-design-components', 'demo-design'),
+  ('demo-design-patterns', 'demo-design'),
+  ('demo-web-markup', 'demo-web'),
+  ('demo-data-chart', 'demo-data'),
+  ('demo-automation-input', 'demo-automation')
+);

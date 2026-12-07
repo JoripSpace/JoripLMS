@@ -32,10 +32,7 @@ header { border-bottom: 1px solid var(--line); }
 .topbar, .wrap, .footer-inner { width: min(100%, 1200px); margin-inline: auto; padding-inline: clamp(1rem, 3.5vw, 2rem); }
 .topbar { display: flex; min-height: 68px; gap: clamp(1rem, 4vw, 3rem); align-items: center; }
 .brand { display: flex; align-items: center; gap: .55rem; font-size: 1.25rem; font-weight: 850; letter-spacing: -.045em; text-decoration: none; white-space: nowrap; }
-.brand-mark { display: inline-flex; align-items: center; gap: 2px; width: 27px; height: 27px; padding: 5px; border-radius: 9px; background: var(--blue); }
-.brand-mark i { display: block; height: 8px; width: 4px; border-radius: 2px; background: white; transform: skewY(-20deg); }
-.brand-mark i:nth-child(2) { height: 11px; }
-.brand-mark i:nth-child(3) { height: 15px; }
+.brand-mark { display: block; width: 32px; height: 32px; flex: 0 0 auto; }
 .topbar nav { display: flex; align-items: center; gap: clamp(.7rem, 2.6vw, 1.7rem); }
 .topbar nav a { padding-block: .5rem; color: var(--muted); font-size: .92rem; font-weight: 650; text-decoration: none; white-space: nowrap; }
 .topbar nav a[aria-current="page"], .topbar nav a:hover { color: var(--blue); }
@@ -45,7 +42,7 @@ header { border-bottom: 1px solid var(--line); }
 .sample-notice strong { margin-right: .45rem; }
 .site-footer { border-top: 1px solid var(--line); background: var(--surface); }
 .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1.5rem; padding-block: 1.35rem; }
-.footer-brand { font-weight: 800; letter-spacing: -.04em; text-decoration: none; }
+.footer-brand { display: inline-flex; align-items: center; gap: .55rem; font-weight: 800; letter-spacing: -.04em; text-decoration: none; }
 .site-footer nav { display: flex; flex-wrap: wrap; gap: .55rem 1.1rem; font-size: .88rem; color: var(--muted); }
 .site-footer nav a { text-decoration: none; }
 .site-footer nav a:hover { color: var(--blue-hover); text-decoration: underline; }
@@ -221,7 +218,7 @@ progress { display: block; width: 100%; margin: .45rem 0 .7rem; height: .58rem; 
   .topbar nav a { font-size: .83rem; }
   .topbar .account { min-height: 39px; padding-inline: .7rem; font-size: .83rem; }
   .brand { font-size: 1.06rem; }
-  .brand-mark { width: 23px; height: 23px; padding: 4px; }
+  .brand-mark { width: 26px; height: 26px; }
   .featured { grid-template-columns: 1fr; border-radius: 17px; }
   .featured-media .cover { min-height: 0; height: auto; aspect-ratio: 2.35; }
   .cards { grid-template-columns: 1fr; }
