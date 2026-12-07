@@ -67,10 +67,9 @@ test('인코딩된 한글 공개 URL을 디코딩해 DB에서 조회한다', asy
       let boundValues: unknown[] = [];
       return {bind(...values: unknown[]) {
         boundValues = values;
-        if (sql.includes('WHERE slug=?')) {
-          if (sql.includes('FROM posts')) {
-            assert.equal(values[0], '한글_특강'); queried = true;
-          }
+        if (sql.includes('FROM posts') && /slug\s*=\s*\?/.test(sql)) {
+          assert.ok(values.includes('한글_특강'));
+          queried = true;
         }
         return this;
       }, async first() {
@@ -83,7 +82,7 @@ test('인코딩된 한글 공개 URL을 디코딩해 DB에서 조회한다', asy
           max_attachment_bytes: 10485760, captcha_enabled: 0, seo_title: '', seo_description: '', created_at: 0, updated_at: 0,
         };
         return null;
-      }, async all() {return {results: []};}, async run() {return {};}};
+      }, async all() {return {results: sql.includes('site_settings') ? [{ setting_key: 'enabled_modules', setting_value: '["posts"]' }] : []};}, async run() {return {};}};
     }};
     const response = await worker.fetch(new Request('http://127.0.0.1' + base + encodeURIComponent('한글_특강')), {DB: db} as any, {} as any);
     assert.equal(response.status, 404);

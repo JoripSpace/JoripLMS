@@ -3,6 +3,7 @@ import { raw } from 'hono/html';
 
 import { adminModules, adminNavigation, type AdminNavigationChild, type AdminNavigationItem } from './admin/modules.ts';
 import { siteConfig } from './site-config.ts';
+import { layout as learningLayout } from '../frontend/views.ts';
 import { sanitizeRichText } from './modules/posts/rich-text.ts';
 import type { ActivityRow, AuditLogRow, InquiryListRow, InquiryRow, InquiryStatus, MediaAssetRow } from './types.ts';
 import type { BoardRow } from './modules/posts/boards.ts';
@@ -269,6 +270,7 @@ function adminNavigationMarkup(
 }
 
 export function layout(title: string, body: ReturnType<typeof html>, options: PageOptions = {}) {
+  if (options.active === '/shop') return learningLayout(title, 'shop', false, body, undefined, true, true);
   const description =
     options.description ?? '집을 팔거나 상속을 준비할 때 필요한 세금 상담과 사업자 기장을 안내합니다.';
   return html`<!doctype html>

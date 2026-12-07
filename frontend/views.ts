@@ -1,8 +1,9 @@
 import { html, raw } from 'hono/html';
 import type { CmsCourse, CmsCourseDetail, CmsEnrollment, CmsLearningAssessment, CmsLessonSummary } from '../src/cms/contracts.ts';
+import { demoBrandUrl, demoImageUrl } from './demo-images.ts';
 
 export type Html = ReturnType<typeof html>;
-export type Section = 'catalog' | 'account' | 'lesson';
+export type Section = 'home' | 'catalog' | 'account' | 'lesson' | 'shop' | 'lounge' | 'guide' | 'help';
 
 export const catalogPath = '/courses';
 export const accountPath = '/account/courses';
@@ -20,21 +21,30 @@ const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZ
 const formatDate = (value: number | null) => value ? dateFormat.format(new Date(value)) : '';
 const lockIcon = raw('<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.5A1.5 1.5 0 0 1 13.5 8.5v5A1.5 1.5 0 0 1 12 15H4a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 4 7zm1.5 0h4V5a2 2 0 0 0-4 0z"/></svg>');
 
-export function layout(title: string, section: Section, signedIn: boolean, body: Html, version?: string) {
+export function layout(title: string, section: Section, signedIn: boolean, body: Html, version?: string, shopEnabled = false, commerce = false) {
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>${title} | JoripLMS</title><link rel="stylesheet" href="${version ? cssPath + '?v=' + version : cssPath}">
+    <title>${title} | JoripLMS</title><link rel="icon" type="image/webp" href=${demoBrandUrl}>
+    ${commerce ? html`<link rel="stylesheet" href="/assets/site.css?v=20260930-5"><script src="/assets/site.js?v=20260924-3" defer></script>` : ''}
+    <link rel="stylesheet" href="${version ? cssPath + '?v=' + version : cssPath}">
     </head><body class="page-${section}"><a href="#main" class="skip">본문으로 건너뛰기</a>
     <header><div class="topbar">
-      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>JoripLMS</a>
+      <a class="brand" href="/"><img class="brand-mark" src=${demoBrandUrl} width="32" height="32" alt="">JoripLMS</a>
       <nav aria-label="주 메뉴"><a href="${catalogPath}" aria-current="${section === 'catalog' ? 'page' : 'false'}">강의 탐색</a>
-      <a href="${accountPath}" aria-current="${section === 'account' ? 'page' : 'false'}">내 강의</a></nav>
-      <a class="button outline account" href="${signedIn ? '/account' : '/account/login'}">${signedIn ? '내 계정' : '로그인'}</a>
-    </div></header><main class="wrap" id="main">${body}</main>
+        ${shopEnabled ? html`<a href="/shop" aria-current="${section === 'shop' ? 'page' : 'false'}">수강권</a>` : ''}
+        <a href="/lounge" aria-current="${section === 'lounge' ? 'page' : 'false'}">학습 라운지</a>
+        <a href="/guide" aria-current="${section === 'guide' ? 'page' : 'false'}">이용 안내</a>
+      </nav>
+      <div class="top-actions"><a class="button outline account" href="${signedIn ? accountPath : loginPath(accountPath)}">내 강의</a>
+        ${shopEnabled ? html`<a class="cart-link" href="/cart">장바구니</a>` : ''}</div>
+    </div></header><main class="wrap" id="main">
+      ${body}
+    </main>
     <footer class="site-footer"><div class="footer-inner">
-      <a class="footer-brand" href="/">JoripLMS</a>
+      <a class="footer-brand" href="/"><img class="brand-mark" src=${demoBrandUrl} width="32" height="32" alt="">JoripLMS</a>
       <nav aria-label="하단 메뉴">
         <a href="${catalogPath}">강의 탐색</a><a href="${accountPath}">내 강의</a>
+        <a href="/notices">공지사항</a><a href="/help">학습 도움말</a><a href="/contact">수강 문의</a>
         <a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a>
       </nav>
     </div></footer></body></html>`;
@@ -50,7 +60,7 @@ function artVariant(slug: string) {
 export function cover(course: Pick<CmsCourse, 'image_key' | 'slug'>, featured = false) {
   const key = course.image_key;
   return /^site\/[a-z0-9/_-]+\.(?:jpe?g|png|webp|gif)$/i.test(key ?? '')
-    ? html`<img class="cover" src="/media/${key}" alt="" loading="${featured ? 'eager' : 'lazy'}">`
+    ? html`<img class="cover" src=${demoImageUrl(key ?? '') ?? `/media/${key}`} alt="" loading="${featured ? 'eager' : 'lazy'}">`
     : html`<div class="cover artwork art-${artVariant(course.slug)}" aria-hidden="true"><span><i></i><i></i><i></i></span></div>`;
 }
 

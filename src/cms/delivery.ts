@@ -262,14 +262,17 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
         return [key,rows.results.map(row=>row.value_text)] as const;
       })),
     ]);
-    const postFields = await getPostFieldValuesBatch(c.env.DB,rows.results.map(row=>row.id),board.slug,false);
-    const attachmentCounts = rows.results.length
-      ? await c.env.DB.prepare(`SELECT post_id,COUNT(*) AS count FROM post_attachments WHERE deleted_at IS NULL AND post_id IN (${rows.results.map(()=>'?').join(',')}) GROUP BY post_id`).bind(...rows.results.map(row=>row.id)).all<{post_id:number;count:number}>()
-      : {results:[]};
+    const ids = rows.results.map(row => row.id);
+    const [postFields, attachmentCounts] = await Promise.all([
+      fields.length && ids.length ? getPostFieldValuesBatch(c.env.DB, ids, board.slug, false) : null,
+      ids.length
+        ? c.env.DB.prepare(`SELECT post_id,COUNT(*) AS count FROM post_attachments WHERE deleted_at IS NULL AND post_id IN (${ids.map(()=>'?').join(',')}) GROUP BY post_id`).bind(...ids).all<{post_id:number;count:number}>()
+        : {results:[]},
+    ]);
     const attachmentsByPost = new Map(attachmentCounts.results.map(row=>[row.post_id,Number(row.count)]));
     const total=Number(count?.count||0);
     const payload: CmsPaginatedResponse<CmsPostSummary> = {
-      data:rows.results.map(row=>({...postSummary(row,Object.fromEntries((postFields.get(row.id)||[]).map(field=>[field.field_key,field.value]))),attachmentCount:attachmentsByPost.get(row.id)||0})),
+      data:rows.results.map(row=>({...postSummary(row,Object.fromEntries((postFields?.get(row.id)||[]).map(field=>[field.field_key,field.value]))),attachmentCount:attachmentsByPost.get(row.id)||0})),
       meta:{apiVersion:CMS_API_VERSION,page,pageSize,total,totalPages:Math.max(1,Math.ceil(total/pageSize)),facets:Object.fromEntries(facetRows)},
     };
     if (!protectedBoard) c.header('Cache-Control','public, max-age=0, must-revalidate');
@@ -319,13 +322,21 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
        FROM product_catalog WHERE slug=? AND status='active' LIMIT 1`,
     ).bind(c.req.param('slug')).first<PublicProductRow>();
     if (!item) return c.json({ error: 'not_found' }, 404);
-    const variants = await c.env.DB.prepare(
-      `SELECT id,sku,option_values_json,price_adjustment,stock_quantity,reserved_quantity
-       FROM product_variants WHERE product_id=? AND status='active' ORDER BY created_at`,
-    ).bind(item.id).all<{
-      id: string; sku: string | null; option_values_json: string; price_adjustment: number;
-      stock_quantity: number; reserved_quantity: number;
-    }>();
+    const [variants, linkedCourses] = await Promise.all([
+      c.env.DB.prepare(
+        `SELECT id,sku,option_values_json,price_adjustment,stock_quantity,reserved_quantity
+         FROM product_variants WHERE product_id=? AND status='active' ORDER BY created_at`,
+      ).bind(item.id).all<{
+        id: string; sku: string | null; option_values_json: string; price_adjustment: number;
+        stock_quantity: number; reserved_quantity: number;
+      }>(),
+      c.get('enabledModuleIds').has('lms') ? c.env.DB.prepare(
+        `SELECT c.slug,c.title,c.instructor,COALESCE(v.duration_days,c.duration_days) AS duration_days,
+          (SELECT COUNT(*) FROM lessons l WHERE l.course_id=c.id AND l.status='published' AND l.archived=0) AS lesson_count
+         FROM product_vod_details v JOIN course_products cp ON cp.product_id=v.product_id
+         JOIN courses c ON c.id=cp.course_id WHERE v.product_id=? AND c.status='published' ORDER BY c.title,c.id`,
+      ).bind(item.id).all<CmsProductDetail['courses'][number]>() : { results: [] },
+    ]);
     const publicVariants: CmsProductVariant[] = variants.results.map((variant) => ({
       id: variant.id,
       sku: variant.sku || '',
@@ -333,7 +344,7 @@ export function registerCmsDeliveryApi(app: Hono<AppEnv>) {
       priceAdjustment: variant.price_adjustment,
       availableQuantity: Math.max(0, variant.stock_quantity - variant.reserved_quantity),
     }));
-    const data: CmsProductDetail = { ...productContract(item), variants: publicVariants };
+    const data: CmsProductDetail = { ...productContract(item), variants: publicVariants, courses: linkedCourses.results };
     withDeliveryCache(c);
     return c.json(response(data));
   });

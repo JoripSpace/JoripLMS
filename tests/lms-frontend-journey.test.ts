@@ -34,15 +34,22 @@ test('JoripLMS guides learners through access, resuming and lesson assessments',
       INSERT INTO lesson_assessment_options(id,question_id,option_text,is_correct,sort_order)
         VALUES('q1-a','q1','두 가지',1,1),('q1-b','q1','한 가지',0,2);`);
 
-    const homeHtml = await (await request('/')).text();
-    assert.match(homeHtml, /class="featured"/);
-    assert.equal(homeHtml.match(/href="\/courses\/design"/g)?.length, 1, 'the featured course is not repeated in the grid');
+    const home = await request('/');
+    const homeHtml = await home.text();
+    assert.match(homeHtml, /class="home-hero"/);
+    assert.match(homeHtml, /무료 강의 시작/);
+    assert.equal(home.headers.get('set-cookie'), null);
+    assert.equal((await request('/demo')).status, 404);
+    const catalogHtml = await (await request('/courses')).text();
+    assert.match(catalogHtml, /class="featured"/);
+    assert.equal(catalogHtml.match(/href="\/courses\/design"/g)?.length, 1, 'the featured course is not repeated in the catalog');
 
     const filteredHtml = await (await request('/courses?subject=' + encodeURIComponent('디자인'))).text();
     assert.match(filteredHtml, /<select name="subject">/);
     for (const subject of ['개발', '데이터']) assert.match(filteredHtml, new RegExp(`<option value="${subject}">`));
     assert.match(filteredHtml, /<option value="디자인" selected>/);
 
+    sqlite.exec(`UPDATE site_settings SET setting_value='["dashboard","users","lms","media"]' WHERE setting_key='enabled_modules'`);
     const paidHtml = await (await request('/courses/pro')).text();
     assert.match(paidHtml, /이미 수강 권한이 있다면 로그인해 주세요/);
     assert.match(paidHtml, /href="\/account\/login\?returnTo=%2Fcourses%2Fpro"/);

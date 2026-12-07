@@ -175,13 +175,14 @@ app.use('*', async (c, next) => {
   const isAdminAsset = path.startsWith('/assets/') || path.startsWith('/media/') || path === '/favicon.svg' || path === '/favicon.ico' || path === '/health';
   const isPublicModuleRequest = /^\/(?:account|shop|cart|courses)(?:\/|$)/.test(path) || /^\/api\/payments(?:\/|$)/.test(path);
   const isAltchaChallenge = path === '/altcha/challenge';
-  const isAllowedRequest = isAdminRequest || isCmsDeliveryRequest || isAdminAsset || isPublicModuleRequest || isAltchaChallenge
+  const isStorefrontPage = /^\/(?:notices|lounge|guide|help|contact)(?:\/|$)/.test(path);
+  const isAllowedRequest = isStorefrontPage || isAdminRequest || isCmsDeliveryRequest || isAdminAsset || isPublicModuleRequest || isAltchaChallenge
     || ['/', '/terms', '/privacy'].includes(path);
   const blockedPublicGet = !isAllowedRequest && c.req.method === 'GET' && !path.startsWith('/api/');
   if (!isAllowedRequest && !blockedPublicGet) {
     return c.json({ error: 'not_found' }, 404);
   }
-  const needsModuleContext = isAdminRequest || isCmsDeliveryRequest || isAltchaChallenge || path === '/'
+  const needsModuleContext = isStorefrontPage || isAdminRequest || isCmsDeliveryRequest || isAltchaChallenge || path === '/'
     || path.startsWith('/account') || path.startsWith('/shop') || path.startsWith('/cart')
     || path.startsWith('/courses') || path.startsWith('/api/payments') || path.startsWith('/media/attachments/');
   const internal = internalCmsRequests.get(c.req.raw);
@@ -189,6 +190,8 @@ app.use('*', async (c, next) => {
   const [enabledModules, shellActor] = await Promise.all([
     internal ? new Set(internal.enabledModuleIds) : readEnabledModuleIds(needsModuleContext ? c.env?.DB : undefined),
     isAdminRequest ? readAdminSession(c) : Promise.resolve(null),
+    !internal && (isStorefrontPage || path === '/' || path.startsWith('/shop/')) && c.req.header('Cookie')
+      ? readUserSession(c) : undefined,
   ]);
   if (shellActor && !isSuperAdmin(shellActor.role)) enabledModules.delete('modules');
   if (isAdminRequest) c.set('adminLocale', await readAdminLocale(c, shellActor?.username));

@@ -6,6 +6,8 @@ import type { CmsEnrollment, CmsLearningLesson } from '../src/cms/contracts.ts';
 import type { AppEnv } from '../src/types.ts';
 import { staticCache } from '../src/lib/static-cache.ts';
 import { styles } from './styles.ts';
+import { registerDemoImages } from './demo-images.ts';
+import { registerStorefront } from './storefront.ts';
 import {
   accessActions, accountPath, assessmentSection, canLearn, catalogPath, courseCard, coursePath, cssPath, emptyState,
   enrolledCard, featuredCourse, filterSelect, layout, learnerActions, lessonPath, loginPath, minutes, pager,
@@ -29,7 +31,7 @@ export function learningShell(title: string, content: Html, signedIn = false) {
 
 async function respond(c: PageContext, title: string, section: Section, signedIn: boolean, body: Html, status: 200 | 400 | 403 | 404 | 409 | 503 = 200) {
   c.header('Cache-Control', 'private, no-store');
-  return c.html(layout(title, section, signedIn, body, await styleVersion()), status);
+  return c.html(layout(title, section, signedIn, body, await styleVersion(), c.get('enabledModuleIds')?.has('shop')), status);
 }
 
 function errorPage(c: PageContext, section: Section, status: 400 | 403 | 404 | 409 | 503, title: string, message: string, href = catalogPath, action = '강의 탐색') {
@@ -41,6 +43,7 @@ const lessonDone = (lesson: CmsLearningLesson) =>
   Boolean(lesson.progress?.completed_at) && (!lesson.assessment || Boolean(lesson.assessment.latestAttempt?.passed));
 
 export function registerLearningFrontend(app: Hono<AppEnv>) {
+  registerDemoImages(app);
   // Use the public CMS API on the same Worker without a network request to itself.
   async function requestCms(c: PageContext, url: string, init: RequestInit = {}) {
     const headers = new Headers(init.headers);
@@ -57,6 +60,7 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
     baseUrl: new URL(c.req.url).origin,
     fetch: (url, init) => requestCms(c, String(url), init),
   });
+  registerStorefront(app, { client, requestCms, respond });
   const post = (c: PageContext, path: string, data?: Record<string, unknown>) =>
     requestCms(c, new URL('/api/cms/v1' + path, c.req.url).href, {
       method: 'POST',
@@ -127,7 +131,6 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
       return unavailable(c, 'catalog');
     }
   };
-  app.get('/', catalog);
   app.get(catalogPath, catalog);
 
   app.get('/courses/:slug', async c => {
@@ -146,10 +149,12 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
           <div class="prose">${course.descriptionHtml ? raw(course.descriptionHtml) : course.description}</div>
           <div class="section-heading"><h2>커리큘럼</h2><span class="meta">${course.lessons.length}차시 ${totalTime}</span></div>
           ${course.lessons.length ? syllabus(slug, course.lessons, '', canLearn(enrollment), false) : html`<p>공개된 차시가 없습니다.</p>`}
+          ${c.get('enabledModuleIds')?.has('forms') ? html`<div class="course-help"><a class="text-link" href="/contact">이 강의에 대해 문의하기</a></div>` : ''}
         </section><aside class="card detail-side">${cover(course)}<div class="card-body actions">
           <strong class="price">${price(course)}</strong>
           <ul class="facts">${facts.map(fact => html`<li>${fact}</li>`)}</ul>
-          ${enrollment && canLearn(enrollment) ? learnerActions(course, enrollment)
+          ${enrollment && canLearn(enrollment) ? html`${learnerActions(course, enrollment)}
+            ${preview ? html`<a class="button outline" href=${lessonPath(slug, preview.id)}>첫 차시 보기</a>` : ''}`
             : accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), preview })}
         </div></aside></div>`);
     } catch (error) {
@@ -212,7 +217,7 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
       const visible = mine.filter(course => course.state !== 'cancelled');
       const order = (course: CmsEnrollment) => ['active', 'scheduled', 'completed', 'expired'].indexOf(course.state);
       const sorted = [...visible].sort((a, b) => order(a) - order(b));
-      return respond(c, '내 강의', 'account', true, html`<h1>내 강의</h1>
+      return respond(c, '내 강의', 'account', true, html`<div class="section-heading"><h1>내 강의</h1>${shopEnabled(c) ? html`<a class="text-link" href="/account/orders">주문 내역</a>` : ''}</div>
         ${sorted.length ? html`<div class="cards enrolled">${sorted.map(enrolledCard)}</div>`
           : emptyState('수강 중인 강의가 없습니다', '관심 있는 강의를 찾아 수강을 시작해 보세요.', html`<a class="button" href="${catalogPath}">강의 둘러보기</a>`)}`);
     } catch {

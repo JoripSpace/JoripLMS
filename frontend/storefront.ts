@@ -1,0 +1,266 @@
+import type { Context, Hono } from 'hono';
+import { html, raw } from 'hono/html';
+import type { createCmsClient } from '../src/cms/client.ts';
+import type { CmsForm, CmsFormField, CmsPostSummary } from '../src/cms/contracts.ts';
+import type { AppEnv } from '../src/types.ts';
+import { cover, courseCard, coursePath, emptyState, pager, type Html, type Section } from './views.ts';
+
+type Page = Context<AppEnv>;
+type Pages = {
+  client: (c: Page) => ReturnType<typeof createCmsClient>;
+  requestCms: (c: Page, url: string, init?: RequestInit) => Promise<Response>;
+  respond: (c: Page, title: string, section: Section, signedIn: boolean, body: Html, status?: 200 | 400 | 403 | 404 | 409 | 503) => Promise<Response>;
+};
+
+const pass = 'ui-starter-pass';
+const inquiryForms = new Set(['learning-inquiry', 'team-training']);
+const boardTitles = { notice: '공지사항', questions: '수강생 질문', resources: '학습 자료', reviews: '수강 후기' };
+type Board = keyof typeof boardTitles;
+const won = (value: number) => `${value.toLocaleString('ko-KR')}원`;
+const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'Asia/Seoul' });
+const postPath = (board: Board, slug?: string) =>
+  (board === 'notice' ? '/notices' : `/lounge/${board}`) + (slug ? '/' + encodeURIComponent(slug) : '');
+const isBoard = (id: string): id is Board => Object.hasOwn(boardTitles, id);
+const link = (href: string, label: string) => html`<a class="text-link" href=${href}>${label} <span aria-hidden="true">›</span></a>`;
+const actions = (...items: Html[]) => html`<div class="page-actions">${items}</div>`;
+const sectionTitle = (title: string, href: string, label: string) =>
+  html`<div class="section-heading"><h2>${title}</h2>${link(href, label)}</div>`;
+const button = (href: string, label: string, secondary = false) =>
+  html`<a class="${secondary ? 'button outline' : 'button'}" href="${href}">${label}</a>`;
+
+function postList(board: Board, items: CmsPostSummary[]) {
+  return html`<ul class="post-list">${items.map(item => html`<li><a href=${postPath(board, item.slug)}>
+    <span><strong>${item.title}</strong>${board !== 'notice' && item.excerpt ? html`<small>${item.excerpt}</small>` : ''}</span>
+    ${board === 'notice' && item.publishedAt ? html`<time datetime=${new Date(item.publishedAt).toISOString()}>${date.format(item.publishedAt)}</time>` : ''}
+  </a></li>`)}</ul>`;
+}
+
+function supportLinks() {
+  return html`<nav class="home-links" aria-label="도움말과 문의">
+    ${link('/help', '자주 묻는 질문')}${link('/contact', '수강 문의')}
+  </nav>`;
+}
+
+export function registerStorefront(app: Hono<AppEnv>, { client, requestCms, respond }: Pages) {
+  const get = (path: string, handler: (c: Page) => Promise<Response>) =>
+    app.get(path, handler);
+  const render = async (c: Page, title: string, section: Section, body: Html, status: 200 | 400 | 404 | 503 = 200) =>
+    respond(c, title, section, Boolean(await c.get('userSession')), body, status);
+  const missing = (c: Page, section: Section, message = '요청한 내용을 찾을 수 없습니다.') =>
+    render(c, '페이지를 찾을 수 없습니다', section, emptyState(message, '목록에서 다시 확인해 주세요.', button('/', '홈으로')), 404);
+  const unavailable = (c: Page, section: Section) =>
+    render(c, '잠시 후 다시 시도해 주세요', section, emptyState('내용을 불러오지 못했습니다', '잠시 후 새로고침해 주세요.'), 503);
+  get('/', async c => {
+    const cms = client(c);
+    const posts = (board: Board, pageSize: number) => cms.posts(board, { pageSize }).then(result => result.data).catch(() => []);
+    try {
+      const [courses, products, notices, resources, reviews] = await Promise.all([
+        cms.courses().then(result => result.data).catch(error => {
+          if (String(error).includes('cms_request_failed:404')) return [];
+          throw error;
+        }), cms.products().then(result => result.data).catch(() => []),
+        posts('notice', 3), posts('resources', 2), posts('reviews', 3),
+      ]);
+      const first = courses.find(course => course.slug === 'design-system-basics') ?? courses.find(course => course.access_type === 'free');
+      const recommended = ['design-system-basics', 'web-publishing-basics', 'component-workshop']
+        .flatMap(slug => courses.filter(course => course.slug === slug));
+      const bundle = products.find(item => item.slug === pass);
+      return render(c, '디자인과 개발을 배우는 곳', 'home', html`
+        ${notices[0] ? html`<a class="announcement" href=${postPath('notice', notices[0].slug)}><strong>공지</strong><span>${notices[0].title}</span><span aria-hidden="true">›</span></a>` : ''}
+        <section class="home-hero">
+          <div class="home-hero-copy"><h1>업무에서 바로 쓰는<br>디자인과 개발</h1>
+            <p>화면을 설계하고, 웹으로 구현하고, 데이터로 설명하는 법을 직접 배워보세요.</p>
+            ${actions(button(first ? coursePath(first.slug) : '/courses', '무료 강의 시작'), c.get('enabledModuleIds').has('shop') ? button('/shop', '수강권 보기', true) : html``)}
+          </div>
+          ${first ? html`<div class="home-hero-media">${cover(first, true)}</div>` : ''}
+        </section>
+        <section class="home-section">
+          ${sectionTitle('추천 강의', '/courses', '전체 강의')}
+          <div class="cards">${(recommended.length ? recommended : courses.slice(0, 3)).map(course => courseCard(course))}</div>
+        </section>
+        ${bundle ? html`<section class="home-pass"><div><h2>${bundle.name}</h2><p>${bundle.description}</p>
+          <strong>${won(bundle.price)}</strong></div>${button('/shop/' + bundle.slug, '수강권 자세히')}</section>` : ''}
+        ${reviews.length ? html`<section class="home-section home-reviews">
+          ${sectionTitle('수강 후기', '/lounge/reviews', '후기 더 보기')}
+          <div class="review-grid">${reviews.map(review => html`<figure><blockquote>${review.excerpt}</blockquote><figcaption>${review.title}</figcaption></figure>`)}</div>
+        </section>` : ''}
+        <div class="home-columns"><section>${sectionTitle('공지사항', '/notices', '공지 전체')}${postList('notice', notices)}</section>
+          <section>${sectionTitle('학습 자료', '/lounge/resources', '라운지 둘러보기')}${postList('resources', resources)}</section></div>
+        ${supportLinks()}`);
+    } catch {
+      return unavailable(c, 'home');
+    }
+  });
+
+  get('/shop', async c => {
+    try {
+      const { data } = await client(c).products();
+      return render(c, '수강권', 'shop', html`<div class="page-intro"><h1>수강권</h1><p>필요한 강의를 한 과목씩 듣거나, 실무 주제에 맞춰 묶어서 시작하세요.</p></div>
+        ${data.length ? html`<div class="cards shop-cards">${data.map(item => html`<article class="card"><a class="card-link" href=${'/shop/' + item.slug}>
+          <div class="cover-frame">${cover({ image_key: item.imageKey, slug: item.slug })}</div>
+          <div class="card-body"><h2>${item.name}</h2><p>${item.description}</p><strong class="price">${won(item.price)}</strong></div></a></article>`)}</div>`
+          : emptyState('판매 중인 수강권이 없습니다', '무료 강의부터 둘러보세요.', button('/courses', '강의 탐색'))}`);
+    } catch {
+      return unavailable(c, 'shop');
+    }
+  });
+
+  app.get('/shop/:slug', async (c, next) => {
+    const slug = c.req.param('slug') ?? '';
+    try {
+      const { data: item } = await client(c).product(slug);
+      const courses = item.courses;
+      if (!courses.length || item.variants.length) return next();
+      const actor = await c.get('userSession');
+      return render(c, item.name, 'shop', html`<a class="back" href="/shop">‹ 수강권</a>
+        <div class="detail-grid store-detail"><section>
+          <div class="store-cover">${cover({ image_key: item.imageKey, slug: item.slug }, true)}</div>
+          <h2>포함 강의</h2><ul class="post-list">${courses.map(course => html`<li><a href=${coursePath(course.slug)}>
+            <span><strong>${course.title}</strong><small>${course.lesson_count}차시 · ${course.instructor}${course.duration_days ? ` · 수강 기간 ${course.duration_days}일` : ''}</small></span><span>강의 상세 ›</span>
+          </a></li>`)}</ul>
+        </section><aside class="checkout-panel">
+          <h1>${item.name}</h1><p>${item.description}</p><strong class="store-price">${won(item.price)}</strong>
+          ${item.availableQuantity < 1 ? html`<p class="notice">현재 이 수강권을 구매할 수 없습니다.</p>` : html`<form method="post" action="/cart/items"><input type="hidden" name="productId" value=${item.id}>
+            <input type="hidden" name="quantity" value="1"><button class="button">${actor ? '장바구니에 담기' : '구매 시작'}</button></form>`}
+          <p class="notice">결제가 완료되면 내 강의에서 학습할 수 있습니다.</p>
+          ${link('/cart', '장바구니 보기')}
+        </aside></div>`);
+    } catch (error) {
+      return String(error).includes('cms_request_failed:404') ? missing(c, 'shop', '수강권을 찾을 수 없습니다.') : unavailable(c, 'shop');
+    }
+  });
+
+  const cmsStatus = (error: unknown, status: number) =>
+    error instanceof Error && error.message === 'cms_request_failed:' + status;
+  const listBoard = async (c: Page, board: Board) => {
+    const q = (c.req.query('q') ?? '').trim().slice(0, 100);
+    const page = Math.min(10000, Math.max(1, Number.parseInt(c.req.query('page') ?? '', 10) || 1));
+    try {
+      const { data, meta } = await client(c).posts(board, { q, page, pageSize: 12 });
+      return render(c, boardTitles[board], 'lounge', html`<div class="page-intro"><h1>학습 라운지</h1>
+        <p>강의 소식, 수강생 질문과 학습 자료를 확인하세요.</p></div>
+        <nav class="lounge-tabs" aria-label="게시판">${(Object.keys(boardTitles) as Board[]).map(key => html`
+          <a href=${postPath(key)} aria-current=${key === board ? 'page' : 'false'}>${boardTitles[key]}</a>`)}</nav>
+        <div class="detail-grid"><section aria-label="${boardTitles[board]}">
+          <form class="board-search" action=${postPath(board)} method="get"><label class="sr-only" for="post-search">게시글 검색</label>
+            <input id="post-search" type="search" name="q" value="${q}" placeholder="게시글 검색"><button class="button outline">검색</button></form>
+          ${data.length ? postList(board, data) : emptyState(q ? '검색 결과가 없습니다' : '게시글이 없습니다', '다른 게시판을 둘러보거나 검색어를 바꿔보세요.')}
+          ${pager(page, meta.totalPages, n => postPath(board) + '?' + new URLSearchParams({ q, page: String(n) }))}
+        </section><aside class="checkout-panel"><h2>학습에 도움이 필요하세요?</h2>
+          <div class="stacked-links">${link('/help', '자주 묻는 질문')}${link('/contact', '수강 문의')}${link('/guide', '이용 안내')}</div>
+        </aside></div>`);
+    } catch (error) {
+      if (cmsStatus(error, 404)) {
+        return render(c, boardTitles[board], 'lounge', emptyState('게시글이 없습니다', '공개된 게시글이 여기에 표시됩니다.'));
+      }
+      return unavailable(c, 'lounge');
+    }
+  };
+  const detailPost = async (c: Page, board: Board, slug: string) => {
+    try {
+      const { data } = await client(c).post(board, slug);
+      return render(c, data.title, 'lounge', html`<a class="back" href=${postPath(board)}>‹ ${boardTitles[board]}</a>
+        <article class="readable-post"><h1>${data.title}</h1>
+          ${data.publishedAt && board === 'notice' ? html`<p class="meta">${date.format(data.publishedAt)}</p>` : ''}
+          <div class="prose">${raw(data.bodyHtml)}</div>
+          ${data.attachments?.length ? html`<ul>${data.attachments.map(file => html`<li><a href=${file.url}>${file.name}</a></li>`)}</ul>` : ''}
+        </article>`);
+    } catch (error) {
+      return String(error).includes('cms_request_failed:404') ? missing(c, 'lounge', '게시글을 찾을 수 없습니다.') : unavailable(c, 'lounge');
+    }
+  };
+  get('/lounge', async c => c.redirect('/notices'));
+  get('/notices', c => listBoard(c, 'notice'));
+  get('/notices/:slug', c => detailPost(c, 'notice', c.req.param('slug') ?? ''));
+  get('/lounge/:board', c => {
+    const board = c.req.param('board') ?? '';
+    return isBoard(board) ? listBoard(c, board) : missing(c, 'lounge');
+  });
+  get('/lounge/:board/:slug', c => {
+    const board = c.req.param('board') ?? '';
+    return isBoard(board) ? detailPost(c, board, c.req.param('slug') ?? '') : missing(c, 'lounge');
+  });
+
+  get('/guide', c => render(c, '이용 안내', 'guide', html`<div class="page-intro"><h1>이용 안내</h1>
+    <p>강의를 선택하는 순간부터 학습과 운영 화면까지 둘러보세요.</p></div>
+    <div class="guide-panels"><section><h2>수강하기</h2><p>무료 강의는 바로 시작하고, 유료 강의는 수강권으로 이용하세요.</p>
+      <ol><li>강의 상세에서 첫 차시를 확인합니다.</li><li>영상을 보고 차시를 완료합니다.</li><li>내 강의에서 이어서 수강합니다.</li></ol>
+      ${button('/courses', '강의 탐색')}</section>
+      <section><h2>수강권과 주문</h2><p>수강권으로 여러 강의를 함께 듣고 내 강의에서 수강 현황을 확인할 수 있습니다.</p>
+      ${c.get('enabledModuleIds').has('shop') ? button('/shop', '수강권 보기', true) : ''}</section></div>${supportLinks()}`));
+
+  get('/help', async c => {
+    try {
+      const cms = client(c);
+      const { data } = await cms.posts('faq', { pageSize: 8 });
+      const answers = await Promise.all(data.map(item => cms.post('faq', item.slug).then(result => result.data).catch(() => null)));
+      return render(c, '학습 도움말', 'help', html`<div class="page-intro"><h1>학습 도움말</h1><p>수강과 주문에 관한 질문을 확인하세요.</p></div>
+        <div class="detail-grid"><section class="faq-list"><h2>자주 묻는 질문</h2>
+          ${answers.flatMap(item => item ? html`<details><summary>${item.title}</summary><div class="prose">${raw(item.bodyHtml)}</div></details>` : [])}
+        </section><aside class="checkout-panel"><h2>도움이 더 필요하세요?</h2>${button('/contact', '수강 문의', true)}</aside></div>`);
+    } catch (error) {
+      if (cmsStatus(error, 404)) return render(c, '학습 도움말', 'help', emptyState('등록된 질문이 없습니다', '필요한 도움은 수강 문의에 남겨 주세요.', button('/contact', '수강 문의')));
+      return unavailable(c, 'help');
+    }
+  });
+
+  get('/contact', async c => {
+    try {
+      const { data } = await client(c).forms('consultation');
+      return render(c, '문의 및 신청', 'help', html`<div class="page-intro"><h1>문의 및 신청</h1>
+        <p>수강에 대해 문의하거나 단체 교육에 관심을 남겨보세요.</p></div><div class="guide-panels">
+        ${data.filter(item => inquiryForms.has(item.slug)).map(item => html`<section><h2>${item.title}</h2><p>${item.description}</p>
+          ${button('/contact/' + item.slug, item.title + '하기', true)}</section>`)}</div>`);
+    } catch (error) {
+      if (cmsStatus(error, 404)) return render(c, '문의 및 신청', 'help', emptyState('열린 문의 양식이 없습니다', '문의 접수가 열리면 이곳에 표시됩니다.'));
+      return unavailable(c, 'help');
+    }
+  });
+
+  const formField = (field: CmsFormField) => {
+    const required = field.required ? html` required` : '';
+    const input = field.type === 'select' ? html`<select name="${field.key}"${required}><option value="">선택하세요</option>
+      ${field.options.map(option => html`<option value="${option}">${option}</option>`)}</select>`
+      : field.type === 'textarea' ? html`<textarea name="${field.key}" rows="5"${required}></textarea>`
+      : html`<input name="${field.key}" type="${field.type}" step="${field.type === 'number' ? 'any' : undefined}"${required}>`;
+    return html`<label>${field.label}${input}</label>`;
+  };
+  const contactForm = (c: Page, form: CmsForm, status: 200 | 400 = 200) =>
+    render(c, form.title, 'help', html`<a class="back" href="/contact">‹ 문의 및 신청</a><div class="page-intro"><h1>${form.title}</h1><p>${form.description}</p></div>
+      ${form.state !== 'open' ? emptyState('현재 접수할 수 없습니다', '문의 및 신청 목록을 확인해 주세요.')
+      : html`<form class="checkout-panel contact-form" method="post" action=${'/contact/' + form.slug}>
+        ${status === 400 ? html`<p class="notice" role="alert">선택 항목과 확인란을 점검해 주세요.</p>` : ''}
+        <input type="hidden" name="version" value=${form.version}><input type="hidden" name="key" value=${crypto.randomUUID()}>
+        ${form.fields.map(formField)}
+        <label class="consent"><input type="checkbox" name="consent" value="yes" required>${form.consentText}</label>
+        <button class="button">접수하기</button></form>`}`, status);
+
+  get('/contact/:slug', async c => {
+    const slug = c.req.param('slug') ?? '';
+    if (!inquiryForms.has(slug)) return missing(c, 'help');
+    try {
+      const { data } = await client(c).form(slug);
+      return contactForm(c, data);
+    } catch {
+      return unavailable(c, 'help');
+    }
+  });
+  app.post('/contact/:slug', async c => {
+    if (c.req.header('Origin') !== new URL(c.req.url).origin) return c.text('요청 출처를 확인해 주세요.', 403);
+    const slug = c.req.param('slug');
+    if (!inquiryForms.has(slug)) return missing(c, 'help');
+    try {
+      const { data: form } = await client(c).form(slug);
+      const body = await c.req.parseBody();
+      const values = Object.fromEntries(form.fields.map(field => [field.key, String(body[field.key] ?? '')]));
+      const result = await requestCms(c, new URL(`/api/cms/v1/forms/${slug}/submissions`, c.req.url).href, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': String(body.key ?? '') },
+        body: JSON.stringify({ version: Number(body.version), consent: body.consent === 'yes', values }),
+      });
+      return result.ok ? render(c, '접수 완료', 'help', html`<div class="page-intro"><h1>접수 완료</h1><p role="status">${form.title} 항목을 등록했습니다.</p></div>${button('/help', '학습 도움말로 돌아가기')}`)
+        : contactForm(c, form, 400);
+    } catch {
+      return unavailable(c, 'help');
+    }
+  });
+}

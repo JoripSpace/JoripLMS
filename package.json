@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "wrangler dev --local",
     "db:migrate": "wrangler d1 migrations apply DB --local",
-    "db:demo": "wrangler r2 object put joriplms-local/site/demo/design-system-cover.jpg --local --file frontend/design-system-cover.jpg --content-type image/jpeg && wrangler d1 execute DB --local --file frontend/demo.sql",
+    "db:demo": "node scripts/seed-demo.mjs",
     "admin:pull": "node scripts/pull-admin-platform.mjs",
     "cms:doctor": "node scripts/cms-doctor.mjs",
     "test": "node --experimental-strip-types --test tests/**/*.test.ts",

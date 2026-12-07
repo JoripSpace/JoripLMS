@@ -93,6 +93,7 @@ export type CmsProductVariant = {
 
 export type CmsProductDetail = CmsProduct & {
   variants: CmsProductVariant[];
+  courses: { slug: string; title: string; instructor: string; duration_days: number | null; lesson_count: number }[];
 };
 
 export type CmsCourse = {
