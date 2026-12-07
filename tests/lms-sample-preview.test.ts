@@ -24,19 +24,21 @@ test('the template preview saves sample progress and starts fresh at midnight in
     assert.equal(sqlite.prepare('SELECT COUNT(*) total FROM users').get()?.total, 0);
     sqlite.exec(readFileSync('frontend/demo.sql', 'utf8'));
     const root = await request('/');
-    assert.equal(root.status, 303);
-    assert.equal(root.headers.get('location'), '/account/courses');
-    assert.match(root.headers.get('set-cookie') ?? '', /^__Host-user_session=/);
+    assert.equal(root.status, 200);
+    assert.equal(root.headers.get('set-cookie'), null);
+    const home = await root.text();
+    assert.match(home, /추천 강의[\s\S]*수강 후기[\s\S]*공지사항/);
+    assert.doesNotMatch(home, /샘플|템플릿 미리보기/);
     assert.equal((await request('/', { headers: { 'Sec-Purpose': 'prefetch' } })).status, 200);
     assert.equal((await request('/', undefined, false)).status, 200);
 
-    const opened = root;
+    const opened = await request('/demo');
     assert.equal(opened.status, 303);
     assert.equal(opened.headers.get('location'), '/account/courses');
     assert.match(opened.headers.get('cache-control') ?? '', /no-store/);
     const session = opened.headers.get('set-cookie') ?? '';
     assert.match(session, /^__Host-user_session=/);
-    assert.match(session, /Max-Age=3600/i);
+    assert.match(session, /Max-Age=86400/i);
     assert.match(session, /HttpOnly/i);
     const Cookie = session.split(';')[0];
     const openedAgain = await request('/demo', { headers: { Cookie } });
@@ -44,12 +46,12 @@ test('the template preview saves sample progress and starts fresh at midnight in
     assert.equal(sqlite.prepare('SELECT COUNT(*) total FROM enrollments').get()?.total, 1);
     const signedInRoot = await request('/', { headers: { Cookie } });
     assert.equal(signedInRoot.status, 200);
-    assert.match(await signedInRoot.text(), /템플릿 미리보기/);
+    assert.match(await signedInRoot.text(), /무료 강의 시작/);
 
     prepare.mock.resetCalls();
     const dashboard = await request('/account/courses', { headers: { Cookie } });
     assert.equal(dashboard.status, 200);
-    assert.match(await dashboard.text(), /템플릿 미리보기[\s\S]*관리자 체험[\s\S]*디자인 시스템 기초/);
+    assert.match(await dashboard.text(), /내 강의[\s\S]*디자인 시스템 기초/);
     const queries = prepare.mock.calls.map(call => call.arguments[0]);
     assert.equal(queries.filter(sql => sql.includes("setting_key='enabled_modules'")).length, 1);
     assert.equal(queries.filter(sql => sql.includes('FROM user_sessions s')).length, 1);
@@ -65,7 +67,7 @@ test('the template preview saves sample progress and starts fresh at midnight in
     const saved = await request(lessonPath + '/progress', { method: 'POST', headers: { Cookie, Origin: origin } });
     assert.equal(saved.status, 303);
     assert.match(await (await request('/account/courses', { headers: { Cookie } })).text(), /1 \/ 2 완료/);
-    for (const path of ['/api/cms/v1/me/progress/another-course/demo-design-components', '/courses/web-publishing-basics/enroll']) {
+    for (const path of ['/api/cms/v1/me/progress/another-course/demo-design-components', '/account/profile']) {
       const blocked = await request(path, { method: 'POST', headers: { Cookie, Origin: origin } });
       assert.equal(blocked.status, 403);
       assert.deepEqual(await blocked.json(), { error: 'sample_action_unavailable' });
@@ -94,6 +96,50 @@ test('the template preview saves sample progress and starts fresh at midnight in
   } finally {
     close();
   }
+});
+
+test('the demo collects an inquiry and grants a purchased bundle to its own visitor only', async t => {
+  const { db, sqlite, close } = memoryD1();
+  t.after(close);
+  sqlite.exec(readFileSync('frontend/demo.sql', 'utf8'));
+  const origin = 'https://preview.example.test';
+  const env = { DB: db, SESSION_HASH_SALT: 'demo-commerce-test-salt', DATA_ENCRYPTION_KEY: 'demo-commerce-test-key', JORIPLMS_SAMPLE_PREVIEW: '1' };
+  const context = { waitUntil() {}, passThroughOnException() {} } as ExecutionContext;
+  const request = (path: string, init?: RequestInit) => worker.fetch(new Request(origin + path, init), env, context);
+  const signIn = async () => (await request('/demo')).headers.get('set-cookie')!.split(';')[0];
+  const alice = await signIn();
+  const bob = await signIn();
+  const post = (path: string, cookie: string, data: Record<string, string>) =>
+    request(path, { method: 'POST', headers: { Cookie: cookie, Origin: origin }, body: new URLSearchParams(data) });
+
+  assert.match(await (await request('/notices')).text(), /새 강의, 컴포넌트 실무와 웹 제작 실습/);
+  assert.match(await (await request('/help')).text(), /결제하면 바로 수강할 수 있나요/);
+  assert.match(await (await request('/shop/ui-starter-pass')).text(), /웹 제작 실습[\s\S]*39,000원/);
+  const protectedLesson = '/courses/component-workshop/lessons/demo-components-states';
+  assert.equal((await request(protectedLesson, { headers: { Cookie: alice } })).status, 403);
+
+  const item = await post('/cart/items', alice, { productId: '91bfc350811a4b6da9be843b75dfb017', quantity: '1' });
+  assert.equal(item.headers.get('location'), '/cart');
+  assert.match(await (await request('/cart', { headers: { Cookie: alice } })).text(), /39,000원/);
+  assert.match(await (await request('/cart', { headers: { Cookie: bob } })).text(), /장바구니가 비어 있습니다/);
+  const checkout = await post('/shop/checkout', alice, { idempotencyKey: 'demo-checkout-idempotent' });
+  const order = checkout.headers.get('location') ?? '';
+  assert.match(order, /^\/account\/orders\/[a-f0-9]{32}$/);
+  assert.match(await (await request(order, { headers: { Cookie: alice } })).text(), /결제 완료[\s\S]*실제 청구 금액은 0원/);
+  assert.equal((await request(order, { headers: { Cookie: bob } })).status, 404);
+  assert.match(await (await request('/account/courses', { headers: { Cookie: alice } })).text(), /웹 제작 실습/);
+  assert.equal((await request(protectedLesson, { headers: { Cookie: alice } })).status, 200);
+  assert.equal((await request(protectedLesson, { headers: { Cookie: bob } })).status, 403);
+  assert.equal(sqlite.prepare("SELECT count(*) count FROM payments WHERE status='paid' AND environment='test'").get()?.count, 1);
+  await post('/shop/checkout', alice, { idempotencyKey: 'demo-checkout-idempotent' });
+  assert.equal(sqlite.prepare('SELECT count(*) count FROM orders').get()?.count, 1);
+
+  const contact = await post('/contact/learning-inquiry', alice, {
+    version: '1', key: 'demo-inquiry-idempotent', topic: '영상 재생', consent: 'yes',
+  });
+  assert.equal(contact.status, 200);
+  assert.match(await contact.text(), /접수 완료/);
+  assert.equal(sqlite.prepare('SELECT count(*) count FROM form_submissions').get()?.count, 1);
 });
 
 test('demo images use the hash of the served WebP for immutable caching', async () => {

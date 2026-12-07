@@ -7,9 +7,10 @@ import type { AppEnv } from '../src/types.ts';
 import { staticCache } from '../src/lib/static-cache.ts';
 import { styles } from './styles.ts';
 import { registerDemoImages } from './demo-images.ts';
+import { registerDemoPages } from './demo-pages.ts';
 import {
   accessActions, accountPath, assessmentSection, canLearn, catalogPath, courseCard, coursePath, cssPath, emptyState,
-  enrolledCard, featuredCourse, filterSelect, layout, learnerActions, lessonPath, loginPath, minutes, pager,
+  demoPath, enrolledCard, featuredCourse, filterSelect, layout, learnerActions, lessonPath, loginPath, minutes, pager,
   progressBar, progressLabel, syllabus, cover, price, type Html, type Section,
 } from './views.ts';
 
@@ -30,7 +31,7 @@ export function learningShell(title: string, content: Html, signedIn = false) {
 
 async function respond(c: PageContext, title: string, section: Section, signedIn: boolean, body: Html, status: 200 | 400 | 403 | 404 | 409 | 503 = 200) {
   c.header('Cache-Control', 'private, no-store');
-  return c.html(layout(title, section, signedIn, body, await styleVersion(), c.get('samplePreview')), status);
+  return c.html(layout(title, section, signedIn, body, await styleVersion(), c.env?.JORIPLMS_SAMPLE_PREVIEW === '1'), status);
 }
 
 function errorPage(c: PageContext, section: Section, status: 400 | 403 | 404 | 409 | 503, title: string, message: string, href = catalogPath, action = '강의 탐색') {
@@ -59,6 +60,7 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
     baseUrl: new URL(c.req.url).origin,
     fetch: (url, init) => requestCms(c, String(url), init),
   });
+  registerDemoPages(app, { client, requestCms, respond });
   const post = (c: PageContext, path: string, data?: Record<string, unknown>) =>
     requestCms(c, new URL('/api/cms/v1' + path, c.req.url).href, {
       method: 'POST',
@@ -148,11 +150,13 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
           <div class="prose">${course.descriptionHtml ? raw(course.descriptionHtml) : course.description}</div>
           <div class="section-heading"><h2>커리큘럼</h2><span class="meta">${course.lessons.length}차시 ${totalTime}</span></div>
           ${course.lessons.length ? syllabus(slug, course.lessons, '', canLearn(enrollment), false) : html`<p>공개된 차시가 없습니다.</p>`}
+          ${c.env.JORIPLMS_SAMPLE_PREVIEW === '1' ? html`<div class="course-help"><a class="text-link" href="/contact/learning-inquiry">이 강의에 대해 문의하기</a></div>` : ''}
         </section><aside class="card detail-side">${cover(course)}<div class="card-body actions">
           <strong class="price">${price(course)}</strong>
           <ul class="facts">${facts.map(fact => html`<li>${fact}</li>`)}</ul>
-          ${enrollment && canLearn(enrollment) ? learnerActions(course, enrollment)
-            : accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), samplePreview: c.get('samplePreview'), preview })}
+          ${enrollment && canLearn(enrollment) ? html`${learnerActions(course, enrollment)}
+            ${preview ? html`<a class="button outline" href=${lessonPath(slug, preview.id)}>첫 차시 보기</a>` : ''}`
+            : accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), fullSite: c.env.JORIPLMS_SAMPLE_PREVIEW === '1', preview })}
         </div></aside></div>`);
     } catch (error) {
       return isStatus(error, 404) ? errorPage(c, 'catalog', 404, '강의를 찾을 수 없습니다', '강의가 비공개이거나 주소가 변경되었을 수 있습니다.') : unavailable(c, 'catalog');
@@ -210,11 +214,11 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
   app.get(accountPath, async c => {
     try {
       const mine = await myCourses(c);
-      if (!mine) return c.redirect(loginPath(accountPath));
+      if (!mine) return c.redirect(c.env.JORIPLMS_SAMPLE_PREVIEW === '1' ? demoPath(accountPath) : loginPath(accountPath));
       const visible = mine.filter(course => course.state !== 'cancelled');
       const order = (course: CmsEnrollment) => ['active', 'scheduled', 'completed', 'expired'].indexOf(course.state);
       const sorted = [...visible].sort((a, b) => order(a) - order(b));
-      return respond(c, '내 강의', 'account', true, html`<h1>내 강의</h1>
+      return respond(c, '내 강의', 'account', true, html`<div class="section-heading"><h1>내 강의</h1>${shopEnabled(c) ? html`<a class="text-link" href="/account/orders">주문 내역</a>` : ''}</div>
         ${sorted.length ? html`<div class="cards enrolled">${sorted.map(enrolledCard)}</div>`
           : emptyState('수강 중인 강의가 없습니다', '관심 있는 강의를 찾아 수강을 시작해 보세요.', html`<a class="button" href="${catalogPath}">강의 둘러보기</a>`)}`);
     } catch {
@@ -245,7 +249,7 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
       const upsell = !lesson.canSaveProgress && course ? html`<section class="upsell" aria-label="수강 안내">
           <div><strong>전체 ${lessons.length}차시를 학습하려면 수강 등록이 필요합니다</strong>
           <p>미리보기 차시만 열려 있습니다. 수강을 시작하면 진도가 저장됩니다.</p></div>
-          <div class="upsell-actions">${accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), samplePreview: c.get('samplePreview') })}</div>
+          <div class="upsell-actions">${accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), fullSite: c.env.JORIPLMS_SAMPLE_PREVIEW === '1' })}</div>
         </section>` : '';
       return respond(c, lesson.title, 'lesson', Boolean(mine), html`
         <div class="lesson-bar"><a class="back" href="${detailHref}">← ${lesson.courseTitle}</a><span class="meta">${lesson.isPreview && !lesson.canSaveProgress ? '무료 미리보기' : minutes(lesson.durationSeconds)}</span></div>

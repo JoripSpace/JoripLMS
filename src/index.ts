@@ -102,6 +102,7 @@ import { registerShopPublicRoutes } from './modules/shop/public.ts';
 import { registerLmsAdminApi, registerLmsAdminCmsPages, registerLmsAdminPages } from './modules/lms/admin.ts';
 import { learningShell, registerLearningFrontend } from '../frontend/routes.ts';
 import { registerSamplePreview } from '../cms/extensions/sample-preview.ts';
+import { registerDemoCommerce } from '../cms/extensions/demo-commerce.ts';
 import { allowsSampleAdminSession, registerSampleAdmin, sampleAdminNavigation } from '../cms/extensions/sample-admin.ts';
 import { registerOperationsAdminApi, registerOperationsAdminPages } from './modules/operations/admin.ts';
 import { runMaintenance } from './platform/maintenance.ts';
@@ -178,13 +179,15 @@ app.use('*', async (c, next) => {
   const isAdminAsset = path.startsWith('/assets/') || path.startsWith('/media/') || path === '/favicon.svg' || path === '/favicon.ico' || path === '/health';
   const isPublicModuleRequest = /^\/(?:account|shop|cart|courses)(?:\/|$)/.test(path) || /^\/api\/payments(?:\/|$)/.test(path);
   const isAltchaChallenge = path === '/altcha/challenge';
-  const isAllowedRequest = isAdminRequest || isCmsDeliveryRequest || isAdminAsset || isPublicModuleRequest || isAltchaChallenge
+  const isDemoPage = c.env?.JORIPLMS_SAMPLE_PREVIEW === '1'
+    && /^\/(?:notices|lounge|guide|help|contact)(?:\/|$)/.test(path);
+  const isAllowedRequest = isDemoPage || isAdminRequest || isCmsDeliveryRequest || isAdminAsset || isPublicModuleRequest || isAltchaChallenge
     || ['/', '/terms', '/privacy', '/demo'].includes(path);
   const blockedPublicGet = !isAllowedRequest && c.req.method === 'GET' && !path.startsWith('/api/');
   if (!isAllowedRequest && !blockedPublicGet) {
     return c.json({ error: 'not_found' }, 404);
   }
-  const needsModuleContext = isAdminRequest || isCmsDeliveryRequest || isAltchaChallenge || path === '/demo' || path === '/'
+  const needsModuleContext = isDemoPage || isAdminRequest || isCmsDeliveryRequest || isAltchaChallenge || path === '/demo' || path === '/'
     || path.startsWith('/account') || path.startsWith('/shop') || path.startsWith('/cart')
     || path.startsWith('/courses') || path.startsWith('/api/payments') || path.startsWith('/media/attachments/');
   const internal = internalCmsRequests.get(c.req.raw);
@@ -284,7 +287,7 @@ app.use('*', async (c, next) => {
       usesUnifiedNavigation && visibleModules.has('shop') ? readProductMenuTypes(c.env.DB) : undefined,
     ]);
     let rewrittenBody = htmlBody
-      .replace(/<!-- admin-navigation:start -->[\s\S]*?<!-- admin-navigation:end -->/, () => withAdminLocale(c.get('adminLocale'), () => String(sampleAdmin ? sampleAdminNavigation() : renderAdminNavigation(c.req.url, visibleModules, {
+      .replace(/<!-- admin-navigation:start -->[\s\S]*?<!-- admin-navigation:end -->/, () => withAdminLocale(c.get('adminLocale'), () => String(sampleAdmin ? sampleAdminNavigation(path) : renderAdminNavigation(c.req.url, visibleModules, {
         boards,
         productMenuTypes,
         manageShop: Boolean(actor && hasPermission(actor.role, 'shop.manage')),
@@ -359,6 +362,7 @@ app.use('*', async (c, next) => {
 
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="14" height="36" x="8" y="20" rx="2" fill="#0b2e56"/><rect width="14" height="48" x="25" y="8" rx="2" fill="#1769d2"/><rect width="14" height="29" x="42" y="27" rx="2" fill="#0b2e56"/></svg>';
 registerSamplePreview(app);
+registerDemoCommerce(app);
 registerSampleAdmin(app);
 registerAccountCaptchaStyle(app);
 app.get('/favicon.svg', (c) => {

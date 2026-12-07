@@ -260,7 +260,12 @@ export async function createCheckout(
   rawInput: CheckoutInput,
   idempotencyKey: string,
   guestActorKey?: string,
+  options?: { previewPayment: boolean },
 ) {
+  const previewPayment = options?.previewPayment === true;
+  if (previewPayment && (env.JORIPLMS_SAMPLE_PREVIEW !== '1' || !userId || rawInput.paymentProvider !== 'manual')) {
+    return { status: 403, body: { error: 'payment_not_ready' } };
+  }
   await ensureShopDatabaseInvariants(env.DB);
   const input = checkoutInput(rawInput);
   if (!input) return { status: 400, body: { error: 'invalid_input', message: '주문 정보를 확인해 주세요.' } };
@@ -316,6 +321,11 @@ export async function createCheckout(
       const result={error:'digital_product_unavailable',message:'파일 연결 상태를 확인하고 로그인 후 디지털 상품을 한 개씩 주문해 주세요.'};await completeIdempotency(env.DB,scope,idempotencyKey,409,result);return {status:409,body:result};
     }
     const vodIds=new Set(products.filter(product=>product.catalog_type==='vod').map(product=>product.id));
+    if (previewPayment && vodIds.size !== products.length) {
+      const result = { error: 'product_unavailable', message: '현재 구매할 수 없는 수강권입니다.' };
+      await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
+      return { status: 409, body: result };
+    }
     if(vodIds.size&&!userId){const result={error:'login_required',message:'VOD 상품은 회원 로그인 후 구매할 수 있습니다.'};await completeIdempotency(env.DB,scope,idempotencyKey,401,result);return {status:401,body:result};}
     if(input.items.some(item=>vodIds.has(item.productId)&&(item.quantity!==1||item.variantId))){const result={error:'invalid_vod_quantity',message:'VOD 상품은 옵션 없이 한 개씩 주문해 주세요.'};await completeIdempotency(env.DB,scope,idempotencyKey,400,result);return {status:400,body:result};}
     const pricedItems = input.items.map((item) => {
@@ -341,13 +351,14 @@ export async function createCheckout(
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
       return { status: 409, body: result };
     }
-    const availableMethods = await listCheckoutPaymentMethods(env);
-    if (!availableMethods.some((method) => method.provider === input.paymentProvider)) {
+    if (!previewPayment && !(await listCheckoutPaymentMethods(env)).some((method) => method.provider === input.paymentProvider)) {
       const result = { error: 'payment_not_ready', message: '선택한 결제수단을 사용할 수 없습니다. 결제수단을 다시 선택해 주세요.' };
       await completeIdempotency(env.DB, scope, idempotencyKey, 409, result);
       return { status: 409, body: result };
     }
-    const providerConfig = await env.DB.prepare(
+    const providerConfig = previewPayment
+      ? { environment: 'test' as const, enabled: 1, status: 'verified', credentials_cipher: null }
+      : await env.DB.prepare(
       `SELECT environment,enabled,status,credentials_cipher FROM shop_payment_provider_configs WHERE provider=?`,
     ).bind(input.paymentProvider).first<{ environment: 'test' | 'live'; enabled: number; status: string; credentials_cipher: string | null }>();
     if (!providerConfig?.enabled || !['configured', 'verified'].includes(providerConfig.status)) {
