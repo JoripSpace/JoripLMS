@@ -20,7 +20,7 @@ const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZ
 const formatDate = (value: number | null) => value ? dateFormat.format(new Date(value)) : '';
 const lockIcon = raw('<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.5A1.5 1.5 0 0 1 13.5 8.5v5A1.5 1.5 0 0 1 12 15H4a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 4 7zm1.5 0h4V5a2 2 0 0 0-4 0z"/></svg>');
 
-export function layout(title: string, section: Section, signedIn: boolean, body: Html, version?: string, samplePreview = false) {
+export function layout(title: string, section: Section, signedIn: boolean, body: Html, version?: string) {
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${title} | JoripLMS</title><link rel="stylesheet" href="${version ? cssPath + '?v=' + version : cssPath}">
@@ -30,10 +30,7 @@ export function layout(title: string, section: Section, signedIn: boolean, body:
       <nav aria-label="주 메뉴"><a href="${catalogPath}" aria-current="${section === 'catalog' ? 'page' : 'false'}">강의 탐색</a>
       <a href="${accountPath}" aria-current="${section === 'account' ? 'page' : 'false'}">내 강의</a></nav>
       <a class="button outline account" href="${signedIn ? '/account' : '/account/login'}">${signedIn ? '내 계정' : '로그인'}</a>
-    </div></header><main class="wrap" id="main">
-      ${samplePreview ? html`<p class="sample-notice"><strong>템플릿 미리보기</strong> 체험 진도는 한국시간 매일 00시에 초기화됩니다.</p>` : ''}
-      ${body}
-    </main>
+    </div></header><main class="wrap" id="main">${body}</main>
     <footer class="site-footer"><div class="footer-inner">
       <a class="footer-brand" href="/">JoripLMS</a>
       <nav aria-label="하단 메뉴">
@@ -142,14 +139,12 @@ export function syllabus(slug: string, lessons: CmsLessonSummary[], selectedId: 
   })}</ol>`;
 }
 
-export type AccessOptions = { signedIn: boolean; shopEnabled: boolean; samplePreview?: boolean; preview?: CmsLessonSummary };
+export type AccessOptions = { signedIn: boolean; shopEnabled: boolean; preview?: CmsLessonSummary };
 
 // The call to action for a learner who cannot study the course yet, shared by the detail and preview screens.
 export function accessActions(course: CmsCourseDetail, enrollment: CmsEnrollment | undefined, options: AccessOptions) {
   const slug = course.slug;
   const previewLink = options.preview ? html`<a class="button outline" href="${lessonPath(slug, options.preview.id)}">무료 미리보기</a>` : '';
-  // The template preview learner can study the sample course only, so other courses offer just their preview lesson.
-  if (options.samplePreview) return html`<p class="notice">미리보기 체험에서는 샘플 강의만 학습할 수 있습니다.</p>${previewLink}`;
   if (enrollment?.state === 'scheduled') {
     return html`<p class="notice">${enrollment.starts_at ? `${formatDate(enrollment.starts_at)}부터 학습할 수 있습니다.` : '수강 시작일 이후 학습할 수 있습니다.'}</p>${previewLink}`;
   }

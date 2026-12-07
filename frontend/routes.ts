@@ -28,7 +28,7 @@ export function learningShell(title: string, content: Html, signedIn = false) {
 
 async function respond(c: PageContext, title: string, section: Section, signedIn: boolean, body: Html, status: 200 | 400 | 403 | 404 | 409 | 503 = 200) {
   c.header('Cache-Control', 'private, no-store');
-  return c.html(layout(title, section, signedIn, body, await styleVersion(), c.get('samplePreview')), status);
+  return c.html(layout(title, section, signedIn, body, await styleVersion()), status);
 }
 
 function errorPage(c: PageContext, section: Section, status: 400 | 403 | 404 | 409 | 503, title: string, message: string, href = catalogPath, action = '강의 탐색') {
@@ -147,7 +147,7 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
           <strong class="price">${price(course)}</strong>
           <ul class="facts">${facts.map(fact => html`<li>${fact}</li>`)}</ul>
           ${enrollment && canLearn(enrollment) ? learnerActions(course, enrollment)
-            : accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), samplePreview: c.get('samplePreview'), preview })}
+            : accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), preview })}
         </div></aside></div>`);
     } catch (error) {
       return isStatus(error, 404) ? errorPage(c, 'catalog', 404, '강의를 찾을 수 없습니다', '강의가 비공개이거나 주소가 변경되었을 수 있습니다.') : unavailable(c, 'catalog');
@@ -240,7 +240,7 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
       const upsell = !lesson.canSaveProgress && course ? html`<section class="upsell" aria-label="수강 안내">
           <div><strong>전체 ${lessons.length}차시를 학습하려면 수강 등록이 필요합니다</strong>
           <p>미리보기 차시만 열려 있습니다. 수강을 시작하면 진도가 저장됩니다.</p></div>
-          <div class="upsell-actions">${accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), samplePreview: c.get('samplePreview') })}</div>
+          <div class="upsell-actions">${accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c) })}</div>
         </section>` : '';
       return respond(c, lesson.title, 'lesson', Boolean(mine), html`
         <div class="lesson-bar"><a class="back" href="${detailHref}">← ${lesson.courseTitle}</a><span class="meta">${lesson.isPreview && !lesson.canSaveProgress ? '무료 미리보기' : minutes(lesson.durationSeconds)}</span></div>
