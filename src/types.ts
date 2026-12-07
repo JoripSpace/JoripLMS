@@ -23,6 +23,7 @@ export type AppEnv = {
     DATA_ENCRYPTION_KEY: string;
     ALTCHA_SECRET?: string;
     ADMIN_SETUP_TOKEN?: string;
+    JORIPLMS_SAMPLE_PREVIEW?: string;
     EMAIL_DELIVERY_MODE?: 'disabled' | 'preview' | 'webhook';
     EMAIL_WEBHOOK_URL?: string;
     EMAIL_WEBHOOK_TOKEN?: string;
@@ -35,6 +36,7 @@ export type AppEnv = {
     adminLocale: AdminLocale;
     adminActor: AdminActor;
     userActor: UserActor;
+    samplePreview: boolean;
     enabledModuleIds: ReadonlySet<string>;
   };
 };

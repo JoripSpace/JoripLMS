@@ -41,6 +41,8 @@ header { border-bottom: 1px solid var(--line); }
 .topbar nav a[aria-current="page"], .topbar nav a:hover { color: var(--blue); }
 .topbar .account { margin-left: auto; }
 .wrap { flex: 1; padding-top: clamp(1.65rem, 4vw, 3rem); padding-bottom: 4rem; }
+.sample-notice { margin: 0 0 1.35rem; padding: .75rem 1rem; border-radius: 10px; color: var(--blue-hover); background: var(--ice); font-size: .9rem; }
+.sample-notice strong { margin-right: .45rem; }
 .site-footer { border-top: 1px solid var(--line); background: var(--surface); }
 .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1.5rem; padding-block: 1.35rem; }
 .footer-brand { font-weight: 800; letter-spacing: -.04em; text-decoration: none; }
