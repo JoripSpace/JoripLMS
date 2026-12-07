@@ -8,6 +8,7 @@ import type { AdminActor, AppEnv, UserActor } from './types.ts';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const PASSWORD_ITERATIONS = 150_000;
+export const sampleAdminUsername = 'joriplms:sample-admin';
 
 function hex(bytes: ArrayBuffer | Uint8Array) {
   return Array.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), (byte) =>
@@ -91,11 +92,16 @@ export async function decryptJson<T>(value: string, secret: string): Promise<T> 
   return JSON.parse(decoder.decode(plain)) as T;
 }
 
-function sessionCookieName(url: string) {
+function sessionCookieName(url: string, sample: boolean) {
   const hostname = new URL(url).hostname;
+  const name = sample ? 'sample_admin_session' : 'admin_session';
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
-    ? 'admin_session'
-    : '__Host-admin_session';
+    ? name
+    : `__Host-${name}`;
+}
+
+function adminTokenHash(token: string, secret: string, sample: boolean) {
+  return hmac(sample ? `sample-admin:${token}` : token, secret);
 }
 
 function userSessionCookieName(url: string) {
@@ -109,11 +115,11 @@ export function isSameOrigin(c: Context<AppEnv>) {
   return c.req.header('Origin') === new URL(c.req.url).origin;
 }
 
-export async function readAdminSession(c: Context<AppEnv>) {
-  if (!c.env?.DB) return null;
-  const token = getCookie(c, sessionCookieName(c.req.url));
+export async function readAdminSession(c: Context<AppEnv>, sample = false) {
+  if (!c.env?.DB || (sample && c.env.JORIPLMS_SAMPLE_PREVIEW !== '1')) return null;
+  const token = getCookie(c, sessionCookieName(c.req.url, sample));
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
-  const sessionHash = await hmac(token, c.env.SESSION_HASH_SALT);
+  const sessionHash = await adminTokenHash(token, c.env.SESSION_HASH_SALT, sample);
   const session = await c.env.DB.prepare(
     `SELECT s.session_hash,a.username,a.role,a.setup_completed
      FROM admin_sessions s
@@ -123,6 +129,7 @@ export async function readAdminSession(c: Context<AppEnv>) {
     .bind(sessionHash, Date.now())
     .first<{ session_hash: string; username: string; role: string; setup_completed: number }>();
   if (!session || !isAdminRole(session.role)) return null;
+  if ((session.username === sampleAdminUsername) !== sample || (sample && session.role !== 'viewer')) return null;
   return {
     username: session.username,
     role: session.role,
@@ -143,10 +150,12 @@ export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
 };
 
 export async function issueAdminSession(c: Context<AppEnv>, username: string, passwordHash?: string) {
+  const sample = username === sampleAdminUsername;
+  if (sample && c.env.JORIPLMS_SAMPLE_PREVIEW !== '1') return false;
   const token = randomHex(32);
-  const sessionHash = await hmac(token, c.env.SESSION_HASH_SALT);
+  const sessionHash = await adminTokenHash(token, c.env.SESSION_HASH_SALT, sample);
   const now = Date.now();
-  const maxAge = 60 * 60 * 8;
+  const maxAge = 60 * 60 * (sample ? 1 : 8);
   const insert = 'INSERT INTO admin_sessions(session_hash,expires_at,created_at,admin_username)';
   const values = [sessionHash, now + maxAge * 1000, now, username] as const;
   const result = await (passwordHash === undefined
@@ -154,7 +163,7 @@ export async function issueAdminSession(c: Context<AppEnv>, username: string, pa
     : c.env.DB.prepare(`${insert} SELECT ?,?,?,? FROM admin_accounts WHERE username=? AND password_hash=? AND status='active'`)
       .bind(...values, username, passwordHash)).run();
   if (!result.meta.changes) return false;
-  setCookie(c, sessionCookieName(c.req.url), token, {
+  setCookie(c, sessionCookieName(c.req.url, sample), token, {
     httpOnly: true,
     secure: new URL(c.req.url).protocol === 'https:',
     sameSite: 'Lax',
@@ -164,14 +173,15 @@ export async function issueAdminSession(c: Context<AppEnv>, username: string, pa
   return true;
 }
 
-export async function clearAdminSession(c: Context<AppEnv>) {
-  const token = getCookie(c, sessionCookieName(c.req.url));
+export async function clearAdminSession(c: Context<AppEnv>, sample = false) {
+  const name = sessionCookieName(c.req.url, sample);
+  const token = getCookie(c, name);
   if (token && /^[a-f0-9]{64}$/.test(token)) {
     await c.env.DB.prepare('DELETE FROM admin_sessions WHERE session_hash=?')
-      .bind(await hmac(token, c.env.SESSION_HASH_SALT))
+      .bind(await adminTokenHash(token, c.env.SESSION_HASH_SALT, sample))
       .run();
   }
-  deleteCookie(c, sessionCookieName(c.req.url), {
+  deleteCookie(c, name, {
     path: '/',
     secure: new URL(c.req.url).protocol === 'https:',
     sameSite: 'Lax',

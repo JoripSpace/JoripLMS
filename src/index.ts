@@ -72,6 +72,7 @@ import {
   readAdminSession,
   readUserSession,
   requireAdmin,
+  sampleAdminUsername,
   verifyPassword,
 } from './security.ts';
 import { auditFor, auditStatement } from './admin/audit.ts';
@@ -100,6 +101,7 @@ import { registerShopPublicRoutes } from './modules/shop/public.ts';
 import { registerLmsAdminApi, registerLmsAdminCmsPages, registerLmsAdminPages } from './modules/lms/admin.ts';
 import { learningShell, registerLearningFrontend } from '../frontend/routes.ts';
 import { registerSamplePreview } from '../cms/extensions/sample-preview.ts';
+import { allowsSampleAdminSession, registerSampleAdmin, sampleAdminNavigation } from '../cms/extensions/sample-admin.ts';
 import { registerOperationsAdminApi, registerOperationsAdminPages } from './modules/operations/admin.ts';
 import { runMaintenance } from './platform/maintenance.ts';
 import {
@@ -186,8 +188,12 @@ app.use('*', async (c, next) => {
     || path.startsWith('/courses') || path.startsWith('/api/payments') || path.startsWith('/media/attachments/');
   const [enabledModules, shellActor] = await Promise.all([
     needsModuleContext ? readEnabledModuleIds(c.env?.DB) : readEnabledModuleIds(),
-    isAdminRequest ? readAdminSession(c) : Promise.resolve(null),
+    isAdminRequest ? readAdminSession(c).then(actor =>
+      actor ?? (allowsSampleAdminSession(path, c.req.method) ? readAdminSession(c, true) : null),
+    ) : Promise.resolve(null),
   ]);
+  const sampleAdmin = shellActor?.username === sampleAdminUsername;
+  if (sampleAdmin) for (const id of enabledModules) if (id !== 'lms') enabledModules.delete(id);
   if (shellActor && !isSuperAdmin(shellActor.role)) enabledModules.delete('modules');
   if (isAdminRequest) c.set('adminLocale', await readAdminLocale(c, shellActor?.username));
   const requiredModule = moduleForPath(path);
@@ -275,7 +281,7 @@ app.use('*', async (c, next) => {
       usesUnifiedNavigation && visibleModules.has('shop') ? readProductMenuTypes(c.env.DB) : undefined,
     ]);
     let rewrittenBody = htmlBody
-      .replace(/<!-- admin-navigation:start -->[\s\S]*?<!-- admin-navigation:end -->/, () => withAdminLocale(c.get('adminLocale'), () => String(renderAdminNavigation(c.req.url, visibleModules, {
+      .replace(/<!-- admin-navigation:start -->[\s\S]*?<!-- admin-navigation:end -->/, () => withAdminLocale(c.get('adminLocale'), () => String(sampleAdmin ? sampleAdminNavigation() : renderAdminNavigation(c.req.url, visibleModules, {
         boards,
         productMenuTypes,
         manageShop: Boolean(actor && hasPermission(actor.role, 'shop.manage')),
@@ -350,6 +356,7 @@ app.use('*', async (c, next) => {
 
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="14" height="36" x="8" y="20" rx="2" fill="#0b2e56"/><rect width="14" height="48" x="25" y="8" rx="2" fill="#1769d2"/><rect width="14" height="29" x="42" y="27" rx="2" fill="#0b2e56"/></svg>';
 registerSamplePreview(app);
+registerSampleAdmin(app);
 registerAccountCaptchaStyle(app);
 app.get('/favicon.svg', (c) => {
   c.header('Content-Type', 'image/svg+xml; charset=utf-8');
@@ -1132,14 +1139,17 @@ app.get('/admin/login', async (c) => {
   const actor = c.get('adminActor') || await readAdminSession(c);
   if (actor) return c.redirect(actor.setupCompleted === 1 ? returnTo : adminAuthHref('/admin/onboarding', returnTo));
   const configured = Boolean(
-    await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first(),
+    await c.env.DB.prepare('SELECT username FROM admin_accounts WHERE username<>? LIMIT 1').bind(sampleAdminUsername).first(),
   );
   const captchaSettings = await readCaptchaSettings(c.env.DB);
   captchaSettings[captchaScopeKey('admin_login')] ??= c.env.ALTCHA_SECRET?.trim() ? '1' : '0';
-  return c.html(withAdminLocale(c.get('adminLocale'), () => adminLoginPage(configured, returnTo, captchaSettings)));
+  return c.html(withAdminLocale(c.get('adminLocale'), () =>
+    adminLoginPage(configured, returnTo, captchaSettings, '', c.env.JORIPLMS_SAMPLE_PREVIEW === '1'),
+  ));
 });
 app.get('/admin/setup', async (c) => {
-  const configured = Boolean(await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first());
+  const configured = Boolean(await c.env.DB.prepare('SELECT username FROM admin_accounts WHERE username<>? LIMIT 1')
+    .bind(sampleAdminUsername).first());
   if (configured) return c.redirect('/admin/login');
   const requiresToken = !isLoopbackSetup(c.req.url);
   if (requiresToken && !adminSetupToken(c.env.ADMIN_SETUP_TOKEN)) return c.notFound();
@@ -1657,7 +1667,7 @@ async function adminLogin(c: Context<AppEnv>, native: boolean) {
   const account = await c.env.DB.prepare(
     'SELECT username,password_salt,password_hash,role,status,setup_completed FROM admin_accounts WHERE username=?',
   ).bind(String(data.username || '')).first<{ username: string; password_salt: string; password_hash: string; role: AdminRole; status: 'active' | 'disabled'; setup_completed: number }>();
-  if (!account) return badCredentials();
+  if (!account || account.username === sampleAdminUsername) return badCredentials();
   if (account.status !== 'active') return fail('account_disabled', '중지된 관리자 계정입니다.', 403);
   if (!(await verifyPassword(String(data.password || ''), account.password_salt, account.password_hash))) return badCredentials();
   if (!(await issueAdminSession(c, account.username, account.password_hash))) return badCredentials();
@@ -1674,7 +1684,8 @@ app.post('/api/admin/setup', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
   const requiresToken = !isLoopbackSetup(c.req.url);
   const expectedToken = adminSetupToken(c.env.ADMIN_SETUP_TOKEN);
   if (requiresToken && !expectedToken) return c.json({ error: 'setup_unavailable' }, 403);
-  const existing = await c.env.DB.prepare('SELECT username FROM admin_accounts LIMIT 1').first();
+  const existing = await c.env.DB.prepare('SELECT username FROM admin_accounts WHERE username<>? LIMIT 1')
+    .bind(sampleAdminUsername).first();
   if (existing) return c.json({ error: 'already_configured' }, 409);
   if (!(await consumeRateLimit(c.env.DB, await rateLimitKey(c, 'admin-setup'), 5, 15 * 60_000))) {
     return c.json({ error: 'rate_limited' }, 429);
@@ -1694,8 +1705,8 @@ app.post('/api/admin/setup', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
   const inserted = await c.env.DB.prepare(
     `INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,display_name,status,setup_completed,created_at)
      SELECT ?,?,?,?, 'super_admin',?,'active',0,?
-     WHERE NOT EXISTS (SELECT 1 FROM admin_accounts)`,
-  ).bind(username, passwordHash.salt, passwordHash.hash, now, displayName, now).run();
+     WHERE NOT EXISTS (SELECT 1 FROM admin_accounts WHERE username<>?)`,
+  ).bind(username, passwordHash.salt, passwordHash.hash, now, displayName, now, sampleAdminUsername).run();
   if (inserted.meta.changes !== 1) return c.json({ error: 'already_configured' }, 409);
   await issueAdminSession(c, username);
   return c.json({ ok: true, onboardingRequired: true });
@@ -2522,7 +2533,7 @@ registerBookingAdmin(app);
 registerLmsAdminApi(app);
 registerOperationsAdminApi(app);
 app.post('/api/admin/logout', async (c) => {
-  await clearAdminSession(c);
+  await clearAdminSession(c, c.get('adminActor').username === sampleAdminUsername);
   return c.json({ ok: true });
 });
 app.post('/api/admin/media', async (c) => {

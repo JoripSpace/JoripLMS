@@ -4,8 +4,8 @@ import { clearUserSession, consumeRateLimit, issueUserSession, rateLimitKey, rea
 import type { AppEnv } from '../../src/types.ts';
 
 const sampleLearnerPrefix = 'joriplms-sample-learner';
-const sampleCourseId = 'demo-design';
-const sampleCourseSlug = 'design-system-basics';
+export const sampleCourseId = 'demo-design';
+export const sampleCourseSlug = 'design-system-basics';
 
 function previewDate(now = Date.now()) {
   return new Date(now + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);

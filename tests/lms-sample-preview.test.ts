@@ -45,7 +45,7 @@ test('the template preview saves sample progress and starts fresh at midnight in
 
     const dashboard = await request('/account/courses', { headers: { Cookie } });
     assert.equal(dashboard.status, 200);
-    assert.match(await dashboard.text(), /템플릿 미리보기[\s\S]*디자인 시스템 기초/);
+    assert.match(await dashboard.text(), /템플릿 미리보기[\s\S]*관리자 체험[\s\S]*디자인 시스템 기초/);
 
     const lessonPath = '/courses/design-system-basics/lessons/demo-design-components';
     const lesson = await request(lessonPath, { headers: { Cookie } });
@@ -85,4 +85,73 @@ test('the template preview saves sample progress and starts fresh at midnight in
   } finally {
     close();
   }
+});
+
+test('demo admin sessions can view only the sample course and do not replace normal admin setup', async t => {
+  let now = Date.parse('2026-12-07T12:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const { db, sqlite, close } = memoryD1();
+  t.after(close);
+  sqlite.exec(readFileSync('frontend/demo.sql', 'utf8'));
+  sqlite.exec("UPDATE lessons SET status='draft' WHERE id='demo-design-patterns'");
+  const origin = 'https://preview.example.test';
+  const context = { waitUntil() {}, passThroughOnException() {} } as ExecutionContext;
+  const env = { DB: db, SESSION_HASH_SALT: 'sample-admin-test-salt', ADMIN_SETUP_TOKEN: 'a'.repeat(48) };
+  const request = (path: string, init?: RequestInit, enabled = true) =>
+    worker.fetch(new Request(origin + path, init), enabled ? { ...env, JORIPLMS_SAMPLE_PREVIEW: '1' } : env, context);
+
+  assert.equal((await request('/admin/demo', undefined, false)).status, 404);
+  assert.match(await (await request('/admin/demo')).text(), /체험 관리자로 로그인/);
+  assert.equal((await request('/admin/demo', { method: 'POST' })).status, 403);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) total FROM admin_sessions').get()?.total, 0);
+  const signIn = () => request('/admin/demo', { method: 'POST', headers: { Origin: origin } });
+  const login = await signIn();
+  assert.equal(login.headers.get('location'), '/admin/lms');
+  assert.match(login.headers.get('cache-control') ?? '', /no-store/);
+  const session = login.headers.get('set-cookie')!;
+  assert.match(session, /^__Host-sample_admin_session=/);
+  assert.match(session, /Max-Age=3600/i);
+  assert.match(session, /HttpOnly/i);
+  const Cookie = session.split(';')[0];
+  const headers = { Cookie, Origin: origin };
+  assert.deepEqual({ ...sqlite.prepare('SELECT role,display_name FROM admin_accounts').get() }, {
+    role: 'viewer', display_name: '체험 관리자',
+  });
+  assert.equal((await request('/admin', { headers })).headers.get('location'), '/admin/lms');
+
+  const list = await request('/admin/lms', { headers });
+  assert.equal(list.status, 200);
+  const listHtml = await list.text();
+  assert.match(listHtml, /강의 목록[\s\S]*디자인 시스템 기초/);
+  assert.doesNotMatch(listHtml, /웹 퍼블리싱 입문|강의 등록/);
+  const detail = await request('/admin/lms/courses/demo-design', { headers });
+  assert.equal(detail.status, 200);
+  const detailHtml = await detail.text();
+  assert.match(detailHtml, /컴포넌트 설계/);
+  assert.doesNotMatch(detailHtml, /패턴과 변형 관리/);
+
+  for (const path of ['/admin/lms/courses/demo-web', '/admin/lms/learning', '/admin/settings', '/admin/dashboard']) {
+    assert.match((await request(path, { headers })).headers.get('location') ?? '', /^\/admin\/login/);
+  }
+  assert.equal((await request('/api/admin/lms/courses/demo-design', { method: 'DELETE', headers })).status, 401);
+  assert.equal((await request('/api/admin/media/policy', {
+    headers: { Cookie: Cookie.replace('__Host-sample_admin_session=', '__Host-admin_session=') },
+  })).status, 401);
+  assert.match((await request('/admin/lms', { headers }, false)).headers.get('location') ?? '', /^\/admin\/login/);
+  assert.equal((await request('/admin/setup', { headers })).status, 200);
+  assert.equal((await request('/api/admin/setup', {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      setupToken: env.ADMIN_SETUP_TOKEN, username: 'real-admin', displayName: '운영 관리자',
+      password: 'test-password-only', passwordConfirm: 'test-password-only',
+    }),
+  })).status, 200);
+
+  const logout = await request('/api/admin/logout', { method: 'POST', headers });
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get('set-cookie') ?? '', /^__Host-sample_admin_session=;/);
+  assert.match((await request('/admin/lms', { headers })).headers.get('location') ?? '', /^\/admin\/login/);
+  const nextCookie = (await signIn()).headers.get('set-cookie')!.split(';')[0];
+  now += 3_600_001;
+  assert.match((await request('/admin/lms', { headers: { Cookie: nextCookie } })).headers.get('location') ?? '', /^\/admin\/login/);
 });

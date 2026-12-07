@@ -31,7 +31,7 @@ export function layout(title: string, section: Section, signedIn: boolean, body:
       <a href="${accountPath}" aria-current="${section === 'account' ? 'page' : 'false'}">내 강의</a></nav>
       <a class="button outline account" href="${signedIn ? '/account' : '/account/login'}">${signedIn ? '내 계정' : '로그인'}</a>
     </div></header><main class="wrap" id="main">
-      ${samplePreview ? html`<p class="sample-notice"><strong>템플릿 미리보기</strong> 체험 진도는 한국시간 매일 00시에 초기화됩니다.</p>` : ''}
+      ${samplePreview ? html`<p class="sample-notice"><strong>템플릿 미리보기</strong> 체험 진도는 한국시간 매일 00시에 초기화됩니다. <a class="text-link" href="/admin/demo">관리자 체험</a></p>` : ''}
       ${body}
     </main>
     <footer class="site-footer"><div class="footer-inner">
