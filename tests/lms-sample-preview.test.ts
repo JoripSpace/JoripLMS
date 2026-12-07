@@ -8,6 +8,7 @@ test('the template preview saves sample progress and starts fresh at midnight in
   let now = Date.parse('2026-12-07T14:59:59.900Z');
   t.mock.method(Date, 'now', () => now);
   const { db, sqlite, close } = memoryD1();
+  const prepare = t.mock.method(db, 'prepare');
   const origin = 'https://preview.example.test';
   const context = { waitUntil() {}, passThroughOnException() {} } as ExecutionContext;
   const env = { DB: db, SESSION_HASH_SALT: 'sample-preview-test-salt' };
@@ -22,12 +23,13 @@ test('the template preview saves sample progress and starts fresh at midnight in
     assert.equal(sqlite.prepare('SELECT COUNT(*) total FROM users').get()?.total, 0);
     sqlite.exec(readFileSync('frontend/demo.sql', 'utf8'));
     const root = await request('/');
-    assert.equal(root.status, 302);
-    assert.equal(root.headers.get('location'), '/demo');
+    assert.equal(root.status, 303);
+    assert.equal(root.headers.get('location'), '/account/courses');
+    assert.match(root.headers.get('set-cookie') ?? '', /^__Host-user_session=/);
     assert.equal((await request('/', { headers: { 'Sec-Purpose': 'prefetch' } })).status, 200);
     assert.equal((await request('/', undefined, false)).status, 200);
 
-    const opened = await request('/demo');
+    const opened = root;
     assert.equal(opened.status, 303);
     assert.equal(opened.headers.get('location'), '/account/courses');
     assert.match(opened.headers.get('cache-control') ?? '', /no-store/);
@@ -43,9 +45,14 @@ test('the template preview saves sample progress and starts fresh at midnight in
     assert.equal(signedInRoot.status, 200);
     assert.match(await signedInRoot.text(), /템플릿 미리보기/);
 
+    prepare.mock.resetCalls();
     const dashboard = await request('/account/courses', { headers: { Cookie } });
     assert.equal(dashboard.status, 200);
     assert.match(await dashboard.text(), /템플릿 미리보기[\s\S]*관리자 체험[\s\S]*디자인 시스템 기초/);
+    const queries = prepare.mock.calls.map(call => call.arguments[0]);
+    assert.equal(queries.filter(sql => sql.includes("setting_key='enabled_modules'")).length, 1);
+    assert.equal(queries.filter(sql => sql.includes('FROM user_sessions s')).length, 1);
+    assert.equal(queries.filter(sql => sql.startsWith('UPDATE user_sessions')).length, 0);
 
     const lessonPath = '/courses/design-system-basics/lessons/demo-design-components';
     const lesson = await request(lessonPath, { headers: { Cookie } });

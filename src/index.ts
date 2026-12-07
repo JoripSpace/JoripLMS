@@ -8,6 +8,7 @@ import { HTTPException } from 'hono/http-exception';
 import { CLIENT_JS } from './client.ts';
 import { localizedAdminClient } from './admin/client-locale.ts';
 import { registerCmsDeliveryApi } from './cms/delivery.ts';
+import { internalCmsRequests } from './cms/internal-request.ts';
 import { QUILL_JS } from './vendor/quill.ts';
 import {
   adminCasesPage,
@@ -183,11 +184,13 @@ app.use('*', async (c, next) => {
   if (!isAllowedRequest && !blockedPublicGet) {
     return c.json({ error: 'not_found' }, 404);
   }
-  const needsModuleContext = isAdminRequest || isCmsDeliveryRequest || isAltchaChallenge || path === '/demo'
+  const needsModuleContext = isAdminRequest || isCmsDeliveryRequest || isAltchaChallenge || path === '/demo' || path === '/'
     || path.startsWith('/account') || path.startsWith('/shop') || path.startsWith('/cart')
     || path.startsWith('/courses') || path.startsWith('/api/payments') || path.startsWith('/media/attachments/');
+  const internal = internalCmsRequests.get(c.req.raw);
+  if (internal) c.set('userSession', internal.userSession);
   const [enabledModules, shellActor] = await Promise.all([
-    needsModuleContext ? readEnabledModuleIds(c.env?.DB) : readEnabledModuleIds(),
+    internal ? new Set(internal.enabledModuleIds) : readEnabledModuleIds(needsModuleContext ? c.env?.DB : undefined),
     isAdminRequest ? readAdminSession(c).then(actor =>
       actor ?? (allowsSampleAdminSession(path, c.req.method) ? readAdminSession(c, true) : null),
     ) : Promise.resolve(null),
@@ -195,7 +198,7 @@ app.use('*', async (c, next) => {
   const sampleAdmin = shellActor?.username === sampleAdminUsername;
   if (sampleAdmin) for (const id of enabledModules) if (id !== 'lms') enabledModules.delete(id);
   if (shellActor && !isSuperAdmin(shellActor.role)) enabledModules.delete('modules');
-  if (isAdminRequest) c.set('adminLocale', await readAdminLocale(c, shellActor?.username));
+  if (isAdminRequest) c.set('adminLocale', await readAdminLocale(c, sampleAdmin ? undefined : shellActor?.username));
   const requiredModule = moduleForPath(path);
   if (requiredModule && !enabledModules.has(requiredModule)) return c.notFound();
   c.set('enabledModuleIds', enabledModules);

@@ -1,6 +1,7 @@
 import type { Context, Hono } from 'hono';
 import { html, raw } from 'hono/html';
 import { createCmsClient } from '../src/cms/client.ts';
+import { internalCmsRequests } from '../src/cms/internal-request.ts';
 import type { CmsEnrollment, CmsLearningLesson } from '../src/cms/contracts.ts';
 import type { AppEnv } from '../src/types.ts';
 import { staticCache } from '../src/lib/static-cache.ts';
@@ -47,7 +48,9 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
     if (cookie) headers.set('Cookie', cookie);
     const origin = c.req.header('Origin');
     if (origin && init.method === 'POST') headers.set('Origin', origin);
-    return app.request(url, { ...init, headers }, c.env);
+    const request = new Request(url, { ...init, headers });
+    internalCmsRequests.set(request, { enabledModuleIds: c.get('enabledModuleIds'), userSession: c.get('userSession') });
+    return app.request(request, undefined, c.env);
   }
 
   const client = (c: PageContext) => createCmsClient({
