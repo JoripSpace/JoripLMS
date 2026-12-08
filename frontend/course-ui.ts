@@ -100,9 +100,11 @@ export function wishlistButton(slug: string, stats: CourseStats | undefined, ret
 
 export function courseTile(course: CmsCourse, options: TileOptions = {}) {
   const href = coursePath(course.slug);
-  const hasPhoto = coverKey.test(course.image_key ?? '');
+  const imageKey = course.image_key ?? '';
+  const hasPhoto = coverKey.test(imageKey);
+  const pastel = hasPhoto && imageKey.startsWith('site/demo/course-cover-');
   const title = html`<h3 class="tile-title">${options.rank ? html`<span class="rank">${options.rank}</span>` : ''}<a class="tile-link" href="${href}">${course.title}</a></h3>`;
-  return html`<article class="card course-tile">
+  return html`<article class="card course-tile${pastel ? ' course-tile--pastel' : ''}">
     <div class="cover-frame">${courseCover(course)}${enrollmentBadge(options.enrollment)}
       ${hasPhoto ? html`<div class="tile-caption">${title}</div>` : ''}
       ${wishlistButton(course.slug, options.stats, options.returnTo ?? '/')}</div>

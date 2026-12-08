@@ -8,10 +8,10 @@ VALUES
   ('demo-automation', 'work-automation', '업무 자동화 시작하기', '<p>반복 업무를 작은 단계로 정리하고 입력, 처리, 결과를 연결하는 흐름을 설계합니다.</p>', 'published', 'free', '업무 활용', '입문', '박지훈', 1, 1);
 
 UPDATE courses SET image_key = CASE id
-  WHEN 'demo-design' THEN 'site/demo/design-system-basics-instructor-94c77b1ad0.webp'
-  WHEN 'demo-web' THEN 'site/demo/web-publishing-basics-instructor-c80370d339.webp'
-  WHEN 'demo-data' THEN 'site/demo/practical-data-visualization-instructor-70f18d8bab.webp'
-  WHEN 'demo-automation' THEN 'site/demo/work-automation-instructor-8d7f220551.webp'
+  WHEN 'demo-design' THEN 'site/demo/course-cover-design-system-basics-00ab86292f.webp'
+  WHEN 'demo-web' THEN 'site/demo/course-cover-web-publishing-basics-0ad822cf6f.webp'
+  WHEN 'demo-data' THEN 'site/demo/course-cover-practical-data-visualization-4531a49f6b.webp'
+  WHEN 'demo-automation' THEN 'site/demo/course-cover-work-automation-5194d920c4.webp'
 END
 WHERE (id, slug) IN (
   ('demo-design', 'design-system-basics'),
@@ -52,8 +52,8 @@ VALUES
   ('demo-web-lab','web-production-lab','웹 제작 실습','<p>작은 소개 페이지를 만들며 시맨틱 HTML, 반응형 레이아웃과 접근성을 적용합니다.</p>','published','paid','개발','초급','김도현',30,5,5);
 
 UPDATE courses SET image_key=CASE id
-  WHEN 'demo-components' THEN 'site/demo/component-workshop-instructor-0389beef3c.webp'
-  WHEN 'demo-web-lab' THEN 'site/demo/web-production-lab-instructor-84e98370eb.webp'
+  WHEN 'demo-components' THEN 'site/demo/course-cover-component-workshop-2df9057963.webp'
+  WHEN 'demo-web-lab' THEN 'site/demo/course-cover-web-production-lab-23812a5ca7.webp'
 END
 WHERE (id,slug) IN (('demo-components','component-workshop'),('demo-web-lab','web-production-lab'));
 
@@ -72,8 +72,8 @@ VALUES
   ('91bfc350811a4b6da9be843b75dfb017','ui-starter-pass','UI 실무 스타터 수강권','컴포넌트 실무와 웹 제작 실습을 한 번에 시작하세요.',39000,'active','vod',0,2,2);
 
 UPDATE products SET image_key=CASE slug
-  WHEN 'component-workshop' THEN 'site/demo/component-workshop-instructor-0389beef3c.webp'
-  WHEN 'ui-starter-pass' THEN 'site/demo/web-production-lab-instructor-84e98370eb.webp'
+  WHEN 'component-workshop' THEN 'site/demo/course-cover-component-workshop-2df9057963.webp'
+  WHEN 'ui-starter-pass' THEN 'site/demo/course-cover-web-production-lab-23812a5ca7.webp'
 END
 WHERE (id,slug) IN (('36f1a8d5b3814096869009216475f00a','component-workshop'),
                     ('91bfc350811a4b6da9be843b75dfb017','ui-starter-pass'));

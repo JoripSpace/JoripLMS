@@ -37,6 +37,11 @@ test('the template preview saves sample progress and starts fresh at midnight in
     assert.match(home, /지금 가장 주목받는 강의[\s\S]*수강생 후기[\s\S]*공지사항/);
     assert.match(home, /<nav class="quick-nav"[\s\S]*?href="\/shop"/);
     assert.doesNotMatch(home, /샘플|템플릿 미리보기/);
+    const catalog = await (await request('/courses')).text();
+    const coverFiles = [...catalog.matchAll(/src=\/assets\/demo\/(course-cover-[a-z0-9-]+-([a-f0-9]{10})\.webp)\?v=\2\b/g)];
+    assert.equal(new Set(coverFiles.map(match => match[1])).size, 14);
+    assert.equal((catalog.match(/class="card course-tile course-tile--pastel"/g) ?? []).length, 14);
+    assert.match(await (await request('/courses/design-system-basics')).text(), /course-cover-design-system-basics-[a-f0-9]{10}\.webp/);
     assert.equal((await request('/', { headers: { 'Sec-Purpose': 'prefetch' } })).status, 200);
     assert.equal((await request('/', undefined, false)).status, 200);
 

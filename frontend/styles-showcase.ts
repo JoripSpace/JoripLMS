@@ -80,6 +80,12 @@ export const showcaseStyles = `
 .tile-caption { z-index: 0; align-self: end; padding: 1.25rem 2.65rem .75rem .75rem; background: linear-gradient(transparent, rgba(14,23,36,.74) 31%, rgba(14,23,36,.95)); }
 .tile-caption .tile-title { color: #fff; font-weight: 700; }
 .course-tile:hover .tile-caption .tile-link { color: #fff; text-decoration: underline; }
+.course-tile--pastel img.cover { object-position: center; filter: none; }
+.course-tile--pastel .tile-caption { width: 65%; padding: .7rem .3rem .75rem .75rem; background: none; }
+.course-tile--pastel .tile-title { color: #172536; line-height: 1.35; }
+.course-tile--pastel .tile-link { -webkit-line-clamp: 3; }
+.course-tile--pastel:hover .tile-caption .tile-link { color: #172536; }
+.course-tile--pastel .rank { background: rgba(255, 255, 255, .75); color: #172536; }
 .course-tile .card-body { display: flex; flex: 1; flex-direction: column; gap: .3rem; padding: .75rem .1rem 0; }
 .tile-title { display: flex; align-items: flex-start; gap: .45rem; margin: 0; color: var(--title); font-size: var(--fs-16); font-weight: 600; line-height: 1.45; letter-spacing: -.02em; }
 .tile-link { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-decoration: none; }
@@ -116,6 +122,8 @@ export const showcaseStyles = `
 .wish-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
 .wish-icon .wish-button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; background: transparent; color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .45)); }
 .wish-icon .wish-button:hover { transform: scale(1.08); }
+.course-tile--pastel .wish-icon .wish-button { background: rgba(255, 255, 255, .78); border-radius: var(--r-pill); filter: none; }
+.course-tile--pastel .wish-icon .wish-button:not([aria-pressed="true"]) { color: #334052; }
 .wish-button[aria-pressed="true"] { color: #ff3b5c; }
 .wish-button[aria-pressed="true"] svg { fill: currentColor; }
 .wish-wide .wish-button { display: flex; width: 100%; min-height: 46px; align-items: center; justify-content: center; gap: .4rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: #fff; color: var(--ink); font-weight: 700; }
@@ -256,6 +264,7 @@ meter::-moz-meter-bar { border-radius: var(--r-pill); background: #ffc107; }
   .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem .75rem; }
   .tile-title { font-size: var(--fs-14); }
   .tile-caption { padding: 1rem 2.3rem .55rem .55rem; }
+  .course-tile--pastel .tile-caption { width: 69%; padding: .45rem .15rem .55rem .5rem; }
   .tile-caption .rank { min-width: 18px; height: 18px; }
   .wish-icon .wish-button { width: 32px; height: 32px; }
   .review-summary { grid-template-columns: 1fr; }

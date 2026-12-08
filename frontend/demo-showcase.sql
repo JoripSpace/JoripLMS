@@ -12,16 +12,25 @@ VALUES
   ('demo-portfolio','design-portfolio-review','포트폴리오 구성과 리뷰','<p>프로젝트를 문제, 과정, 결과의 흐름으로 정리하고 실제 리뷰 사례로 포트폴리오를 다듬습니다.</p><h2>이 강의에서 배우는 것</h2><ul><li>프로젝트마다 한 문장 요약을 만듭니다.</li><li>과정 이미지를 골라 흐름을 보여줍니다.</li></ul>','published','free','커리어','초급','오세린',NULL,unixepoch()*1000-8*86400000,unixepoch()*1000-8*86400000);
 
 UPDATE courses SET image_key=CASE id
-  WHEN 'demo-figma' THEN 'site/demo/figma-auto-layout-instructor-c0635b3909.webp'
-  WHEN 'demo-ux-writing' THEN 'site/demo/ux-writing-basics-instructor-26d2f784c0.webp'
-  WHEN 'demo-js' THEN 'site/demo/javascript-first-steps-instructor-f8e6e7b129.webp'
-  WHEN 'demo-a11y' THEN 'site/demo/web-accessibility-check-instructor-3b50aea9f2.webp'
-  WHEN 'demo-ai-prompt' THEN 'site/demo/ai-prompt-for-work-instructor-dd4fa2d725.webp'
-  WHEN 'demo-ai-report' THEN 'site/demo/ai-report-draft-instructor-d71704fb29.webp'
-  WHEN 'demo-sheet' THEN 'site/demo/spreadsheet-dashboard-instructor-7be1e5bd87.webp'
-  WHEN 'demo-portfolio' THEN 'site/demo/design-portfolio-review-instructor-8a9b7de7fc.webp'
+  WHEN 'demo-figma' THEN 'site/demo/course-cover-figma-auto-layout-76eb3176da.webp'
+  WHEN 'demo-ux-writing' THEN 'site/demo/course-cover-ux-writing-basics-263bd18521.webp'
+  WHEN 'demo-js' THEN 'site/demo/course-cover-javascript-first-steps-f18e6dc485.webp'
+  WHEN 'demo-a11y' THEN 'site/demo/course-cover-web-accessibility-check-3ffc850adf.webp'
+  WHEN 'demo-ai-prompt' THEN 'site/demo/course-cover-ai-prompt-for-work-ddced323e5.webp'
+  WHEN 'demo-ai-report' THEN 'site/demo/course-cover-ai-report-draft-284690826d.webp'
+  WHEN 'demo-sheet' THEN 'site/demo/course-cover-spreadsheet-dashboard-276dcbd0ba.webp'
+  WHEN 'demo-portfolio' THEN 'site/demo/course-cover-design-portfolio-review-33fbecd743.webp'
 END
-WHERE image_key IS NULL AND (id,slug) IN (
+WHERE (image_key IS NULL OR image_key IN (
+    'site/demo/ai-prompt-for-work-instructor-dd4fa2d725.webp',
+    'site/demo/ai-report-draft-instructor-d71704fb29.webp',
+    'site/demo/design-portfolio-review-instructor-8a9b7de7fc.webp',
+    'site/demo/figma-auto-layout-instructor-c0635b3909.webp',
+    'site/demo/javascript-first-steps-instructor-f8e6e7b129.webp',
+    'site/demo/spreadsheet-dashboard-instructor-7be1e5bd87.webp',
+    'site/demo/ux-writing-basics-instructor-26d2f784c0.webp',
+    'site/demo/web-accessibility-check-instructor-3b50aea9f2.webp'
+  )) AND (id,slug) IN (
   ('demo-figma','figma-auto-layout'),
   ('demo-ux-writing','ux-writing-basics'),
   ('demo-js','javascript-first-steps'),
