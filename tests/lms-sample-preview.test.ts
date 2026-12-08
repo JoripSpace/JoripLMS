@@ -23,11 +23,12 @@ test('the template preview saves sample progress and starts fresh at midnight in
     assert.equal((await request('/demo')).status, 503);
     assert.equal(sqlite.prepare('SELECT COUNT(*) total FROM users').get()?.total, 0);
     sqlite.exec(readFileSync('frontend/demo.sql', 'utf8'));
+    sqlite.exec(readFileSync('frontend/demo-showcase.sql', 'utf8'));
     const root = await request('/');
     assert.equal(root.status, 200);
     assert.equal(root.headers.get('set-cookie'), null);
     const home = await root.text();
-    assert.match(home, /추천 강의[\s\S]*수강 후기[\s\S]*공지사항/);
+    assert.match(home, /지금 가장 주목받는 강의[\s\S]*수강생 후기[\s\S]*공지사항/);
     assert.match(home, /class="button outline" href="\/shop">수강권 보기/);
     assert.doesNotMatch(home, /샘플|템플릿 미리보기/);
     assert.equal((await request('/', { headers: { 'Sec-Purpose': 'prefetch' } })).status, 200);

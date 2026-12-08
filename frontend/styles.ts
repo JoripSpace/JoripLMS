@@ -1,4 +1,6 @@
-export const styles = `
+import { showcaseStyles } from './styles-showcase.ts';
+
+const baseStyles = `
 :root {
   color-scheme: light;
   --ink: #162138;
@@ -312,3 +314,5 @@ progress { display: block; width: 100%; margin: .45rem 0 .7rem; height: .58rem; 
   .topbar nav { order: 3; width: 100%; }
 }
 `;
+
+export const styles = baseStyles + showcaseStyles;

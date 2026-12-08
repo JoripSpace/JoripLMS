@@ -103,6 +103,7 @@ import { registerLmsAdminApi, registerLmsAdminCmsPages, registerLmsAdminPages } 
 import { learningShell, registerLearningFrontend } from '../frontend/routes.ts';
 import { registerSamplePreview } from '../cms/extensions/sample-preview.ts';
 import { registerDemoCommerce } from '../cms/extensions/demo-commerce.ts';
+import { registerCourseEngagement } from '../cms/extensions/course-engagement.ts';
 import { allowsSampleAdminSession, registerSampleAdmin, sampleAdminNavigation } from '../cms/extensions/sample-admin.ts';
 import { registerOperationsAdminApi, registerOperationsAdminPages } from './modules/operations/admin.ts';
 import { runMaintenance } from './platform/maintenance.ts';
@@ -363,6 +364,7 @@ app.use('*', async (c, next) => {
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="14" height="36" x="8" y="20" rx="2" fill="#0b2e56"/><rect width="14" height="48" x="25" y="8" rx="2" fill="#1769d2"/><rect width="14" height="29" x="42" y="27" rx="2" fill="#0b2e56"/></svg>';
 registerSamplePreview(app);
 registerDemoCommerce(app);
+registerCourseEngagement(app);
 registerSampleAdmin(app);
 registerAccountCaptchaStyle(app);
 app.get('/favicon.svg', (c) => {

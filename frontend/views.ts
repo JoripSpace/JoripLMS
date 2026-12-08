@@ -1,6 +1,7 @@
 import { html, raw } from 'hono/html';
-import type { CmsCourse, CmsCourseDetail, CmsEnrollment, CmsLearningAssessment, CmsLessonSummary } from '../src/cms/contracts.ts';
-import { demoBrandUrl, demoImageUrl } from './demo-images.ts';
+import type { CmsCourseDetail, CmsEnrollment, CmsLearningAssessment, CmsLessonSummary } from '../src/cms/contracts.ts';
+import { courseCover } from './course-ui.ts';
+import { demoBrandUrl } from './demo-images.ts';
 
 export type Html = ReturnType<typeof html>;
 export type Section = 'home' | 'catalog' | 'account' | 'lesson' | 'shop' | 'lounge' | 'guide' | 'help';
@@ -8,6 +9,8 @@ export type Section = 'home' | 'catalog' | 'account' | 'lesson' | 'shop' | 'loun
 export const catalogPath = '/courses';
 export const accountPath = '/account/courses';
 export const cssPath = '/assets/joriplms.css';
+export const scriptPath = '/assets/joriplms.js';
+export type AssetVersions = { css: string; js: string };
 export const coursePath = (slug: string) => `/courses/${encodeURIComponent(slug)}`;
 export const continuePath = (slug: string) => `${coursePath(slug)}/continue`;
 export const lessonPath = (slug: string, id: string) => `${coursePath(slug)}/lessons/${encodeURIComponent(id)}`;
@@ -17,16 +20,16 @@ export const canLearn = (course?: CmsEnrollment) => course?.state === 'active' |
 export const minutes = (seconds: number) => seconds > 0 ? `${Math.ceil(seconds / 60)}분` : '';
 
 const statusLabel: Record<string, string> = { active: '수강 중', completed: '수료', expired: '기간 만료', scheduled: '수강 예정', cancelled: '등록 취소' };
-const artVariants = ['design', 'code', 'data', 'note'] as const;
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'Asia/Seoul' });
 const formatDate = (value: number | null) => value ? dateFormat.format(new Date(value)) : '';
 const lockIcon = raw('<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.5A1.5 1.5 0 0 1 13.5 8.5v5A1.5 1.5 0 0 1 12 15H4a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 4 7zm1.5 0h4V5a2 2 0 0 0-4 0z"/></svg>');
 
-export function layout(title: string, section: Section, signedIn: boolean, body: Html, version?: string, fullSite = false) {
+export function layout(title: string, section: Section, signedIn: boolean, body: Html, versions?: AssetVersions, fullSite = false) {
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${title} | JoripLMS</title><link rel="icon" type="image/webp" href=${demoBrandUrl}>
-    <link rel="stylesheet" href="${version ? cssPath + '?v=' + version : cssPath}">
+    <link rel="stylesheet" href="${versions ? cssPath + '?v=' + versions.css : cssPath}">
+    <script src="${versions ? scriptPath + '?v=' + versions.js : scriptPath}" defer></script>
     </head><body class="page-${section}"><a href="#main" class="skip">본문으로 건너뛰기</a>
     <header><div class="topbar">
       <a class="brand" href="/"><img class="brand-mark" src=${demoBrandUrl} width="32" height="32" alt="">JoripLMS</a>
@@ -36,6 +39,8 @@ export function layout(title: string, section: Section, signedIn: boolean, body:
           <a href="/guide" aria-current="${section === 'guide' ? 'page' : 'false'}">이용 안내</a>`
           : html`<a href="${accountPath}" aria-current="${section === 'account' ? 'page' : 'false'}">내 강의</a>`}
       </nav>
+      <form class="top-search" action="${catalogPath}" method="get" role="search"><label class="sr-only" for="top-search">강의 검색</label>
+        <input id="top-search" name="q" type="search" maxlength="100" placeholder="배우고 싶은 강의를 검색해 보세요"></form>
       ${fullSite ? html`<div class="top-actions"><a class="button outline account" href="${signedIn ? accountPath : demoPath()}">내 강의</a><a class="cart-link" href="/cart">장바구니</a></div>`
         : html`<a class="button outline account" href="${signedIn ? '/account' : '/account/login'}">${signedIn ? '내 계정' : '로그인'}</a>`}
     </div></header><main class="wrap" id="main">
@@ -47,57 +52,10 @@ export function layout(title: string, section: Section, signedIn: boolean, body:
         ${fullSite ? html`<a href="/notices">공지사항</a><a href="/help">학습 도움말</a><a href="/contact">수강 문의</a>` : html`<a href="${catalogPath}">강의 탐색</a><a href="${accountPath}">내 강의</a>`}
         <a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a>
       </nav>
-    </div></footer></body></html>`;
+    </div></footer>${fullSite ? html`<a class="float-help" href="/contact">수강 문의</a>` : ''}</body></html>`;
 }
 
-// Courses without an uploaded cover get one of several illustrations, chosen by slug so each card stays stable.
-function artVariant(slug: string) {
-  let hash = 0;
-  for (const char of slug) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return artVariants[hash % artVariants.length];
-}
-
-export function cover(course: Pick<CmsCourse, 'image_key' | 'slug'>, featured = false) {
-  const key = course.image_key;
-  return /^site\/[a-z0-9/_-]+\.(?:jpe?g|png|webp|gif)$/i.test(key ?? '')
-    ? html`<img class="cover" src=${demoImageUrl(key ?? '') ?? `/media/${key}`} alt="" loading="${featured ? 'eager' : 'lazy'}">`
-    : html`<div class="cover artwork art-${artVariant(course.slug)}" aria-hidden="true"><span><i></i><i></i><i></i></span></div>`;
-}
-
-export function price(course: CmsCourse) {
-  return course.access_type === 'free' ? '무료' : course.price_label || '수강권 필요';
-}
-
-function progressPercent(enrollment: CmsEnrollment) {
-  return enrollment.required_count ? Math.round(enrollment.completed_count / enrollment.required_count * 100) : 0;
-}
-
-function enrollmentBadge(enrollment?: CmsEnrollment) {
-  if (!enrollment || enrollment.state === 'cancelled') return '';
-  const label = enrollment.state === 'active' ? `수강 중 · ${progressPercent(enrollment)}%` : statusLabel[enrollment.state] ?? '';
-  return label ? html`<span class="badge state-${enrollment.state}">${label}</span>` : '';
-}
-
-export function courseCard(course: CmsCourse, enrollment?: CmsEnrollment) {
-  return html`<article class="card"><a href="${coursePath(course.slug)}" class="card-link">
-    <div class="cover-frame">${cover(course)}${enrollmentBadge(enrollment)}</div><div class="card-body">
-      <div class="course-meta"><span>${[course.subject, course.level].filter(Boolean).join(' · ')}</span><span>${typeof course.lesson_count === 'number' ? `${course.lesson_count}차시` : ''}</span></div>
-      <h3>${course.title}</h3><p>${course.description}</p>
-      <div class="card-footer"><span>${course.instructor}</span><strong>${price(course)}</strong></div>
-    </div>
-    </a></article>`;
-}
-
-export function featuredCourse(course: CmsCourse, enrollment?: CmsEnrollment) {
-  return html`<section class="featured" aria-label="대표 강의">
-    <div class="featured-copy">
-      <span class="feature-label">${[course.subject, course.level].filter(Boolean).join(' · ') || '대표 강의'}</span>
-      <h2>${course.title}</h2><p>${course.description}</p>
-      <a class="button" href="${coursePath(course.slug)}">강의 자세히 보기</a>
-    </div>
-    <div class="featured-media cover-frame">${cover(course, true)}${enrollmentBadge(enrollment)}</div>
-  </section>`;
-}
+export const cover = courseCover;
 
 export function filterSelect(name: string, label: string, selected: string, values: string[]) {
   const options = [...new Set([selected, ...values].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));

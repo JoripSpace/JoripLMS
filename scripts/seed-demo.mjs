@@ -14,4 +14,4 @@ for (const file of readdirSync(assets).filter(file => file.endsWith('.webp'))) {
   wrangler('r2', 'object', 'put', `${bucket}/site/demo/${file}`, '--local',
     '--file', `${assets}/${file}`, '--content-type', 'image/webp');
 }
-wrangler('d1', 'execute', 'DB', '--local', '--file', 'frontend/demo.sql');
+for (const file of ['frontend/demo.sql', 'frontend/demo-showcase.sql']) wrangler('d1', 'execute', 'DB', '--local', '--file', file);

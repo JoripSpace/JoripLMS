@@ -6,23 +6,30 @@ import type { CmsEnrollment, CmsLearningLesson } from '../src/cms/contracts.ts';
 import type { AppEnv } from '../src/types.ts';
 import { staticCache } from '../src/lib/static-cache.ts';
 import { styles } from './styles.ts';
+import { script } from './script.ts';
 import { registerDemoImages } from './demo-images.ts';
-import { registerDemoPages } from './demo-pages.ts';
+import { demoHomeExtras, registerDemoPages } from './demo-pages.ts';
+import { bestSlugs, courseTile, price, rankCourses, ratingLine, wishlistButton } from './course-ui.ts';
+import { engagementClient, readReviewNotice, registerEngagementRoutes } from './engagement.ts';
+import { homePage, subjectHref, subjectsOf } from './home.ts';
+import { reviewSection } from './reviews.ts';
 import {
-  accessActions, accountPath, assessmentSection, canLearn, catalogPath, courseCard, coursePath, cssPath, emptyState,
-  demoPath, enrolledCard, featuredCourse, filterSelect, layout, learnerActions, lessonPath, loginPath, minutes, pager,
-  progressBar, progressLabel, syllabus, cover, price, type Html, type Section,
+  accessActions, accountPath, assessmentSection, canLearn, catalogPath, continuePath, coursePath, cssPath, emptyState,
+  demoPath, enrolledCard, filterSelect, layout, learnerActions, lessonPath, loginPath, minutes, pager,
+  progressBar, progressLabel, scriptPath, syllabus, cover, type AssetVersions, type Html, type Section,
 } from './views.ts';
 
 type PageContext = Context<AppEnv>;
 const cssType = 'text/css; charset=utf-8';
-const featuredMinimum = 4;
+const jsType = 'text/javascript; charset=utf-8';
 const continueBatchSize = 6;
-let cssVersion: Promise<string> | undefined;
-function styleVersion() {
-  cssVersion ??= crypto.subtle.digest('SHA-1', new TextEncoder().encode(styles))
-    .then(bytes => Array.from(new Uint8Array(bytes).slice(0, 5), byte => byte.toString(16).padStart(2, '0')).join(''));
-  return cssVersion;
+const homeReviewLimit = 3;
+const digest = (text: string) => crypto.subtle.digest('SHA-1', new TextEncoder().encode(text))
+  .then(bytes => Array.from(new Uint8Array(bytes).slice(0, 5), byte => byte.toString(16).padStart(2, '0')).join(''));
+let assetVersions: Promise<AssetVersions> | undefined;
+function versions() {
+  assetVersions ??= Promise.all([digest(styles), digest(script)]).then(([css, js]) => ({ css, js }));
+  return assetVersions;
 }
 
 export function learningShell(title: string, content: Html, signedIn = false) {
@@ -31,7 +38,7 @@ export function learningShell(title: string, content: Html, signedIn = false) {
 
 async function respond(c: PageContext, title: string, section: Section, signedIn: boolean, body: Html, status: 200 | 400 | 403 | 404 | 409 | 503 = 200) {
   c.header('Cache-Control', 'private, no-store');
-  return c.html(layout(title, section, signedIn, body, await styleVersion(), c.env?.JORIPLMS_SAMPLE_PREVIEW === '1'), status);
+  return c.html(layout(title, section, signedIn, body, await versions(), c.env?.JORIPLMS_SAMPLE_PREVIEW === '1'), status);
 }
 
 function errorPage(c: PageContext, section: Section, status: 400 | 403 | 404 | 409 | 503, title: string, message: string, href = catalogPath, action = '강의 탐색') {
@@ -61,6 +68,8 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
     fetch: (url, init) => requestCms(c, String(url), init),
   });
   registerDemoPages(app, { client, requestCms, respond });
+  registerEngagementRoutes(app, requestCms);
+  const engagement = (c: PageContext) => engagementClient(requestCms, c);
   const post = (c: PageContext, path: string, data?: Record<string, unknown>) =>
     requestCms(c, new URL('/api/cms/v1' + path, c.req.url).href, {
       method: 'POST',
@@ -88,10 +97,27 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
   }
 
   app.get(cssPath, async c => staticCache(c.req.raw, async () => c.body(styles, 200, { 'Content-Type': cssType }), {
-    [cssPath]: { version: await styleVersion(), type: cssType },
+    [cssPath]: { version: (await versions()).css, type: cssType },
+  }));
+  app.get(scriptPath, async c => staticCache(c.req.raw, async () => c.body(script, 200, { 'Content-Type': jsType }), {
+    [scriptPath]: { version: (await versions()).js, type: jsType },
   }));
 
-  const catalog = async (c: PageContext) => {
+  app.get('/', async c => {
+    try {
+      const cms = client(c);
+      const [result, mine, stats, reviews, extras] = await Promise.all([
+        cms.courses(), myCourses(c), engagement(c).stats(), engagement(c).latestReviews(homeReviewLimit),
+        c.env?.JORIPLMS_SAMPLE_PREVIEW === '1' ? demoHomeExtras(c, cms) : undefined,
+      ]);
+      return respond(c, extras ? '디자인과 개발을 배우는 곳' : '강의 홈', 'home', Boolean(mine),
+        homePage({ courses: result.data, stats, mine, reviews, extras }));
+    } catch {
+      return unavailable(c, 'home');
+    }
+  });
+
+  app.get(catalogPath, async c => {
     const q = (c.req.query('q') ?? '').trim().slice(0, 100);
     const subject = (c.req.query('subject') ?? '').trim().slice(0, 100);
     const level = (c.req.query('level') ?? '').trim().slice(0, 100);
@@ -100,19 +126,24 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
     try {
       const cms = client(c);
       // Filter choices come from the unfiltered first page so narrowing the list never hides other subjects.
-      const [result, mine, unfiltered] = await Promise.all([
+      const [result, mine, unfiltered, stats] = await Promise.all([
         cms.courses({ q, subject, level, page }), myCourses(c),
-        filtered || page > 1 ? cms.courses({}).catch(() => null) : null,
+        filtered || page > 1 ? cms.courses({}).catch(() => null) : null, engagement(c).stats(),
       ]);
       const choices = (unfiltered ?? result).data;
+      const best = bestSlugs(choices, stats);
       const enrollments = new Map((mine ?? []).map(item => [item.slug, item]));
       const href = (number: number) => catalogPath + '?' + new URLSearchParams({ q, subject, level, page: String(number) });
-      const featured = !filtered && page === 1 && result.data.length >= featuredMinimum ? result.data[0] : undefined;
-      const listed = featured ? result.data.slice(1) : result.data;
-      return respond(c, '강의 탐색', 'catalog', Boolean(mine), html`<h1 class="catalog-title">강의 탐색</h1>
-        ${featured ? featuredCourse(featured, enrollments.get(featured.slug)) : ''}
+      const returnTo = catalogPath + new URL(c.req.url).search;
+      // Without a search the page is ordered by popularity; a search keeps the CMS order.
+      const listed = filtered ? result.data : rankCourses(result.data, stats);
+      return respond(c, '강의 탐색', 'catalog', Boolean(mine), html`<h1 class="catalog-title">${subject || '강의 탐색'}</h1>
+        <nav class="subject-tabs" aria-label="주제">
+          <a href="${catalogPath}" aria-current="${subject ? 'false' : 'page'}">전체</a>
+          ${subjectsOf(choices).map(item => html`<a href="${subjectHref(item.subject)}" aria-current="${item.subject === subject ? 'page' : 'false'}">${item.subject}</a>`)}
+        </nav>
         <section class="catalog" aria-labelledby="catalog-heading">
-          <div class="results-heading"><h2 id="catalog-heading">${filtered ? '검색 결과' : featured ? '더 많은 강의' : '전체 강의'}</h2><span>총 ${result.meta.total}개</span></div>
+          <div class="results-heading"><h2 id="catalog-heading">${filtered ? '검색 결과' : '인기순 전체 강의'}</h2><span>총 ${result.meta.total}개</span></div>
           <form action="${catalogPath}" method="get" class="catalog-controls" role="search">
             <div class="search"><label class="sr-only" for="course-query">강의 제목 검색</label>
               <input id="course-query" name="q" type="search" maxlength="100" placeholder="강의 제목 검색" value="${q}"></div>
@@ -121,7 +152,9 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
             <button class="button">검색</button>
             ${filtered ? html`<a class="reset-filters" href="${catalogPath}">초기화</a>` : ''}
           </form>
-          ${listed.length ? html`<div class="cards">${listed.map(course => courseCard(course, enrollments.get(course.slug)))}</div>`
+          ${listed.length ? html`<div class="cards tile-grid">${listed.map(course => courseTile(course, {
+            stats: stats[course.slug], enrollment: enrollments.get(course.slug), best: best.has(course.slug), returnTo,
+          }))}</div>`
             : emptyState(filtered || page > 1 ? '검색 조건에 맞는 강의가 없습니다' : '공개된 강의가 없습니다',
               filtered || page > 1 ? '검색어를 바꾸거나 필터를 초기화해 보세요.' : '강의가 공개되면 이곳에서 확인할 수 있습니다.',
               filtered ? html`<a class="button outline" href="${catalogPath}">필터 초기화</a>` : undefined)}
@@ -130,34 +163,53 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
     } catch {
       return unavailable(c, 'catalog');
     }
-  };
-  app.get('/', catalog);
-  app.get(catalogPath, catalog);
+  });
 
   app.get('/courses/:slug', async c => {
     const slug = c.req.param('slug');
     try {
-      const [{ data: course }, mine] = await Promise.all([client(c).course(slug), myCourses(c)]);
+      const reviewPage = Math.min(1000, Math.max(1, Number.parseInt(c.req.query('reviews') ?? '', 10) || 1));
+      const [{ data: course }, mine, stats, reviews] = await Promise.all([
+        client(c).course(slug), myCourses(c), engagement(c).stats(slug), engagement(c).reviews(slug, reviewPage),
+      ]);
+      const fullSite = c.env.JORIPLMS_SAMPLE_PREVIEW === '1';
       const enrollment = mine?.find(item => item.slug === slug);
+      const learning = Boolean(enrollment && canLearn(enrollment));
       const preview = course.lessons.find(lesson => lesson.is_preview);
+      const courseStats = stats[slug];
       const totalTime = minutes(course.lessons.reduce((sum, item) => sum + item.duration_seconds, 0));
       const facts = [`${course.lessons.length}차시`, totalTime && `총 ${totalTime}`, course.duration_days ? `수강 기간 ${course.duration_days}일` : '']
         .filter(Boolean);
-      return respond(c, course.title, 'catalog', Boolean(mine), html`<a class="back" href="${catalogPath}">← 강의 탐색</a>
+      const reviewCount = reviews?.data.summary.count ?? 0;
+      return respond(c, course.title, 'catalog', Boolean(mine), html`<nav class="crumbs" aria-label="현재 위치"><a href="${catalogPath}">강의 탐색</a>
+          ${course.subject ? html`<span aria-hidden="true">›</span><a href="${subjectHref(course.subject)}">${course.subject}</a>` : ''}</nav>
         <div class="detail-grid"><section>
           <div class="meta">${[course.subject, course.level, course.instructor].filter(Boolean).join(' / ')}</div>
           <h1>${course.title}</h1>
-          <div class="prose">${course.descriptionHtml ? raw(course.descriptionHtml) : course.description}</div>
-          <div class="section-heading"><h2>커리큘럼</h2><span class="meta">${course.lessons.length}차시 ${totalTime}</span></div>
-          ${course.lessons.length ? syllabus(slug, course.lessons, '', canLearn(enrollment), false) : html`<p>공개된 차시가 없습니다.</p>`}
-          ${c.env.JORIPLMS_SAMPLE_PREVIEW === '1' ? html`<div class="course-help"><a class="text-link" href="/contact/learning-inquiry">이 강의에 대해 문의하기</a></div>` : ''}
-        </section><aside class="card detail-side">${cover(course)}<div class="card-body actions">
+          <div class="detail-summary">${ratingLine(courseStats)}${reviewCount ? html`<a class="text-link" href="#reviews">후기 ${reviewCount}개</a>` : ''}
+            <span>찜 ${courseStats?.wishlistCount ?? 0}</span></div>
+          <nav class="detail-tabs" aria-label="강의 정보"><a href="#intro">강의 소개</a><a href="#curriculum">커리큘럼 <small>${course.lessons.length}</small></a>
+            ${reviews ? html`<a href="#reviews">수강 후기 <small>${reviewCount}</small></a>` : ''}</nav>
+          <section class="detail-panel" id="intro" aria-label="강의 소개"><div class="prose">${course.descriptionHtml ? raw(course.descriptionHtml) : course.description}</div></section>
+          <section class="detail-panel" id="curriculum" aria-labelledby="curriculum-heading">
+            <div class="section-heading"><h2 id="curriculum-heading">커리큘럼</h2><span class="meta">${course.lessons.length}차시 ${totalTime}</span></div>
+            ${course.lessons.length ? syllabus(slug, course.lessons, '', learning, false) : html`<p>공개된 차시가 없습니다.</p>`}
+            ${fullSite ? html`<div class="course-help"><a class="text-link" href="/contact/learning-inquiry">이 강의에 대해 문의하기</a></div>` : ''}
+          </section>
+          ${reviewSection(reviews?.data ?? null, {
+            slug, page: reviewPage, totalPages: reviews?.meta.totalPages ?? 1, signedIn: Boolean(mine), samplePreview: Boolean(c.get('samplePreview')),
+            loginHref: fullSite ? demoPath(coursePath(slug)) : loginPath(coursePath(slug)), notice: readReviewNotice(c.req.query('review')),
+          })}
+        </section><aside class="card detail-side" id="course-actions">${cover(course)}<div class="card-body actions">
           <strong class="price">${price(course)}</strong>
           <ul class="facts">${facts.map(fact => html`<li>${fact}</li>`)}</ul>
-          ${enrollment && canLearn(enrollment) ? html`${learnerActions(course, enrollment)}
+          ${learning && enrollment ? html`${learnerActions(course, enrollment)}
             ${preview ? html`<a class="button outline" href=${lessonPath(slug, preview.id)}>첫 차시 보기</a>` : ''}`
-            : accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), fullSite: c.env.JORIPLMS_SAMPLE_PREVIEW === '1', preview })}
-        </div></aside></div>`);
+            : accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), fullSite, preview })}
+          ${wishlistButton(slug, courseStats, coursePath(slug), 'wide')}
+        </div></aside></div>
+        <div class="mobile-cta"><div><strong>${price(course)}</strong><span>${facts[0]}</span></div>
+          <a class="button" href="${learning ? continuePath(slug) : '#course-actions'}">${learning ? '이어서 학습하기' : '수강 신청하기'}</a></div>`);
     } catch (error) {
       return isStatus(error, 404) ? errorPage(c, 'catalog', 404, '강의를 찾을 수 없습니다', '강의가 비공개이거나 주소가 변경되었을 수 있습니다.') : unavailable(c, 'catalog');
     }
@@ -215,12 +267,20 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
     try {
       const mine = await myCourses(c);
       if (!mine) return c.redirect(c.env.JORIPLMS_SAMPLE_PREVIEW === '1' ? demoPath(accountPath) : loginPath(accountPath));
+      const [wishlist, stats] = await Promise.all([engagement(c).wishlist(), engagement(c).stats()]);
       const visible = mine.filter(course => course.state !== 'cancelled');
       const order = (course: CmsEnrollment) => ['active', 'scheduled', 'completed', 'expired'].indexOf(course.state);
       const sorted = [...visible].sort((a, b) => order(a) - order(b));
+      const enrollments = new Map(visible.map(item => [item.slug, item]));
       return respond(c, '내 강의', 'account', true, html`<div class="section-heading"><h1>내 강의</h1>${shopEnabled(c) ? html`<a class="text-link" href="/account/orders">주문 내역</a>` : ''}</div>
         ${sorted.length ? html`<div class="cards enrolled">${sorted.map(enrolledCard)}</div>`
-          : emptyState('수강 중인 강의가 없습니다', '관심 있는 강의를 찾아 수강을 시작해 보세요.', html`<a class="button" href="${catalogPath}">강의 둘러보기</a>`)}`);
+          : emptyState('수강 중인 강의가 없습니다', '관심 있는 강의를 찾아 수강을 시작해 보세요.', html`<a class="button" href="${catalogPath}">강의 둘러보기</a>`)}
+        ${wishlist ? html`<section class="home-section" id="wishlist" aria-labelledby="wishlist-heading">
+          <div class="section-heading"><h2 id="wishlist-heading">찜한 강의</h2><span class="meta">${wishlist.length}개</span></div>
+          ${wishlist.length ? html`<div class="cards tile-grid">${wishlist.map(course => courseTile(course, {
+            stats: stats[course.slug], enrollment: enrollments.get(course.slug), returnTo: accountPath + '#wishlist',
+          }))}</div>` : emptyState('찜한 강의가 없습니다', '마음에 드는 강의의 하트를 눌러 모아 두세요.', html`<a class="button outline" href="${catalogPath}">강의 둘러보기</a>`)}
+        </section>` : ''}`);
     } catch {
       return unavailable(c, 'account');
     }

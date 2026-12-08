@@ -35,8 +35,9 @@ test('JoripLMS guides learners through access, resuming and lesson assessments',
         VALUES('q1-a','q1','두 가지',1,1),('q1-b','q1','한 가지',0,2);`);
 
     const homeHtml = await (await request('/')).text();
-    assert.match(homeHtml, /class="featured"/);
-    assert.equal(homeHtml.match(/href="\/courses\/design"/g)?.length, 1, 'the featured course is not repeated in the grid');
+    assert.match(homeHtml, /data-carousel/);
+    assert.match(homeHtml, /지금 가장 주목받는 강의/);
+    assert.ok(homeHtml.includes(`href="/courses?${new URLSearchParams({ subject: '디자인' })}"`), 'the quick menu links each subject');
 
     const filteredHtml = await (await request('/courses?subject=' + encodeURIComponent('디자인'))).text();
     assert.match(filteredHtml, /<select name="subject">/);

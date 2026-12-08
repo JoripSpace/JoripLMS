@@ -3,7 +3,8 @@ import { html, raw } from 'hono/html';
 import type { createCmsClient } from '../src/cms/client.ts';
 import type { CmsForm, CmsPostSummary } from '../src/cms/contracts.ts';
 import type { AppEnv } from '../src/types.ts';
-import { accountPath, cover, courseCard, coursePath, demoPath, emptyState, pager, type Html, type Section } from './views.ts';
+import type { HomeExtras } from './home.ts';
+import { accountPath, cover, coursePath, demoPath, emptyState, pager, type Html, type Section } from './views.ts';
 
 type Page = Context<AppEnv>;
 type Pages = {
@@ -47,6 +48,36 @@ function supportLinks() {
   </nav>`;
 }
 
+const introCourse = { slug: 'design-system-basics', image_key: 'site/demo/design-system-cover-6e623049f8.webp' };
+
+// The preview home adds the demo storefront, notices and lounge around the shared course home.
+export async function demoHomeExtras(c: Page, cms: ReturnType<typeof createCmsClient>): Promise<HomeExtras> {
+  const posts = (board: Board, pageSize: number) => cms.posts(board, { pageSize }).then(result => result.data).catch(() => []);
+  const [products, notices, resources] = await Promise.all([
+    cms.products().then(result => result.data).catch(() => []), posts('notice', 3), posts('resources', 2),
+  ]);
+  const bundle = products.find(item => item.slug === pass);
+  return {
+    announcement: notices[0] ? html`<a class="announcement" href=${postPath('notice', notices[0].slug)}><strong>공지</strong><span>${notices[0].title}</span><span aria-hidden="true">›</span></a>` : undefined,
+    introSlide: {
+      copy: html`<span class="hero-label">JoripLMS 오리지널</span><h2>업무에서 바로 쓰는<br>디자인과 개발</h2>
+        <p>화면을 설계하고, 웹으로 구현하고, 데이터로 설명하는 법을 직접 배워보세요.</p>
+        ${actions(button(demoPath(coursePath(introCourse.slug) + '/continue'), '무료 강의 시작'), button('/shop', '수강권 보기', true))}`,
+      media: cover(introCourse, true),
+    },
+    links: [
+      { href: '/shop', label: '수강권', icon: 'ticket' },
+      { href: '/notices', label: '학습 라운지', icon: 'chat' },
+      { href: '/guide', label: '이용 안내', icon: 'guide' },
+    ],
+    afterRanked: bundle ? html`<section class="home-pass"><div><span class="hero-label">수강권</span><h2>${bundle.name}</h2><p>${bundle.description}</p>
+      <strong>${won(bundle.price)}</strong></div>${button('/shop/' + bundle.slug, '수강권 자세히')}</section>` : undefined,
+    footer: html`<div class="home-columns"><section>${sectionTitle('공지사항', '/notices', '공지 전체')}${postList('notice', notices)}</section>
+        <section>${sectionTitle('학습 자료', '/lounge/resources', '라운지 둘러보기')}${postList('resources', resources)}</section></div>
+      ${supportLinks()}`,
+  };
+}
+
 export function registerDemoPages(app: Hono<AppEnv>, { client, requestCms, respond }: Pages) {
   const get = (path: string, handler: (c: Page) => Promise<Response>) =>
     app.get(path, (c, next) => isEnabled(c) ? handler(c) : next());
@@ -60,45 +91,6 @@ export function registerDemoPages(app: Hono<AppEnv>, { client, requestCms, respo
     const response = await requestCms(c, new URL('/api/cms/v1/demo' + path, c.req.url).href);
     return response.ok ? (await response.json() as { data: T }).data : null;
   };
-
-  get('/', async c => {
-    const cms = client(c);
-    const posts = (board: Board, pageSize: number) => cms.posts(board, { pageSize }).then(result => result.data).catch(() => []);
-    try {
-      const [courses, products, notices, resources, reviews] = await Promise.all([
-        cms.courses().then(result => result.data), cms.products().then(result => result.data).catch(() => []),
-        posts('notice', 3), posts('resources', 2), posts('reviews', 3),
-      ]);
-      const first = courses.find(course => course.slug === 'design-system-basics') ?? courses[0];
-      const recommended = ['design-system-basics', 'web-publishing-basics', 'component-workshop']
-        .flatMap(slug => courses.filter(course => course.slug === slug));
-      const bundle = products.find(item => item.slug === pass);
-      return render(c, '디자인과 개발을 배우는 곳', 'home', html`
-        ${notices[0] ? html`<a class="announcement" href=${postPath('notice', notices[0].slug)}><strong>공지</strong><span>${notices[0].title}</span><span aria-hidden="true">›</span></a>` : ''}
-        <section class="home-hero">
-          <div class="home-hero-copy"><h1>업무에서 바로 쓰는<br>디자인과 개발</h1>
-            <p>화면을 설계하고, 웹으로 구현하고, 데이터로 설명하는 법을 직접 배워보세요.</p>
-            ${actions(button(first ? demoPath(coursePath(first.slug) + '/continue') : '/courses', '무료 강의 시작'), button('/shop', '수강권 보기', true))}
-          </div>
-          ${first ? html`<div class="home-hero-media">${cover(first, true)}</div>` : ''}
-        </section>
-        <section class="home-section">
-          ${sectionTitle('추천 강의', '/courses', '전체 강의')}
-          <div class="cards">${(recommended.length ? recommended : courses.slice(0, 3)).map(course => courseCard(course))}</div>
-        </section>
-        ${bundle ? html`<section class="home-pass"><div><h2>${bundle.name}</h2><p>${bundle.description}</p>
-          <strong>${won(bundle.price)}</strong></div>${button('/shop/' + bundle.slug, '수강권 자세히')}</section>` : ''}
-        ${reviews.length ? html`<section class="home-section home-reviews">
-          ${sectionTitle('수강 후기', '/lounge/reviews', '후기 더 보기')}
-          <div class="review-grid">${reviews.map(review => html`<figure><blockquote>${review.excerpt}</blockquote><figcaption>${review.title}</figcaption></figure>`)}</div>
-        </section>` : ''}
-        <div class="home-columns"><section>${sectionTitle('공지사항', '/notices', '공지 전체')}${postList('notice', notices)}</section>
-          <section>${sectionTitle('학습 자료', '/lounge/resources', '라운지 둘러보기')}${postList('resources', resources)}</section></div>
-        ${supportLinks()}`);
-    } catch {
-      return unavailable(c, 'home');
-    }
-  });
 
   get('/shop', async c => {
     try {

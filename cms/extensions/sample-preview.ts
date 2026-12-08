@@ -19,7 +19,8 @@ const publicMutations = new Set(['/account/logout', '/cart/items', '/cart/items/
 
 function isSampleLearningPath(path: string) {
   return /^\/contact\/(?:learning-inquiry|team-training)$/.test(path)
-    || /^\/courses\/[a-z0-9-]+\/(?:enroll|lessons\/[a-z0-9-]+\/(?:progress|assessment))$/.test(path)
+    || /^\/courses\/[a-z0-9-]+\/(?:enroll|wishlist|lessons\/[a-z0-9-]+\/(?:progress|assessment))$/.test(path)
+    || /^\/api\/cms\/v1\/engagement\/courses\/[a-z0-9-]+\/wishlist$/.test(path)
     || /^\/api\/cms\/v1\/me\/(?:enroll\/demo-[a-z0-9-]+|progress\/demo-[a-z0-9-]+\/[a-z0-9-]+|assessments\/[a-z0-9-]+\/attempts)$/.test(path)
     || /^\/api\/cms\/v1\/forms\/(?:learning-inquiry|team-training)\/submissions$/.test(path);
 }
