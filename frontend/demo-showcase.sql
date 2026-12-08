@@ -11,6 +11,27 @@ VALUES
   ('demo-sheet','spreadsheet-dashboard','스프레드시트 대시보드 만들기','<p>함수와 피벗, 차트를 조합해 매주 숫자만 바꾸면 갱신되는 업무 대시보드를 만듭니다.</p><h2>이 강의에서 배우는 것</h2><ul><li>원본 데이터와 요약 표를 분리합니다.</li><li>한눈에 읽히는 차트를 배치합니다.</li></ul>','published','free','업무 활용','초급','이지연',NULL,unixepoch()*1000-35*86400000,unixepoch()*1000-35*86400000),
   ('demo-portfolio','design-portfolio-review','포트폴리오 구성과 리뷰','<p>프로젝트를 문제, 과정, 결과의 흐름으로 정리하고 실제 리뷰 사례로 포트폴리오를 다듬습니다.</p><h2>이 강의에서 배우는 것</h2><ul><li>프로젝트마다 한 문장 요약을 만듭니다.</li><li>과정 이미지를 골라 흐름을 보여줍니다.</li></ul>','published','free','커리어','초급','오세린',NULL,unixepoch()*1000-8*86400000,unixepoch()*1000-8*86400000);
 
+UPDATE courses SET image_key=CASE id
+  WHEN 'demo-figma' THEN 'site/demo/figma-auto-layout-instructor-c0635b3909.webp'
+  WHEN 'demo-ux-writing' THEN 'site/demo/ux-writing-basics-instructor-26d2f784c0.webp'
+  WHEN 'demo-js' THEN 'site/demo/javascript-first-steps-instructor-f8e6e7b129.webp'
+  WHEN 'demo-a11y' THEN 'site/demo/web-accessibility-check-instructor-3b50aea9f2.webp'
+  WHEN 'demo-ai-prompt' THEN 'site/demo/ai-prompt-for-work-instructor-dd4fa2d725.webp'
+  WHEN 'demo-ai-report' THEN 'site/demo/ai-report-draft-instructor-d71704fb29.webp'
+  WHEN 'demo-sheet' THEN 'site/demo/spreadsheet-dashboard-instructor-7be1e5bd87.webp'
+  WHEN 'demo-portfolio' THEN 'site/demo/design-portfolio-review-instructor-8a9b7de7fc.webp'
+END
+WHERE image_key IS NULL AND (id,slug) IN (
+  ('demo-figma','figma-auto-layout'),
+  ('demo-ux-writing','ux-writing-basics'),
+  ('demo-js','javascript-first-steps'),
+  ('demo-a11y','web-accessibility-check'),
+  ('demo-ai-prompt','ai-prompt-for-work'),
+  ('demo-ai-report','ai-report-draft'),
+  ('demo-sheet','spreadsheet-dashboard'),
+  ('demo-portfolio','design-portfolio-review')
+);
+
 INSERT OR IGNORE INTO lessons
   (id,course_id,title,content,sort_order,status,is_required,is_preview,video_url,duration_seconds,created_at,updated_at)
 VALUES

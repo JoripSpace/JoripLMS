@@ -7,7 +7,7 @@ import { accountPath, canLearn, catalogPath, continuePath, coursePath, progressB
 
 export type QuickLink = { href: string; label: string; icon: IconName };
 export type HomeExtras = {
-  announcement?: Html; introSlide?: { copy: Html; media: Html }; links?: QuickLink[]; afterRanked?: Html; footer?: Html;
+  announcement?: Html; introSlide?: { copy: Html; courseSlug: string }; links?: QuickLink[]; afterRanked?: Html; footer?: Html;
 };
 export type HomeData = {
   courses: CmsCourse[]; stats: StatsMap; mine: CmsEnrollment[] | null; reviews: LatestReview[]; extras?: HomeExtras;
@@ -110,12 +110,13 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
     courseTile(course, { stats: stats[course.slug], enrollment: enrollments.get(course.slug), best: best.has(course.slug), rank, returnTo: '/' });
   const subjects = subjectsOf(courses);
   const intro = extras.introSlide;
+  const introCourse = courses.find(course => course.slug === intro?.courseSlug);
   const heroCourses = ranked.slice(0, heroLimit);
   const offset = intro ? 1 : 0;
   const total = heroCourses.length + offset;
   const slides = [
     ...(intro ? [html`<article class="hero-slide hero-intro" aria-roledescription="slide" aria-label="1 / ${total}">
-      <div class="hero-copy">${intro.copy}</div><div class="hero-media">${intro.media}</div></article>`] : []),
+      <div class="hero-copy">${intro.copy}</div><div class="hero-media">${introCourse ? courseCover(introCourse, true) : ''}</div></article>`] : []),
     ...heroCourses.map((course, index) => heroSlide(course,
       best.has(course.slug) ? `BEST · ${course.subject || '추천 강의'}` : isNew(stats[course.slug]) ? `NEW · ${course.subject || '새 강의'}` : course.subject || '추천 강의',
       index + offset, total)),

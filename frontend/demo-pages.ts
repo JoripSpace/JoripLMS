@@ -48,7 +48,7 @@ function supportLinks() {
   </nav>`;
 }
 
-const introCourse = { slug: 'design-system-basics', image_key: 'site/demo/design-system-cover-6e623049f8.webp' };
+const introCourseSlug = 'design-system-basics';
 
 // The preview home adds the demo storefront, notices and lounge around the shared course home.
 export async function demoHomeExtras(c: Page, cms: ReturnType<typeof createCmsClient>): Promise<HomeExtras> {
@@ -62,8 +62,8 @@ export async function demoHomeExtras(c: Page, cms: ReturnType<typeof createCmsCl
     introSlide: {
       copy: html`<span class="hero-label">JoripLMS 오리지널</span><h2>업무에서 바로 쓰는<br>디자인과 개발</h2>
         <p>화면을 설계하고, 웹으로 구현하고, 데이터로 설명하는 법을 직접 배워보세요.</p>
-        ${actions(button(demoPath(coursePath(introCourse.slug) + '/continue'), '무료 강의 시작'), button('/shop', '수강권 보기', true))}`,
-      media: cover(introCourse, true),
+        ${actions(button(demoPath(coursePath(introCourseSlug) + '/continue'), '무료 강의 시작'), button('/shop', '수강권 보기', true))}`,
+      courseSlug: introCourseSlug,
     },
     links: [
       { href: '/shop', label: '수강권', icon: 'ticket' },
