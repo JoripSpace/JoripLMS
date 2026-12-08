@@ -6,8 +6,12 @@ import { reviewBand } from './reviews.ts';
 import { accountPath, canLearn, catalogPath, continuePath, coursePath, progressBar, progressLabel, type Html } from './views.ts';
 
 export type QuickLink = { href: string; label: string; icon: IconName };
+type Promotion = {
+  courseSlug: string; image: string; tone: 'blue' | 'oat' | 'lavender'; description: string;
+  action?: { href: string; label: string };
+};
 export type HomeExtras = {
-  announcement?: Html; introSlide?: { copy: Html; courseSlug: string }; links?: QuickLink[]; afterRanked?: Html; footer?: Html;
+  announcement?: Html; promotions?: Promotion[]; links?: QuickLink[]; afterRanked?: Html; footer?: Html;
 };
 export type HomeData = {
   courses: CmsCourse[]; stats: StatsMap; mine: CmsEnrollment[] | null; reviews: LatestReview[]; extras?: HomeExtras;
@@ -65,8 +69,17 @@ function heroSlide(course: CmsCourse, index: number, total: number) {
   </article>`;
 }
 
-function heroCarousel(slides: Html[]) {
-  return html`<section class="hero-carousel" aria-roledescription="carousel" aria-label="추천 강의 배너" data-carousel>
+function promotionSlide(course: CmsCourse, promo: Promotion, index: number, total: number) {
+  const action = promo.action ?? { href: coursePath(course.slug), label: '강의 자세히 보기' };
+  return html`<article class="hero-slide promo-slide promo-${promo.tone}" aria-roledescription="slide" aria-label="${index + 1} / ${total}">
+    <div class="promo-art"><img src="${promo.image}" alt="" width="1400" height="626" loading="${index === 0 ? 'eager' : 'lazy'}"></div>
+    <div class="hero-copy"><h2>${course.title}</h2><p>${promo.description}</p>
+      <a class="hero-cta" href="${action.href}">${action.label}</a></div>
+  </article>`;
+}
+
+function heroCarousel(slides: Html[], promotions: boolean) {
+  return html`<section class="hero-carousel${promotions ? ' promo-carousel' : ''}" aria-roledescription="carousel" aria-label="추천 강의 배너" data-carousel>
     <div class="hero-track" data-carousel-track>${slides}</div>
     ${slides.length > 1 ? html`<div class="hero-controls" data-carousel-controls hidden>
       <button type="button" class="hero-toggle" data-carousel-toggle aria-label="자동 넘김 멈춤"><span aria-hidden="true">❚❚</span></button>
@@ -109,16 +122,14 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
   const tile = (course: CmsCourse, rank?: number) =>
     courseTile(course, { stats: stats[course.slug], enrollment: enrollments.get(course.slug), best: best.has(course.slug), rank, returnTo: '/' });
   const subjects = subjectsOf(courses);
-  const intro = extras.introSlide;
-  const introCourse = courses.find(course => course.slug === intro?.courseSlug);
-  const heroCourses = ranked.filter(course => course.slug !== introCourse?.slug).slice(0, heroLimit);
-  const offset = intro ? 1 : 0;
-  const total = heroCourses.length + offset;
-  const slides = [
-    ...(intro ? [html`<article class="hero-slide hero-intro" aria-roledescription="slide" aria-label="1 / ${total}">
-      <div class="hero-copy">${intro.copy}</div><div class="hero-media">${introCourse ? courseCover(introCourse, true) : ''}</div></article>`] : []),
-    ...heroCourses.map((course, index) => heroSlide(course, index + offset, total)),
-  ];
+  const promotions = (extras.promotions ?? []).flatMap(promo => {
+    const course = courses.find(item => item.slug === promo.courseSlug);
+    return course ? [{ course, promo }] : [];
+  });
+  const heroCourses = ranked.slice(0, heroLimit);
+  const slides = promotions.length
+    ? promotions.map(({ course, promo }, index) => promotionSlide(course, promo, index, promotions.length))
+    : heroCourses.map((course, index) => heroSlide(course, index, heroCourses.length));
   const links: QuickLink[] = [
     { href: catalogPath, label: '전체 강의', icon: 'all' },
     ...subjects.map(item => ({ href: subjectHref(item.subject), label: item.subject, icon: subjectIcon(item.subject) })),
@@ -131,7 +142,7 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
   const subjectRails = subjects.filter(item => item.count >= subjectRailMinimum).slice(0, subjectRailLimit);
   return html`<h1 class="sr-only">강의 홈</h1>
     ${extras.announcement ?? ''}
-    ${slides.length ? heroCarousel(slides) : ''}
+    ${slides.length ? heroCarousel(slides, Boolean(promotions.length)) : ''}
     ${quickNav(links)}
     ${mine ? continueLearning(mine) : ''}
     ${ranked.length ? rail('ranked-heading', '지금 가장 주목받는 강의', ranked.slice(0, rankedLimit).map((course, index) => tile(course, index + 1)),

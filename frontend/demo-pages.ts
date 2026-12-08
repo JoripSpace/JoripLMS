@@ -3,6 +3,7 @@ import { html, raw } from 'hono/html';
 import type { createCmsClient } from '../src/cms/client.ts';
 import type { CmsForm, CmsPostSummary } from '../src/cms/contracts.ts';
 import type { AppEnv } from '../src/types.ts';
+import { demoImageUrl } from './demo-images.ts';
 import type { HomeExtras } from './home.ts';
 import { accountPath, cover, coursePath, demoPath, emptyState, pager, type Html, type Section } from './views.ts';
 
@@ -48,7 +49,15 @@ function supportLinks() {
   </nav>`;
 }
 
-const introCourseSlug = 'design-system-basics';
+const promotions: HomeExtras['promotions'] = [
+  { courseSlug: 'design-system-basics', tone: 'blue', image: demoImageUrl('site/demo/promo-design-system-e1f8d3cd01.webp')!,
+    description: '팀이 함께 쓰는 UI 규칙 만들기',
+    action: { href: demoPath('/courses/design-system-basics/continue'), label: '무료 강의 시작' } },
+  { courseSlug: 'ai-prompt-for-work', tone: 'oat', image: demoImageUrl('site/demo/promo-ai-prompts-a8140abb89.webp')!,
+    description: '회의록과 메일 초안을 더 빠르게' },
+  { courseSlug: 'spreadsheet-dashboard', tone: 'lavender', image: demoImageUrl('site/demo/promo-spreadsheet-fe3310c05f.webp')!,
+    description: '복잡한 숫자를 한눈에' },
+];
 
 // The preview home adds the demo storefront, notices and lounge around the shared course home.
 export async function demoHomeExtras(c: Page, cms: ReturnType<typeof createCmsClient>): Promise<HomeExtras> {
@@ -59,12 +68,7 @@ export async function demoHomeExtras(c: Page, cms: ReturnType<typeof createCmsCl
   const bundle = products.find(item => item.slug === pass);
   return {
     announcement: notices[0] ? html`<a class="announcement" href=${postPath('notice', notices[0].slug)}><strong>공지</strong><span>${notices[0].title}</span><span aria-hidden="true">›</span></a>` : undefined,
-    introSlide: {
-      copy: html`<h2>업무에서 바로 쓰는<br>디자인과 개발</h2>
-        <p>디자인 시스템부터 웹 제작까지, 직접 만들어 보며 배워보세요.</p>
-        ${actions(button(demoPath(coursePath(introCourseSlug) + '/continue'), '무료 강의 시작'), html`<a class="hero-cta" href="/shop">수강권 보기</a>`)}`,
-      courseSlug: introCourseSlug,
-    },
+    promotions,
     links: [
       { href: '/shop', label: '수강권', icon: 'ticket' },
       { href: '/notices', label: '학습 라운지', icon: 'chat' },

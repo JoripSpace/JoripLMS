@@ -28,10 +28,14 @@ test('the template preview saves sample progress and starts fresh at midnight in
     assert.equal(root.status, 200);
     assert.equal(root.headers.get('set-cookie'), null);
     const home = await root.text();
-    const introSlide = home.match(/<article class="hero-slide hero-intro"[\s\S]*?<\/article>/)?.[0] ?? '';
-    assert.match(introSlide, /\/assets\/demo\/design-system-basics-instructor-([a-f0-9]{10})\.webp\?v=\1\b/);
+    const promos = [...home.matchAll(/<article class="hero-slide promo-slide [\s\S]*?<\/article>/g)].map(match => match[0]);
+    assert.equal(promos.length, 3);
+    assert.match(promos[0], /\/assets\/demo\/promo-design-system-([a-f0-9]{10})\.webp\?v=\1\b/);
+    assert.match(promos[0], /<h2>디자인 시스템 기초<\/h2>[\s\S]*무료 강의 시작/);
+    assert.match(promos[1], /promo-ai-prompts-[a-f0-9]{10}\.webp[\s\S]*href="\/courses\/ai-prompt-for-work"/);
+    assert.match(promos[2], /promo-spreadsheet-[a-f0-9]{10}\.webp[\s\S]*href="\/courses\/spreadsheet-dashboard"/);
     assert.match(home, /지금 가장 주목받는 강의[\s\S]*수강생 후기[\s\S]*공지사항/);
-    assert.match(home, /class="hero-cta" href="\/shop">수강권 보기/);
+    assert.match(home, /<nav class="quick-nav"[\s\S]*?href="\/shop"/);
     assert.doesNotMatch(home, /샘플|템플릿 미리보기/);
     assert.equal((await request('/', { headers: { 'Sec-Purpose': 'prefetch' } })).status, 200);
     assert.equal((await request('/', undefined, false)).status, 200);

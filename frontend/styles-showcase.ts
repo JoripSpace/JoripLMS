@@ -39,6 +39,21 @@ export const showcaseStyles = `
 .hero-controls button:hover { background: rgba(255, 255, 255, .18); }
 .hero-count { padding-inline: .35rem; font-variant-numeric: tabular-nums; }
 
+.promo-slide { min-height: clamp(228px, 24vw, 290px); background: var(--promo-bg); }
+.promo-blue { --promo-bg: #dfeafb; }
+.promo-oat { --promo-bg: #f1e3d5; }
+.promo-lavender { --promo-bg: #e5e0ef; }
+.promo-art { position: absolute; inset: auto 0 0 auto; height: 100%; aspect-ratio: 1400 / 626; }
+.promo-art img { display: block; width: 100%; height: 100%; }
+.promo-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--promo-bg), transparent 27%); }
+.promo-slide .hero-copy { width: min(59%, 610px); padding-inline-start: clamp(1.2rem, 6vw, 4.75rem); color: #152233; }
+.promo-slide h2 { max-width: 15em; font-size: clamp(1.5rem, 3vw, 2.45rem); font-weight: 750; text-wrap: balance; }
+.promo-slide p { margin-bottom: .8rem; color: #405065; }
+.promo-slide .hero-cta { display: inline-flex; align-items: center; min-height: 36px; gap: .35rem; font-weight: 650; }
+.promo-slide .hero-cta:focus-visible, .promo-carousel .hero-controls button:focus-visible { outline-color: var(--blue); }
+.promo-carousel .hero-controls { color: #152233; background: rgba(255, 255, 255, .85); }
+.promo-carousel .hero-controls button:hover { background: rgba(21, 34, 51, .09); }
+
 .quick-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: .6rem .4rem; margin-top: clamp(1.4rem, 3vw, 2.2rem); }
 .quick-nav a { display: grid; justify-items: center; gap: .5rem; padding: .35rem .2rem; color: var(--ink); font-size: var(--fs-14); font-weight: 500; text-align: center; text-decoration: none; }
 .quick-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 24px; background: var(--tone-soft); color: var(--tone-ink); transition: transform .15s; }
@@ -229,6 +244,12 @@ meter::-moz-meter-bar { border-radius: var(--r-pill); background: #ffc107; }
   .hero-media::after { background: linear-gradient(90deg, var(--hero-bg), transparent 47%), linear-gradient(0deg, var(--hero-bg), rgba(21,34,51,.9) 34%, rgba(21,34,51,.45) 67%, rgba(21,34,51,.08)); }
   .hero-copy { width: 100%; padding: 5rem 1.15rem 1.15rem; }
   .hero-controls { top: .7rem; right: .7rem; bottom: auto; }
+  .promo-slide { min-height: 212px; align-items: center; }
+  .promo-slide .hero-copy { width: 61%; padding: 1rem 0 1.85rem 1rem; }
+  .promo-slide h2 { font-size: clamp(1.1rem, 5.7vw, 1.375rem); }
+  .promo-slide p { margin-bottom: .35rem; font-size: var(--fs-13); }
+  .promo-art { height: 92%; right: -6%; }
+  .promo-carousel .hero-controls { top: auto; bottom: .35rem; right: .35rem; }
   .quick-nav { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 70px; overflow-x: auto; scrollbar-width: none; }
   .quick-icon { width: 50px; height: 50px; border-radius: var(--r-lg); }
   .rail { grid-auto-columns: 70%; }

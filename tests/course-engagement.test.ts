@@ -115,7 +115,7 @@ test('preview visitors can wishlist but not publish reviews', async t => {
   assert.equal(sqlite.prepare("SELECT COUNT(*) total FROM joriplms_course_wishlists WHERE course_id='demo-figma'").get()?.total, 3);
 
   const home = await (await request('/')).text();
-  assert.match(home, /업무에서 바로 쓰는<br>디자인과 개발/);
+  assert.match(home, /aria-label="추천 강의 배너"/);
   assert.match(home, /<span class="chip chip-best">BEST<\/span>/);
   assert.match(home, /<span class="chip chip-new">NEW<\/span>/);
   assert.match(home, /AI 활용 인기 강의|디자인<\/span> 인기 강의/);
