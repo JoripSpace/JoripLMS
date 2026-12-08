@@ -43,7 +43,7 @@ export function stars(rating: number, label = true) {
 }
 
 export function ratingLine(stats?: CourseStats) {
-  if (!stats?.reviewCount || stats.rating === null) return html`<span class="tile-rating empty">첫 후기를 기다려요</span>`;
+  if (!stats?.reviewCount || stats.rating === null) return html`<span class="tile-rating is-empty">첫 후기를 기다려요</span>`;
   return html`<span class="tile-rating">${star}<strong>${stats.rating.toFixed(1)}</strong><span>(${stats.reviewCount.toLocaleString('ko-KR')})</span></span>`;
 }
 
@@ -75,7 +75,6 @@ function chips(course: CmsCourse, options: TileOptions) {
   const items = [
     options.best ? html`<span class="chip chip-best">BEST</span>` : '',
     isNew(options.stats) ? html`<span class="chip chip-new">NEW</span>` : '',
-    course.access_type === 'free' ? html`<span class="chip chip-free">무료</span>` : '',
     course.level ? html`<span class="chip">${course.level}</span>` : '',
     typeof course.lesson_count === 'number' ? html`<span class="chip">${course.lesson_count}차시</span>` : '',
   ];
@@ -101,11 +100,14 @@ export function wishlistButton(slug: string, stats: CourseStats | undefined, ret
 
 export function courseTile(course: CmsCourse, options: TileOptions = {}) {
   const href = coursePath(course.slug);
+  const hasPhoto = coverKey.test(course.image_key ?? '');
+  const title = html`<h3 class="tile-title">${options.rank ? html`<span class="rank">${options.rank}</span>` : ''}<a class="tile-link" href="${href}">${course.title}</a></h3>`;
   return html`<article class="card course-tile">
     <div class="cover-frame">${courseCover(course)}${enrollmentBadge(options.enrollment)}
+      ${hasPhoto ? html`<div class="tile-caption">${title}</div>` : ''}
       ${wishlistButton(course.slug, options.stats, options.returnTo ?? '/')}</div>
     <div class="card-body">
-      <h3 class="tile-title">${options.rank ? html`<span class="rank">${options.rank}</span>` : ''}<a class="tile-link" href="${href}">${course.title}</a></h3>
+      ${hasPhoto ? '' : title}
       <p class="tile-instructor">${course.instructor}</p>
       <div class="tile-meta">${ratingLine(options.stats)}<strong class="tile-price">${price(course)}</strong></div>
       ${chips(course, options)}

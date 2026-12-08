@@ -31,7 +31,7 @@ test('the template preview saves sample progress and starts fresh at midnight in
     const introSlide = home.match(/<article class="hero-slide hero-intro"[\s\S]*?<\/article>/)?.[0] ?? '';
     assert.match(introSlide, /\/assets\/demo\/design-system-basics-instructor-([a-f0-9]{10})\.webp\?v=\1\b/);
     assert.match(home, /지금 가장 주목받는 강의[\s\S]*수강생 후기[\s\S]*공지사항/);
-    assert.match(home, /class="button outline" href="\/shop">수강권 보기/);
+    assert.match(home, /class="hero-cta" href="\/shop">수강권 보기/);
     assert.doesNotMatch(home, /샘플|템플릿 미리보기/);
     assert.equal((await request('/', { headers: { 'Sec-Purpose': 'prefetch' } })).status, 200);
     assert.equal((await request('/', undefined, false)).status, 200);

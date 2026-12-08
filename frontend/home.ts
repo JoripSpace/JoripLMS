@@ -1,7 +1,7 @@
 import { html, raw } from 'hono/html';
 import type { CmsCourse, CmsEnrollment } from '../src/cms/contracts.ts';
 import type { LatestReview } from '../cms/extensions/course-engagement.ts';
-import { bestSlugs, courseCover, courseTile, isNew, rail, rankCourses, toneFor, type StatsMap } from './course-ui.ts';
+import { bestSlugs, courseCover, courseTile, rail, rankCourses, type StatsMap } from './course-ui.ts';
 import { reviewBand } from './reviews.ts';
 import { accountPath, canLearn, catalogPath, continuePath, coursePath, progressBar, progressLabel, type Html } from './views.ts';
 
@@ -56,11 +56,11 @@ export function subjectsOf(courses: CmsCourse[]) {
 
 export const subjectHref = (subject: string) => `${catalogPath}?${new URLSearchParams({ subject })}`;
 
-function heroSlide(course: CmsCourse, label: string, index: number, total: number) {
-  return html`<article class="hero-slide tone-${toneFor(course.slug)}" aria-roledescription="slide" aria-label="${index + 1} / ${total}">
-    <div class="hero-copy"><span class="hero-label">${label}</span>
+function heroSlide(course: CmsCourse, index: number, total: number) {
+  return html`<article class="hero-slide" aria-roledescription="slide" aria-label="${index + 1} / ${total}">
+    <div class="hero-copy">${course.subject ? html`<span class="hero-topic">${course.subject}</span>` : ''}
       <h2>${course.title}</h2><p>${course.description}</p>
-      <a class="hero-cta" href="${coursePath(course.slug)}">강의 자세히 보기 <span aria-hidden="true">→</span></a></div>
+      <a class="hero-cta" href="${coursePath(course.slug)}">강의 자세히 보기</a></div>
     <div class="hero-media">${courseCover(course, index === 0)}</div>
   </article>`;
 }
@@ -111,15 +111,13 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
   const subjects = subjectsOf(courses);
   const intro = extras.introSlide;
   const introCourse = courses.find(course => course.slug === intro?.courseSlug);
-  const heroCourses = ranked.slice(0, heroLimit);
+  const heroCourses = ranked.filter(course => course.slug !== introCourse?.slug).slice(0, heroLimit);
   const offset = intro ? 1 : 0;
   const total = heroCourses.length + offset;
   const slides = [
     ...(intro ? [html`<article class="hero-slide hero-intro" aria-roledescription="slide" aria-label="1 / ${total}">
       <div class="hero-copy">${intro.copy}</div><div class="hero-media">${introCourse ? courseCover(introCourse, true) : ''}</div></article>`] : []),
-    ...heroCourses.map((course, index) => heroSlide(course,
-      best.has(course.slug) ? `BEST · ${course.subject || '추천 강의'}` : isNew(stats[course.slug]) ? `NEW · ${course.subject || '새 강의'}` : course.subject || '추천 강의',
-      index + offset, total)),
+    ...heroCourses.map((course, index) => heroSlide(course, index + offset, total)),
   ];
   const links: QuickLink[] = [
     { href: catalogPath, label: '전체 강의', icon: 'all' },

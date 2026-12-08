@@ -60,9 +60,9 @@ export async function demoHomeExtras(c: Page, cms: ReturnType<typeof createCmsCl
   return {
     announcement: notices[0] ? html`<a class="announcement" href=${postPath('notice', notices[0].slug)}><strong>공지</strong><span>${notices[0].title}</span><span aria-hidden="true">›</span></a>` : undefined,
     introSlide: {
-      copy: html`<span class="hero-label">JoripLMS 오리지널</span><h2>업무에서 바로 쓰는<br>디자인과 개발</h2>
-        <p>화면을 설계하고, 웹으로 구현하고, 데이터로 설명하는 법을 직접 배워보세요.</p>
-        ${actions(button(demoPath(coursePath(introCourseSlug) + '/continue'), '무료 강의 시작'), button('/shop', '수강권 보기', true))}`,
+      copy: html`<h2>업무에서 바로 쓰는<br>디자인과 개발</h2>
+        <p>디자인 시스템부터 웹 제작까지, 직접 만들어 보며 배워보세요.</p>
+        ${actions(button(demoPath(coursePath(introCourseSlug) + '/continue'), '무료 강의 시작'), html`<a class="hero-cta" href="/shop">수강권 보기</a>`)}`,
       courseSlug: introCourseSlug,
     },
     links: [
