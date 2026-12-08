@@ -12,7 +12,7 @@ const slugPattern = /^[a-z0-9-]{1,120}$/;
 
 type Ctx = Context<AppEnv>;
 export type CourseStats = { rating: number | null; reviewCount: number; wishlistCount: number; wishlisted: boolean; createdAt: number };
-export type CourseReview = { id: string; rating: number; body: string; author: string; createdAt: number; mine: boolean };
+export type CourseReview = { id: string; rating: number; body: string; author: string; createdAt: number; mine: boolean; reply: { body: string; at: number } | null };
 export type LatestReview = CourseReview & { courseSlug: string; courseTitle: string };
 export type ReviewPage = {
   summary: { average: number | null; count: number; distribution: number[] };
@@ -22,7 +22,7 @@ export type WishlistCourse = {
   id: string; slug: string; title: string; description: string; image_key: string | null; access_type: string;
   subject: string; level: string; instructor: string; duration_days: number | null; price_label: string;
 };
-type ReviewRow = { id: string; rating: number; body: string; name: string | null; created_at: number; user_id: string };
+type ReviewRow = { id: string; rating: number; body: string; name: string | null; created_at: number; user_id: string; reply_body: string | null; reply_at: number | null };
 
 // Public reviews show a masked name so learners are not identified by their full name.
 export function maskName(name: string | null) {
@@ -42,7 +42,8 @@ export function reviewInput(value: unknown) {
 }
 
 const toReview = (row: ReviewRow, actorId?: string): CourseReview =>
-  ({ id: row.id, rating: row.rating, body: row.body, author: maskName(row.name), createdAt: row.created_at, mine: row.user_id === actorId });
+  ({ id: row.id, rating: row.rating, body: row.body, author: maskName(row.name), createdAt: row.created_at, mine: row.user_id === actorId,
+    reply: row.reply_body ? { body: row.reply_body, at: Number(row.reply_at ?? row.created_at) } : null });
 
 async function sessionActor(c: Ctx) {
   return await (c.get('userSession') ?? readUserSession(c));
@@ -99,7 +100,7 @@ export function registerCourseEngagement(app: Hono<AppEnv>) {
 
   app.get(`${engagementApi}/reviews`, async c => {
     const limit = Math.min(latestLimit, Math.max(1, Number.parseInt(c.req.query('limit') ?? '', 10) || 6));
-    const { results } = await c.env.DB.prepare(`SELECT r.id,r.rating,r.body,u.name,r.created_at,r.user_id,c.slug course_slug,c.title course_title
+    const { results } = await c.env.DB.prepare(`SELECT r.id,r.rating,r.body,u.name,r.created_at,r.user_id,r.reply_body,r.reply_at,c.slug course_slug,c.title course_title
       FROM joriplms_course_reviews r JOIN courses c ON c.id=r.course_id LEFT JOIN users u ON u.id=r.user_id
       WHERE r.status='published' AND c.status='published' ORDER BY r.created_at DESC,r.id LIMIT ?`)
       .bind(limit).all<ReviewRow & { course_slug: string; course_title: string }>();
@@ -116,10 +117,10 @@ export function registerCourseEngagement(app: Hono<AppEnv>) {
     const [summary, list, mine, eligible] = await Promise.all([
       db.prepare(`SELECT rating,COUNT(*) total FROM joriplms_course_reviews WHERE course_id=? AND status='published' GROUP BY rating`)
         .bind(course.id).all<{ rating: number; total: number }>(),
-      db.prepare(`SELECT r.id,r.rating,r.body,u.name,r.created_at,r.user_id FROM joriplms_course_reviews r LEFT JOIN users u ON u.id=r.user_id
+      db.prepare(`SELECT r.id,r.rating,r.body,u.name,r.created_at,r.user_id,r.reply_body,r.reply_at FROM joriplms_course_reviews r LEFT JOIN users u ON u.id=r.user_id
         WHERE r.course_id=? AND r.status='published' ORDER BY r.created_at DESC,r.id LIMIT ? OFFSET ?`)
         .bind(course.id, reviewPageSize, (page - 1) * reviewPageSize).all<ReviewRow>(),
-      actor ? db.prepare(`SELECT r.id,r.rating,r.body,u.name,r.created_at,r.user_id FROM joriplms_course_reviews r LEFT JOIN users u ON u.id=r.user_id
+      actor ? db.prepare(`SELECT r.id,r.rating,r.body,u.name,r.created_at,r.user_id,r.reply_body,r.reply_at FROM joriplms_course_reviews r LEFT JOIN users u ON u.id=r.user_id
         WHERE r.course_id=? AND r.user_id=? AND r.status='published'`).bind(course.id, actor.id).first<ReviewRow>() : null,
       actor && !c.get('samplePreview') ? canReview(db, actor.id, course.id) : false,
     ]);

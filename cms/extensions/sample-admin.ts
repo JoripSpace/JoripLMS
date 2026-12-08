@@ -9,7 +9,8 @@ import { sampleCourseId, sampleCourseSlug } from './sample-preview.ts';
 
 const listPath = '/admin/lms';
 const operationsPath = '/admin/demo/operations';
-const samplePages = new Set(['/admin', '/admin/demo', listPath, operationsPath]);
+const reviewsPath = '/admin/lms/reviews';
+const samplePages = new Set(['/admin', '/admin/demo', listPath, operationsPath, reviewsPath]);
 const demoCoursePath = /^\/admin\/lms\/courses\/demo-[a-z0-9-]+$/;
 
 // The demo cookie never authenticates general admin routes, even for read requests.
@@ -20,7 +21,8 @@ export function allowsSampleAdminSession(path: string, method: string) {
 
 export function sampleAdminNavigation(path: string) {
   return html`<nav class="admin-nav" aria-label="관리자 메뉴">
-    <a class="${path === operationsPath ? 'admin-nav-parent' : 'admin-nav-parent is-active'}" href=${listPath}>강의 목록</a>
+    <a class="${path === operationsPath || path === reviewsPath ? 'admin-nav-parent' : 'admin-nav-parent is-active'}" href=${listPath}>강의 목록</a>
+    <a class="${path === reviewsPath ? 'admin-nav-parent is-active' : 'admin-nav-parent'}" href=${reviewsPath}>수강 후기</a>
     <a class="${path === operationsPath ? 'admin-nav-parent is-active' : 'admin-nav-parent'}" href=${operationsPath}>콘텐츠와 주문</a>
   </nav>`;
 }

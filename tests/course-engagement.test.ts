@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { Hono } from 'hono';
 import worker from '../src/index.ts';
 import { maskName, reviewInput } from '../cms/extensions/course-engagement.ts';
-import { hashPassword } from '../src/security.ts';
+import { hashPassword, issueAdminSession } from '../src/security.ts';
+import type { AppEnv } from '../src/types.ts';
 import { memoryD1 } from './support/sqlite.ts';
 
 const origin = 'https://example.test';
@@ -122,4 +124,55 @@ test('preview visitors can wishlist but not publish reviews', async t => {
   const asset = await request(script);
   assert.equal(asset.headers.get('cache-control'), 'public, max-age=31536000, immutable');
   assert.match(asset.headers.get('content-type') ?? '', /javascript/);
+});
+
+test('admins moderate reviews and reply, viewers only read', async t => {
+  const { db, sqlite, close } = memoryD1();
+  t.after(close);
+  const env = { DB: db, STORAGE: {} as R2Bucket, SESSION_HASH_SALT: 'review-admin-salt', DATA_ENCRYPTION_KEY: 'test' };
+  const session = async (username: string) => {
+    const login = new Hono<AppEnv>();
+    login.get('/', async c => { await issueAdminSession(c, username); return c.text('ok'); });
+    return (await login.fetch(new Request(origin), env, context)).headers.get('set-cookie')!.split(';')[0];
+  };
+  sqlite.exec(`INSERT INTO admin_accounts(username,password_salt,password_hash,updated_at,role,status,setup_completed) VALUES
+      ('admin','fixture','fixture',1,'super_admin','active',1),('viewer','fixture','fixture',1,'viewer','active',1);
+    INSERT INTO users(id,email,name,status,created_at,updated_at) VALUES('learner','learner@example.test','김민지','active',1,1);
+    INSERT INTO courses(id,slug,title,description,status,access_type,subject,level,instructor,created_at,updated_at)
+      VALUES('course-a','design','디자인 시스템','','published','free','디자인','입문','한서윤',1,1);
+    INSERT INTO joriplms_course_reviews(id,course_id,user_id,rating,body,status,created_at,updated_at)
+      VALUES('review-1','course-a','learner',2,'예시가 더 있었으면 좋겠어요','published',${Date.now()},${Date.now()});`);
+  const admin = await session('admin');
+  const viewer = await session('viewer');
+  const request = (path: string, cookie: string, init: RequestInit = {}) =>
+    worker.fetch(new Request(origin + path, { ...init, headers: { cookie, origin, ...init.headers } }), env, context);
+
+  const page = await request('/admin/lms/reviews', admin);
+  assert.equal(page.status, 200);
+  const pageHtml = await page.text();
+  assert.match(pageHtml, /예시가 더 있었으면 좋겠어요/);
+  assert.match(pageHtml, /data-admin-bulk/);
+  assert.match(pageHtml, /href=\/admin\/lms\/reviews aria-current=page><span>수강 후기<\/span>/);
+  assert.match(await (await request('/admin/lms/reviews?rating=5', admin)).text(), /조건에 맞는 후기가 없습니다/);
+  const viewerHtml = await (await request('/admin/lms/reviews', viewer)).text();
+  assert.match(viewerHtml, /예시가 더 있었으면 좋겠어요/);
+  assert.doesNotMatch(viewerHtml, /data-admin-bulk|답글 달기/);
+
+  const reply = (cookie: string, text: string) => request('/admin/lms/reviews/review-1/reply', cookie, {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ reply: text, returnTo: '/admin/lms/reviews?rating=2' }),
+  });
+  assert.equal((await reply(viewer, '권한 없는 답글')).status, 403);
+  const saved = await reply(admin, '의견 감사합니다. 예시를 보강했어요.');
+  assert.equal(saved.headers.get('location'), '/admin/lms/reviews?rating=2&saved=reply');
+  assert.match(await (await worker.fetch(new Request(origin + '/courses/design'), env, context)).text(), /운영자 답글[\s\S]*예시를 보강했어요/);
+
+  const bulk = (cookie: string, action: string) => request('/api/admin/lms/reviews/bulk', cookie, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: ['review-1'], action }),
+  });
+  assert.equal((await bulk(viewer, 'hidden')).status, 403);
+  assert.equal((await bulk(admin, 'deleted')).status, 400);
+  assert.deepEqual(await (await bulk(admin, 'hidden')).json(), { ok: true, updated: 1 });
+  assert.doesNotMatch(await (await worker.fetch(new Request(origin + '/courses/design'), env, context)).text(), /예시가 더 있었으면/);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) total FROM audit_logs WHERE action LIKE 'course_review.%'").get()?.total, 2);
 });

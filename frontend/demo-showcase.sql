@@ -88,3 +88,10 @@ INSERT OR IGNORE INTO joriplms_course_wishlists (user_id,course_id,created_at) V
   ('demo-reviewer-04','demo-figma',1),('demo-reviewer-05','demo-figma',1),('demo-reviewer-06','demo-design',1),
   ('demo-reviewer-07','demo-design',1),('demo-reviewer-08','demo-components',1),('demo-reviewer-01','demo-web-lab',1),
   ('demo-reviewer-02','demo-js',1),('demo-reviewer-03','demo-portfolio',1),('demo-reviewer-05','demo-portfolio',1);
+
+UPDATE joriplms_course_reviews SET reply_body=CASE id
+  WHEN 'demo-review-03' THEN '좋은 의견 감사합니다. 패턴 차시에 버튼·입력창 외 예시를 두 가지 더 추가했어요.'
+  WHEN 'demo-review-08' THEN '실습 파일을 학습 자료 게시판에 올려 두었습니다. 함께 따라 해 보세요!'
+  WHEN 'demo-review-29' THEN '도움이 되셨다니 기쁩니다. 다음 업데이트에서 보고서 프롬프트 예시도 소개할게요.'
+END, reply_at=unixepoch()*1000, reply_by='demo'
+WHERE id IN ('demo-review-03','demo-review-08','demo-review-29') AND reply_body IS NULL;

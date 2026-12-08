@@ -19,7 +19,8 @@ export type ReviewContext = { slug: string; page: number; totalPages: number; si
 function reviewItem(review: CourseReview) {
   return html`<li class="review-item"><div class="review-head">${stars(review.rating)}<strong>${review.author}</strong>
     <time datetime="${new Date(review.createdAt).toISOString()}">${date.format(review.createdAt)}</time>${review.mine ? html`<span class="chip">내 후기</span>` : ''}</div>
-    <p>${review.body}</p></li>`;
+    <p>${review.body}</p>
+    ${review.reply ? html`<div class="review-reply"><strong>운영자 답글</strong><time datetime="${new Date(review.reply.at).toISOString()}">${date.format(review.reply.at)}</time><p>${review.reply.body}</p></div>` : ''}</li>`;
 }
 
 function reviewForm(slug: string, mine: CourseReview | null) {

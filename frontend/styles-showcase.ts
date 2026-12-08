@@ -178,6 +178,10 @@ meter::-moz-meter-bar { border-radius: 99px; background: #ffb400; }
 .review-head { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin-bottom: .4rem; font-size: .86rem; }
 .review-head time { color: var(--muted); }
 .review-item p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.review-reply { margin-top: .7rem; padding: .75rem .9rem; border-radius: 10px; background: var(--surface); font-size: .9rem; }
+.review-reply strong { margin-right: .5rem; color: var(--blue-hover); font-size: .82rem; }
+.review-reply time { color: var(--muted); font-size: .8rem; }
+.review-reply p { margin-top: .3rem; color: var(--ink); }
 .review-form { display: grid; gap: .6rem; margin-bottom: .4rem; padding: 1.2rem; border: 1px solid var(--line); border-radius: 14px; }
 .star-input { margin: 0; padding: 0; border: 0; }
 .star-input legend { margin-bottom: .2rem; padding: 0; font-weight: 700; }

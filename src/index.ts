@@ -104,6 +104,7 @@ import { learningShell, registerLearningFrontend } from '../frontend/routes.ts';
 import { registerSamplePreview } from '../cms/extensions/sample-preview.ts';
 import { registerDemoCommerce } from '../cms/extensions/demo-commerce.ts';
 import { registerCourseEngagement } from '../cms/extensions/course-engagement.ts';
+import { registerCourseReviewAdmin, withReviewNavigation } from '../cms/extensions/course-review-admin.ts';
 import { allowsSampleAdminSession, registerSampleAdmin, sampleAdminNavigation } from '../cms/extensions/sample-admin.ts';
 import { registerOperationsAdminApi, registerOperationsAdminPages } from './modules/operations/admin.ts';
 import { runMaintenance } from './platform/maintenance.ts';
@@ -288,13 +289,13 @@ app.use('*', async (c, next) => {
       usesUnifiedNavigation && visibleModules.has('shop') ? readProductMenuTypes(c.env.DB) : undefined,
     ]);
     let rewrittenBody = htmlBody
-      .replace(/<!-- admin-navigation:start -->[\s\S]*?<!-- admin-navigation:end -->/, () => withAdminLocale(c.get('adminLocale'), () => String(sampleAdmin ? sampleAdminNavigation(path) : renderAdminNavigation(c.req.url, visibleModules, {
+      .replace(/<!-- admin-navigation:start -->[\s\S]*?<!-- admin-navigation:end -->/, () => withAdminLocale(c.get('adminLocale'), () => String(sampleAdmin ? sampleAdminNavigation(path) : withReviewNavigation(String(renderAdminNavigation(c.req.url, visibleModules, {
         boards,
         productMenuTypes,
         manageShop: Boolean(actor && hasPermission(actor.role, 'shop.manage')),
         manageCourses: Boolean(actor && hasPermission(actor.role, 'lms.manage')),
         addOrder: Boolean(actor && hasPermission(actor.role, 'payments.manage')),
-      }))))
+      })), path))))
       .replace('<!-- admin-board-post-links -->', boardPostLinks)
       .replace('</head>', `${hiddenSelectors ? `<style nonce="${adminStyleNonce}" data-admin-module-visibility>${hiddenSelectors}{display:none!important}</style>` : ''}${String(adminFavicon())}</head>`)
       .replace('<body class="admin-body"', `<body class="admin-body"${enabledAttribute}`);
@@ -365,6 +366,7 @@ const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"
 registerSamplePreview(app);
 registerDemoCommerce(app);
 registerCourseEngagement(app);
+registerCourseReviewAdmin(app);
 registerSampleAdmin(app);
 registerAccountCaptchaStyle(app);
 app.get('/favicon.svg', (c) => {
