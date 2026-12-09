@@ -58,7 +58,8 @@ input { min-height: 42px; font-size: var(--fs-14); }
 .hero-controls button { width: 26px; height: 26px; font-size: var(--fs-14); }
 .quick-nav { gap: .8rem .5rem; margin-top: 1.9rem; }
 .quick-nav a { gap: .6rem; font-size: var(--fs-15, 15px); font-weight: 700; letter-spacing: -.02em; }
-.quick-icon { width: 76px; height: 76px; border-radius: 50%; }
+.quick-icon { width: 76px; height: 76px; border-radius: 30%; }
+@supports (corner-shape: squircle) { .quick-nav .quick-icon { border-radius: 50%; corner-shape: squircle; } }
 .quick-icon svg { width: 34px; height: 34px; stroke-width: 2; }
 .home-section, .home-columns { margin-top: clamp(2.25rem, 4vw, 3.25rem); }
 .home-section .section-heading, .rail-section .section-heading, .home-columns .section-heading { align-items: center; margin-bottom: .9rem; }
@@ -231,7 +232,7 @@ input { min-height: 42px; font-size: var(--fs-14); }
   .tile-title { font-size: var(--fs-14); }
   .tile-price { font-size: var(--fs-14); }
   .quick-nav { grid-auto-columns: 76px; }
-  .quick-icon { width: 60px; height: 60px; }
+  .quick-icon { width: 60px; height: 60px; border-radius: 30%; }
   .quick-icon svg { width: 28px; height: 28px; }
   .quick-nav a { font-size: var(--fs-13); }
   .home-section .section-heading h2, .rail-section .section-heading h2, .home-columns .section-heading h2, .detail-store .section-heading h2 { font-size: var(--fs-18); }
