@@ -1,6 +1,7 @@
 // Renders the demo storefront images from the instructor studio photos in scripts/thumb-sources:
 //   course-thumb-<slug>-<hash>.webp   960x600 course thumbnail with the marketing copy baked in
-//   promo-<name>-<hash>.webp          1400x626 home banner art (copy is rendered as HTML over it)
+//   promo-<name>-<hash>.webp          2112x504 home banner with the copy baked in (promo-<name>-m: 780x560 for phones)
+//   course-story-<slug>-<hash>.webp   1600x640 key visual that opens the course introduction
 //   instructor-<name>-<hash>.webp     240x240 instructor avatar
 // Run: node scripts/render-course-thumbs.mjs [chrome-path]
 // Files are content-addressed (sha1:10), so unchanged output keeps its URL. Prints "kind<TAB>id<TAB>file<TAB>background".
@@ -19,7 +20,9 @@ const chrome = process.argv[2] ?? 'C:/Program Files/Google/Chrome/Application/ch
 const fontUrl = process.env.THUMB_FONT ? pathToFileURL(process.env.THUMB_FONT).href
   : 'https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.woff2';
 const thumbSize = { width: 960, height: 600 };
-const promoSize = { width: 1400, height: 626 };
+const promoSize = { width: 2112, height: 504 };
+const promoMobileSize = { width: 780, height: 560 };
+const storySize = { width: 1600, height: 640 };
 const avatarSize = 240;
 const backgroundTolerance = 34;
 
@@ -41,9 +44,26 @@ export const thumbs = [
   { slug: 'ai-report-draft', photo: 'moon-gaeun-2', chip: ['AI 실무', '직장인 추천'], lines: ['보고서 초안,', 'AI와 30분 완성'], who: '문가은', accent: '#4338ca' },
 ];
 export const promos = [
-  { name: 'design-system', photo: 'han-seoyun' },
-  { name: 'ai-prompts', photo: 'moon-gaeun' },
-  { name: 'spreadsheet', photo: 'lee-jiyeon-2' },
+  { name: 'design-system', photo: 'han-seoyun-3', chip: '무료 공개', lines: ['흔들리지 않는 UI,', '규칙부터 세우세요'], sub: '팀이 함께 쓰는 디자인 시스템, 10개 차시로 끝내기', cta: '무료로 시작하기', accent: '#1d4ed8' },
+  { name: 'ai-prompts', photo: 'moon-gaeun-3', chip: 'NEW', lines: ['칼퇴를 부르는', 'AI 프롬프트 공식'], sub: '회의록·메일·요약까지, 매일 30분을 돌려받는 법', cta: '강의 자세히 보기', accent: '#be123c' },
+  { name: 'spreadsheet', photo: 'lee-jiyeon-3', chip: '35% 할인', lines: ['주간 보고,', '숫자만 바꾸면 끝'], sub: '한 번 만들어 계속 쓰는 스프레드시트 대시보드', cta: '강의 자세히 보기', accent: '#047857' },
+];
+// The key visual uses a different shot from the thumbnail so the detail page does not repeat its own cover.
+export const stories = [
+  { slug: 'design-system-basics', photo: 'han-seoyun-2', lines: ['규칙이 없으면', '화면은 매번 달라집니다'], sub: '버튼 하나부터 팀의 규칙으로 만드는 법을 알려드려요.', who: '한서윤', role: '프로덕트 디자이너 · 10년 차', accent: '#1d4ed8' },
+  { slug: 'component-workshop', photo: 'han-seoyun-3', lines: ['컴포넌트는', '문서까지가 완성입니다'], sub: '상태와 변형을 정리해 팀이 같이 쓰는 문서를 만듭니다.', who: '한서윤', role: '프로덕트 디자이너 · 10년 차', accent: '#be123c' },
+  { slug: 'web-publishing-basics', photo: 'kim-dohyun-2', lines: ['처음 만드는 웹페이지,', '구조부터 잡으면 쉽습니다'], sub: 'HTML과 CSS, 꼭 필요한 것만 순서대로 익혀요.', who: '김도현', role: '프론트엔드 개발자 · 교육자', accent: '#0f766e' },
+  { slug: 'web-production-lab', photo: 'kim-dohyun-3', lines: ['따라 치는 코드 말고', '내 손으로 끝까지'], sub: '소개 페이지 하나를 구조부터 마무리 점검까지 완성합니다.', who: '김도현', role: '프론트엔드 개발자 · 교육자', accent: '#b45309' },
+  { slug: 'javascript-first-steps', photo: 'kim-dohyun', lines: ['코딩이 처음이어도', '클릭하면 움직입니다'], sub: '값, 변수, 이벤트. 딱 세 가지로 화면을 움직여 봐요.', who: '김도현', role: '프론트엔드 개발자 · 교육자', accent: '#15803d' },
+  { slug: 'practical-data-visualization', photo: 'lee-jiyeon-3', lines: ['좋은 차트는', '설명이 필요 없습니다'], sub: '데이터에 맞는 차트를 고르는 기준을 드립니다.', who: '이지연', role: '데이터 분석가', accent: '#6d28d9' },
+  { slug: 'spreadsheet-dashboard', photo: 'lee-jiyeon', lines: ['매주 만드는 보고서,', '한 번만 만드세요'], sub: '숫자만 바꾸면 갱신되는 대시보드를 함께 만듭니다.', who: '이지연', role: '데이터 분석가', accent: '#047857' },
+  { slug: 'work-automation', photo: 'park-jihoon-2', lines: ['반복 업무는', '사람이 할 일이 아닙니다'], sub: '코딩 없이 자동화 흐름을 설계하는 법을 알려드려요.', who: '박지훈', role: '업무 자동화 컨설턴트', accent: '#b45309' },
+  { slug: 'figma-auto-layout', photo: 'jung-daeun-2', lines: ['문구가 길어져도', '무너지지 않는 파일'], sub: '오토레이아웃 규칙 몇 가지면 수정이 두렵지 않습니다.', who: '정다은', role: 'UI 디자이너', accent: '#c2410c' },
+  { slug: 'ux-writing-basics', photo: 'oh-serin-2', lines: ['사용자는 화면을', '읽지 않고 훑습니다'], sub: '그래서 버튼 문구 하나가 클릭을 바꿉니다.', who: '오세린', role: 'UX 라이터 · 커리어 코치', accent: '#be185d' },
+  { slug: 'design-portfolio-review', photo: 'oh-serin', lines: ['포트폴리오는 작품집이 아니라', '설득하는 문서입니다'], sub: '300건 넘게 리뷰하며 찾은 합격 구성을 나눕니다.', who: '오세린', role: 'UX 라이터 · 커리어 코치', accent: '#7e22ce' },
+  { slug: 'web-accessibility-check', photo: 'lee-junho-2', lines: ['접근성은 배려가 아니라', '품질입니다'], sub: '키보드와 화면 낭독기로 직접 점검하는 법을 익혀요.', who: '이준호', role: '웹 접근성 전문가', accent: '#1e40af' },
+  { slug: 'ai-prompt-for-work', photo: 'moon-gaeun-2', lines: ['AI에게 일 시키는 법,', '따로 있습니다'], sub: '역할·맥락·형식, 세 가지만 넣으면 결과가 달라져요.', who: '문가은', role: 'AI 활용 트레이너', accent: '#be123c' },
+  { slug: 'ai-report-draft', photo: 'moon-gaeun-3', lines: ['빈 문서 앞에서', '더는 멈추지 마세요'], sub: '목차부터 사실 확인까지, AI와 30분에 초안을 끝냅니다.', who: '문가은', role: 'AI 활용 트레이너', accent: '#4338ca' },
 ];
 export const avatars = ['han-seoyun', 'kim-dohyun', 'lee-jiyeon', 'park-jihoon', 'jung-daeun', 'oh-serin', 'lee-junho', 'moon-gaeun'];
 
@@ -122,9 +142,71 @@ h1 em { font-style: normal; color: ${thumb.accent}; }
 </body></html>`;
 }
 
-function promoPage(photo) {
-  const spot = placement(photo, promoSize, 0.8, 0.06);
-  return `${base(promoSize, photo, spot)}</style></head><body><img class="photo" src="${pathToFileURL(photo.file)}"></body></html>`;
+const fit = (selector, size, minimum, room) => `<script>for (const h of document.querySelectorAll('${selector}')) { let size = ${size}; while (size > ${minimum} && [...h.children].some(s => s.scrollWidth > ${room})) h.style.fontSize = (size -= 2) + 'px'; }</script>`;
+
+// Wide banner: copy on the left, the instructor right of centre so the carousel controls stay clear in the corner.
+function promoPage(promo, photo) {
+  const spot = placement(photo, promoSize, 0.7, 0.05);
+  const left = 150;
+  const room = Math.max(520, Math.round(spot.figureLeft - left - 60));
+  return `${base(promoSize, photo, spot)}
+.copy { position: absolute; left: ${left}px; top: 50%; transform: translateY(-50%); width: ${room}px; }
+.chip { display: inline-flex; align-items: center; height: 46px; padding: 0 18px; border-radius: 23px; background: ${promo.accent}; color: #fff; font-size: 25px; font-weight: 800; letter-spacing: -0.01em; margin-bottom: 22px; }
+h1 { font-size: 80px; line-height: 1.18; font-weight: 800; letter-spacing: -0.05em; }
+h1 span { display: block; white-space: nowrap; }
+h1 em { font-style: normal; color: ${promo.accent}; }
+p { margin-top: 20px; font-size: 31px; font-weight: 550; color: rgba(11,18,32,.72); white-space: nowrap; }
+.cta { display: inline-flex; align-items: center; gap: 10px; height: 62px; margin-top: 30px; padding: 0 30px; border-radius: 31px; background: #0b1220; color: #fff; font-size: 27px; font-weight: 700; letter-spacing: -0.02em; }
+</style></head><body>
+<img class="photo" src="${pathToFileURL(photo.file)}">
+<div class="copy"><div class="chip">${escape(promo.chip)}</div>
+<h1><span>${escape(promo.lines[0])}</span><span><em>${escape(promo.lines[1])}</em></span></h1>
+<p>${escape(promo.sub)}</p><div class="cta">${escape(promo.cta)} <span>→</span></div></div>
+${fit('h1', 80, 52, room)}
+</body></html>`;
+}
+
+function promoMobilePage(promo, photo) {
+  const spot = placement(photo, promoMobileSize, 0.74, 0.2);
+  const room = Math.max(380, Math.round(spot.figureLeft - 44 + 110));
+  return `${base(promoMobileSize, photo, spot)}
+.copy { position: absolute; left: 44px; top: 50px; width: ${room}px; }
+.chip { display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 22px; background: ${promo.accent}; color: #fff; font-size: 24px; font-weight: 800; margin-bottom: 20px; }
+h1 { font-size: 62px; line-height: 1.2; font-weight: 800; letter-spacing: -0.05em; text-shadow: 0 0 18px ${photo.background}, 0 0 18px ${photo.background}; }
+h1 span { display: block; white-space: nowrap; }
+h1 em { font-style: normal; color: ${promo.accent}; }
+.cta { position: absolute; left: 44px; bottom: 66px; display: inline-flex; align-items: center; gap: 10px; height: 64px; padding: 0 30px; border-radius: 32px; background: #0b1220; color: #fff; font-size: 27px; font-weight: 700; }
+</style></head><body>
+<img class="photo" src="${pathToFileURL(photo.file)}">
+<div class="copy"><div class="chip">${escape(promo.chip)}</div>
+<h1><span>${escape(promo.lines[0])}</span><span><em>${escape(promo.lines[1])}</em></span></h1></div>
+<div class="cta">${escape(promo.cta)} <span>→</span></div>
+${fit('h1', 62, 40, room)}
+</body></html>`;
+}
+
+function storyPage(story, photo) {
+  const spot = placement(photo, storySize, 0.78, 0.06);
+  const left = 96;
+  const room = Math.max(560, Math.round(spot.figureLeft - left - 40));
+  return `${base(storySize, photo, spot)}
+.copy { position: absolute; left: ${left}px; top: 50%; transform: translateY(-50%); width: ${room}px; }
+.mark { font-size: 120px; line-height: .6; font-weight: 900; color: ${story.accent}; height: 62px; }
+h1 { font-size: 72px; line-height: 1.22; font-weight: 800; letter-spacing: -0.05em; }
+h1 span { display: block; white-space: nowrap; }
+h1 em { font-style: normal; color: ${story.accent}; }
+p { margin-top: 26px; font-size: 31px; line-height: 1.45; font-weight: 500; color: rgba(11,18,32,.74); max-width: ${room}px; }
+.who { margin-top: 44px; display: flex; align-items: center; gap: 16px; font-size: 28px; font-weight: 800; }
+.who i { width: 44px; height: 4px; background: #0b1220; }
+.who span { font-weight: 550; color: rgba(11,18,32,.62); }
+</style></head><body>
+<img class="photo" src="${pathToFileURL(photo.file)}">
+<div class="copy"><div class="mark">“</div>
+<h1><span>${escape(story.lines[0])}</span><span><em>${escape(story.lines[1])}</em></span></h1>
+<p>${escape(story.sub)}</p>
+<div class="who"><i></i>${escape(story.who)} 강사 <span>${escape(story.role)}</span></div></div>
+${fit('h1', 72, 44, room)}
+</body></html>`;
 }
 
 function avatarPage(photo) {
@@ -162,7 +244,12 @@ try {
   }
   for (const promo of promos) {
     const photo = await analyse(promo.photo);
-    console.log(['promo', promo.name, await publish(`promo-${promo.name}`, promoSize, screenshot(work, `promo-${promo.name}`, promoPage(photo), promoSize)), photo.background].join('\t'));
+    console.log(['promo', promo.name, await publish(`promo-${promo.name}`, promoSize, screenshot(work, `promo-${promo.name}`, promoPage(promo, photo), promoSize)), photo.background].join('\t'));
+    console.log(['promo-m', promo.name, await publish(`promo-${promo.name}-m`, promoMobileSize, screenshot(work, `promo-${promo.name}-m`, promoMobilePage(promo, photo), promoMobileSize)), photo.background].join('\t'));
+  }
+  for (const story of stories) {
+    const photo = await analyse(story.photo);
+    console.log(['story', story.slug, await publish(`course-story-${story.slug}`, storySize, screenshot(work, `story-${story.slug}`, storyPage(story, photo), storySize)), photo.background].join('\t'));
   }
   for (const name of avatars) {
     const photo = await analyse(name);

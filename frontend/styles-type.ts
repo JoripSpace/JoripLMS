@@ -2,13 +2,15 @@
 // for the header, home, catalogue, course detail and footer.
 //
 // Scale: 11 legal · 12 caption · 13 meta · 14 body small · 15 body/card title · 16 emphasis · 18 sub heading · 20 section · 26 page.
+import { demoFontUrl } from './demo-images.ts';
+
 export const typeStyles = `
 @font-face {
   font-family: "SUIT Variable";
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.woff2") format("woff2-variations");
+  src: url("${demoFontUrl}") format("woff2-variations");
 }
 :root {
   --fs-11: 11px; --fs-15: 15px; --fs-26: 26px;

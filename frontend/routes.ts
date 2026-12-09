@@ -25,6 +25,8 @@ const cssType = 'text/css; charset=utf-8';
 const jsType = 'text/javascript; charset=utf-8';
 const continueBatchSize = 6;
 const homeReviewLimit = 3;
+// Preview storefront only: search terms that all match a course title.
+const popularKeywords = ['AI', '피그마', '대시보드', '자바스크립트', '포트폴리오', '접근성'];
 const digest = (text: string) => crypto.subtle.digest('SHA-1', new TextEncoder().encode(text))
   .then(bytes => Array.from(new Uint8Array(bytes).slice(0, 5), byte => byte.toString(16).padStart(2, '0')).join(''));
 let assetVersions: Promise<AssetVersions> | undefined;
@@ -153,6 +155,8 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
             <button class="button">검색</button>
             ${filtered ? html`<a class="reset-filters" href="${catalogPath}">초기화</a>` : ''}
           </form>
+          ${c.env.JORIPLMS_SAMPLE_PREVIEW === '1' ? html`<p class="hot-keywords"><span>인기 검색어</span>${popularKeywords.map((word, index) =>
+            html`<a href="${catalogPath}?${new URLSearchParams({ q: word })}"><b>${index + 1}</b>${word}</a>`)}</p>` : ''}
           ${listed.length ? html`<div class="cards tile-grid">${listed.map(course => courseTile(course, {
             stats: stats[course.slug], enrollment: enrollments.get(course.slug), best: best.has(course.slug), returnTo,
           }))}</div>`
@@ -181,7 +185,9 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
       const reviewCount = reviews?.data.summary.count ?? 0;
       const actions = learning && enrollment ? html`${learnerActions(course, enrollment)}
         ${preview ? html`<a class="button outline" href=${lessonPath(slug, preview.id)}>첫 차시 보기</a>` : ''}`
-        : accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), fullSite, preview });
+        : accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), fullSite, preview,
+          // In the preview store a course product shares the slug of its course.
+          purchaseHref: fullSite && (courseStats?.salePrice ?? 0) > 0 ? `/shop/${encodeURIComponent(slug)}` : undefined });
       return respond(c, course.title, 'catalog', Boolean(mine), courseDetailPage({
         course, stats: courseStats, reviewCount, learning, storefront: fullSite, actions,
         crumbs: html`<nav class="crumbs" aria-label="현재 위치"><a href="${catalogPath}">강의 탐색</a>

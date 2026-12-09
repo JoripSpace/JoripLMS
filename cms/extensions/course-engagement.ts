@@ -11,7 +11,7 @@ const latestLimit = 12;
 const slugPattern = /^[a-z0-9-]{1,120}$/;
 
 type Ctx = Context<AppEnv>;
-export type CourseStats = { rating: number | null; reviewCount: number; wishlistCount: number; wishlisted: boolean; createdAt: number };
+export type CourseStats = { rating: number | null; reviewCount: number; wishlistCount: number; wishlisted: boolean; createdAt: number; salePrice: number | null; listPrice: number | null };
 export type CourseReview = { id: string; rating: number; body: string; author: string; createdAt: number; mine: boolean; reply: { body: string; at: number } | null };
 export type LatestReview = CourseReview & { courseSlug: string; courseTitle: string };
 export type ReviewPage = {
@@ -23,6 +23,10 @@ export type WishlistCourse = {
   subject: string; level: string; instructor: string; duration_days: number | null; price_label: string;
 };
 type ReviewRow = { id: string; rating: number; body: string; name: string | null; created_at: number; user_id: string; reply_body: string | null; reply_at: number | null };
+
+// The price of the course's own product on sale, matching the public course price; passes are excluded.
+const ownProduct = (column: 'p.price' | 'p.compare_at_price') => `(SELECT ${column} FROM course_products cp JOIN products p ON p.id=cp.product_id AND p.status='active'
+  LEFT JOIN product_vod_details v ON v.product_id=p.id WHERE cp.course_id=c.id AND p.catalog_type='vod' AND COALESCE(v.is_pass,0)=0 ORDER BY cp.created_at,p.id LIMIT 1)`;
 
 // Public reviews show a masked name so learners are not identified by their full name.
 export function maskName(name: string | null) {
@@ -84,16 +88,18 @@ export function registerCourseEngagement(app: Hono<AppEnv>) {
     const slug = c.req.query('slug') ?? '';
     const one = slugPattern.test(slug);
     const { results } = await c.env.DB.prepare(`SELECT c.slug,c.created_at,r.rating,COALESCE(r.review_count,0) review_count,
-        COALESCE(w.wishlist_count,0) wishlist_count,${actor ? 'EXISTS(SELECT 1 FROM joriplms_course_wishlists m WHERE m.course_id=c.id AND m.user_id=?)' : '0'} wishlisted
+        COALESCE(w.wishlist_count,0) wishlist_count,${actor ? 'EXISTS(SELECT 1 FROM joriplms_course_wishlists m WHERE m.course_id=c.id AND m.user_id=?)' : '0'} wishlisted,
+        ${ownProduct('p.price')} sale_price,${ownProduct('p.compare_at_price')} list_price
       FROM courses c
       LEFT JOIN (SELECT course_id,ROUND(AVG(rating),2) rating,COUNT(*) review_count FROM joriplms_course_reviews WHERE status='published' GROUP BY course_id) r ON r.course_id=c.id
       LEFT JOIN (SELECT course_id,COUNT(*) wishlist_count FROM joriplms_course_wishlists GROUP BY course_id) w ON w.course_id=c.id
       WHERE c.status='published'${one ? ' AND c.slug=?' : ''} ORDER BY c.created_at DESC,c.id LIMIT ?`)
       .bind(...(actor ? [actor.id] : []), ...(one ? [slug] : []), statsLimit)
-      .all<{ slug: string; created_at: number; rating: number | null; review_count: number; wishlist_count: number; wishlisted: number }>();
+      .all<{ slug: string; created_at: number; rating: number | null; review_count: number; wishlist_count: number; wishlisted: number; sale_price: number | null; list_price: number | null }>();
     const data: Record<string, CourseStats> = Object.fromEntries(results.map(row => [row.slug, {
       rating: row.rating === null ? null : Number(row.rating), reviewCount: Number(row.review_count),
       wishlistCount: Number(row.wishlist_count), wishlisted: Boolean(row.wishlisted), createdAt: Number(row.created_at),
+      salePrice: row.sale_price === null ? null : Number(row.sale_price), listPrice: row.list_price === null ? null : Number(row.list_price),
     }]));
     return c.json({ data });
   });

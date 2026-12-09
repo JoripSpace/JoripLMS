@@ -6,9 +6,10 @@ import { reviewBand } from './reviews.ts';
 import { accountPath, canLearn, catalogPath, continuePath, coursePath, progressBar, progressLabel, type Html } from './views.ts';
 
 export type QuickLink = { href: string; label: string; icon: IconName };
+// Banner images carry their own copy, so `headline` and `description` are only read out as the image description.
 type Promotion = {
-  courseSlug: string; image: string; tone: 'blue' | 'oat' | 'lavender' | 'teal'; description: string; headline?: string;
-  action?: { href: string; label: string };
+  courseSlug: string; image: string; mobileImage: string; tone: 'blue' | 'oat' | 'lavender' | 'teal'; description: string; headline: string;
+  href?: string;
 };
 export type HomeExtras = {
   announcement?: Html; promotions?: Promotion[]; links?: QuickLink[]; afterRanked?: Html; footer?: Html;
@@ -25,6 +26,7 @@ const continueLimit = 3;
 const quickLinkLimit = 10;
 const rankingLimit = 8;
 const rankingMinimum = 4;
+const railRow = 4;
 
 const icons = {
   all: '<path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v6H4zM13 14h7v6h-7z"/>',
@@ -72,11 +74,11 @@ function heroSlide(course: CmsCourse, index: number, total: number) {
 }
 
 function promotionSlide(course: CmsCourse, promo: Promotion, index: number, total: number) {
-  const action = promo.action ?? { href: coursePath(course.slug), label: '강의 자세히 보기' };
   return html`<article class="hero-slide promo-slide promo-${promo.tone}" aria-roledescription="slide" aria-label="${index + 1} / ${total}">
-    <div class="promo-art"><img src="${promo.image}" alt="" width="1400" height="626" loading="${index === 0 ? 'eager' : 'lazy'}"></div>
-    <div class="hero-copy"><h2>${promo.headline ?? course.title}</h2><p>${promo.description}</p>
-      <a class="hero-cta" href="${action.href}">${action.label}</a></div>
+    <a class="promo-link" href="${promo.href ?? coursePath(course.slug)}"><picture>
+      <source media="(max-width: 640px)" srcset="${promo.mobileImage}" width="780" height="560">
+      <img src="${promo.image}" alt="${promo.headline} — ${promo.description}" width="2112" height="504" loading="${index === 0 ? 'eager' : 'lazy'}" ${index === 0 ? raw('fetchpriority="high"') : ''}>
+    </picture></a>
   </article>`;
 }
 
@@ -154,7 +156,11 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
     ...(reviews.length ? [{ href: '#home-reviews', label: '수강 후기', icon: 'star' as const }] : []),
     ...(extras.links ?? []),
   ];
-  const newest = [...courses].sort((a, b) => (stats[b.slug]?.createdAt ?? 0) - (stats[a.slug]?.createdAt ?? 0));
+  // The first row of the popular rail is left out of the newest rail so the page does not open both with the same courses.
+  const featured = new Set(ranked.slice(0, railRow).map(course => course.slug));
+  const byNewest = [...courses].sort((a, b) => (stats[b.slug]?.createdAt ?? 0) - (stats[a.slug]?.createdAt ?? 0));
+  const fresh = byNewest.filter(course => !featured.has(course.slug));
+  const newest = fresh.length >= railRow ? fresh : byNewest;
   const subjectRails = subjects.filter(item => item.count >= subjectRailMinimum).slice(0, subjectRailLimit);
   return html`<h1 class="sr-only">강의 홈</h1>
     ${extras.announcement ?? ''}

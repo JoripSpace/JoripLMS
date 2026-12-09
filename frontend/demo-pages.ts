@@ -29,6 +29,13 @@ const postPath = (board: Board, slug?: string) =>
 const isBoard = (id: string): id is Board => Object.hasOwn(boardTitles, id);
 const isEnabled = (c: Page) => c.env?.JORIPLMS_SAMPLE_PREVIEW === '1';
 const orderLabel = (state: string) => ({ paid: '결제 완료', completed: '결제 완료', pending_payment: '결제 대기', cancelled: '취소', refunded: '환불' }[state] ?? '처리 중');
+// Shows the list price and discount rate when a product is on sale below its list price.
+function salePrice(item: { price: number; compareAtPrice: number | null }, className: string) {
+  const list = item.compareAtPrice;
+  const percent = list === null || item.price <= 0 ? 0 : Math.round((1 - item.price / list) * 100);
+  if (list === null || percent < 1) return html`<strong class="${className}">${won(item.price)}</strong>`;
+  return html`<span class="shop-sale"><s><span class="sr-only">정가 </span>${won(list)}</s><span><em><span class="sr-only">할인율 </span>${percent}%</em><strong class="${className}">${won(item.price)}</strong></span></span>`;
+}
 const link = (href: string, label: string) => html`<a class="text-link" href=${href}>${label} <span aria-hidden="true">›</span></a>`;
 const actions = (...items: Html[]) => html`<div class="page-actions">${items}</div>`;
 const sectionTitle = (title: string, href: string, label: string) =>
@@ -50,24 +57,27 @@ function supportLinks() {
 }
 
 const promotions: HomeExtras['promotions'] = [
-  { courseSlug: 'design-system-basics', tone: 'blue', image: demoImageUrl('site/demo/promo-design-system-6850ad2a1c.webp')!,
-    headline: '디자인 시스템 기초', description: '팀이 함께 쓰는 UI 규칙 만들기',
-    action: { href: demoPath('/courses/design-system-basics/continue'), label: '무료 강의 시작' } },
-  { courseSlug: 'ai-prompt-for-work', tone: 'oat', image: demoImageUrl('site/demo/promo-ai-prompts-f825a0b73b.webp')!,
-    headline: '업무에 바로 쓰는 AI 프롬프트', description: '회의록과 메일 초안을 더 빠르게' },
-  { courseSlug: 'spreadsheet-dashboard', tone: 'teal', image: demoImageUrl('site/demo/promo-spreadsheet-d76a3687f1.webp')!,
-    headline: '스프레드시트 대시보드 만들기', description: '복잡한 숫자를 한눈에' },
+  { courseSlug: 'design-system-basics', tone: 'blue', image: demoImageUrl('site/demo/promo-design-system-73ae0db143.webp')!,
+    mobileImage: demoImageUrl('site/demo/promo-design-system-m-1f194cd65f.webp')!,
+    headline: '흔들리지 않는 UI, 규칙부터 세우세요', description: '팀이 함께 쓰는 디자인 시스템, 10개 차시로 끝내기. 무료로 시작하기',
+    href: demoPath('/courses/design-system-basics/continue') },
+  { courseSlug: 'ai-prompt-for-work', tone: 'oat', image: demoImageUrl('site/demo/promo-ai-prompts-3fcb2c25cb.webp')!,
+    mobileImage: demoImageUrl('site/demo/promo-ai-prompts-m-ebc8802fac.webp')!,
+    headline: '칼퇴를 부르는 AI 프롬프트 공식', description: '회의록·메일·요약까지, 매일 30분을 돌려받는 법. 강의 자세히 보기' },
+  { courseSlug: 'spreadsheet-dashboard', tone: 'teal', image: demoImageUrl('site/demo/promo-spreadsheet-d4cc7a679f.webp')!,
+    mobileImage: demoImageUrl('site/demo/promo-spreadsheet-m-99f2146cc5.webp')!,
+    headline: '주간 보고, 숫자만 바꾸면 끝', description: '한 번 만들어 계속 쓰는 스프레드시트 대시보드. 35% 할인. 강의 자세히 보기' },
 ];
 
 // The preview home adds the demo storefront, notices and lounge around the shared course home.
 export async function demoHomeExtras(c: Page, cms: ReturnType<typeof createCmsClient>): Promise<HomeExtras> {
   const posts = (board: Board, pageSize: number) => cms.posts(board, { pageSize }).then(result => result.data).catch(() => []);
   const [products, notices, resources] = await Promise.all([
-    cms.products().then(result => result.data).catch(() => []), posts('notice', 3), posts('resources', 2),
+    cms.products().then(result => result.data).catch(() => []), posts('notice', 5), posts('resources', 3),
   ]);
   const bundle = products.find(item => item.slug === pass);
   return {
-    announcement: html`<a class="event-strip" href="/shop"><b>EVENT</b><span>연말 수강권 이벤트 진행 중 · 전 강의 무제한 수강</span><span aria-hidden="true">›</span></a>
+    announcement: html`<a class="event-strip" href="/shop"><b>EVENT</b><span>연말 수강권 할인 · UI 실무 스타터 수강권 43% 할인 (~12. 31.)</span><span aria-hidden="true">›</span></a>
       ${notices[0] ? html`<a class="announcement" href=${postPath('notice', notices[0].slug)}><strong>공지</strong><span>${notices[0].title}</span><span aria-hidden="true">›</span></a>` : ''}`,
     promotions,
     links: [
@@ -76,7 +86,7 @@ export async function demoHomeExtras(c: Page, cms: ReturnType<typeof createCmsCl
       { href: '/guide', label: '이용 안내', icon: 'guide' },
     ],
     afterRanked: bundle ? html`<section class="home-pass"><div><span class="hero-label">수강권</span><h2>${bundle.name}</h2><p>${bundle.description}</p>
-      <strong>${won(bundle.price)}</strong></div>${button('/shop/' + bundle.slug, '수강권 자세히')}</section>` : undefined,
+      ${salePrice(bundle, 'pass-price')}</div>${button('/shop/' + bundle.slug, '수강권 자세히')}</section>` : undefined,
     footer: html`<div class="home-columns"><section>${sectionTitle('공지사항', '/notices', '공지 전체')}${postList('notice', notices)}</section>
         <section>${sectionTitle('학습 자료', '/lounge/resources', '라운지 둘러보기')}${postList('resources', resources)}</section></div>
       ${supportLinks()}`,
@@ -103,7 +113,7 @@ export function registerDemoPages(app: Hono<AppEnv>, { client, requestCms, respo
       return render(c, '수강권', 'shop', html`<div class="page-intro"><h1>수강권</h1><p>필요한 강의를 한 과목씩 듣거나, 실무 주제에 맞춰 묶어서 시작하세요.</p></div>
         ${data.length ? html`<div class="cards shop-cards">${data.map(item => html`<article class="card"><a class="card-link" href=${'/shop/' + item.slug}>
           <div class="cover-frame">${cover({ image_key: item.imageKey, slug: item.slug })}</div>
-          <div class="card-body"><h2>${item.name}</h2><p>${item.description}</p><strong class="price">${won(item.price)}</strong></div></a></article>`)}</div>`
+          <div class="card-body"><h2>${item.name}</h2><p>${item.description}</p>${salePrice(item, 'price')}</div></a></article>`)}</div>`
           : emptyState('판매 중인 수강권이 없습니다', '무료 강의부터 둘러보세요.', button('/courses', '강의 탐색'))}`);
     } catch {
       return unavailable(c, 'shop');
@@ -125,7 +135,7 @@ export function registerDemoPages(app: Hono<AppEnv>, { client, requestCms, respo
             <span><strong>${course.title}</strong><small>${course.lesson_count}차시 · ${course.instructor}${course.duration_days ? ` · 수강 기간 ${course.duration_days}일` : ''}</small></span><span>강의 상세 ›</span>
           </a></li>`)}</ul>
         </section><aside class="checkout-panel">
-          <h1>${item.name}</h1><p>${item.description}</p><strong class="store-price">${won(item.price)}</strong>
+          <h1>${item.name}</h1><p>${item.description}</p>${salePrice(item, 'store-price')}
           ${!courses.length ? html`<p class="notice">현재 이 수강권을 구매할 수 없습니다.</p>` : actor ? html`<form method="post" action="/cart/items"><input type="hidden" name="productId" value=${item.id}>
             <input type="hidden" name="quantity" value="1"><button class="button">장바구니에 담기</button></form>`
           : button(demoPath('/shop/' + item.slug), '구매 시작')}

@@ -31,9 +31,9 @@ test('the template preview saves sample progress and starts fresh at midnight in
     const promos = [...home.matchAll(/<article class="hero-slide promo-slide [\s\S]*?<\/article>/g)].map(match => match[0]);
     assert.equal(promos.length, 3);
     assert.match(promos[0], /\/assets\/demo\/promo-design-system-([a-f0-9]{10})\.webp\?v=\1\b/);
-    assert.match(promos[0], /<h2>디자인 시스템 기초<\/h2>[\s\S]*무료 강의 시작/);
-    assert.match(promos[1], /promo-ai-prompts-[a-f0-9]{10}\.webp[\s\S]*href="\/courses\/ai-prompt-for-work"/);
-    assert.match(promos[2], /promo-spreadsheet-[a-f0-9]{10}\.webp[\s\S]*href="\/courses\/spreadsheet-dashboard"/);
+    assert.match(promos[0], /alt="흔들리지 않는 UI, 규칙부터 세우세요[^"]*무료로 시작하기"/);
+    assert.match(promos[1], /href="\/courses\/ai-prompt-for-work"[\s\S]*promo-ai-prompts-[a-f0-9]{10}\.webp/);
+    assert.match(promos[2], /href="\/courses\/spreadsheet-dashboard"[\s\S]*promo-spreadsheet-[a-f0-9]{10}\.webp/);
     assert.match(home, /지금 가장 주목받는 강의[\s\S]*수강생 후기[\s\S]*공지사항/);
     assert.match(home, /<nav class="quick-nav"[\s\S]*?href="\/shop"/);
     assert.doesNotMatch(home, /샘플|템플릿 미리보기/);
@@ -59,7 +59,7 @@ test('the template preview saves sample progress and starts fresh at midnight in
     assert.equal(sqlite.prepare('SELECT COUNT(*) total FROM enrollments').get()?.total, 1);
     const signedInRoot = await request('/', { headers: { Cookie } });
     assert.equal(signedInRoot.status, 200);
-    assert.match(await signedInRoot.text(), /무료 강의 시작/);
+    assert.match(await signedInRoot.text(), /무료로 시작하기/);
 
     prepare.mock.resetCalls();
     const dashboard = await request('/account/courses', { headers: { Cookie } });
@@ -260,10 +260,12 @@ test('demo admin sessions can view published demo courses and do not replace nor
 test('the scaled demo storefront shows baked thumbnails, storefront titles and full curricula', async t => {
   const { db, sqlite, close } = memoryD1();
   t.after(close);
-  for (const file of ['demo.sql', 'demo-showcase.sql', 'demo-scale.sql']) sqlite.exec(readFileSync(`frontend/${file}`, 'utf8'));
-  const env = { DB: db, SESSION_HASH_SALT: 'demo-scale-test-salt', JORIPLMS_SAMPLE_PREVIEW: '1' };
+  // The store data is applied twice to prove it can be re-run against production.
+  for (const file of ['demo.sql', 'demo-showcase.sql', 'demo-scale.sql', 'demo-store.sql', 'demo-store.sql']) sqlite.exec(readFileSync(`frontend/${file}`, 'utf8'));
+  const env = { DB: db, SESSION_HASH_SALT: 'demo-scale-test-salt', DATA_ENCRYPTION_KEY: 'demo-scale-test-key', JORIPLMS_SAMPLE_PREVIEW: '1' };
   const context = { waitUntil() {}, passThroughOnException() {} } as ExecutionContext;
-  const request = (path: string) => worker.fetch(new Request('https://preview.example.test' + path), env, context);
+  const base = 'https://preview.example.test';
+  const request = (path: string, init?: RequestInit) => worker.fetch(new Request(base + path, init), env, context);
   const storefront = await (await request('/courses')).text();
   const thumbFiles = [...storefront.matchAll(/src=\/assets\/demo\/(course-thumb-[a-z0-9-]+-([a-f0-9]{10})\.webp)\?v=\2\b/g)];
   assert.equal(new Set(thumbFiles.map(match => match[1])).size, 14);
@@ -275,5 +277,37 @@ test('the scaled demo storefront shows baked thumbnails, storefront titles and f
   assert.match(detail, /<strong>4\.\d<\/strong><span>\(2\d\d\)<\/span>/);
   const home = await (await request('/')).text();
   assert.match(home, /class="event-strip"[\s\S]*수강생이 많이 찾는 <span class="accent">TOP 8<\/span>/);
-  assert.match(home, /<h2>디자인 시스템 기초<\/h2>/);
+  // Banners are finished images with a phone variant; the copy lives in the image and its description.
+  assert.equal([...home.matchAll(/<source media="\(max-width: 640px\)" srcset="\/assets\/demo\/promo-[a-z-]+-m-([a-f0-9]{10})\.webp\?v=\1"/g)].length, 3);
+  assert.match(home, /alt="흔들리지 않는 UI, 규칙부터 세우세요/);
+  assert.doesNotMatch(home, /class="hero-copy"/);
+  assert.match(home, /class="tile-sale"><em><span class="sr-only">할인율 <\/span>34%<\/em><strong class="tile-price">39,000원<\/strong><s><span class="sr-only">정가 <\/span>59,000원<\/s>/);
+  assert.match(home, /사업자등록번호 000-00-00000/);
+  assert.match(home, /href="\/assets\/demo\/suit-variable-([a-f0-9]{10})\.woff2\?v=\1"/);
+  assert.match(storefront, /class="hot-keywords"/);
+  assert.equal((sqlite.prepare("SELECT COUNT(*) n FROM courses WHERE status='published' AND access_type='free'").get() as { n: number }).n, 3);
+  assert.equal((sqlite.prepare("SELECT COUNT(*) n FROM products WHERE catalog_type='vod'").get() as { n: number }).n, 12);
+
+  const paid = await (await request('/courses/work-automation')).text();
+  assert.match(paid, /class="side-price"><s><span class="sr-only">정가 <\/span>89,000원<\/s>\s*<p><em><span class="sr-only">할인율 <\/span>34%<\/em><strong class="price">59,000원<\/strong>/);
+  assert.match(paid, /class="story-visual" src="\/assets\/demo\/course-story-work-automation-([a-f0-9]{10})\.webp\?v=\1"/);
+  assert.match(paid, /수강 전과 후, 이렇게 달라져요[\s\S]*완강하면 남는 것/);
+  assert.match(paid, /href="\/shop\/work-automation">수강 신청하기/);
+  assert.doesNotMatch(detail, /side-price|href="\/shop\/design-system-basics"/);
+
+  // A visitor can buy a single course product and is enrolled without a real charge.
+  const Cookie = (await request('/demo?next=%2Fshop%2Fwork-automation')).headers.get('set-cookie')!.split(';')[0];
+  const post = (path: string, data: Record<string, string>) =>
+    request(path, { method: 'POST', headers: { Cookie, Origin: base }, body: new URLSearchParams(data) });
+  assert.equal((await post('/cart/items', { productId: 'not-a-product', quantity: '1' })).headers.get('location'), '/cart?error=unavailable');
+  // A product that also unlocks an unpublished course is not for sale to demo visitors.
+  sqlite.exec("UPDATE courses SET status='draft' WHERE slug='figma-auto-layout'");
+  assert.equal((await post('/cart/items', { productId: 'd8248e0227ab16dc8f1e3f7f4c7261a8', quantity: '1' })).headers.get('location'), '/cart?error=unavailable');
+  const added = await post('/cart/items', { productId: '5b7723683167336470c568ed6f34a6a7', quantity: '1' });
+  assert.ok(added.status === 303 || added.status === 302 || added.status === 200, `cart status ${added.status}`);
+  const checkout = await post('/shop/checkout', {});
+  assert.match(checkout.headers.get('location') ?? '', /^\/account\/orders\/.+/);
+  const owned = await (await request('/courses/work-automation', { headers: { Cookie } })).text();
+  assert.doesNotMatch(owned, /수강 신청하기<\/a>/);
+  assert.match(owned, /class="side-progress"/);
 });

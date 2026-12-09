@@ -1,7 +1,8 @@
 import { html, raw } from 'hono/html';
 import type { CmsCourseDetail, CmsLessonSummary } from '../src/cms/contracts.ts';
 import type { CourseStats } from '../cms/extensions/course-engagement.ts';
-import { courseCover, price, stars } from './course-ui.ts';
+import { courseCover, discountOf, price, stars } from './course-ui.ts';
+import { courseStories } from './course-story.ts';
 import { demoImageUrl } from './demo-images.ts';
 import { coursePath, lessonPath, minutes, type Html } from './views.ts';
 
@@ -58,6 +59,7 @@ const faqs = [
 ] as const;
 
 // The first sentence of the description works as the one-line promise under the title.
+const won = (value: number) => `${value.toLocaleString('ko-KR')}원`;
 const joined = (...items: string[]) => items.filter(Boolean).join(' · ');
 const lead = (text: string) => /^.*?[.!?](?=\s|$)/.exec(text.trim())?.[0] ?? text.trim();
 
@@ -112,6 +114,9 @@ export function courseDetailPage(parts: DetailParts) {
   ];
   const audience = parts.storefront ? audiences[course.subject] : undefined;
   const rating = stats?.rating ?? null;
+  const discount = discountOf(course, stats);
+  const story = parts.storefront && Object.hasOwn(courseStories, course.slug) ? courseStories[course.slug] : undefined;
+  const storyImage = story ? demoImageUrl(story.image) : null;
   return html`${parts.crumbs}
     <div class="detail-grid detail-store"><section class="detail-main">
       <div class="detail-cover">${courseCover(course, true)}</div>
@@ -125,7 +130,13 @@ export function courseDetailPage(parts: DetailParts) {
       <ul class="detail-facts">${facts.map(fact => html`<li>${factIcon(fact.icon)}<span>${fact.label}</span><strong>${fact.value}</strong></li>`)}</ul>
       <nav class="detail-tabs" aria-label="강의 정보"><a href="#intro">강의 소개</a><a href="#curriculum">커리큘럼 <small>${course.lessons.length}</small></a>
         ${course.instructor ? html`<a href="#instructor">강사 소개</a>` : ''}${hasReviews ? html`<a href="#reviews">수강 후기 <small>${reviewCount.toLocaleString('ko-KR')}</small></a>` : ''}</nav>
-      <section class="detail-panel" id="intro" aria-label="강의 소개"><div class="prose">${course.descriptionHtml ? raw(course.descriptionHtml) : course.description}</div></section>
+      <section class="detail-panel" id="intro" aria-label="강의 소개">
+        ${storyImage ? html`<img class="story-visual" src="${storyImage}" width="1600" height="640" alt="${course.instructor} 강사가 전하는 강의 소개" loading="lazy">` : ''}
+        <div class="prose">${course.descriptionHtml ? raw(course.descriptionHtml) : course.description}</div></section>
+      ${story ? html`<section class="detail-panel" aria-labelledby="change-heading"><div class="section-heading"><h2 id="change-heading">수강 전과 후, 이렇게 달라져요</h2></div>
+        <ol class="change-list">${story.changes.map(([before, after]) => html`<li><p class="change-before"><span>수강 전</span>${before}</p>
+          <p class="change-after"><span>수강 후</span>${after}</p></li>`)}</ol>
+        <p class="change-result"><span>완강하면 남는 것</span><strong>${story.result}</strong></p></section>` : ''}
       ${audience ? html`<section class="detail-panel" aria-labelledby="audience-heading"><div class="section-heading"><h2 id="audience-heading">이런 분께 추천해요</h2></div>
         <ul class="audience-list">${audience.map(item => html`<li>${item}</li>`)}</ul></section>` : ''}
       <section class="detail-panel" id="curriculum" aria-labelledby="curriculum-heading">
@@ -140,11 +151,14 @@ export function courseDetailPage(parts: DetailParts) {
     </section>
     <aside class="detail-side" id="course-actions" aria-label="수강 신청"><div class="card side-card">
       <p class="side-title">${course.title}</p>
-      <strong class="price${course.access_type === 'free' ? ' is-free' : ''}">${price(course)}</strong>
+      ${discount ? html`<div class="side-price"><s><span class="sr-only">정가 </span>${won(discount.list)}</s>
+          <p><em><span class="sr-only">할인율 </span>${discount.percent}%</em><strong class="price">${won(discount.sale)}</strong></p>
+          <span>${discount.months}개월 할부 시 <b>월 ${won(discount.monthly)}</b></span></div>`
+        : html`<strong class="price${course.access_type === 'free' ? ' is-free' : ''}">${price(course)}</strong>`}
       <ul class="side-benefits"><li>${joined(`${course.lessons.length}개 차시`, totalTime)}</li><li>${course.duration_days ? `${course.duration_days}일 동안 반복 수강` : parts.storefront ? '기간 제한 없이 평생 소장' : '수강 기간 제한 없음'}</li>
         <li>PC·모바일 이어보기</li>${parts.storefront ? html`<li>수강생 전용 학습 라운지</li>` : ''}</ul>
       <div class="actions">${parts.actions}${parts.wishlist}</div>
     </div></aside></div>
-    <div class="mobile-cta"><div><strong>${price(course)}</strong><span>${course.lessons.length}개 차시</span></div>
+    <div class="mobile-cta"><div><strong>${discount ? html`<em>${discount.percent}%</em> ${won(discount.sale)}` : price(course)}</strong><span>${course.lessons.length}개 차시</span></div>
       <a class="button" href="${learning ? `${coursePath(course.slug)}/continue` : '#course-actions'}">${learning ? '이어서 학습하기' : '수강 신청하기'}</a></div>`;
 }

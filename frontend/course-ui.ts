@@ -71,6 +71,25 @@ export function price(course: Pick<CmsCourse, 'access_type' | 'price_label'>) {
   return course.access_type === 'free' ? '무료' : course.price_label || '수강권 필요';
 }
 
+const won = (value: number) => `${value.toLocaleString('ko-KR')}원`;
+const installmentMonths = 12;
+
+// A list price above the sale price turns the plain label into a discount line.
+export function discountOf(course: Pick<CmsCourse, 'access_type'>, stats?: CourseStats) {
+  const sale = stats?.salePrice ?? null;
+  const list = stats?.listPrice ?? null;
+  if (course.access_type === 'free' || sale === null || list === null || list <= sale || sale <= 0) return null;
+  const percent = Math.round((1 - sale / list) * 100);
+  if (percent < 1) return null;
+  return { sale, list, percent, monthly: Math.ceil(sale / installmentMonths / 10) * 10, months: installmentMonths };
+}
+
+export function priceLine(course: Pick<CmsCourse, 'access_type' | 'price_label'>, stats?: CourseStats) {
+  const discount = discountOf(course, stats);
+  if (!discount) return html`<strong class="tile-price${course.access_type === 'free' ? ' is-free' : ''}">${price(course)}</strong>`;
+  return html`<span class="tile-sale"><em><span class="sr-only">할인율 </span>${discount.percent}%</em><strong class="tile-price">${won(discount.sale)}</strong><s><span class="sr-only">정가 </span>${won(discount.list)}</s></span>`;
+}
+
 function chips(course: CmsCourse, options: TileOptions) {
   const items = [
     options.best ? html`<span class="chip chip-best">BEST</span>` : '',
@@ -101,14 +120,13 @@ export function wishlistButton(slug: string, stats: CourseStats | undefined, ret
 // Covers carry their own marketing copy, so the tile keeps every piece of text below the image.
 export function courseTile(course: CmsCourse, options: TileOptions = {}) {
   const href = coursePath(course.slug);
-  const free = course.access_type === 'free';
   return html`<article class="card course-tile">
     <div class="cover-frame">${courseCover(course)}${enrollmentBadge(options.enrollment)}
       ${wishlistButton(course.slug, options.stats, options.returnTo ?? '/')}</div>
     <div class="card-body">
       <h3 class="tile-title">${options.rank ? html`<span class="rank">${options.rank}</span>` : ''}<a class="tile-link" href="${href}">${course.title}</a></h3>
       <div class="tile-meta">${ratingLine(options.stats)}<span class="tile-instructor">${course.instructor}</span></div>
-      <div class="tile-foot"><strong class="tile-price${free ? ' is-free' : ''}">${price(course)}</strong>${chips(course, options)}</div>
+      <div class="tile-foot">${priceLine(course, options.stats)}${chips(course, options)}</div>
     </div>
   </article>`;
 }

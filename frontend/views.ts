@@ -1,7 +1,7 @@
 import { html, raw } from 'hono/html';
 import type { CmsCourseDetail, CmsEnrollment, CmsLearningAssessment, CmsLessonSummary } from '../src/cms/contracts.ts';
 import { courseCover } from './course-ui.ts';
-import { demoBrandUrl } from './demo-images.ts';
+import { demoBrandUrl, demoFontUrl } from './demo-images.ts';
 
 export type Html = ReturnType<typeof html>;
 export type Section = 'home' | 'catalog' | 'account' | 'lesson' | 'shop' | 'lounge' | 'guide' | 'help';
@@ -28,7 +28,7 @@ export function layout(title: string, section: Section, signedIn: boolean, body:
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${title} | JoripLMS</title><link rel="icon" type="image/webp" href=${demoBrandUrl}>
-    <link rel="preload" as="font" type="font/woff2" crossorigin href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.woff2">
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="${demoFontUrl}">
     <link rel="stylesheet" href="${versions ? cssPath + '?v=' + versions.css : cssPath}">
     <script src="${versions ? scriptPath + '?v=' + versions.js : scriptPath}" defer></script>
     </head><body class="page-${section}"><a href="#main" class="skip">본문으로 건너뛰기</a>
@@ -64,7 +64,9 @@ export function layout(title: string, section: Section, signedIn: boolean, body:
       </nav>
       <div class="footer-legal">
         <p><a href="/terms">이용약관</a><a href="/privacy"><strong>개인정보처리방침</strong></a></p>
-        <p>이 사이트는 JoripLMS 템플릿의 데모입니다. 강의·후기·수강생 정보는 예시이며 실제 결제는 이루어지지 않습니다.</p>
+        <p class="footer-biz"><span>(주)조립러닝</span><span>대표 홍길동</span><span>사업자등록번호 000-00-00000</span><span>통신판매업신고 제0000-서울강남-00000호</span>
+          <span>서울특별시 강남구 테헤란로 000, 0층</span><span>개인정보보호책임자 홍길동</span><span>help@joriplms.example</span></p>
+        <p>이 사이트는 JoripLMS 템플릿의 데모입니다. 사업자 정보·강의·후기·수강생 정보는 모두 예시이며 실제 결제는 이루어지지 않습니다.</p>
         <p>© ${new Date().getFullYear()} JoripLMS. Built on JoripSpace.</p>
       </div>
     </div></footer><a class="float-help" href="/contact">수강 문의</a>` : html`<footer class="site-footer"><div class="footer-inner">
@@ -127,7 +129,7 @@ export function syllabus(slug: string, lessons: CmsLessonSummary[], selectedId: 
   })}</ol>`;
 }
 
-export type AccessOptions = { signedIn: boolean; shopEnabled: boolean; fullSite?: boolean; preview?: CmsLessonSummary };
+export type AccessOptions = { signedIn: boolean; shopEnabled: boolean; fullSite?: boolean; preview?: CmsLessonSummary; purchaseHref?: string };
 
 // The call to action for a learner who cannot study the course yet, shared by the detail and preview screens.
 export function accessActions(course: CmsCourseDetail, enrollment: CmsEnrollment | undefined, options: AccessOptions) {
@@ -146,6 +148,9 @@ export function accessActions(course: CmsCourseDetail, enrollment: CmsEnrollment
       ? html`<form method="post" action="${coursePath(slug)}/enroll"><button class="button">무료 수강 등록</button></form>`
       : html`<a class="button" href="${options.fullSite ? demoPath(coursePath(slug)) : loginPath(coursePath(slug))}">${options.fullSite ? '무료 수강 시작' : '로그인 후 수강 등록'}</a>`;
     return html`${action}${previewLink}`;
+  }
+  if (options.purchaseHref && options.shopEnabled) {
+    return html`${expired}<a class="button" href="${options.purchaseHref}">수강 신청하기</a>${previewLink}`;
   }
   const guide = options.signedIn
     ? html`<p class="notice">결제하거나 수강권을 등록하면 전체 차시를 학습할 수 있습니다.${options.shopEnabled ? '' : ' 수강 등록은 운영자에게 문의해 주세요.'}</p>`

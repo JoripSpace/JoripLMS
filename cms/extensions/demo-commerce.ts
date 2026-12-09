@@ -7,7 +7,19 @@ import { consumeRateLimit, isSameOrigin, rateLimitKey, readUserSession } from '.
 import type { AppEnv } from '../../src/types.ts';
 
 const api = '/api/cms/v1/demo';
-const coursesForSale = new Set(['36f1a8d5b3814096869009216475f00a', '91bfc350811a4b6da9be843b75dfb017']);
+type Db = AppEnv['Bindings']['DB'];
+
+// The preview only sells course access: active course products whose courses are all published,
+// so a checkout can never enrol a visitor in a draft or archived course.
+async function coursesForSale(db: Db, productIds: string[]) {
+  const ids = [...new Set(productIds)].slice(0, 50);
+  if (!ids.length) return new Set<string>();
+  const { results } = await db.prepare(`SELECT DISTINCT p.id FROM products p JOIN course_products cp ON cp.product_id=p.id
+    JOIN courses c ON c.id=cp.course_id AND c.status='published'
+    WHERE p.status='active' AND p.catalog_type='vod' AND p.id IN (${ids.map(() => '?').join(',')})
+      AND NOT EXISTS(SELECT 1 FROM course_products x JOIN courses y ON y.id=x.course_id WHERE x.product_id=p.id AND y.status<>'published')`).bind(...ids).all<{ id: string }>();
+  return new Set(results.map(row => row.id));
+}
 const owner = (userId: string) => ({ userId, guestHash: null, actorId: userId });
 
 export function registerDemoCommerce(app: Hono<AppEnv>) {
@@ -33,7 +45,8 @@ export function registerDemoCommerce(app: Hono<AppEnv>) {
 
   app.get(`${api}/cart`, async c => {
     const items = await cartItems(c.env.DB, owner(c.get('userActor').id));
-    return c.json({ data: items.filter(item => coursesForSale.has(item.product_id)) });
+    const sellable = await coursesForSale(c.env.DB, items.map(item => item.product_id));
+    return c.json({ data: items.filter(item => sellable.has(item.product_id)) });
   });
 
   app.get(`${api}/orders`, async c => {
@@ -63,7 +76,7 @@ export function registerDemoCommerce(app: Hono<AppEnv>) {
     if (!c.get('samplePreview')) return c.text('체험 수강 세션이 필요합니다.', 403);
     const body = await c.req.parseBody();
     const productId = String(body.productId ?? '');
-    if (!coursesForSale.has(productId) || String(body.quantity) !== '1' || body.variantId)
+    if (!(await coursesForSale(c.env.DB, [productId])).has(productId) || String(body.quantity) !== '1' || body.variantId)
       return c.redirect('/cart?error=unavailable', 303);
     const existing = await c.env.DB.prepare(`SELECT 1 FROM cart_items ci JOIN carts c ON c.id=ci.cart_id
       WHERE c.user_id=? AND ci.product_id=?`).bind(actor.id, productId).first();
@@ -82,7 +95,8 @@ export function registerDemoCommerce(app: Hono<AppEnv>) {
       return c.redirect('/cart?error=limit', 303);
     const current = await cartItems(db, owner(actor.id));
     if (!current.length) return c.redirect('/account/orders', 303);
-    if (current.some(item => !coursesForSale.has(item.product_id) || item.variant_id || item.quantity !== 1))
+    const sellable = await coursesForSale(db, current.map(item => item.product_id));
+    if (current.some(item => !sellable.has(item.product_id) || item.variant_id || item.quantity !== 1))
       return c.redirect('/cart?error=unavailable', 303);
 
     // A retry of the same cart reuses its order even if payment was already confirmed.
