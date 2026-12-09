@@ -45,17 +45,17 @@ function postList(board: Board, items: CmsPostSummary[]) {
 
 function supportLinks() {
   return html`<nav class="home-links" aria-label="도움말과 문의">
-    ${link('/help', '자주 묻는 질문')}${link('/contact', '수강 문의')}${link('/admin/demo', '관리자 체험')}
+    ${link('/help', '자주 묻는 질문')}${link('/contact', '수강 문의')}${link('/guide', '이용 안내')}
   </nav>`;
 }
 
 const promotions: HomeExtras['promotions'] = [
-  { courseSlug: 'design-system-basics', tone: 'blue', image: demoImageUrl('site/demo/promo-design-system-e1f8d3cd01.webp')!,
+  { courseSlug: 'design-system-basics', tone: 'blue', image: demoImageUrl('site/demo/promo-design-system-6850ad2a1c.webp')!,
     headline: '디자인 시스템 기초', description: '팀이 함께 쓰는 UI 규칙 만들기',
     action: { href: demoPath('/courses/design-system-basics/continue'), label: '무료 강의 시작' } },
-  { courseSlug: 'ai-prompt-for-work', tone: 'oat', image: demoImageUrl('site/demo/promo-ai-prompts-a8140abb89.webp')!,
+  { courseSlug: 'ai-prompt-for-work', tone: 'oat', image: demoImageUrl('site/demo/promo-ai-prompts-f825a0b73b.webp')!,
     headline: '업무에 바로 쓰는 AI 프롬프트', description: '회의록과 메일 초안을 더 빠르게' },
-  { courseSlug: 'spreadsheet-dashboard', tone: 'lavender', image: demoImageUrl('site/demo/promo-spreadsheet-fe3310c05f.webp')!,
+  { courseSlug: 'spreadsheet-dashboard', tone: 'teal', image: demoImageUrl('site/demo/promo-spreadsheet-d76a3687f1.webp')!,
     headline: '스프레드시트 대시보드 만들기', description: '복잡한 숫자를 한눈에' },
 ];
 

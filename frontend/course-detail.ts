@@ -1,7 +1,8 @@
 import { html, raw } from 'hono/html';
 import type { CmsCourseDetail, CmsLessonSummary } from '../src/cms/contracts.ts';
 import type { CourseStats } from '../cms/extensions/course-engagement.ts';
-import { courseCover, hasPhotoCover, price, stars } from './course-ui.ts';
+import { courseCover, price, stars } from './course-ui.ts';
+import { demoImageUrl } from './demo-images.ts';
 import { coursePath, lessonPath, minutes, type Html } from './views.ts';
 
 export type DetailParts = {
@@ -37,6 +38,17 @@ const instructorBios: Record<string, string> = {
   '오세린': 'UX 라이터·커리어 코치. 서비스 문구 가이드를 만들고, 디자이너 포트폴리오 리뷰를 300건 넘게 진행했습니다.',
   '이준호': '웹 접근성 전문가. 공공·금융 서비스의 접근성 인증 심사와 개선 컨설팅을 맡고 있습니다.',
   '문가은': 'AI 활용 트레이너. 기업 교육으로 직장인 5천 명에게 업무용 프롬프트 작성법을 가르쳤습니다.',
+};
+// Instructor avatars rendered by scripts/render-course-thumbs.mjs.
+const instructorPhotos: Record<string, string> = {
+  '한서윤': 'site/demo/instructor-han-seoyun-d05b718014.webp',
+  '정다은': 'site/demo/instructor-jung-daeun-a837b4fc7e.webp',
+  '김도현': 'site/demo/instructor-kim-dohyun-3beff05dbd.webp',
+  '이지연': 'site/demo/instructor-lee-jiyeon-71d6aa3a5c.webp',
+  '이준호': 'site/demo/instructor-lee-junho-0d601b01a1.webp',
+  '문가은': 'site/demo/instructor-moon-gaeun-c699c944d8.webp',
+  '오세린': 'site/demo/instructor-oh-serin-92c1221ce5.webp',
+  '박지훈': 'site/demo/instructor-park-jihoon-d185a251a7.webp',
 };
 const faqs = [
   ['수강 기간이 있나요?', '무료 강의는 기간 제한 없이 들을 수 있고, 유료 강의는 강의별 수강 기간 동안 무제한으로 반복 수강할 수 있습니다.'],
@@ -75,8 +87,9 @@ function curriculum(slug: string, lessons: CmsLessonSummary[], learning: boolean
 function instructorCard(course: CmsCourseDetail, storefront: boolean) {
   const bio = (storefront ? instructorBios[course.instructor] : undefined)
     ?? `${course.subject || '실무'} 분야의 경험을 바탕으로 바로 쓸 수 있는 방법을 전합니다.`;
-  const photo = storefront && hasPhotoCover(course)
-    ? html`<span class="instructor-photo">${courseCover(course)}</span>`
+  const avatar = storefront ? demoImageUrl(instructorPhotos[course.instructor] ?? '') : null;
+  const photo = avatar
+    ? html`<img class="instructor-photo" src=${avatar} width="88" height="88" alt="" loading="lazy">`
     : html`<span class="instructor-photo instructor-initial" aria-hidden="true">${course.instructor.slice(0, 1)}</span>`;
   return html`<section class="detail-panel" id="instructor" aria-labelledby="instructor-heading">
     <div class="section-heading"><h2 id="instructor-heading">강사 소개</h2></div>

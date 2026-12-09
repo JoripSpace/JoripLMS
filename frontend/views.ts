@@ -31,6 +31,9 @@ export function layout(title: string, section: Section, signedIn: boolean, body:
     <link rel="stylesheet" href="${versions ? cssPath + '?v=' + versions.css : cssPath}">
     <script src="${versions ? scriptPath + '?v=' + versions.js : scriptPath}" defer></script>
     </head><body class="page-${section}"><a href="#main" class="skip">본문으로 건너뛰기</a>
+    ${fullSite ? html`<aside class="demo-strip" aria-label="데모 안내"><b>DEMO</b>
+      <span>모든 기능을 자유롭게 체험하세요. <span class="demo-strip-more">학습 진도는 매일 00:00(KST)에 초기화됩니다.</span></span>
+      <a href="/admin/demo">관리자 체험하기 <span aria-hidden="true">→</span></a></aside>` : ''}
     <header><div class="topbar">
       <a class="brand" href="/"><img class="brand-mark" src=${demoBrandUrl} width="32" height="32" alt="">JoripLMS</a>
       <nav aria-label="주 메뉴"><a href="${catalogPath}" aria-current="${section === 'catalog' ? 'page' : 'false'}">강의 탐색</a>
@@ -46,13 +49,29 @@ export function layout(title: string, section: Section, signedIn: boolean, body:
     </div></header><main class="wrap" id="main">
       ${body}
     </main>
-    <footer class="site-footer"><div class="footer-inner">
+    ${fullSite ? html`<footer class="site-footer site-footer-full"><div class="footer-inner">
+      <div class="footer-about">
+        <a class="footer-brand" href="/"><img class="brand-mark" src=${demoBrandUrl} width="32" height="32" alt="">JoripLMS</a>
+        <p>일하는 사람을 위한 디자인·개발·AI 실무 강의.<br>오늘 배워서 내일 바로 쓰는 것만 담았습니다.</p>
+        <dl class="footer-support"><dt>고객센터</dt><dd><a href="/contact">1:1 수강 문의</a></dd>
+          <dt>운영 시간</dt><dd>평일 10:00 – 18:00 (점심 12:00 – 13:00)</dd></dl>
+      </div>
+      <nav class="footer-menu" aria-label="하단 메뉴">
+        <div><h2>강의</h2><a href="${catalogPath}">전체 강의</a><a href="/shop">수강권</a><a href="${accountPath}">내 강의</a></div>
+        <div><h2>학습 지원</h2><a href="/notices">공지사항</a><a href="/lounge">학습 라운지</a><a href="/help">자주 묻는 질문</a><a href="/guide">이용 안내</a></div>
+        <div><h2>문의</h2><a href="/contact">수강 문의</a><a href="/contact/team-training">기업·단체 교육</a></div>
+      </nav>
+      <div class="footer-legal">
+        <p><a href="/terms">이용약관</a><a href="/privacy"><strong>개인정보처리방침</strong></a></p>
+        <p>이 사이트는 JoripLMS 템플릿의 데모입니다. 강의·후기·수강생 정보는 예시이며 실제 결제는 이루어지지 않습니다.</p>
+        <p>© ${new Date().getFullYear()} JoripLMS. Built on JoripSpace.</p>
+      </div>
+    </div></footer><a class="float-help" href="/contact">수강 문의</a>` : html`<footer class="site-footer"><div class="footer-inner">
       <a class="footer-brand" href="/"><img class="brand-mark" src=${demoBrandUrl} width="32" height="32" alt="">JoripLMS</a>
-      <nav aria-label="하단 메뉴">
-        ${fullSite ? html`<a href="/notices">공지사항</a><a href="/help">학습 도움말</a><a href="/contact">수강 문의</a>` : html`<a href="${catalogPath}">강의 탐색</a><a href="${accountPath}">내 강의</a>`}
+      <nav aria-label="하단 메뉴"><a href="${catalogPath}">강의 탐색</a><a href="${accountPath}">내 강의</a>
         <a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a>
       </nav>
-    </div></footer>${fullSite ? html`<a class="float-help" href="/contact">수강 문의</a>` : ''}</body></html>`;
+    </div></footer>`}</body></html>`;
 }
 
 export const cover = courseCover;

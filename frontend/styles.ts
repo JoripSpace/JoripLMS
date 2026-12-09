@@ -14,7 +14,7 @@ const baseStyles = `
   --line: #e5e8ee;
   --surface: #f4f5f7;
   --white: #fff;
-  --fs-12: 12px; --fs-13: 13px; --fs-14: 14px; --fs-16: 16px; --fs-18: 18px;
+  --fs-12: 12px; --fs-13: 13px; --fs-14: 14px; --fs-15: 15px; --fs-16: 16px; --fs-18: 18px; --fs-22: 22px;
   --fs-20: 20px; --fs-24: 24px; --fs-32: 32px; --fs-40: 40px;
   --r-xs: 4px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-pill: 999px;
   color: var(--ink);

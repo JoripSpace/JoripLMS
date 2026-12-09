@@ -26,8 +26,6 @@ export function toneFor(value: string) {
   return hash % toneCount;
 }
 
-export const hasPhotoCover = (course: Pick<CmsCourse, 'image_key'>) => coverKey.test(course.image_key ?? '');
-
 export function courseCover(course: CoverCourse, eager = false) {
   const key = course.image_key ?? '';
   if (coverKey.test(key)) {

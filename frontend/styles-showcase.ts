@@ -40,9 +40,10 @@ export const showcaseStyles = `
 .hero-count { padding-inline: .35rem; font-variant-numeric: tabular-nums; }
 
 .promo-slide { min-height: clamp(228px, 24vw, 290px); background: var(--promo-bg); }
-.promo-blue { --promo-bg: #dfeafb; }
-.promo-oat { --promo-bg: #f1e3d5; }
-.promo-lavender { --promo-bg: #e5e0ef; }
+.promo-blue { --promo-bg: #d0e3fa; }
+.promo-oat { --promo-bg: #f2e8d7; }
+.promo-lavender { --promo-bg: #e3daf4; }
+.promo-teal { --promo-bg: #d0eae8; }
 .promo-art { position: absolute; inset: auto 0 0 auto; height: 100%; aspect-ratio: 1400 / 626; }
 .promo-art img { display: block; width: 100%; height: 100%; }
 .promo-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--promo-bg), transparent 27%); }

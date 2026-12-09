@@ -7,7 +7,7 @@ import { accountPath, canLearn, catalogPath, continuePath, coursePath, progressB
 
 export type QuickLink = { href: string; label: string; icon: IconName };
 type Promotion = {
-  courseSlug: string; image: string; tone: 'blue' | 'oat' | 'lavender'; description: string; headline?: string;
+  courseSlug: string; image: string; tone: 'blue' | 'oat' | 'lavender' | 'teal'; description: string; headline?: string;
   action?: { href: string; label: string };
 };
 export type HomeExtras = {
