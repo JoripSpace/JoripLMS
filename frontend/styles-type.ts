@@ -184,6 +184,42 @@ input { min-height: 42px; font-size: var(--fs-14); }
 .footer-legal { gap: .25rem; padding-top: 1.25rem; font-size: var(--fs-12); }
 .footer-legal p:first-child { gap: 1.1rem; font-size: var(--fs-13); }
 
+/* Home */
+.page-home {
+  --ink: #0a1225;
+  --title: var(--ink);
+  --muted: #43516a;
+  --subtle: #56637a;
+  --blue: #1748ed;
+  --blue-hover: #1039c5;
+  --line: #d7dfeb;
+  --surface: #f4f7fb;
+  color: var(--ink);
+}
+.page-home .demo-strip { background: var(--ink); color: #fff; }
+.page-home .demo-strip b { background: var(--blue); }
+.page-home .demo-strip a { color: #dbe5ff; }
+.page-home .demo-strip a:focus-visible { outline-color: #fff; }
+.page-home .topbar nav a, .page-home .quick-nav a { font-weight: 700; }
+.page-home .top-search input { border-color: var(--line); background: #fff; }
+.page-home .top-search input:focus { border-color: var(--blue); }
+.page-home .topbar .account { border-color: var(--blue); background: var(--blue); color: #fff; }
+.page-home .topbar .account:hover { border-color: var(--blue-hover); background: var(--blue-hover); }
+.page-home .quick-icon { border: 1px solid var(--line); border-radius: var(--r-md); background: #fff; color: var(--blue); }
+.page-home .quick-nav a:first-child .quick-icon { border-color: var(--blue); background: var(--blue); color: #fff; }
+.page-home .quick-nav a:hover .quick-icon { border-color: var(--blue); }
+.page-home .promo-carousel .hero-controls { border: 1px solid var(--line); background: #fff; color: var(--ink); }
+.page-home .hero-slide.message-slide { background: var(--ink); color: #fff; }
+.page-home .message-slide p { color: #e3ebfa; }
+.page-home .message-copy a:focus-visible { outline-color: #fff; }
+.page-home :is(.home-section, .home-columns) .section-heading h2 { font-size: var(--fs-24); font-weight: 850; }
+.page-home :is(.home-section, .home-columns) .section-heading .text-link { color: var(--blue); font-weight: 750; }
+.page-home .tile-title { font-size: var(--fs-16); font-weight: 750; }
+.page-home .tile-price { font-size: var(--fs-16); }
+.page-home .chip-best { background: #e8efff; color: #1642bf; }
+.page-home .chip-new { background: #ffe9ed; color: #a92646; }
+.page-home .finder { border: 1px solid var(--line); border-left: 4px solid var(--blue); background: #fff; }
+
 @media (max-width: 1020px) {
   .rail { grid-auto-columns: calc((100% - 2rem) / 3); }
 }
