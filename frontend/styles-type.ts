@@ -187,7 +187,6 @@ input { min-height: 42px; font-size: var(--fs-14); }
   --blue: #1748ed;
   --blue-hover: #1039c5;
   --line: #d7dfeb;
-  --surface: #f4f7fb;
   color: var(--ink);
 }
 .page-home .demo-strip { background: var(--ink); color: #fff; }
