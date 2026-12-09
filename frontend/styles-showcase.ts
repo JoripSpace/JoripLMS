@@ -60,12 +60,21 @@ export const showcaseStyles = `
 .message-slide p { color: var(--ink); }
 .message-art { position: absolute; inset: 0 0 0 auto; width: 44%; height: 100%; object-fit: cover; }
 
-.quick-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: .6rem .4rem; margin-top: clamp(1.4rem, 3vw, 2.2rem); }
+.quick-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: .8rem .5rem; margin-top: clamp(1.4rem, 3vw, 2.2rem); }
 .quick-nav a { display: grid; justify-items: center; gap: .5rem; padding: .35rem .2rem; color: var(--ink); font-size: var(--fs-14); font-weight: 500; text-align: center; text-decoration: none; }
 .quick-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 24px; background: var(--tone-soft); color: var(--tone-ink); transition: transform .15s; }
 .quick-icon svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 .quick-nav a:hover .quick-icon { transform: translateY(-2px); }
 .quick-nav a:hover { color: var(--blue-hover); }
+.qtone-all { --tone-soft: #111111; --tone-ink: #ffffff; }
+.qtone-design { --tone-soft: #ffe4ef; --tone-ink: #f0136b; }
+.qtone-code { --tone-soft: #e0ecff; --tone-ink: #0062ff; }
+.qtone-data { --tone-soft: #dcf7e9; --tone-ink: #00a35c; }
+.qtone-ai { --tone-soft: #ece3ff; --tone-ink: #7433f0; }
+.qtone-career { --tone-soft: #fff0dc; --tone-ink: #f57400; }
+.qtone-rocket { --tone-soft: #ffe6dd; --tone-ink: #ff3d00; }
+.qtone-home { --tone-soft: #d9f5f7; --tone-ink: #00a0b0; }
+.qtone-book { --tone-soft: #fff4cf; --tone-ink: #c98a00; }
 
 .rail-section .section-heading { margin-top: 0; margin-bottom: .85rem; }
 .rail-tools { display: flex; align-items: center; gap: .35rem; }

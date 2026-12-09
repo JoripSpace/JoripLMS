@@ -5,7 +5,7 @@ import { bestSlugs, courseCover, courseTile, isNew, rail, rankCourses, type Stat
 import { reviewBand } from './reviews.ts';
 import { accountPath, canLearn, catalogPath, continuePath, coursePath, progressBar, progressLabel, type Html } from './views.ts';
 
-export type QuickLink = { href: string; label: string; icon: IconName };
+type QuickLink = { href: string; label: string; icon: IconName };
 // Banner images carry their own copy, so `headline` and `description` are only read out as the image description.
 type Promotion = {
   courseSlug: string; image: string; mobileImage: string; tone: 'blue' | 'oat' | 'lavender' | 'teal'; description: string; headline: string;
@@ -13,7 +13,7 @@ type Promotion = {
 };
 type BannerMessage = { label: string; title: string; description?: string; href: string; action: string; image: string; tone: 'blue' | 'teal' };
 export type HomeExtras = {
-  bannerMessages?: BannerMessage[]; promotions?: Promotion[]; links?: QuickLink[]; afterRanked?: Html; footer?: Html;
+  bannerMessages?: BannerMessage[]; promotions?: Promotion[]; afterRanked?: Html; footer?: Html;
 };
 export type HomeData = {
   courses: CmsCourse[]; stats: StatsMap; mine: CmsEnrollment[] | null; reviews: LatestReview[]; extras?: HomeExtras;
@@ -24,7 +24,7 @@ const rankedLimit = 8;
 const subjectRailLimit = 3;
 const subjectRailMinimum = 2;
 const continueLimit = 3;
-const quickLinkLimit = 10;
+const quickLinkLimit = 9;
 const railRow = 4;
 
 const icons = {
@@ -35,12 +35,8 @@ const icons = {
   ai: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M6.3 6.3l2.1 2.1M15.6 15.6l2.1 2.1M6.3 17.7l2.1-2.1M15.6 8.4l2.1-2.1"/><circle cx="12" cy="12" r="3"/>',
   career: '<path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/>',
   book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h7"/>',
-  play: '<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5 3.5-5 3.5z"/>',
-  heart: '<path d="M12 20.3 4.7 13.2a4.9 4.9 0 0 1 7-7l.3.3.3-.3a4.9 4.9 0 0 1 7 7z"/>',
-  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
-  ticket: '<path d="M3 8a2 2 0 0 0 0 4v4h18v-4a2 2 0 0 1 0-4V4H3zM14 4v16"/>',
-  chat: '<path d="M4 5h16v11H9l-5 4z"/>',
-  guide: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  rocket: '<path d="M12 15c-1.5-1-2.5-2-3-3 1.5-5 5-8 10-8 0 5-3 8.5-8 10z"/><circle cx="14.5" cy="9.5" r="1.5"/><path d="M9 12H5l2.5-3.5H11M12 15v4l3.5-2.5V13M6.5 17.5 4 20"/>',
+  home: '<path d="M3 11 12 4l9 7M5.5 9.5V20h13V9.5M10 20v-5.5h4V20"/>',
 } as const;
 export type IconName = keyof typeof icons;
 
@@ -52,6 +48,8 @@ function subjectIcon(subject: string): IconName {
   if (/데이터|업무|분석|data|엑셀/i.test(subject)) return 'data';
   if (/ai|인공지능/i.test(subject)) return 'ai';
   if (/커리어|취업|career/i.test(subject)) return 'career';
+  if (/창업|부업|사업|쇼핑몰|startup/i.test(subject)) return 'rocket';
+  if (/부동산|재테크|투자|돈|경제/i.test(subject)) return 'home';
   return 'book';
 }
 
@@ -105,8 +103,8 @@ function heroCarousel(slides: Html[], promotions: boolean) {
 }
 
 function quickNav(links: QuickLink[]) {
-  return html`<nav class="quick-nav" aria-label="빠른 메뉴">${links.slice(0, quickLinkLimit).map((link, index) => html`<a href="${link.href}">
-    <span class="quick-icon tone-${index % 6}">${icon(link.icon)}</span><span>${link.label}</span></a>`)}</nav>`;
+  return html`<nav class="quick-nav" aria-label="빠른 메뉴">${links.slice(0, quickLinkLimit).map(link => html`<a href="${link.href}">
+    <span class="quick-icon qtone-${link.icon}">${icon(link.icon)}</span><span>${link.label}</span></a>`)}</nav>`;
 }
 
 function continueLearning(enrollments: CmsEnrollment[]) {
@@ -180,10 +178,6 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
   const links: QuickLink[] = [
     { href: catalogPath, label: '전체 강의', icon: 'all' },
     ...subjects.map(item => ({ href: subjectHref(item.subject), label: item.subject, icon: subjectIcon(item.subject) })),
-    { href: accountPath, label: '내 강의', icon: 'play' },
-    { href: `${accountPath}#wishlist`, label: '찜한 강의', icon: 'heart' },
-    ...(reviews.length ? [{ href: '#home-reviews', label: '수강 후기', icon: 'star' as const }] : []),
-    ...(extras.links ?? []),
   ];
   const byNewest = [...courses].sort((a, b) => (stats[b.slug]?.createdAt ?? 0) - (stats[a.slug]?.createdAt ?? 0));
   const featured = recommendations(ranked, byNewest, stats);

@@ -50,12 +50,6 @@ function postList(board: Board, items: CmsPostSummary[]) {
   </a></li>`)}</ul>`;
 }
 
-function supportLinks() {
-  return html`<nav class="home-links" aria-label="도움말과 문의">
-    ${link('/help', '자주 묻는 질문')}${link('/contact', '수강 문의')}${link('/guide', '이용 안내')}
-  </nav>`;
-}
-
 const promotions: HomeExtras['promotions'] = [
   { courseSlug: 'design-system-basics', tone: 'blue', image: demoImageUrl('site/demo/promo-design-system-73ae0db143.webp')!,
     mobileImage: demoImageUrl('site/demo/promo-design-system-m-1f194cd65f.webp')!,
@@ -85,16 +79,10 @@ export async function demoHomeExtras(c: Page, cms: ReturnType<typeof createCmsCl
         tone: 'teal' as const, image: demoImageUrl('site/demo/promo-notice-art-7f941d77d5.webp')! }] : []),
     ],
     promotions,
-    links: [
-      { href: '/shop', label: '수강권', icon: 'ticket' },
-      { href: '/notices', label: '학습 라운지', icon: 'chat' },
-      { href: '/guide', label: '이용 안내', icon: 'guide' },
-    ],
     afterRanked: bundle ? html`<section class="home-pass"><div><span class="hero-label">수강권</span><h2>${bundle.name}</h2><p>${bundle.description}</p>
       ${salePrice(bundle, 'pass-price')}</div>${button('/shop/' + bundle.slug, '수강권 자세히')}</section>` : undefined,
     footer: html`<div class="home-columns"><section>${sectionTitle('공지사항', '/notices', '공지 전체')}${postList('notice', notices)}</section>
-        <section>${sectionTitle('학습 자료', '/lounge/resources', '라운지 둘러보기')}${postList('resources', resources)}</section></div>
-      ${supportLinks()}`,
+        <section>${sectionTitle('학습 자료', '/lounge/resources', '라운지 둘러보기')}${postList('resources', resources)}</section></div>`,
   };
 }
 
@@ -243,7 +231,7 @@ export function registerDemoPages(app: Hono<AppEnv>, { client, requestCms, respo
       <ol><li>강의 상세에서 첫 차시를 확인합니다.</li><li>영상을 보고 차시를 완료합니다.</li><li>내 강의에서 이어서 수강합니다.</li></ol>
       ${button(demoPath('/courses/design-system-basics/continue'), '무료 강의 시작')}</section>
       <section><h2>관리자 화면</h2><p>강의와 차시가 등록된 모습을 확인할 수 있습니다.</p>
-      <p>체험 화면은 읽기 전용입니다.</p>${button('/admin/demo', '관리자 체험', true)}</section></div>${supportLinks()}`));
+      <p>체험 화면은 읽기 전용입니다.</p>${button('/admin/demo', '관리자 체험', true)}</section></div>`));
 
   get('/help', async c => {
     try {

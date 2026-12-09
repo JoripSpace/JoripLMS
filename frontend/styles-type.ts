@@ -56,11 +56,11 @@ input { min-height: 42px; font-size: var(--fs-14); }
 .promo-slide .hero-cta:hover { background: #152233; text-decoration: none; }
 .hero-controls { right: .9rem; bottom: .9rem; font-size: var(--fs-12); }
 .hero-controls button { width: 26px; height: 26px; font-size: var(--fs-14); }
-.quick-nav { gap: .5rem .25rem; margin-top: 1.6rem; }
-.quick-nav a { gap: .45rem; font-size: var(--fs-13); font-weight: 600; letter-spacing: -.02em; }
-.quick-icon { width: 56px; height: 56px; border-radius: 20px; }
-.quick-icon svg { width: 25px; height: 25px; stroke-width: 2; }
-.home-section, .home-columns, .home-links { margin-top: clamp(2.25rem, 4vw, 3.25rem); }
+.quick-nav { gap: .8rem .5rem; margin-top: 1.9rem; }
+.quick-nav a { gap: .6rem; font-size: var(--fs-15, 15px); font-weight: 700; letter-spacing: -.02em; }
+.quick-icon { width: 76px; height: 76px; border-radius: 50%; }
+.quick-icon svg { width: 34px; height: 34px; stroke-width: 2; }
+.home-section, .home-columns { margin-top: clamp(2.25rem, 4vw, 3.25rem); }
 .home-section .section-heading, .rail-section .section-heading, .home-columns .section-heading { align-items: center; margin-bottom: .9rem; }
 .home-section .section-heading h2, .rail-section .section-heading h2, .home-columns .section-heading h2 { font-size: var(--fs-20); font-weight: 800; letter-spacing: -.035em; }
 .home-section .section-heading a, .home-columns .section-heading a, .rail-tools .text-link { color: var(--muted); font-size: var(--fs-13); font-weight: 600; }
@@ -106,8 +106,6 @@ input { min-height: 42px; font-size: var(--fs-14); }
 .post-list strong { font-size: var(--fs-14); font-weight: 600; letter-spacing: -.02em; }
 .post-list small { font-size: var(--fs-13); }
 .post-list time { font-size: var(--fs-12); }
-.home-links { padding: .2rem .5rem; }
-.home-links a { font-size: var(--fs-14); }
 .float-help { padding: .65rem 1rem; font-size: var(--fs-13); }
 
 /* Catalogue */
@@ -205,9 +203,6 @@ input { min-height: 42px; font-size: var(--fs-14); }
 .page-home .top-search input:focus { border-color: var(--blue); }
 .page-home .topbar .account { border-color: var(--blue); background: var(--blue); color: #fff; }
 .page-home .topbar .account:hover { border-color: var(--blue-hover); background: var(--blue-hover); }
-.page-home .quick-icon { border: 1px solid var(--line); border-radius: var(--r-md); background: #fff; color: var(--blue); }
-.page-home .quick-nav a:first-child .quick-icon { border-color: var(--blue); background: var(--blue); color: #fff; }
-.page-home .quick-nav a:hover .quick-icon { border-color: var(--blue); }
 .page-home .promo-carousel .hero-controls { border: 1px solid var(--line); background: #fff; color: var(--ink); }
 .page-home .hero-slide.message-slide { background: var(--ink); color: #fff; }
 .page-home .message-slide p { color: #e3ebfa; }
@@ -218,7 +213,7 @@ input { min-height: 42px; font-size: var(--fs-14); }
 .page-home .tile-price { font-size: var(--fs-16); }
 .page-home .chip-best { background: #e8efff; color: #1642bf; }
 .page-home .chip-new { background: #ffe9ed; color: #a92646; }
-.page-home .finder { border: 1px solid var(--line); border-left: 4px solid var(--blue); background: #fff; }
+.page-home .finder { border: 1px solid var(--line); background: #fff; }
 
 @media (max-width: 1020px) {
   .rail { grid-auto-columns: calc((100% - 2rem) / 3); }
@@ -235,8 +230,10 @@ input { min-height: 42px; font-size: var(--fs-14); }
   .rail { grid-auto-columns: 68%; }
   .tile-title { font-size: var(--fs-14); }
   .tile-price { font-size: var(--fs-14); }
-  .quick-icon { width: 48px; height: 48px; border-radius: 16px; }
-  .quick-nav a { font-size: var(--fs-12); }
+  .quick-nav { grid-auto-columns: 76px; }
+  .quick-icon { width: 60px; height: 60px; }
+  .quick-icon svg { width: 28px; height: 28px; }
+  .quick-nav a { font-size: var(--fs-13); }
   .home-section .section-heading h2, .rail-section .section-heading h2, .home-columns .section-heading h2, .detail-store .section-heading h2 { font-size: var(--fs-18); }
   .promo-slide h2 { font-size: clamp(1.1rem, 5.6vw, 1.35rem); }
   .promo-slide p { font-size: var(--fs-13); }

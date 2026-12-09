@@ -62,7 +62,7 @@ header { border-bottom: 1px solid var(--line); }
 .page-intro h1 { margin-bottom: .45rem; }
 .page-intro p { margin: 0; max-width: 54ch; color: var(--muted); }
 .page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
-.home-section, .home-columns, .home-links { margin-top: clamp(1.9rem, 4vw, 3.6rem); }
+.home-section, .home-columns { margin-top: clamp(1.9rem, 4vw, 3.6rem); }
 .home-section .section-heading, .home-columns .section-heading { margin-bottom: .85rem; }
 .home-section .section-heading h2, .home-columns .section-heading h2 { margin: 0; }
 .home-section .section-heading a, .home-columns .section-heading a { font-size: var(--fs-14); }
@@ -73,8 +73,6 @@ header { border-bottom: 1px solid var(--line); }
 .home-pass .button { background: white; color: var(--blue); }
 .home-pass .button:hover { background: #eef3ff; }
 .home-columns, .guide-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 4vw, 2.7rem); }
-.home-links { display: flex; flex-wrap: wrap; padding: .35rem .75rem; border-block: 1px solid var(--line); }
-.home-links a { flex: 1 1 140px; padding: .6rem .65rem; text-decoration: none; }
 .post-list, .cart-items { list-style: none; padding: 0; margin: 0; }
 .post-list li { border-bottom: 1px solid var(--line); }
 .post-list a, .order-line { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .82rem .1rem; text-decoration: none; }
@@ -217,7 +215,7 @@ input::placeholder { color: var(--subtle); opacity: 1; }
 .assessment-review summary { cursor: pointer; color: var(--blue-hover); font-weight: 700; }
 .assessment-review li { margin-top: .8rem; }
 .assessment-review .incorrect .meta { color: #e5383b; }
-.explanation { padding-left: .8rem; border-left: 3px solid var(--line); }
+.explanation { padding: .7rem .85rem; border-radius: var(--r-sm, 8px); background: var(--surface); }
 .assessment-form ol { padding-left: 1.2rem; }
 .assessment-form li + li { margin-top: 1rem; }
 .assessment-form fieldset { margin: 0; padding: 0; border: 0; }
