@@ -66,4 +66,11 @@ header { border-bottom: 0; box-shadow: 0 1px 0 rgba(0, 23, 51, .04); }
 .post-list li, .faq-list details, .cart-items li, .review-item, .detail-faq details, .notes { border-color: var(--divider); }
 .detail-faq { border-top: 0; }
 .lounge-tabs, .detail-tabs { border-bottom-color: var(--divider); }
+
+/* Header search: magnifier on the left, submits the form */
+.top-search { position: relative; }
+.top-search input { padding-left: 2.5rem; }
+.top-search-go { position: absolute; top: 50%; left: .55rem; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--subtle); cursor: pointer; transform: translateY(-50%); }
+.top-search-go:hover { color: var(--blue); }
+.top-search:focus-within .top-search-go { color: var(--blue); }
 `;

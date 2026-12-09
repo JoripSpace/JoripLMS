@@ -44,7 +44,8 @@ export function layout(title: string, section: Section, signedIn: boolean, body:
           : html`<a href="${accountPath}" aria-current="${section === 'account' ? 'page' : 'false'}">내 강의</a>`}
       </nav>
       <form class="top-search" action="${catalogPath}" method="get" role="search"><label class="sr-only" for="top-search">강의 검색</label>
-        <input id="top-search" name="q" type="search" maxlength="100" placeholder="배우고 싶은 강의를 검색해 보세요"></form>
+        <input id="top-search" name="q" type="search" maxlength="100" placeholder="배우고 싶은 강의를 검색해 보세요">
+        <button class="top-search-go" type="submit" aria-label="검색"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></form>
       ${fullSite ? html`<div class="top-actions"><a class="button outline account" href="${signedIn ? accountPath : demoPath()}">내 강의</a><a class="cart-link" href="/cart">장바구니</a></div>`
         : html`<a class="button outline account" href="${signedIn ? '/account' : '/account/login'}">${signedIn ? '내 계정' : '로그인'}</a>`}
     </div></header><main class="wrap" id="main">
