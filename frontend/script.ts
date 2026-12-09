@@ -94,6 +94,17 @@ export const script = `(() => {
     setPlaying(playing);
   }
 
+  // Keep the review loop at a steady reading speed whatever the number of cards.
+  const marqueeSpeed = 40;
+  for (const marquee of document.querySelectorAll('[data-marquee]')) {
+    const track = marquee.firstElementChild;
+    const set = track && track.firstElementChild;
+    if (!set) continue;
+    const pace = () => { track.style.animationDuration = Math.max(20, set.offsetWidth / marqueeSpeed) + 's'; };
+    pace();
+    addEventListener('resize', pace);
+  }
+
   for (const rail of document.querySelectorAll('[data-rail]')) {
     const tools = rail.parentElement.querySelector('.rail-tools');
     const previous = tools && tools.querySelector('[data-rail-prev]');

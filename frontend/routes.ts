@@ -24,7 +24,7 @@ type PageContext = Context<AppEnv>;
 const cssType = 'text/css; charset=utf-8';
 const jsType = 'text/javascript; charset=utf-8';
 const continueBatchSize = 6;
-const homeReviewLimit = 3;
+const homeReviewLimit = 10;
 // Preview storefront only: search terms that all match a course title.
 const popularKeywords = ['AI', '피그마', '대시보드', '자바스크립트', '포트폴리오', '접근성'];
 const digest = (text: string) => crypto.subtle.digest('SHA-1', new TextEncoder().encode(text))

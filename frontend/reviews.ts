@@ -61,13 +61,27 @@ export function reviewSection(data: ReviewPage | null, context: ReviewContext) {
   </section>`;
 }
 
-export function reviewBand(reviews: LatestReview[], intro: Html) {
-  if (!reviews.length) return '';
-  return html`<section class="review-band" aria-labelledby="home-reviews"><div class="review-band-intro">
-      <h2 id="home-reviews">수강생 후기</h2>${intro}</div>
-    <div class="review-cards">${reviews.map(review => html`<a class="review-card" href="${coursePath(review.courseSlug)}#reviews">
+// Enough cards per set that one set is wider than the screen, so the loop never shows a gap.
+const marqueeMinimum = 8;
+
+function reviewCard(review: LatestReview, hidden: boolean) {
+  return html`<a class="review-card" href="${coursePath(review.courseSlug)}#reviews"${hidden ? raw(' aria-hidden="true" tabindex="-1"') : ''}>
       <strong class="review-course">${review.courseTitle}</strong><p>${review.body}</p>
       <span class="review-by">${stars(review.rating)}<span>${review.author}</span><span class="review-go" aria-hidden="true">→</span></span>
-    </a>`)}</div>
+    </a>`;
+}
+
+// The set is rendered twice and the track slides by exactly one set, so the loop is seamless.
+// Only the first copy of each review is exposed to assistive technology and keyboard focus.
+export function reviewBand(reviews: LatestReview[], intro: Html) {
+  if (!reviews.length) return '';
+  const repeats = Math.ceil(marqueeMinimum / reviews.length);
+  const set = Array.from({ length: repeats }, () => reviews).flat();
+  return html`<section class="review-band" aria-labelledby="home-reviews"><div class="review-band-intro">
+      <h2 id="home-reviews">수강생 후기</h2>${intro}</div>
+    <div class="review-marquee" data-marquee><div class="review-track">
+      <div class="review-set">${set.map((review, index) => reviewCard(review, index >= reviews.length))}</div>
+      <div class="review-set" aria-hidden="true">${set.map(review => reviewCard(review, true))}</div>
+    </div></div>
   </section>`;
 }

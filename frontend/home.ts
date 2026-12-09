@@ -182,7 +182,7 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
       rankCourses(courses.filter(course => course.subject === item.subject), stats).map(course => tile(course)),
       { href: subjectHref(item.subject), label: '더 보기' }))}
     ${extras.afterRanked ?? ''}
-    ${reviewBand(reviews, html`<p>나도 할 수 있을까 고민된다면<br>먼저 배운 수강생들의 이야기를 들어보세요.</p>`)}
+    ${reviewBand(reviews, html`<p>나도 할 수 있을까 고민된다면, 먼저 배운 수강생들의 이야기를 들어보세요.</p>`)}
     ${byNewest.length > 1 ? rail('newest-heading', '새로 올라온 강의', byNewest.slice(0, rankedLimit).map(tile), { href: catalogPath, label: '전체 강의' }) : ''}
     ${extras.footer ?? ''}`;
 }
