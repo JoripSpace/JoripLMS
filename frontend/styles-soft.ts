@@ -2,9 +2,9 @@
 // White cards on white pages float on a shadow; panels inside a page sit on a light grey fill.
 export const softStyles = `
 :root {
-  --surface: #f2f4f6;
-  --surface-strong: #e8ebee;
-  --divider: #f2f4f6;
+  --surface: #eaeff6;
+  --surface-strong: #dde4ee;
+  --divider: #e9edf2;
   --shadow-sm: 0 2px 8px rgba(0, 23, 51, .05);
   --shadow-md: 0 8px 24px rgba(0, 23, 51, .08);
   --shadow-lg: 0 14px 36px rgba(0, 23, 51, .12);

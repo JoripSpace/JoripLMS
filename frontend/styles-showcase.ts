@@ -66,14 +66,14 @@ export const showcaseStyles = `
 @supports (corner-shape: squircle) { .quick-nav .quick-tile { border-radius: 50%; corner-shape: squircle; } }
 .quick-nav a:hover .quick-tile { transform: translateY(-2px); }
 .qtone-all { --tone-soft: #111111; --tone-ink: #ffffff; }
-.qtone-design { --tone-soft: #ffe1ee; --tone-ink: #e8005f; }
-.qtone-code { --tone-soft: #dde9ff; --tone-ink: #0058f0; }
-.qtone-work { --tone-soft: #d8f6e6; --tone-ink: #00954f; }
-.qtone-ai { --tone-soft: #eadfff; --tone-ink: #6a24ea; }
-.qtone-career { --tone-soft: #ffedd6; --tone-ink: #e86a00; }
-.qtone-startup { --tone-soft: #ffe3d9; --tone-ink: #f03a00; }
-.qtone-money { --tone-soft: #d5f3f5; --tone-ink: #008d9c; }
-.qtone-other { --tone-soft: #fff1c7; --tone-ink: #b87c00; }
+.qtone-design { --tone-soft: #ffcfe3; --tone-ink: #e8005f; }
+.qtone-code { --tone-soft: #cddfff; --tone-ink: #0058f0; }
+.qtone-work { --tone-soft: #c4f0d9; --tone-ink: #00954f; }
+.qtone-ai { --tone-soft: #ddcdff; --tone-ink: #6a24ea; }
+.qtone-career { --tone-soft: #ffe0b8; --tone-ink: #e86a00; }
+.qtone-startup { --tone-soft: #ffd3c2; --tone-ink: #f03a00; }
+.qtone-money { --tone-soft: #bfeef2; --tone-ink: #008d9c; }
+.qtone-other { --tone-soft: #ffe7a3; --tone-ink: #b87c00; }
 
 .rail-section .section-heading { margin-top: 0; margin-bottom: .85rem; }
 .rail-tools { display: flex; align-items: center; gap: .35rem; }
