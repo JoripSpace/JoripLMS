@@ -5,7 +5,7 @@ import { bestSlugs, courseCover, courseTile, isNew, rail, rankCourses, type Stat
 import { reviewBand } from './reviews.ts';
 import { accountPath, canLearn, catalogPath, continuePath, coursePath, progressBar, progressLabel, type Html } from './views.ts';
 
-type QuickLink = { href: string; label: string; icon: IconName };
+type QuickLink = { href: string; label: string; tone: Tone; count: number };
 // Banner images carry their own copy, so `headline` and `description` are only read out as the image description.
 type Promotion = {
   courseSlug: string; image: string; mobileImage: string; tone: 'blue' | 'oat' | 'lavender' | 'teal'; description: string; headline: string;
@@ -27,30 +27,18 @@ const continueLimit = 3;
 const quickLinkLimit = 9;
 const railRow = 4;
 
-const icons = {
-  all: '<path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v6H4zM13 14h7v6h-7z"/>',
-  design: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.7-1.3-.7-2.1 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.7 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.4"/><circle cx="10.5" cy="7" r="1.4"/><circle cx="15" cy="7.5" r="1.4"/>',
-  code: '<path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15"/>',
-  data: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
-  ai: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M6.3 6.3l2.1 2.1M15.6 15.6l2.1 2.1M6.3 17.7l2.1-2.1M15.6 8.4l2.1-2.1"/><circle cx="12" cy="12" r="3"/>',
-  career: '<path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/>',
-  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h7"/>',
-  rocket: '<path d="M12 15c-1.5-1-2.5-2-3-3 1.5-5 5-8 10-8 0 5-3 8.5-8 10z"/><circle cx="14.5" cy="9.5" r="1.5"/><path d="M9 12H5l2.5-3.5H11M12 15v4l3.5-2.5V13M6.5 17.5 4 20"/>',
-  home: '<path d="M3 11 12 4l9 7M5.5 9.5V20h13V9.5M10 20v-5.5h4V20"/>',
-} as const;
-export type IconName = keyof typeof icons;
+// Each category tile gets its own colour; unknown subjects fall back to the neutral tone.
+type Tone = 'all' | 'design' | 'code' | 'work' | 'ai' | 'career' | 'startup' | 'money' | 'other';
 
-const icon = (name: IconName) => raw(`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]}</svg>`);
-
-function subjectIcon(subject: string): IconName {
+function subjectTone(subject: string): Tone {
   if (/디자인|design|ux|ui/i.test(subject)) return 'design';
   if (/개발|코딩|웹|code|dev/i.test(subject)) return 'code';
-  if (/데이터|업무|분석|data|엑셀/i.test(subject)) return 'data';
+  if (/데이터|업무|분석|data|엑셀/i.test(subject)) return 'work';
   if (/ai|인공지능/i.test(subject)) return 'ai';
   if (/커리어|취업|career/i.test(subject)) return 'career';
-  if (/창업|부업|사업|쇼핑몰|startup/i.test(subject)) return 'rocket';
-  if (/부동산|재테크|투자|돈|경제/i.test(subject)) return 'home';
-  return 'book';
+  if (/창업|부업|사업|쇼핑몰|startup/i.test(subject)) return 'startup';
+  if (/부동산|재테크|투자|돈|경제/i.test(subject)) return 'money';
+  return 'other';
 }
 
 export function subjectsOf(courses: CmsCourse[]) {
@@ -104,7 +92,8 @@ function heroCarousel(slides: Html[], promotions: boolean) {
 
 function quickNav(links: QuickLink[]) {
   return html`<nav class="quick-nav" aria-label="빠른 메뉴">${links.slice(0, quickLinkLimit).map(link => html`<a href="${link.href}">
-    <span class="quick-icon qtone-${link.icon}">${icon(link.icon)}</span><span>${link.label}</span></a>`)}</nav>`;
+    <span class="quick-tile qtone-${link.tone}">${link.label.split(/[·s]+/).map(word => html`<span>${word}</span>`)}</span>
+    <span class="quick-count">강의 ${link.count}개</span></a>`)}</nav>`;
 }
 
 function continueLearning(enrollments: CmsEnrollment[]) {
@@ -176,8 +165,8 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
     : heroCourses.map((course, index) => heroSlide(course, index, slideCount));
   const slides = [...courseSlides, ...messages.map((message, index) => messageSlide(message, courseSlideCount + index, slideCount))];
   const links: QuickLink[] = [
-    { href: catalogPath, label: '전체 강의', icon: 'all' },
-    ...subjects.map(item => ({ href: subjectHref(item.subject), label: item.subject, icon: subjectIcon(item.subject) })),
+    { href: catalogPath, label: '전체 강의', tone: 'all', count: courses.length },
+    ...subjects.map(item => ({ href: subjectHref(item.subject), label: item.subject, tone: subjectTone(item.subject), count: item.count })),
   ];
   const byNewest = [...courses].sort((a, b) => (stats[b.slug]?.createdAt ?? 0) - (stats[a.slug]?.createdAt ?? 0));
   const featured = recommendations(ranked, byNewest, stats);

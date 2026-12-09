@@ -8,6 +8,15 @@ export const commerceStyles = `
 .promo-link:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 .promo-carousel .hero-controls button { color: #152233; }
 
+/* Wide banner row: the current banner is centred at full size and its neighbours show at both sides. */
+body { overflow-x: clip; }
+.hero-carousel { --slide-w: min(1320px, calc(100vw - 8rem)); --slide-gap: 1rem; width: 100vw; margin-inline: calc(50% - 50vw); }
+.hero-track { position: relative; gap: var(--slide-gap); padding-inline: calc((100vw - var(--slide-w)) / 2); border-radius: 0; }
+.hero-track > .hero-slide { flex: 0 0 var(--slide-w); border-radius: var(--r-md); scroll-snap-align: center; transition: opacity .35s ease; }
+.hero-carousel.is-looping .hero-slide:not(.is-current) { opacity: .45; cursor: pointer; }
+.hero-carousel.is-looping .hero-slide:not(.is-current):hover { opacity: .7; }
+.hero-carousel .hero-controls { right: calc((100vw - var(--slide-w)) / 2 + .9rem); }
+
 /* Price with a list price: discount rate, sale price, struck-through list price. */
 .tile-foot { display: grid; justify-items: start; gap: .35rem; }
 .tile-sale { display: inline-flex; align-items: baseline; gap: .3rem; white-space: nowrap; }
@@ -63,7 +72,8 @@ export const commerceStyles = `
 
 @media (max-width: 640px) {
   .promo-link img { aspect-ratio: 780 / 560; }
-  .promo-carousel .hero-controls { top: .5rem; right: .5rem; bottom: auto; }
+  .hero-carousel { --slide-w: calc(100vw - 2.5rem); --slide-gap: .5rem; }
+  .promo-carousel .hero-controls { top: .5rem; right: calc((100vw - var(--slide-w)) / 2 + .5rem); bottom: auto; }
   .shop-cards { grid-template-columns: 1fr; }
   .change-list li { grid-template-columns: 1fr; }
   .change-before { border-radius: var(--r-sm) var(--r-sm) 0 0; }

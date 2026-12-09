@@ -11,16 +11,56 @@ export const script = `(() => {
     controls.hidden = false;
     const indexLabel = controls.querySelector('[data-carousel-index]');
     const toggle = controls.querySelector('[data-carousel-toggle]');
-    let index = 0;
+    // Infinite loop: one hidden copy of the set on each side; after scrolling settles
+    // into a copy, jump without animation to the same slide in the real set.
+    const count = slides.length;
+    const copy = slide => {
+      const clone = slide.cloneNode(true);
+      clone.setAttribute('aria-hidden', 'true');
+      clone.removeAttribute('aria-roledescription');
+      clone.removeAttribute('aria-label');
+      for (const node of clone.querySelectorAll('a, button')) node.tabIndex = -1;
+      for (const node of clone.querySelectorAll('[fetchpriority]')) node.removeAttribute('fetchpriority');
+      for (const node of clone.querySelectorAll('img')) node.loading = 'lazy';
+      return clone;
+    };
+    track.prepend(...slides.map(copy));
+    track.append(...slides.map(copy));
+    const all = [...track.children];
+    let position = count;
     let playing = !reduceMotion;
     let timer = 0;
-    const show = next => {
-      index = (next + slides.length) % slides.length;
-      track.scrollTo({ left: index * track.clientWidth, behavior: reduceMotion ? 'auto' : 'smooth' });
+    let settleTimer = 0;
+    const leftOf = at => all[at].offsetLeft - (track.clientWidth - all[at].offsetWidth) / 2;
+    const mark = () => {
+      all.forEach((slide, at) => slide.classList.toggle('is-current', at === position));
+      indexLabel.textContent = String((position % count) + 1);
     };
+    const go = (at, smooth) => {
+      position = at;
+      track.scrollTo({ left: leftOf(at), behavior: smooth && !reduceMotion ? 'smooth' : 'auto' });
+      mark();
+    };
+    const nearest = () => {
+      const center = track.scrollLeft + track.clientWidth / 2;
+      let best = position;
+      let distance = Infinity;
+      all.forEach((slide, at) => {
+        const gap = Math.abs(slide.offsetLeft + slide.offsetWidth / 2 - center);
+        if (gap < distance) { distance = gap; best = at; }
+      });
+      return best;
+    };
+    const settle = () => {
+      const at = nearest();
+      if (at < count) go(at + count, false);
+      else if (at >= count * 2) go(at - count, false);
+      else if (at !== position) { position = at; mark(); }
+    };
+    const show = at => go(at, true);
     const schedule = () => {
       clearTimeout(timer);
-      if (playing) timer = setTimeout(() => { show(index + 1); schedule(); }, carouselDelay);
+      if (playing) timer = setTimeout(() => { show(position + 1); schedule(); }, carouselDelay);
     };
     const setPlaying = value => {
       playing = value;
@@ -29,12 +69,23 @@ export const script = `(() => {
       schedule();
     };
     track.addEventListener('scroll', () => {
-      const current = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
-      if (current !== index) index = Math.min(slides.length - 1, Math.max(0, current));
-      indexLabel.textContent = String(index + 1);
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(settle, 140);
     }, { passive: true });
-    controls.querySelector('[data-carousel-prev]').addEventListener('click', () => { show(index - 1); schedule(); });
-    controls.querySelector('[data-carousel-next]').addEventListener('click', () => { show(index + 1); schedule(); });
+    // A click on a side banner brings it to the centre instead of following its link.
+    track.addEventListener('click', event => {
+      const slide = event.target.closest('.hero-slide');
+      const at = all.indexOf(slide);
+      if (at < 0 || at === position) return;
+      event.preventDefault();
+      show(at);
+      schedule();
+    });
+    addEventListener('resize', () => go(position, false));
+    controls.querySelector('[data-carousel-prev]').addEventListener('click', () => { show(position - 1); schedule(); });
+    controls.querySelector('[data-carousel-next]').addEventListener('click', () => { show(position + 1); schedule(); });
+    carousel.classList.add('is-looping');
+    go(position, false);
     toggle.addEventListener('click', () => setPlaying(!playing));
     carousel.addEventListener('pointerenter', () => clearTimeout(timer));
     carousel.addEventListener('pointerleave', schedule);
