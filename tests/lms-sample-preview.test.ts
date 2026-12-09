@@ -276,7 +276,11 @@ test('the scaled demo storefront shows baked thumbnails, storefront titles and f
   assert.match(detail, /PART 3[\s\S]*이런 분께 추천해요|이런 분께 추천해요[\s\S]*PART 3/);
   assert.match(detail, /<strong>4\.\d<\/strong><span>\(2\d\d\)<\/span>/);
   const home = await (await request('/')).text();
-  assert.match(home, /class="event-strip"[\s\S]*수강생이 많이 찾는 <span class="accent">TOP 8<\/span>/);
+  const carousel = home.match(/<section class="hero-carousel promo-carousel"[\s\S]*?<\/section>/)?.[0] ?? '';
+  assert.match(carousel, /aria-label="4 \/ 5"[\s\S]*?연말 수강권 할인[\s\S]*?href="\/shop">수강권 보기/);
+  assert.match(carousel, /aria-label="5 \/ 5"[\s\S]*?수강을 시작하는 방법[\s\S]*?href="\/notices\/lms-study-guide">공지 보기/);
+  assert.doesNotMatch(home, /class="(?:event-strip|announcement)"/);
+  assert.match(home, /수강생이 많이 찾는 <span class="accent">TOP 8<\/span>/);
   // Banners are finished images with a phone variant; the copy lives in the image and its description.
   assert.equal([...home.matchAll(/<source media="\(max-width: 640px\)" srcset="\/assets\/demo\/promo-[a-z-]+-m-([a-f0-9]{10})\.webp\?v=\1"/g)].length, 3);
   assert.match(home, /alt="흔들리지 않는 UI, 규칙부터 세우세요/);
@@ -294,6 +298,31 @@ test('the scaled demo storefront shows baked thumbnails, storefront titles and f
   assert.match(paid, /수강 전과 후, 이렇게 달라져요[\s\S]*완강하면 남는 것/);
   assert.match(paid, /href="\/shop\/work-automation">수강 신청하기/);
   assert.doesNotMatch(detail, /side-price|href="\/shop\/design-system-basics"/);
+
+  const freePath = '/courses/web-publishing-basics';
+  const freeDetail = await (await request(freePath)).text();
+  assert.match(freeDetail, /class="mobile-cta"[\s\S]*action="\/courses\/web-publishing-basics\/enroll">/);
+  const anonymousEnroll = (path: string, requestOrigin = base) =>
+    request(`${path}/enroll`, { method: 'POST', headers: { Origin: requestOrigin } });
+  const userCount = () => sqlite.prepare('SELECT COUNT(*) n FROM users').get()?.n;
+  const beforeEnroll = userCount();
+  assert.equal((await anonymousEnroll(freePath, 'https://elsewhere.test')).status, 403);
+  assert.equal((await anonymousEnroll('/courses/work-automation')).status, 404);
+  assert.equal(userCount(), beforeEnroll);
+  const enrolled = await anonymousEnroll(freePath);
+  assert.equal(enrolled.status, 303);
+  assert.equal(enrolled.headers.get('location'), freePath);
+  const freeCookie = enrolled.headers.get('set-cookie')!.split(';')[0];
+  const again = await request(freePath + '/enroll', { method: 'POST', headers: { Origin: base, Cookie: freeCookie } });
+  assert.equal(again.headers.get('location'), freePath);
+  assert.equal(again.headers.get('set-cookie'), null);
+  const registered = await (await request(freePath, { headers: { Cookie: freeCookie } })).text();
+  assert.equal(registered.split('>학습 시작하기</a>').length - 1, 2);
+  assert.doesNotMatch(registered, /무료 수강 등록|첫 차시 보기/);
+  const myFreeCourses = await (await request('/api/cms/v1/me/courses', { headers: { Cookie: freeCookie } })).json() as { data: { slug: string }[] };
+  assert.deepEqual(myFreeCourses.data.map(course => course.slug), ['web-publishing-basics']);
+  const firstLesson = await request(freePath + '/continue', { headers: { Cookie: freeCookie } });
+  assert.match(firstLesson.headers.get('location') ?? '', /^\/courses\/web-publishing-basics\/lessons\//);
 
   // A visitor can buy a single course product and is enrolled without a real charge.
   const Cookie = (await request('/demo?next=%2Fshop%2Fwork-automation')).headers.get('set-cookie')!.split(';')[0];

@@ -11,8 +11,9 @@ type Promotion = {
   courseSlug: string; image: string; mobileImage: string; tone: 'blue' | 'oat' | 'lavender' | 'teal'; description: string; headline: string;
   href?: string;
 };
+type BannerMessage = { label: string; title: string; description?: string; href: string; action: string };
 export type HomeExtras = {
-  announcement?: Html; promotions?: Promotion[]; links?: QuickLink[]; afterRanked?: Html; footer?: Html;
+  bannerMessages?: BannerMessage[]; promotions?: Promotion[]; links?: QuickLink[]; afterRanked?: Html; footer?: Html;
 };
 export type HomeData = {
   courses: CmsCourse[]; stats: StatsMap; mine: CmsEnrollment[] | null; reviews: LatestReview[]; extras?: HomeExtras;
@@ -82,6 +83,17 @@ function promotionSlide(course: CmsCourse, promo: Promotion, index: number, tota
   </article>`;
 }
 
+function messageSlide(message: BannerMessage, index: number, total: number) {
+  return html`<article class="hero-slide message-slide promo-blue" aria-roledescription="slide" aria-label="${index + 1} / ${total}">
+    <div class="message-copy">
+      <span class="hero-label">${message.label}</span>
+      <h2>${message.title}</h2>
+      ${message.description ? html`<p>${message.description}</p>` : ''}
+      <a class="button" href="${message.href}">${message.action}</a>
+    </div>
+  </article>`;
+}
+
 function heroCarousel(slides: Html[], promotions: boolean) {
   return html`<section class="hero-carousel${promotions ? ' promo-carousel' : ''}" aria-roledescription="carousel" aria-label="추천 강의 배너" data-carousel>
     <div class="hero-track" data-carousel-track>${slides}</div>
@@ -145,9 +157,13 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
     return course ? [{ course, promo }] : [];
   });
   const heroCourses = ranked.slice(0, heroLimit);
-  const slides = promotions.length
-    ? promotions.map(({ course, promo }, index) => promotionSlide(course, promo, index, promotions.length))
-    : heroCourses.map((course, index) => heroSlide(course, index, heroCourses.length));
+  const messages = extras.bannerMessages ?? [];
+  const courseSlideCount = promotions.length || heroCourses.length;
+  const slideCount = courseSlideCount + messages.length;
+  const courseSlides = promotions.length
+    ? promotions.map(({ course, promo }, index) => promotionSlide(course, promo, index, slideCount))
+    : heroCourses.map((course, index) => heroSlide(course, index, slideCount));
+  const slides = [...courseSlides, ...messages.map((message, index) => messageSlide(message, courseSlideCount + index, slideCount))];
   const links: QuickLink[] = [
     { href: catalogPath, label: '전체 강의', icon: 'all' },
     ...subjects.map(item => ({ href: subjectHref(item.subject), label: item.subject, icon: subjectIcon(item.subject) })),
@@ -163,8 +179,7 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
   const newest = fresh.length >= railRow ? fresh : byNewest;
   const subjectRails = subjects.filter(item => item.count >= subjectRailMinimum).slice(0, subjectRailLimit);
   return html`<h1 class="sr-only">강의 홈</h1>
-    ${extras.announcement ?? ''}
-    ${slides.length ? heroCarousel(slides, Boolean(promotions.length)) : ''}
+    ${slides.length ? heroCarousel(slides, Boolean(promotions.length || messages.length)) : ''}
     ${quickNav(links)}
     ${mine ? continueLearning(mine) : ''}
     ${ranked.length ? rail('ranked-heading', '지금 가장 주목받는 강의', ranked.slice(0, rankedLimit).map((course, index) => tile(course, index + 1)),

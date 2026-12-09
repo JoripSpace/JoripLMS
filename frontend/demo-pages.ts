@@ -76,9 +76,13 @@ export async function demoHomeExtras(c: Page, cms: ReturnType<typeof createCmsCl
     cms.products().then(result => result.data).catch(() => []), posts('notice', 5), posts('resources', 3),
   ]);
   const bundle = products.find(item => item.slug === pass);
+  const notice = notices[0];
   return {
-    announcement: html`<a class="event-strip" href="/shop"><b>EVENT</b><span>연말 수강권 할인 · UI 실무 스타터 수강권 43% 할인 (~12. 31.)</span><span aria-hidden="true">›</span></a>
-      ${notices[0] ? html`<a class="announcement" href=${postPath('notice', notices[0].slug)}><strong>공지</strong><span>${notices[0].title}</span><span aria-hidden="true">›</span></a>` : ''}`,
+    bannerMessages: [
+      { label: '이벤트', title: '연말 수강권 할인', description: 'UI 실무 스타터 수강권 43% 할인 (~12. 31.)',
+        href: '/shop', action: '수강권 보기' },
+      ...(notice ? [{ label: '공지', title: notice.title, href: postPath('notice', notice.slug), action: '공지 보기' }] : []),
+    ],
     promotions,
     links: [
       { href: '/shop', label: '수강권', icon: 'ticket' },

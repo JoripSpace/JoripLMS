@@ -62,10 +62,6 @@ header { border-bottom: 1px solid var(--line); }
 .page-intro h1 { margin-bottom: .45rem; }
 .page-intro p { margin: 0; max-width: 54ch; color: var(--muted); }
 .page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
-.announcement { display: flex; align-items: center; gap: .7rem; margin-bottom: 1rem; padding: .7rem 1rem; color: var(--ink); background: var(--surface); border-radius: var(--r-sm); font-size: var(--fs-14); text-decoration: none; }
-.announcement strong { color: var(--blue); }
-.announcement span:last-child { margin-left: auto; font-size: var(--fs-20); }
-.announcement:hover span:nth-child(2) { text-decoration: underline; }
 .home-section, .home-columns, .home-links { margin-top: clamp(1.9rem, 4vw, 3.6rem); }
 .home-section .section-heading, .home-columns .section-heading { margin-bottom: .85rem; }
 .home-section .section-heading h2, .home-columns .section-heading h2 { margin: 0; }

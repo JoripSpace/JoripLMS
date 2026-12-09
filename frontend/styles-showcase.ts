@@ -54,6 +54,10 @@ export const showcaseStyles = `
 .promo-slide .hero-cta:focus-visible, .promo-carousel .hero-controls button:focus-visible { outline-color: var(--blue); }
 .promo-carousel .hero-controls { color: #152233; background: rgba(255, 255, 255, .85); }
 .promo-carousel .hero-controls button:hover { background: rgba(21, 34, 51, .09); }
+.hero-slide.message-slide { min-height: 0; align-items: center; background: var(--promo-bg); }
+.message-copy { padding: 1.5rem clamp(1.25rem, 6vw, 4.75rem) 3rem; overflow-wrap: anywhere; }
+.message-copy .hero-label { background: #e9f2ff; color: var(--ink); }
+.message-slide p { color: var(--ink); }
 
 .quick-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: .6rem .4rem; margin-top: clamp(1.4rem, 3vw, 2.2rem); }
 .quick-nav a { display: grid; justify-items: center; gap: .5rem; padding: .35rem .2rem; color: var(--ink); font-size: var(--fs-14); font-weight: 500; text-align: center; text-decoration: none; }
@@ -234,7 +238,8 @@ meter::-moz-meter-bar { border-radius: var(--r-pill); background: #ffc107; }
   .mobile-cta { position: fixed; inset: auto 0 0 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem clamp(1rem, 3.5vw, 2rem) calc(.7rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; box-shadow: 0 -6px 20px rgba(22, 33, 56, .08); }
   .mobile-cta div { display: grid; }
   .mobile-cta span { color: var(--muted); font-size: var(--fs-13); }
-  .mobile-cta .button { flex: 0 1 220px; }
+  .mobile-cta > .button, .mobile-cta > form { flex: 0 1 220px; }
+  .mobile-cta form .button { width: 100%; }
   body:has(.mobile-cta) .site-footer { padding-bottom: 76px; }
   body:has(.mobile-cta) .float-help { display: none; }
 }
@@ -251,6 +256,8 @@ meter::-moz-meter-bar { border-radius: var(--r-pill); background: #ffc107; }
   .promo-slide p { margin-bottom: .35rem; font-size: var(--fs-13); }
   .promo-art { height: 92%; right: -6%; }
   .promo-carousel .hero-controls { top: auto; bottom: .35rem; right: .35rem; }
+  .message-copy { padding-block: 3rem 1.25rem; }
+  .message-slide h2 { font-size: var(--fs-22); }
   .quick-nav { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 70px; overflow-x: auto; scrollbar-width: none; }
   .quick-icon { width: 50px; height: 50px; border-radius: var(--r-lg); }
   .rail { grid-auto-columns: 70%; }

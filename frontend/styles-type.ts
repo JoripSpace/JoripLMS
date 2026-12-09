@@ -49,11 +49,6 @@ input { min-height: 42px; font-size: var(--fs-14); }
 .wrap { padding-top: clamp(1.25rem, 2.4vw, 1.75rem); padding-bottom: 4.5rem; }
 
 /* Home */
-.event-strip { min-height: 40px; margin-bottom: .6rem; font-size: var(--fs-13); letter-spacing: -.01em; }
-.event-strip b { font-size: var(--fs-11); letter-spacing: .03em; }
-.announcement { margin-bottom: .75rem; padding: .6rem .9rem; font-size: var(--fs-14); }
-.announcement strong { font-size: var(--fs-13); }
-.announcement span:last-child { font-size: var(--fs-16); color: var(--subtle); }
 .promo-slide { min-height: clamp(220px, 22vw, 272px); }
 .promo-slide h2 { margin-bottom: .45rem; font-size: clamp(1.4rem, 2.5vw, 2rem); font-weight: 800; letter-spacing: -.04em; line-height: 1.25; }
 .promo-slide p { margin-bottom: .9rem; font-size: var(--fs-15); }

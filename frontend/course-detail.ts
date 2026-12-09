@@ -4,11 +4,11 @@ import type { CourseStats } from '../cms/extensions/course-engagement.ts';
 import { courseCover, discountOf, price, stars } from './course-ui.ts';
 import { courseStories } from './course-story.ts';
 import { demoImageUrl } from './demo-images.ts';
-import { coursePath, lessonPath, minutes, type Html } from './views.ts';
+import { lessonPath, minutes, type Html } from './views.ts';
 
 export type DetailParts = {
   course: CmsCourseDetail; stats?: CourseStats; reviewCount: number; learning: boolean;
-  crumbs: Html; actions: Html; wishlist: Html; reviews: Html | string; help?: Html; storefront: boolean;
+  crumbs: Html; actions: Html; mobileAction: Html | null; wishlist: Html; reviews: Html | string; help?: Html; storefront: boolean;
 };
 
 const partSize = 4;
@@ -159,6 +159,6 @@ export function courseDetailPage(parts: DetailParts) {
         <li>PC·모바일 이어보기</li>${parts.storefront ? html`<li>수강생 전용 학습 라운지</li>` : ''}</ul>
       <div class="actions">${parts.actions}${parts.wishlist}</div>
     </div></aside></div>
-    <div class="mobile-cta"><div><strong>${discount ? html`<em>${discount.percent}%</em> ${won(discount.sale)}` : price(course)}</strong><span>${course.lessons.length}개 차시</span></div>
-      <a class="button" href="${learning ? `${coursePath(course.slug)}/continue` : '#course-actions'}">${learning ? '이어서 학습하기' : '수강 신청하기'}</a></div>`;
+    ${parts.mobileAction ? html`<div class="mobile-cta"><div><strong>${discount ? html`<em>${discount.percent}%</em> ${won(discount.sale)}` : price(course)}</strong><span>${course.lessons.length}개 차시</span></div>
+      ${parts.mobileAction}</div>` : ''}`;
 }

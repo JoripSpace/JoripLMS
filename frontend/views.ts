@@ -111,7 +111,7 @@ export function progressBar(enrollment: CmsEnrollment, label: string) {
   return html`<progress aria-label="${label}" max="${Math.max(1, enrollment.required_count)}" value="${enrollment.completed_count}"></progress>`;
 }
 
-function continueLabel(enrollment: CmsEnrollment) {
+export function continueLabel(enrollment: CmsEnrollment) {
   if (enrollment.state === 'completed' || (enrollment.required_count > 0 && enrollment.completed_count >= enrollment.required_count)) return '복습하기';
   return enrollment.completed_count > 0 ? '이어서 학습하기' : '학습 시작하기';
 }
@@ -131,6 +131,12 @@ export function syllabus(slug: string, lessons: CmsLessonSummary[], selectedId: 
 
 export type AccessOptions = { signedIn: boolean; shopEnabled: boolean; fullSite?: boolean; preview?: CmsLessonSummary; purchaseHref?: string };
 
+export function freeEnrollmentAction(slug: string, options: Pick<AccessOptions, 'signedIn' | 'fullSite'>) {
+  return options.signedIn || options.fullSite
+    ? html`<form method="post" action="${coursePath(slug)}/enroll"><button class="button">무료 수강 등록</button></form>`
+    : html`<a class="button" href="${loginPath(coursePath(slug))}">로그인 후 수강 등록</a>`;
+}
+
 // The call to action for a learner who cannot study the course yet, shared by the detail and preview screens.
 export function accessActions(course: CmsCourseDetail, enrollment: CmsEnrollment | undefined, options: AccessOptions) {
   const slug = course.slug;
@@ -143,12 +149,7 @@ export function accessActions(course: CmsCourseDetail, enrollment: CmsEnrollment
   }
   const expired = enrollment?.state === 'expired'
     ? html`<p class="notice">${enrollment.expires_at ? `${formatDate(enrollment.expires_at)}에 수강 기간이 끝났습니다.` : '수강 기간이 끝났습니다.'}</p>` : '';
-  if (course.access_type === 'free') {
-    const action = options.signedIn
-      ? html`<form method="post" action="${coursePath(slug)}/enroll"><button class="button">무료 수강 등록</button></form>`
-      : html`<a class="button" href="${options.fullSite ? demoPath(coursePath(slug)) : loginPath(coursePath(slug))}">${options.fullSite ? '무료 수강 시작' : '로그인 후 수강 등록'}</a>`;
-    return html`${action}${previewLink}`;
-  }
+  if (course.access_type === 'free') return html`${freeEnrollmentAction(slug, options)}${previewLink}`;
   if (options.purchaseHref && options.shopEnabled) {
     return html`${expired}<a class="button" href="${options.purchaseHref}">수강 신청하기</a>${previewLink}`;
   }

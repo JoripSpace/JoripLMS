@@ -3,7 +3,7 @@ export const storeStyles = `
 .detail-store { grid-template-columns: minmax(0, 1fr) 340px; gap: clamp(1.5rem, 4vw, 3.5rem); }
 .detail-cover { overflow: hidden; border-radius: var(--r-md); background: var(--surface); }
 .detail-cover .cover { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
-.detail-head { margin-top: 1.5rem; }
+.detail-head { margin-top: 1.5rem; border-bottom: 0; }
 .detail-labels { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .6rem; }
 .detail-labels span { display: inline-flex; align-items: center; height: 24px; padding: 0 .55rem; border-radius: var(--r-xs); background: var(--ice); color: var(--blue-hover); font-size: var(--fs-13); font-weight: 700; }
 .detail-labels span + span { background: var(--surface); color: var(--muted); }
@@ -71,9 +71,6 @@ export const storeStyles = `
 .side-card .actions { display: grid; gap: .55rem; }
 .side-card .button { min-height: 50px; font-size: var(--fs-16); }
 
-.event-strip { display: flex; align-items: center; justify-content: center; gap: .6rem; min-height: 44px; margin-bottom: .75rem; padding: .45rem 1rem; border-radius: var(--r-sm); background: linear-gradient(90deg, #0b1b4a, #1f5af2 55%, #0b1b4a); color: #fff; font-size: var(--fs-14); font-weight: 600; text-decoration: none; }
-.event-strip b { padding: .1rem .5rem; border-radius: var(--r-xs); background: #ffd84d; color: #0b1b4a; font-size: var(--fs-12); font-weight: 800; }
-.event-strip:hover span:last-child { text-decoration: underline; }
 .ranking { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .2rem 2.5rem; margin: 0; padding: 0; list-style: none; counter-reset: rank; }
 .ranking a { display: grid; grid-template-columns: 2.2rem 112px minmax(0, 1fr); align-items: center; gap: .9rem; padding: .65rem 0; text-decoration: none; }
 .ranking-no { color: var(--blue); font-size: 1.6rem; font-weight: 800; font-style: italic; text-align: center; font-variant-numeric: tabular-nums; }
@@ -131,6 +128,5 @@ export const storeStyles = `
   .instructor-photo { width: 64px; height: 64px; }
   .ranking a { grid-template-columns: 1.8rem 92px minmax(0, 1fr); gap: .7rem; }
   .ranking .cover { width: 92px; }
-  .event-strip { font-size: var(--fs-13); }
 }
 `;

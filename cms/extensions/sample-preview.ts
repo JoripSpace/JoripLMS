@@ -16,6 +16,7 @@ function isSampleLearner(id: string) {
 }
 
 const publicMutations = new Set(['/account/logout', '/cart/items', '/cart/items/remove', '/cart/clear', '/shop/checkout', '/contact']);
+const enrollmentPath = /^\/courses\/[a-z0-9-]+\/enroll$/;
 
 function isSampleLearningPath(path: string) {
   return /^\/contact\/(?:learning-inquiry|team-training)$/.test(path)
@@ -27,7 +28,7 @@ function isSampleLearningPath(path: string) {
 
 const isPrefetch = (purpose?: string) => Boolean(purpose?.includes('prefetch'));
 
-async function openSampleCourse(c: Context<AppEnv>, destination: string) {
+async function openSampleCourse(c: Context<AppEnv>, destination: string, slug?: string) {
   c.header('Cache-Control', 'private, no-store');
   if (!c.get('enabledModuleIds').has('lms') || !c.get('enabledModuleIds').has('users')) {
     return c.text('미리보기 강의가 준비되면 다시 열어 주세요.', 503);
@@ -36,6 +37,10 @@ async function openSampleCourse(c: Context<AppEnv>, destination: string) {
   if (!await consumeRateLimit(db, await rateLimitKey(c, 'lms-preview'), 30, 60_000)) {
     return c.text('잠시 후 미리보기를 다시 열어 주세요.', 429);
   }
+  const courseId = slug === undefined ? sampleCourseId : (await db.prepare(
+    "SELECT id FROM courses WHERE slug=? AND status='published' AND access_type='free'",
+  ).bind(slug).first<{ id: string }>())?.id;
+  if (!courseId || !/^demo-[a-z0-9-]+$/.test(courseId)) return c.notFound();
   const now = Date.now();
   const date = previewDate(now);
   const visitor = randomHex(16);
@@ -44,10 +49,10 @@ async function openSampleCourse(c: Context<AppEnv>, destination: string) {
   const learner = await db.prepare(`INSERT INTO users (id,email,name,status,email_verified_at,created_at,updated_at)
     SELECT ?,?,?,'active',?,?,? FROM courses WHERE id=? AND slug=? AND status='published' AND access_type='free'
     RETURNING id`)
-    .bind(learnerId, sampleEmail, '수강생', now, now, now, sampleCourseId, sampleCourseSlug)
+    .bind(learnerId, sampleEmail, '수강생', now, now, now, courseId, slug ?? sampleCourseSlug)
     .first<{ id: string }>();
   if (!learner) return c.text('강의가 준비되면 다시 열어 주세요.', 503);
-  await grantEnrollment(db, learner.id, sampleCourseId, 'free', null, null, null);
+  await grantEnrollment(db, learner.id, courseId, 'free', null, null, null);
   if (!await issueUserSession(c, learner.id, undefined, 60 * 60 * 24)) return c.text('다시 시도해 주세요.', 503);
   return c.redirect(destination, 303);
 }
@@ -68,6 +73,7 @@ export function registerSamplePreview(app: Hono<AppEnv>) {
     if (!actor.id.startsWith(`${sampleLearnerPrefix}-${previewDate()}-`)) {
       await clearUserSession(c);
       c.header('Cache-Control', 'private, no-store');
+      if (method === 'POST' && enrollmentPath.test(path)) return next();
       const url = new URL(c.req.url);
       return path.startsWith('/api/') ? c.json({ error: 'sample_day_changed' }, 409) : c.redirect(url.pathname + url.search, 303);
     }
@@ -76,6 +82,13 @@ export function registerSamplePreview(app: Hono<AppEnv>) {
     if (method !== 'POST' || !(publicMutations.has(path) || isSampleLearningPath(path)) || !isSameOrigin(c))
       return c.json({ error: 'sample_action_unavailable' }, 403, { 'Cache-Control': 'private, no-store' });
     return next();
+  });
+
+  app.post('/courses/:slug/enroll', async (c, next) => {
+    if (c.env.JORIPLMS_SAMPLE_PREVIEW !== '1' || await readUserSession(c)) return next();
+    if (!isSameOrigin(c)) return c.text('요청 출처를 확인해 주세요.', 403);
+    const slug = c.req.param('slug');
+    return openSampleCourse(c, `/courses/${encodeURIComponent(slug)}`, slug);
   });
 
   app.get('/demo', async c => {

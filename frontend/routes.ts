@@ -16,7 +16,7 @@ import { reviewSection } from './reviews.ts';
 import { courseDetailPage } from './course-detail.ts';
 import {
   accessActions, accountPath, assessmentSection, canLearn, catalogPath, continuePath, coursePath, cssPath, emptyState,
-  demoPath, enrolledCard, filterSelect, layout, learnerActions, lessonPath, loginPath, minutes, pager,
+  continueLabel, demoPath, enrolledCard, filterSelect, freeEnrollmentAction, layout, learnerActions, lessonPath, loginPath, minutes, pager,
   progressBar, progressLabel, scriptPath, syllabus, cover, type AssetVersions, type Html, type Section,
 } from './views.ts';
 
@@ -183,13 +183,20 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
       const preview = course.lessons.find(lesson => lesson.is_preview);
       const courseStats = stats[slug];
       const reviewCount = reviews?.data.summary.count ?? 0;
+      const access = { signedIn: Boolean(mine), fullSite };
       const actions = learning && enrollment ? html`${learnerActions(course, enrollment)}
-        ${preview ? html`<a class="button outline" href=${lessonPath(slug, preview.id)}>첫 차시 보기</a>` : ''}`
-        : accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), fullSite, preview,
+        ${course.access_type !== 'free' && preview ? html`<a class="button outline" href=${lessonPath(slug, preview.id)}>첫 차시 보기</a>` : ''}`
+        : accessActions(course, enrollment, { ...access, shopEnabled: shopEnabled(c), preview,
           // In the preview store a course product shares the slug of its course.
           purchaseHref: fullSite && (courseStats?.salePrice ?? 0) > 0 ? `/shop/${encodeURIComponent(slug)}` : undefined });
+      const freeEnrollmentAvailable = course.access_type === 'free' && enrollment?.state !== 'scheduled' && enrollment?.state !== 'expired';
+      const mobileAction = learning && enrollment
+        ? course.lessons.length ? html`<a class="button" href="${continuePath(slug)}">${continueLabel(enrollment)}</a>` : null
+        : freeEnrollmentAvailable
+          ? freeEnrollmentAction(slug, access)
+          : html`<a class="button" href="#course-actions">수강 신청하기</a>`;
       return respond(c, course.title, 'catalog', Boolean(mine), courseDetailPage({
-        course, stats: courseStats, reviewCount, learning, storefront: fullSite, actions,
+        course, stats: courseStats, reviewCount, learning, storefront: fullSite, actions, mobileAction,
         crumbs: html`<nav class="crumbs" aria-label="현재 위치"><a href="${catalogPath}">강의 탐색</a>
           ${course.subject ? html`<span aria-hidden="true">›</span><a href="${subjectHref(course.subject)}">${course.subject}</a>` : ''}</nav>`,
         wishlist: wishlistButton(slug, courseStats, coursePath(slug), 'wide'),
