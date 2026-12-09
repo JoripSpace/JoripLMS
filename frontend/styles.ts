@@ -2,6 +2,7 @@ import { showcaseStyles } from './styles-showcase.ts';
 import { storeStyles } from './styles-store.ts';
 import { typeStyles } from './styles-type.ts';
 import { commerceStyles } from './styles-commerce.ts';
+import { softStyles } from './styles-soft.ts';
 
 const baseStyles = `
 :root {
@@ -281,4 +282,4 @@ progress { display: block; width: 100%; margin: .45rem 0 .7rem; height: .58rem; 
 }
 `;
 
-export const styles = baseStyles + showcaseStyles + storeStyles + typeStyles + commerceStyles;
+export const styles = baseStyles + showcaseStyles + storeStyles + typeStyles + commerceStyles + softStyles;
