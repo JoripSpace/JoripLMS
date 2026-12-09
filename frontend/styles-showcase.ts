@@ -64,7 +64,6 @@ export const showcaseStyles = `
 .quick-nav a { display: grid; justify-items: center; gap: .5rem; padding: .25rem .2rem; color: var(--ink); text-align: center; text-decoration: none; }
 .quick-tile { display: grid; place-content: center; width: 84px; height: 84px; border-radius: 30%; background: var(--tone-soft); color: var(--tone-ink); font-size: var(--fs-16); font-weight: 800; line-height: 1.15; letter-spacing: -.04em; transition: transform .15s; }
 @supports (corner-shape: squircle) { .quick-nav .quick-tile { border-radius: 50%; corner-shape: squircle; } }
-.quick-count { color: var(--muted); font-size: var(--fs-12); font-weight: 600; }
 .quick-nav a:hover .quick-tile { transform: translateY(-2px); }
 .qtone-all { --tone-soft: #111111; --tone-ink: #ffffff; }
 .qtone-design { --tone-soft: #ffe1ee; --tone-ink: #e8005f; }

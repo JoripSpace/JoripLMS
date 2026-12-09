@@ -5,7 +5,7 @@ import { bestSlugs, courseCover, courseTile, isNew, rail, rankCourses, type Stat
 import { reviewBand } from './reviews.ts';
 import { accountPath, canLearn, catalogPath, continuePath, coursePath, progressBar, progressLabel, type Html } from './views.ts';
 
-type QuickLink = { href: string; label: string; tone: Tone; count: number };
+type QuickLink = { href: string; label: string; tone: Tone };
 // Banner images carry their own copy, so `headline` and `description` are only read out as the image description.
 type Promotion = {
   courseSlug: string; image: string; mobileImage: string; tone: 'blue' | 'oat' | 'lavender' | 'teal'; description: string; headline: string;
@@ -92,8 +92,7 @@ function heroCarousel(slides: Html[], promotions: boolean) {
 
 function quickNav(links: QuickLink[]) {
   return html`<nav class="quick-nav" aria-label="빠른 메뉴">${links.slice(0, quickLinkLimit).map(link => html`<a href="${link.href}">
-    <span class="quick-tile qtone-${link.tone}">${link.label.split(/[·s]+/).map(word => html`<span>${word}</span>`)}</span>
-    <span class="quick-count">강의 ${link.count}개</span></a>`)}</nav>`;
+    <span class="quick-tile qtone-${link.tone}">${link.label.split(/[·\s]+/).map(word => html`<span>${word}</span>`)}</span></a>`)}</nav>`;
 }
 
 function continueLearning(enrollments: CmsEnrollment[]) {
@@ -165,8 +164,8 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
     : heroCourses.map((course, index) => heroSlide(course, index, slideCount));
   const slides = [...courseSlides, ...messages.map((message, index) => messageSlide(message, courseSlideCount + index, slideCount))];
   const links: QuickLink[] = [
-    { href: catalogPath, label: '전체 강의', tone: 'all', count: courses.length },
-    ...subjects.map(item => ({ href: subjectHref(item.subject), label: item.subject, tone: subjectTone(item.subject), count: item.count })),
+    { href: catalogPath, label: '전체 강의', tone: 'all' },
+    ...subjects.map(item => ({ href: subjectHref(item.subject), label: item.subject, tone: subjectTone(item.subject) })),
   ];
   const byNewest = [...courses].sort((a, b) => (stats[b.slug]?.createdAt ?? 0) - (stats[a.slug]?.createdAt ?? 0));
   const featured = recommendations(ranked, byNewest, stats);
