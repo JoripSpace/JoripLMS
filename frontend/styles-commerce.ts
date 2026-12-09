@@ -4,7 +4,7 @@ export const commerceStyles = `
 /* Home banners are finished images, so the slide is just the picture. */
 .promo-carousel .promo-slide { display: block; min-height: 0; }
 .promo-link, .promo-link picture { display: block; }
-.promo-link img { display: block; width: 100%; height: auto; aspect-ratio: 2112 / 504; }
+.promo-link img { display: block; width: 100%; height: auto; aspect-ratio: 2112 / 704; }
 .promo-link:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 .promo-carousel .hero-controls button { color: #152233; }
 

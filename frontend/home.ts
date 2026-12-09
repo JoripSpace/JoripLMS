@@ -62,7 +62,7 @@ function promotionSlide(course: CmsCourse, promo: Promotion, index: number, tota
   return html`<article class="hero-slide promo-slide promo-${promo.tone}" aria-roledescription="slide" aria-label="${index + 1} / ${total}">
     <a class="promo-link" href="${promo.href ?? coursePath(course.slug)}"><picture>
       <source media="(max-width: 640px)" srcset="${promo.mobileImage}" width="780" height="560">
-      <img src="${promo.image}" alt="${promo.headline} — ${promo.description}" width="2112" height="504" loading="${index === 0 ? 'eager' : 'lazy'}" ${index === 0 ? raw('fetchpriority="high"') : ''}>
+      <img src="${promo.image}" alt="${promo.headline} — ${promo.description}" width="2112" height="704" loading="${index === 0 ? 'eager' : 'lazy'}" ${index === 0 ? raw('fetchpriority="high"') : ''}>
     </picture></a>
   </article>`;
 }

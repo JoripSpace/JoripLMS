@@ -1,6 +1,6 @@
 // Renders the demo storefront images from the instructor studio photos in scripts/thumb-sources:
 //   course-thumb-<slug>-<hash>.webp   960x600 course thumbnail with the marketing copy baked in
-//   promo-<name>-<hash>.webp          2112x504 home banner with the copy baked in (promo-<name>-m: 780x560 for phones)
+//   promo-<name>-<hash>.webp          2112x704 home banner with the copy baked in (promo-<name>-m: 780x560 for phones)
 //   course-story-<slug>-<hash>.webp   1600x640 key visual that opens the course introduction
 //   instructor-<name>-<hash>.webp     240x240 instructor avatar
 // Run: node scripts/render-course-thumbs.mjs [chrome-path]
@@ -20,7 +20,7 @@ const chrome = process.argv[2] ?? 'C:/Program Files/Google/Chrome/Application/ch
 const fontUrl = process.env.THUMB_FONT ? pathToFileURL(process.env.THUMB_FONT).href
   : 'https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.woff2';
 const thumbSize = { width: 960, height: 600 };
-const promoSize = { width: 2112, height: 504 };
+const promoSize = { width: 2112, height: 704 };
 const promoMobileSize = { width: 780, height: 560 };
 const storySize = { width: 1600, height: 640 };
 const avatarSize = 240;

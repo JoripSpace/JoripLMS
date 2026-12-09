@@ -51,14 +51,14 @@ function postList(board: Board, items: CmsPostSummary[]) {
 }
 
 const promotions: HomeExtras['promotions'] = [
-  { courseSlug: 'design-system-basics', tone: 'blue', image: demoImageUrl('site/demo/promo-design-system-73ae0db143.webp')!,
+  { courseSlug: 'design-system-basics', tone: 'blue', image: demoImageUrl('site/demo/promo-design-system-841721d059.webp')!,
     mobileImage: demoImageUrl('site/demo/promo-design-system-m-1f194cd65f.webp')!,
     headline: '흔들리지 않는 UI, 규칙부터 세우세요', description: '팀이 함께 쓰는 디자인 시스템, 10개 차시로 끝내기. 무료로 시작하기',
     href: demoPath('/courses/design-system-basics/continue') },
-  { courseSlug: 'ai-prompt-for-work', tone: 'oat', image: demoImageUrl('site/demo/promo-ai-prompts-3fcb2c25cb.webp')!,
+  { courseSlug: 'ai-prompt-for-work', tone: 'oat', image: demoImageUrl('site/demo/promo-ai-prompts-339579c226.webp')!,
     mobileImage: demoImageUrl('site/demo/promo-ai-prompts-m-ebc8802fac.webp')!,
     headline: '칼퇴를 부르는 AI 프롬프트 공식', description: '회의록·메일·요약까지, 매일 30분을 돌려받는 법. 강의 자세히 보기' },
-  { courseSlug: 'spreadsheet-dashboard', tone: 'teal', image: demoImageUrl('site/demo/promo-spreadsheet-d4cc7a679f.webp')!,
+  { courseSlug: 'spreadsheet-dashboard', tone: 'teal', image: demoImageUrl('site/demo/promo-spreadsheet-92dd2a7ea6.webp')!,
     mobileImage: demoImageUrl('site/demo/promo-spreadsheet-m-99f2146cc5.webp')!,
     headline: '주간 보고, 숫자만 바꾸면 끝', description: '한 번 만들어 계속 쓰는 스프레드시트 대시보드. 35% 할인. 강의 자세히 보기' },
 ];
