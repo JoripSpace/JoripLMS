@@ -55,9 +55,10 @@ export const showcaseStyles = `
 .promo-carousel .hero-controls { color: #152233; background: rgba(255, 255, 255, .85); }
 .promo-carousel .hero-controls button:hover { background: rgba(21, 34, 51, .09); }
 .hero-slide.message-slide { min-height: 0; align-items: center; background: var(--promo-bg); }
-.message-copy { padding: 1.5rem clamp(1.25rem, 6vw, 4.75rem) 3rem; overflow-wrap: anywhere; }
-.message-copy .hero-label { background: #e9f2ff; color: var(--ink); }
+.message-copy { width: 56%; padding: 1.5rem clamp(1.25rem, 6vw, 4.75rem); overflow-wrap: anywhere; }
+.message-copy .hero-label { background: rgba(255, 255, 255, .7); color: var(--ink); }
 .message-slide p { color: var(--ink); }
+.message-art { position: absolute; inset: 0 0 0 auto; width: 44%; height: 100%; object-fit: cover; }
 
 .quick-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: .6rem .4rem; margin-top: clamp(1.4rem, 3vw, 2.2rem); }
 .quick-nav a { display: grid; justify-items: center; gap: .5rem; padding: .35rem .2rem; color: var(--ink); font-size: var(--fs-14); font-weight: 500; text-align: center; text-decoration: none; }
@@ -90,7 +91,6 @@ export const showcaseStyles = `
 .tile-link:focus-visible { outline: none; }
 .course-tile:has(.tile-link:focus-visible) { outline: 3px solid var(--blue); outline-offset: 4px; }
 .course-tile:hover .tile-link { color: var(--blue); }
-.rank { display: grid; flex: 0 0 auto; place-items: center; min-width: 23px; height: 23px; margin-top: 0; border-radius: var(--r-xs); background: var(--ink); color: #fff; font-size: var(--fs-13); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .tile-meta { display: flex; align-items: center; gap: .45rem; min-width: 0; font-size: var(--fs-13); font-weight: 500; line-height: 1.3; }
 .tile-meta > * + *::before { content: ""; display: inline-block; width: 1px; height: .7em; margin-right: .45rem; background: #cfd5df; vertical-align: 0; }
 .tile-instructor { min-width: 0; margin: 0; overflow: hidden; color: var(--subtle); font-size: var(--fs-13); text-overflow: ellipsis; white-space: nowrap; }
@@ -256,14 +256,14 @@ meter::-moz-meter-bar { border-radius: var(--r-pill); background: #ffc107; }
   .promo-slide p { margin-bottom: .35rem; font-size: var(--fs-13); }
   .promo-art { height: 92%; right: -6%; }
   .promo-carousel .hero-controls { top: auto; bottom: .35rem; right: .35rem; }
-  .message-copy { padding-block: 3rem 1.25rem; }
+  .message-copy { width: 61%; padding: 3rem .5rem 1.25rem 1rem; }
   .message-slide h2 { font-size: var(--fs-22); }
+  .message-art { width: 39%; }
   .quick-nav { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 70px; overflow-x: auto; scrollbar-width: none; }
   .quick-icon { width: 50px; height: 50px; border-radius: var(--r-lg); }
   .rail { grid-auto-columns: 70%; }
   .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem .75rem; }
   .tile-title { font-size: var(--fs-14); gap: .4rem; }
-  .rank { min-width: 20px; height: 20px; font-size: var(--fs-12); }
   .tile-price { font-size: var(--fs-14); }
   .wish-icon .wish-button { width: 30px; height: 30px; }
   .review-summary { grid-template-columns: 1fr; }

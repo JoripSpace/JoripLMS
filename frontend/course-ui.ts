@@ -6,7 +6,7 @@ import { coursePath, type Html } from './views.ts';
 
 export type StatsMap = Record<string, CourseStats>;
 type CoverCourse = Pick<CmsCourse, 'image_key' | 'slug'> & Partial<Pick<CmsCourse, 'title' | 'subject' | 'level'>>;
-export type TileOptions = { stats?: CourseStats; enrollment?: CmsEnrollment; rank?: number; best?: boolean; returnTo?: string };
+export type TileOptions = { stats?: CourseStats; enrollment?: CmsEnrollment; best?: boolean; returnTo?: string };
 
 const newCourseWindow = 30 * 24 * 60 * 60 * 1000;
 const bestMinimumReviews = 3;
@@ -124,7 +124,7 @@ export function courseTile(course: CmsCourse, options: TileOptions = {}) {
     <div class="cover-frame">${courseCover(course)}${enrollmentBadge(options.enrollment)}
       ${wishlistButton(course.slug, options.stats, options.returnTo ?? '/')}</div>
     <div class="card-body">
-      <h3 class="tile-title">${options.rank ? html`<span class="rank">${options.rank}</span>` : ''}<a class="tile-link" href="${href}">${course.title}</a></h3>
+      <h3 class="tile-title"><a class="tile-link" href="${href}">${course.title}</a></h3>
       <div class="tile-meta">${ratingLine(options.stats)}<span class="tile-instructor">${course.instructor}</span></div>
       <div class="tile-foot">${priceLine(course, options.stats)}${chips(course, options)}</div>
     </div>

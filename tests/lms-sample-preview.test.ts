@@ -34,7 +34,7 @@ test('the template preview saves sample progress and starts fresh at midnight in
     assert.match(promos[0], /alt="흔들리지 않는 UI, 규칙부터 세우세요[^"]*무료로 시작하기"/);
     assert.match(promos[1], /href="\/courses\/ai-prompt-for-work"[\s\S]*promo-ai-prompts-[a-f0-9]{10}\.webp/);
     assert.match(promos[2], /href="\/courses\/spreadsheet-dashboard"[\s\S]*promo-spreadsheet-[a-f0-9]{10}\.webp/);
-    assert.match(home, /지금 가장 주목받는 강의[\s\S]*수강생 후기[\s\S]*공지사항/);
+    assert.match(home, /지금 추천하는 강의[\s\S]*수강생 후기[\s\S]*공지사항/);
     assert.match(home, /<nav class="quick-nav"[\s\S]*?href="\/shop"/);
     assert.doesNotMatch(home, /샘플|템플릿 미리보기/);
     const catalog = await (await request('/courses')).text();
@@ -279,8 +279,10 @@ test('the scaled demo storefront shows baked thumbnails, storefront titles and f
   const carousel = home.match(/<section class="hero-carousel promo-carousel"[\s\S]*?<\/section>/)?.[0] ?? '';
   assert.match(carousel, /aria-label="4 \/ 5"[\s\S]*?연말 수강권 할인[\s\S]*?href="\/shop">수강권 보기/);
   assert.match(carousel, /aria-label="5 \/ 5"[\s\S]*?수강을 시작하는 방법[\s\S]*?href="\/notices\/lms-study-guide">공지 보기/);
+  assert.match(carousel, /class="message-art" src="\/assets\/demo\/promo-year-end-art-([a-f0-9]{10})\.webp\?v=\1"/);
+  assert.match(carousel, /class="message-art" src="\/assets\/demo\/promo-notice-art-([a-f0-9]{10})\.webp\?v=\1"/);
   assert.doesNotMatch(home, /class="(?:event-strip|announcement)"/);
-  assert.match(home, /수강생이 많이 찾는 <span class="accent">TOP 8<\/span>/);
+  assert.doesNotMatch(home, /TOP 8|class="ranking"/);
   // Banners are finished images with a phone variant; the copy lives in the image and its description.
   assert.equal([...home.matchAll(/<source media="\(max-width: 640px\)" srcset="\/assets\/demo\/promo-[a-z-]+-m-([a-f0-9]{10})\.webp\?v=\1"/g)].length, 3);
   assert.match(home, /alt="흔들리지 않는 UI, 규칙부터 세우세요/);
@@ -291,6 +293,14 @@ test('the scaled demo storefront shows baked thumbnails, storefront titles and f
   assert.match(storefront, /class="hot-keywords"/);
   assert.equal((sqlite.prepare("SELECT COUNT(*) n FROM courses WHERE status='published' AND access_type='free'").get() as { n: number }).n, 3);
   assert.equal((sqlite.prepare("SELECT COUNT(*) n FROM products WHERE catalog_type='vod'").get() as { n: number }).n, 12);
+
+  sqlite.exec(readFileSync('frontend/demo-practical-courses.sql', 'utf8'));
+  const expandedHome = await (await request('/')).text();
+  const recommendations = expandedHome.match(/aria-labelledby="ranked-heading"[\s\S]*?<\/section>/)?.[0] ?? '';
+  const featured = [...recommendations.matchAll(/class="tile-link" href="\/courses\/([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(featured).size, 8);
+  assert.deepEqual([featured[1], featured[3]], ['marketplace-operations', 'auction-practice']);
+  assert.ok(featured.includes('ai-prompt-for-work'));
 
   const paid = await (await request('/courses/work-automation')).text();
   assert.match(paid, /class="side-price"><s><span class="sr-only">정가 <\/span>89,000원<\/s>\s*<p><em><span class="sr-only">할인율 <\/span>34%<\/em><strong class="price">59,000원<\/strong>/);

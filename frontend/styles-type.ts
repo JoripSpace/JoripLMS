@@ -72,7 +72,6 @@ input { min-height: 42px; font-size: var(--fs-14); }
 .course-tile .card-body { gap: .35rem; padding: .7rem .05rem 0; }
 .tile-title { gap: .45rem; font-size: var(--fs-15); font-weight: 600; line-height: 1.47; letter-spacing: -.025em; }
 .tile-link { min-height: 2.94em; }
-.rank { min-width: 20px; height: 20px; margin-top: 1px; font-size: var(--fs-12); font-weight: 800; }
 .tile-meta { gap: .4rem; font-size: var(--fs-13); line-height: 1.35; }
 .tile-meta > * + *::before { margin-right: .4rem; }
 .tile-instructor, .tile-rating.is-empty { font-size: var(--fs-13); }
@@ -91,12 +90,6 @@ input { min-height: 42px; font-size: var(--fs-14); }
 .finder p { font-size: var(--fs-14); }
 .finder-chip { height: 36px; padding: 0 .85rem; font-size: var(--fs-13); }
 .finder-chip span { font-size: var(--fs-12); }
-.ranking { gap: 0 2.5rem; }
-.ranking a { grid-template-columns: 1.9rem 104px minmax(0, 1fr); gap: .85rem; padding: .55rem 0; }
-.ranking-no { font-size: 1.35rem; letter-spacing: -.04em; }
-.ranking .cover { width: 104px; border-radius: 6px; }
-.ranking-text strong { font-size: var(--fs-15); letter-spacing: -.025em; }
-.ranking-text span { font-size: var(--fs-13); }
 .home-pass { padding: 1.6rem 2rem; border-radius: var(--r-md); }
 .home-pass h2 { margin-bottom: .35rem; font-size: var(--fs-20); font-weight: 800; }
 .home-pass p { font-size: var(--fs-14); }
@@ -211,8 +204,6 @@ input { min-height: 42px; font-size: var(--fs-14); }
   .home-section .section-heading h2, .rail-section .section-heading h2, .home-columns .section-heading h2, .detail-store .section-heading h2 { font-size: var(--fs-18); }
   .promo-slide h2 { font-size: clamp(1.1rem, 5.6vw, 1.35rem); }
   .promo-slide p { font-size: var(--fs-13); }
-  .ranking a { grid-template-columns: 1.6rem 88px minmax(0, 1fr); gap: .7rem; }
-  .ranking .cover { width: 88px; }
   .instructor-card { grid-template-columns: 56px minmax(0, 1fr); }
   .instructor-photo { width: 56px; height: 56px; }
   .site-footer-full .footer-inner { padding-block: 2rem 5rem; }

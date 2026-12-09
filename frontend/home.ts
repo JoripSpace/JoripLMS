@@ -1,7 +1,7 @@
 import { html, raw } from 'hono/html';
 import type { CmsCourse, CmsEnrollment } from '../src/cms/contracts.ts';
 import type { LatestReview } from '../cms/extensions/course-engagement.ts';
-import { bestSlugs, courseCover, courseTile, rail, rankCourses, type StatsMap } from './course-ui.ts';
+import { bestSlugs, courseCover, courseTile, isNew, rail, rankCourses, type StatsMap } from './course-ui.ts';
 import { reviewBand } from './reviews.ts';
 import { accountPath, canLearn, catalogPath, continuePath, coursePath, progressBar, progressLabel, type Html } from './views.ts';
 
@@ -11,7 +11,7 @@ type Promotion = {
   courseSlug: string; image: string; mobileImage: string; tone: 'blue' | 'oat' | 'lavender' | 'teal'; description: string; headline: string;
   href?: string;
 };
-type BannerMessage = { label: string; title: string; description?: string; href: string; action: string };
+type BannerMessage = { label: string; title: string; description?: string; href: string; action: string; image: string; tone: 'blue' | 'teal' };
 export type HomeExtras = {
   bannerMessages?: BannerMessage[]; promotions?: Promotion[]; links?: QuickLink[]; afterRanked?: Html; footer?: Html;
 };
@@ -25,8 +25,6 @@ const subjectRailLimit = 3;
 const subjectRailMinimum = 2;
 const continueLimit = 3;
 const quickLinkLimit = 10;
-const rankingLimit = 8;
-const rankingMinimum = 4;
 const railRow = 4;
 
 const icons = {
@@ -84,13 +82,14 @@ function promotionSlide(course: CmsCourse, promo: Promotion, index: number, tota
 }
 
 function messageSlide(message: BannerMessage, index: number, total: number) {
-  return html`<article class="hero-slide message-slide promo-blue" aria-roledescription="slide" aria-label="${index + 1} / ${total}">
+  return html`<article class="hero-slide message-slide promo-${message.tone}" aria-roledescription="slide" aria-label="${index + 1} / ${total}">
     <div class="message-copy">
       <span class="hero-label">${message.label}</span>
       <h2>${message.title}</h2>
       ${message.description ? html`<p>${message.description}</p>` : ''}
       <a class="button" href="${message.href}">${message.action}</a>
     </div>
+    <img class="message-art" src="${message.image}" alt="" width="1050" height="700" fetchpriority="low" decoding="async">
   </article>`;
 }
 
@@ -123,18 +122,32 @@ function continueLearning(enrollments: CmsEnrollment[]) {
   </section>`;
 }
 
-function ranking(courses: CmsCourse[], stats: StatsMap) {
-  // Only rank by learner volume once enough courses have reviews; otherwise the list would just repeat the catalogue order.
-  const top = courses.filter(course => (stats[course.slug]?.reviewCount ?? 0) > 0)
-    .sort((a, b) => (stats[b.slug]?.reviewCount ?? 0) - (stats[a.slug]?.reviewCount ?? 0)).slice(0, rankingLimit);
-  if (top.length < rankingMinimum) return '';
-  return html`<section class="home-section" aria-labelledby="ranking-heading">
-    <div class="section-heading"><h2 id="ranking-heading">수강생이 많이 찾는 <span class="accent">TOP ${top.length}</span></h2>
-      <a class="text-link" href="${catalogPath}">전체 강의 <span aria-hidden="true">›</span></a></div>
-    <ol class="ranking">${top.map((course, index) => html`<li><a href="${coursePath(course.slug)}">
-      <span class="ranking-no">${index + 1}</span>${courseCover(course)}
-      <span class="ranking-text"><strong>${course.title}</strong><span>${[course.subject, course.instructor].filter(Boolean).join(' · ')}</span></span></a></li>`)}</ol>
-  </section>`;
+function varietyFirst(courses: CmsCourse[]) {
+  const topics = new Set<string>();
+  const first: CmsCourse[] = [];
+  const remaining: CmsCourse[] = [];
+  for (const course of courses) {
+    if (topics.has(course.subject)) remaining.push(course);
+    else first.push(course);
+    topics.add(course.subject);
+  }
+  return [...first, ...remaining];
+}
+
+function recommendations(ranked: CmsCourse[], newest: CmsCourse[], stats: StatsMap) {
+  const recent = newest.filter(course => isNew(stats[course.slug])).slice(0, rankedLimit);
+  const popular = varietyFirst(ranked.filter(course => !recent.includes(course))).slice(0, railRow);
+  const popularTopics = new Set(popular.map(course => course.subject));
+  const fresh = varietyFirst([
+    ...recent.filter(course => !popularTopics.has(course.subject)),
+    ...recent.filter(course => popularTopics.has(course.subject)),
+  ]).slice(0, railRow);
+  const mixed: CmsCourse[] = [];
+  for (let index = 0; index < railRow; index++) {
+    if (popular[index]) mixed.push(popular[index]);
+    if (fresh[index]) mixed.push(fresh[index]);
+  }
+  return [...mixed, ...ranked.filter(course => !mixed.includes(course))].slice(0, rankedLimit);
 }
 
 function finder(subjects: { subject: string; count: number }[]) {
@@ -149,8 +162,8 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
   const enrollments = new Map((mine ?? []).map(item => [item.slug, item]));
   const best = bestSlugs(courses, stats);
   const ranked = rankCourses(courses, stats);
-  const tile = (course: CmsCourse, rank?: number) =>
-    courseTile(course, { stats: stats[course.slug], enrollment: enrollments.get(course.slug), best: best.has(course.slug), rank, returnTo: '/' });
+  const tile = (course: CmsCourse) =>
+    courseTile(course, { stats: stats[course.slug], enrollment: enrollments.get(course.slug), best: best.has(course.slug), returnTo: '/' });
   const subjects = subjectsOf(courses);
   const promotions = (extras.promotions ?? []).flatMap(promo => {
     const course = courses.find(item => item.slug === promo.courseSlug);
@@ -172,25 +185,21 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
     ...(reviews.length ? [{ href: '#home-reviews', label: '수강 후기', icon: 'star' as const }] : []),
     ...(extras.links ?? []),
   ];
-  // The first row of the popular rail is left out of the newest rail so the page does not open both with the same courses.
-  const featured = new Set(ranked.slice(0, railRow).map(course => course.slug));
   const byNewest = [...courses].sort((a, b) => (stats[b.slug]?.createdAt ?? 0) - (stats[a.slug]?.createdAt ?? 0));
-  const fresh = byNewest.filter(course => !featured.has(course.slug));
-  const newest = fresh.length >= railRow ? fresh : byNewest;
+  const featured = recommendations(ranked, byNewest, stats);
   const subjectRails = subjects.filter(item => item.count >= subjectRailMinimum).slice(0, subjectRailLimit);
   return html`<h1 class="sr-only">강의 홈</h1>
     ${slides.length ? heroCarousel(slides, Boolean(promotions.length || messages.length)) : ''}
     ${quickNav(links)}
     ${mine ? continueLearning(mine) : ''}
-    ${ranked.length ? rail('ranked-heading', '지금 가장 주목받는 강의', ranked.slice(0, rankedLimit).map((course, index) => tile(course, index + 1)),
+    ${featured.length ? rail('ranked-heading', '지금 추천하는 강의', featured.map(tile),
       { href: catalogPath, label: '전체 강의' }) : ''}
     ${subjects.length > 1 ? finder(subjects) : ''}
-    ${ranking(courses, stats)}
     ${subjectRails.map((item, index) => rail(`subject-heading-${index}`, html`<span class="accent">${item.subject}</span> 인기 강의`,
       rankCourses(courses.filter(course => course.subject === item.subject), stats).map(course => tile(course)),
       { href: subjectHref(item.subject), label: '더 보기' }))}
     ${extras.afterRanked ?? ''}
     ${reviewBand(reviews, html`<p>나도 할 수 있을까 고민된다면<br>먼저 배운 수강생들의 이야기를 들어보세요.</p>`)}
-    ${newest.length > 1 ? rail('newest-heading', '새로 올라온 강의', newest.slice(0, rankedLimit).map(course => tile(course)), { href: catalogPath, label: '전체 강의' }) : ''}
+    ${byNewest.length > 1 ? rail('newest-heading', '새로 올라온 강의', byNewest.slice(0, rankedLimit).map(tile), { href: catalogPath, label: '전체 강의' }) : ''}
     ${extras.footer ?? ''}`;
 }

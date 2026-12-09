@@ -36,7 +36,7 @@ test('JoripLMS guides learners through access, resuming and lesson assessments',
 
     const homeHtml = await (await request('/')).text();
     assert.match(homeHtml, /data-carousel/);
-    assert.match(homeHtml, /지금 가장 주목받는 강의/);
+    assert.match(homeHtml, /지금 추천하는 강의/);
     assert.ok(homeHtml.includes(`href="/courses?${new URLSearchParams({ subject: '디자인' })}"`), 'the quick menu links each subject');
 
     const filteredHtml = await (await request('/courses?subject=' + encodeURIComponent('디자인'))).text();
