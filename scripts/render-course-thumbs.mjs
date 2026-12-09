@@ -15,7 +15,9 @@ import sharp from 'sharp';
 const assets = resolve('frontend/demo-assets');
 const sources = resolve('scripts/thumb-sources');
 const chrome = process.argv[2] ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const fontFile = process.env.THUMB_FONT ?? 'C:/Windows/Fonts/NotoSansKR-VF.ttf';
+// SUIT, the typeface of the learner site. Set THUMB_FONT to a local font file to render offline.
+const fontUrl = process.env.THUMB_FONT ? pathToFileURL(process.env.THUMB_FONT).href
+  : 'https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.woff2';
 const thumbSize = { width: 960, height: 600 };
 const promoSize = { width: 1400, height: 626 };
 const avatarSize = 240;
@@ -93,7 +95,7 @@ function placement(photo, frame, anchor, headroom) {
 }
 
 const base = (frame, photo, spot) => `<!doctype html><html><head><meta charset="utf-8"><style>
-@font-face { font-family: Thumb; src: url('${pathToFileURL(fontFile)}'); font-weight: 100 900; }
+@font-face { font-family: Thumb; src: url('${fontUrl}'); font-weight: 100 900; }
 * { margin: 0; box-sizing: border-box; }
 html, body { width: ${frame.width}px; height: ${frame.height}px; overflow: hidden; }
 body { position: relative; background: ${photo.background}; font-family: Thumb, sans-serif; color: #0b1220; letter-spacing: -0.03em; }
@@ -107,7 +109,7 @@ function thumbPage(thumb, photo) {
 .chip { display: inline-flex; align-items: stretch; height: 52px; border-radius: 9px; overflow: hidden; font-size: 28px; font-weight: 700; margin-bottom: 26px; }
 .chip b { display: flex; align-items: center; padding: 0 16px; background: ${thumb.accent}; color: #fff; font-weight: 800; letter-spacing: 0; }
 .chip span { display: flex; align-items: center; padding: 0 16px; background: #0b1220; color: #fff; }
-h1 { font-size: 74px; line-height: 1.16; font-weight: 850; letter-spacing: -0.045em; }
+h1 { font-size: 74px; line-height: 1.16; font-weight: 800; letter-spacing: -0.05em; }
 h1 span { display: block; white-space: nowrap; }
 h1 em { font-style: normal; color: ${thumb.accent}; }
 .who { position: absolute; left: 58px; bottom: 46px; font-size: 30px; font-weight: 650; color: rgba(11,18,32,.64); }
@@ -136,7 +138,7 @@ function screenshot(work, id, pageHtml, frame) {
   const htmlFile = join(work, `${id}.html`);
   const shot = join(work, `${id}.png`);
   writeFileSync(htmlFile, pageHtml);
-  const result = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--allow-file-access-from-files',
+  const result = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--allow-file-access-from-files', '--virtual-time-budget=8000',
     `--window-size=${frame.width},${frame.height}`, `--screenshot=${shot}`, pathToFileURL(htmlFile).href], { encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`chrome failed for ${id}: ${result.stderr}`);
   return readFileSync(shot);

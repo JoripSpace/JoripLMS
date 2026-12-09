@@ -28,6 +28,7 @@ export function layout(title: string, section: Section, signedIn: boolean, body:
   return html`<!doctype html><html lang="ko"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${title} | JoripLMS</title><link rel="icon" type="image/webp" href=${demoBrandUrl}>
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.woff2">
     <link rel="stylesheet" href="${versions ? cssPath + '?v=' + versions.css : cssPath}">
     <script src="${versions ? scriptPath + '?v=' + versions.js : scriptPath}" defer></script>
     </head><body class="page-${section}"><a href="#main" class="skip">본문으로 건너뛰기</a>

@@ -5415,20 +5415,20 @@ INSERT OR IGNORE INTO joriplms_course_wishlists (user_id,course_id,created_at) V
   ('demo-learner-278','demo-portfolio',1);
 -- Course thumbnails with the marketing copy baked in (scripts/render-course-thumbs.mjs). Only replaces the previous demo covers.
 UPDATE courses SET image_key=CASE slug
-  WHEN 'ai-prompt-for-work' THEN 'site/demo/course-thumb-ai-prompt-for-work-9dd40280d5.webp'
-  WHEN 'ai-report-draft' THEN 'site/demo/course-thumb-ai-report-draft-c6b374bfbc.webp'
-  WHEN 'component-workshop' THEN 'site/demo/course-thumb-component-workshop-483063f2b8.webp'
-  WHEN 'design-portfolio-review' THEN 'site/demo/course-thumb-design-portfolio-review-bddb0834b9.webp'
-  WHEN 'design-system-basics' THEN 'site/demo/course-thumb-design-system-basics-a1436fa36c.webp'
-  WHEN 'figma-auto-layout' THEN 'site/demo/course-thumb-figma-auto-layout-c70a67e605.webp'
-  WHEN 'javascript-first-steps' THEN 'site/demo/course-thumb-javascript-first-steps-98e72618d5.webp'
-  WHEN 'practical-data-visualization' THEN 'site/demo/course-thumb-practical-data-visualization-9c2838bce6.webp'
-  WHEN 'spreadsheet-dashboard' THEN 'site/demo/course-thumb-spreadsheet-dashboard-f22fd9d0fd.webp'
-  WHEN 'ux-writing-basics' THEN 'site/demo/course-thumb-ux-writing-basics-3393d44d3c.webp'
-  WHEN 'web-accessibility-check' THEN 'site/demo/course-thumb-web-accessibility-check-b8924c27e0.webp'
-  WHEN 'web-production-lab' THEN 'site/demo/course-thumb-web-production-lab-a09aed1738.webp'
-  WHEN 'web-publishing-basics' THEN 'site/demo/course-thumb-web-publishing-basics-4ef1b0dc8f.webp'
-  WHEN 'work-automation' THEN 'site/demo/course-thumb-work-automation-ec98f0c622.webp'
+  WHEN 'ai-prompt-for-work' THEN 'site/demo/course-thumb-ai-prompt-for-work-984dfcf108.webp'
+  WHEN 'ai-report-draft' THEN 'site/demo/course-thumb-ai-report-draft-e0a5181efb.webp'
+  WHEN 'component-workshop' THEN 'site/demo/course-thumb-component-workshop-2ac98f5236.webp'
+  WHEN 'design-portfolio-review' THEN 'site/demo/course-thumb-design-portfolio-review-6919b38a3f.webp'
+  WHEN 'design-system-basics' THEN 'site/demo/course-thumb-design-system-basics-40b8bcb85e.webp'
+  WHEN 'figma-auto-layout' THEN 'site/demo/course-thumb-figma-auto-layout-0e7b1440d0.webp'
+  WHEN 'javascript-first-steps' THEN 'site/demo/course-thumb-javascript-first-steps-fa7bfa92d5.webp'
+  WHEN 'practical-data-visualization' THEN 'site/demo/course-thumb-practical-data-visualization-288f3dba8c.webp'
+  WHEN 'spreadsheet-dashboard' THEN 'site/demo/course-thumb-spreadsheet-dashboard-58286f71a7.webp'
+  WHEN 'ux-writing-basics' THEN 'site/demo/course-thumb-ux-writing-basics-9bf8098b22.webp'
+  WHEN 'web-accessibility-check' THEN 'site/demo/course-thumb-web-accessibility-check-6bef1f05e4.webp'
+  WHEN 'web-production-lab' THEN 'site/demo/course-thumb-web-production-lab-13971f4ed9.webp'
+  WHEN 'web-publishing-basics' THEN 'site/demo/course-thumb-web-publishing-basics-ff9825f2bb.webp'
+  WHEN 'work-automation' THEN 'site/demo/course-thumb-work-automation-c3e7f528ff.webp'
 END
 WHERE id LIKE 'demo-%' AND (image_key IS NULL OR image_key LIKE 'site/demo/course-cover-%' OR image_key LIKE 'site/demo/course-thumb-%')
   AND slug IN ('design-system-basics','web-publishing-basics','practical-data-visualization','work-automation','component-workshop','web-production-lab','figma-auto-layout','ux-writing-basics','javascript-first-steps','web-accessibility-check','ai-prompt-for-work','ai-report-draft','spreadsheet-dashboard','design-portfolio-review');

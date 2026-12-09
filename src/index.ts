@@ -337,7 +337,7 @@ app.use('*', async (c, next) => {
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
   c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   c.header('X-Frame-Options', 'DENY');
-  const fontSources = path.startsWith('/admin') ? "'self' https://cdn.jsdelivr.net" : "'self'";
+  const fontSources = "'self' https://cdn.jsdelivr.net";
   const scriptNonce = randomHex(16);
   const tossCheckout = path.startsWith('/shop/payments/toss/');
   const lessonPage = /^\/courses\/[^/]+\/lessons\/[^/]+$/.test(path);

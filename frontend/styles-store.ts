@@ -107,25 +107,6 @@ export const storeStyles = `
 .footer-legal a:hover { text-decoration: underline; }
 .footer-legal strong { color: var(--ink); }
 
-/* Type scale pass: one step up for headings and the small meta text that read too thin at desktop widths. */
-.home-section .section-heading h2, .rail-section .section-heading h2, .home-columns .section-heading h2 { font-size: var(--fs-22); letter-spacing: -.03em; }
-.detail-store .section-heading h2 { font-size: var(--fs-22); letter-spacing: -.03em; }
-.topbar nav a { font-size: var(--fs-15); }
-.quick-nav a { font-size: var(--fs-15); }
-.tile-title { font-size: var(--fs-16); }
-.tile-meta, .tile-instructor, .tile-rating.is-empty { font-size: var(--fs-14); }
-.tile-price { font-size: var(--fs-18); }
-.chip { height: 22px; font-size: var(--fs-12); }
-.ranking-text span { font-size: var(--fs-14); }
-.announcement { font-size: var(--fs-15); }
-.finder p, .review-card p { font-size: var(--fs-15); }
-.post-list strong { font-size: var(--fs-15); font-weight: 600; }
-.detail-lead { font-size: var(--fs-18); }
-.detail-store .detail-summary { font-size: var(--fs-15); }
-.detail-tabs a { font-size: var(--fs-16); }
-.part-lessons a, .part-lessons li > div, .side-benefits, .instructor-card p, .detail-faq p { font-size: var(--fs-15); }
-.review-item p { font-size: var(--fs-15); line-height: 1.65; }
-
 @media (max-width: 1020px) {
   .detail-store { grid-template-columns: minmax(0, 1fr) 300px; }
 }
@@ -141,11 +122,6 @@ export const storeStyles = `
   .demo-strip { font-size: var(--fs-13); }
   .demo-strip-more { display: none; }
   .site-footer .footer-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .home-section .section-heading h2, .rail-section .section-heading h2, .home-columns .section-heading h2, .detail-store .section-heading h2 { font-size: var(--fs-20); }
-  .tile-title { font-size: var(--fs-15); }
-  .tile-meta, .tile-instructor { font-size: var(--fs-13); }
-  .tile-price { font-size: var(--fs-16); }
-  .detail-lead { font-size: var(--fs-16); }
   .detail-cover { margin-inline: calc(-1 * clamp(1rem, 3.5vw, 2rem)); border-radius: 0; }
   .detail-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 0; }
   .detail-facts li:nth-child(3) { border-left: 0; }
