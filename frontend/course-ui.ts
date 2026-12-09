@@ -26,6 +26,8 @@ export function toneFor(value: string) {
   return hash % toneCount;
 }
 
+export const hasPhotoCover = (course: Pick<CmsCourse, 'image_key'>) => coverKey.test(course.image_key ?? '');
+
 export function courseCover(course: CoverCourse, eager = false) {
   const key = course.image_key ?? '';
   if (coverKey.test(key)) {
@@ -76,7 +78,7 @@ function chips(course: CmsCourse, options: TileOptions) {
     options.best ? html`<span class="chip chip-best">BEST</span>` : '',
     isNew(options.stats) ? html`<span class="chip chip-new">NEW</span>` : '',
     course.level ? html`<span class="chip">${course.level}</span>` : '',
-    typeof course.lesson_count === 'number' ? html`<span class="chip">${course.lesson_count}차시</span>` : '',
+    typeof course.lesson_count === 'number' && course.lesson_count > 0 ? html`<span class="chip">${course.lesson_count}차시</span>` : '',
   ];
   return html`<div class="chips">${items}</div>`;
 }
@@ -98,21 +100,17 @@ export function wishlistButton(slug: string, stats: CourseStats | undefined, ret
   </form>`;
 }
 
+// Covers carry their own marketing copy, so the tile keeps every piece of text below the image.
 export function courseTile(course: CmsCourse, options: TileOptions = {}) {
   const href = coursePath(course.slug);
-  const imageKey = course.image_key ?? '';
-  const hasPhoto = coverKey.test(imageKey);
-  const pastel = hasPhoto && imageKey.startsWith('site/demo/course-cover-');
-  const title = html`<h3 class="tile-title">${options.rank ? html`<span class="rank">${options.rank}</span>` : ''}<a class="tile-link" href="${href}">${course.title}</a></h3>`;
-  return html`<article class="card course-tile${pastel ? ' course-tile--pastel' : ''}">
+  const free = course.access_type === 'free';
+  return html`<article class="card course-tile">
     <div class="cover-frame">${courseCover(course)}${enrollmentBadge(options.enrollment)}
-      ${hasPhoto ? html`<div class="tile-caption">${title}</div>` : ''}
       ${wishlistButton(course.slug, options.stats, options.returnTo ?? '/')}</div>
     <div class="card-body">
-      ${hasPhoto ? '' : title}
-      <p class="tile-instructor">${course.instructor}</p>
-      <div class="tile-meta">${ratingLine(options.stats)}<strong class="tile-price">${price(course)}</strong></div>
-      ${chips(course, options)}
+      <h3 class="tile-title">${options.rank ? html`<span class="rank">${options.rank}</span>` : ''}<a class="tile-link" href="${href}">${course.title}</a></h3>
+      <div class="tile-meta">${ratingLine(options.stats)}<span class="tile-instructor">${course.instructor}</span></div>
+      <div class="tile-foot"><strong class="tile-price${free ? ' is-free' : ''}">${price(course)}</strong>${chips(course, options)}</div>
     </div>
   </article>`;
 }

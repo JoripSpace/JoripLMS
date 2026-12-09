@@ -51,12 +51,12 @@ function supportLinks() {
 
 const promotions: HomeExtras['promotions'] = [
   { courseSlug: 'design-system-basics', tone: 'blue', image: demoImageUrl('site/demo/promo-design-system-e1f8d3cd01.webp')!,
-    description: '팀이 함께 쓰는 UI 규칙 만들기',
+    headline: '디자인 시스템 기초', description: '팀이 함께 쓰는 UI 규칙 만들기',
     action: { href: demoPath('/courses/design-system-basics/continue'), label: '무료 강의 시작' } },
   { courseSlug: 'ai-prompt-for-work', tone: 'oat', image: demoImageUrl('site/demo/promo-ai-prompts-a8140abb89.webp')!,
-    description: '회의록과 메일 초안을 더 빠르게' },
+    headline: '업무에 바로 쓰는 AI 프롬프트', description: '회의록과 메일 초안을 더 빠르게' },
   { courseSlug: 'spreadsheet-dashboard', tone: 'lavender', image: demoImageUrl('site/demo/promo-spreadsheet-fe3310c05f.webp')!,
-    description: '복잡한 숫자를 한눈에' },
+    headline: '스프레드시트 대시보드 만들기', description: '복잡한 숫자를 한눈에' },
 ];
 
 // The preview home adds the demo storefront, notices and lounge around the shared course home.
@@ -67,7 +67,8 @@ export async function demoHomeExtras(c: Page, cms: ReturnType<typeof createCmsCl
   ]);
   const bundle = products.find(item => item.slug === pass);
   return {
-    announcement: notices[0] ? html`<a class="announcement" href=${postPath('notice', notices[0].slug)}><strong>공지</strong><span>${notices[0].title}</span><span aria-hidden="true">›</span></a>` : undefined,
+    announcement: html`<a class="event-strip" href="/shop"><b>EVENT</b><span>연말 수강권 이벤트 진행 중 · 전 강의 무제한 수강</span><span aria-hidden="true">›</span></a>
+      ${notices[0] ? html`<a class="announcement" href=${postPath('notice', notices[0].slug)}><strong>공지</strong><span>${notices[0].title}</span><span aria-hidden="true">›</span></a>` : ''}`,
     promotions,
     links: [
       { href: '/shop', label: '수강권', icon: 'ticket' },

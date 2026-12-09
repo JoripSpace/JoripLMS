@@ -13,6 +13,7 @@ import { bestSlugs, courseTile, price, rankCourses, ratingLine, wishlistButton }
 import { engagementClient, readReviewNotice, registerEngagementRoutes } from './engagement.ts';
 import { homePage, subjectHref, subjectsOf } from './home.ts';
 import { reviewSection } from './reviews.ts';
+import { courseDetailPage } from './course-detail.ts';
 import {
   accessActions, accountPath, assessmentSection, canLearn, catalogPath, continuePath, coursePath, cssPath, emptyState,
   demoPath, enrolledCard, filterSelect, layout, learnerActions, lessonPath, loginPath, minutes, pager,
@@ -177,39 +178,21 @@ export function registerLearningFrontend(app: Hono<AppEnv>) {
       const learning = Boolean(enrollment && canLearn(enrollment));
       const preview = course.lessons.find(lesson => lesson.is_preview);
       const courseStats = stats[slug];
-      const totalTime = minutes(course.lessons.reduce((sum, item) => sum + item.duration_seconds, 0));
-      const facts = [`${course.lessons.length}차시`, totalTime && `총 ${totalTime}`, course.duration_days ? `수강 기간 ${course.duration_days}일` : '']
-        .filter(Boolean);
       const reviewCount = reviews?.data.summary.count ?? 0;
-      return respond(c, course.title, 'catalog', Boolean(mine), html`<nav class="crumbs" aria-label="현재 위치"><a href="${catalogPath}">강의 탐색</a>
-          ${course.subject ? html`<span aria-hidden="true">›</span><a href="${subjectHref(course.subject)}">${course.subject}</a>` : ''}</nav>
-        <div class="detail-grid"><section>
-          <div class="meta">${[course.subject, course.level, course.instructor].filter(Boolean).join(' / ')}</div>
-          <h1>${course.title}</h1>
-          <div class="detail-summary">${ratingLine(courseStats)}${reviewCount ? html`<a class="text-link" href="#reviews">후기 ${reviewCount}개</a>` : ''}
-            <span>찜 ${courseStats?.wishlistCount ?? 0}</span></div>
-          <nav class="detail-tabs" aria-label="강의 정보"><a href="#intro">강의 소개</a><a href="#curriculum">커리큘럼 <small>${course.lessons.length}</small></a>
-            ${reviews ? html`<a href="#reviews">수강 후기 <small>${reviewCount}</small></a>` : ''}</nav>
-          <section class="detail-panel" id="intro" aria-label="강의 소개"><div class="prose">${course.descriptionHtml ? raw(course.descriptionHtml) : course.description}</div></section>
-          <section class="detail-panel" id="curriculum" aria-labelledby="curriculum-heading">
-            <div class="section-heading"><h2 id="curriculum-heading">커리큘럼</h2><span class="meta">${course.lessons.length}차시 ${totalTime}</span></div>
-            ${course.lessons.length ? syllabus(slug, course.lessons, '', learning, false) : html`<p>공개된 차시가 없습니다.</p>`}
-            ${fullSite ? html`<div class="course-help"><a class="text-link" href="/contact/learning-inquiry">이 강의에 대해 문의하기</a></div>` : ''}
-          </section>
-          ${reviewSection(reviews?.data ?? null, {
-            slug, page: reviewPage, totalPages: reviews?.meta.totalPages ?? 1, signedIn: Boolean(mine), samplePreview: Boolean(c.get('samplePreview')),
-            loginHref: fullSite ? demoPath(coursePath(slug)) : loginPath(coursePath(slug)), notice: readReviewNotice(c.req.query('review')),
-          })}
-        </section><aside class="card detail-side" id="course-actions">${cover(course)}<div class="card-body actions">
-          <strong class="price">${price(course)}</strong>
-          <ul class="facts">${facts.map(fact => html`<li>${fact}</li>`)}</ul>
-          ${learning && enrollment ? html`${learnerActions(course, enrollment)}
-            ${preview ? html`<a class="button outline" href=${lessonPath(slug, preview.id)}>첫 차시 보기</a>` : ''}`
-            : accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), fullSite, preview })}
-          ${wishlistButton(slug, courseStats, coursePath(slug), 'wide')}
-        </div></aside></div>
-        <div class="mobile-cta"><div><strong>${price(course)}</strong><span>${facts[0]}</span></div>
-          <a class="button" href="${learning ? continuePath(slug) : '#course-actions'}">${learning ? '이어서 학습하기' : '수강 신청하기'}</a></div>`);
+      const actions = learning && enrollment ? html`${learnerActions(course, enrollment)}
+        ${preview ? html`<a class="button outline" href=${lessonPath(slug, preview.id)}>첫 차시 보기</a>` : ''}`
+        : accessActions(course, enrollment, { signedIn: Boolean(mine), shopEnabled: shopEnabled(c), fullSite, preview });
+      return respond(c, course.title, 'catalog', Boolean(mine), courseDetailPage({
+        course, stats: courseStats, reviewCount, learning, storefront: fullSite, actions,
+        crumbs: html`<nav class="crumbs" aria-label="현재 위치"><a href="${catalogPath}">강의 탐색</a>
+          ${course.subject ? html`<span aria-hidden="true">›</span><a href="${subjectHref(course.subject)}">${course.subject}</a>` : ''}</nav>`,
+        wishlist: wishlistButton(slug, courseStats, coursePath(slug), 'wide'),
+        help: fullSite ? html`<div class="course-help"><a class="text-link" href="/contact/learning-inquiry">이 강의에 대해 문의하기</a></div>` : undefined,
+        reviews: reviewSection(reviews?.data ?? null, {
+          slug, page: reviewPage, totalPages: reviews?.meta.totalPages ?? 1, signedIn: Boolean(mine), samplePreview: Boolean(c.get('samplePreview')),
+          loginHref: fullSite ? demoPath(coursePath(slug)) : loginPath(coursePath(slug)), notice: readReviewNotice(c.req.query('review')),
+        }),
+      }));
     } catch (error) {
       return isStatus(error, 404) ? errorPage(c, 'catalog', 404, '강의를 찾을 수 없습니다', '강의가 비공개이거나 주소가 변경되었을 수 있습니다.') : unavailable(c, 'catalog');
     }

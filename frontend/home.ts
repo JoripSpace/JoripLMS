@@ -7,7 +7,7 @@ import { accountPath, canLearn, catalogPath, continuePath, coursePath, progressB
 
 export type QuickLink = { href: string; label: string; icon: IconName };
 type Promotion = {
-  courseSlug: string; image: string; tone: 'blue' | 'oat' | 'lavender'; description: string;
+  courseSlug: string; image: string; tone: 'blue' | 'oat' | 'lavender'; description: string; headline?: string;
   action?: { href: string; label: string };
 };
 export type HomeExtras = {
@@ -23,6 +23,8 @@ const subjectRailLimit = 3;
 const subjectRailMinimum = 2;
 const continueLimit = 3;
 const quickLinkLimit = 10;
+const rankingLimit = 8;
+const rankingMinimum = 4;
 
 const icons = {
   all: '<path d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v6H4zM13 14h7v6h-7z"/>',
@@ -73,7 +75,7 @@ function promotionSlide(course: CmsCourse, promo: Promotion, index: number, tota
   const action = promo.action ?? { href: coursePath(course.slug), label: '강의 자세히 보기' };
   return html`<article class="hero-slide promo-slide promo-${promo.tone}" aria-roledescription="slide" aria-label="${index + 1} / ${total}">
     <div class="promo-art"><img src="${promo.image}" alt="" width="1400" height="626" loading="${index === 0 ? 'eager' : 'lazy'}"></div>
-    <div class="hero-copy"><h2>${course.title}</h2><p>${promo.description}</p>
+    <div class="hero-copy"><h2>${promo.headline ?? course.title}</h2><p>${promo.description}</p>
       <a class="hero-cta" href="${action.href}">${action.label}</a></div>
   </article>`;
 }
@@ -104,6 +106,20 @@ function continueLearning(enrollments: CmsEnrollment[]) {
       <span class="continue-thumb">${courseCover(item)}</span>
       <span class="continue-body"><strong>${item.title}</strong><span class="meta">${progressLabel(item)}</span>${progressBar(item, `${item.title} 학습 진도`)}</span>
       <span class="continue-go">${item.completed_count ? '이어서 학습' : '학습 시작'} <span aria-hidden="true">→</span></span></a>`)}</div>
+  </section>`;
+}
+
+function ranking(courses: CmsCourse[], stats: StatsMap) {
+  // Only rank by learner volume once enough courses have reviews; otherwise the list would just repeat the catalogue order.
+  const top = courses.filter(course => (stats[course.slug]?.reviewCount ?? 0) > 0)
+    .sort((a, b) => (stats[b.slug]?.reviewCount ?? 0) - (stats[a.slug]?.reviewCount ?? 0)).slice(0, rankingLimit);
+  if (top.length < rankingMinimum) return '';
+  return html`<section class="home-section" aria-labelledby="ranking-heading">
+    <div class="section-heading"><h2 id="ranking-heading">수강생이 많이 찾는 <span class="accent">TOP ${top.length}</span></h2>
+      <a class="text-link" href="${catalogPath}">전체 강의 <span aria-hidden="true">›</span></a></div>
+    <ol class="ranking">${top.map((course, index) => html`<li><a href="${coursePath(course.slug)}">
+      <span class="ranking-no">${index + 1}</span>${courseCover(course)}
+      <span class="ranking-text"><strong>${course.title}</strong><span>${[course.subject, course.instructor].filter(Boolean).join(' · ')}</span></span></a></li>`)}</ol>
   </section>`;
 }
 
@@ -148,6 +164,7 @@ export function homePage({ courses, stats, mine, reviews, extras = {} }: HomeDat
     ${ranked.length ? rail('ranked-heading', '지금 가장 주목받는 강의', ranked.slice(0, rankedLimit).map((course, index) => tile(course, index + 1)),
       { href: catalogPath, label: '전체 강의' }) : ''}
     ${subjects.length > 1 ? finder(subjects) : ''}
+    ${ranking(courses, stats)}
     ${subjectRails.map((item, index) => rail(`subject-heading-${index}`, html`<span class="accent">${item.subject}</span> 인기 강의`,
       rankCourses(courses.filter(course => course.subject === item.subject), stats).map(course => tile(course)),
       { href: subjectHref(item.subject), label: '더 보기' }))}

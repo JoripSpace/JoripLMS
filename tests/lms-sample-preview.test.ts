@@ -40,7 +40,7 @@ test('the template preview saves sample progress and starts fresh at midnight in
     const catalog = await (await request('/courses')).text();
     const coverFiles = [...catalog.matchAll(/src=\/assets\/demo\/(course-cover-[a-z0-9-]+-([a-f0-9]{10})\.webp)\?v=\2\b/g)];
     assert.equal(new Set(coverFiles.map(match => match[1])).size, 14);
-    assert.equal((catalog.match(/class="card course-tile course-tile--pastel"/g) ?? []).length, 14);
+    assert.equal((catalog.match(/class="card course-tile"/g) ?? []).length, 14);
     assert.match(await (await request('/courses/design-system-basics')).text(), /course-cover-design-system-basics-[a-f0-9]{10}\.webp/);
     assert.equal((await request('/', { headers: { 'Sec-Purpose': 'prefetch' } })).status, 200);
     assert.equal((await request('/', undefined, false)).status, 200);
@@ -255,4 +255,25 @@ test('demo admin sessions can view published demo courses and do not replace nor
   const nextCookie = (await signIn()).headers.get('set-cookie')!.split(';')[0];
   now += 3_600_001;
   assert.match((await request('/admin/lms', { headers: { Cookie: nextCookie } })).headers.get('location') ?? '', /^\/admin\/login/);
+});
+
+test('the scaled demo storefront shows baked thumbnails, storefront titles and full curricula', async t => {
+  const { db, sqlite, close } = memoryD1();
+  t.after(close);
+  for (const file of ['demo.sql', 'demo-showcase.sql', 'demo-scale.sql']) sqlite.exec(readFileSync(`frontend/${file}`, 'utf8'));
+  const env = { DB: db, SESSION_HASH_SALT: 'demo-scale-test-salt', JORIPLMS_SAMPLE_PREVIEW: '1' };
+  const context = { waitUntil() {}, passThroughOnException() {} } as ExecutionContext;
+  const request = (path: string) => worker.fetch(new Request('https://preview.example.test' + path), env, context);
+  const storefront = await (await request('/courses')).text();
+  const thumbFiles = [...storefront.matchAll(/src=\/assets\/demo\/(course-thumb-[a-z0-9-]+-([a-f0-9]{10})\.webp)\?v=\2\b/g)];
+  assert.equal(new Set(thumbFiles.map(match => match[1])).size, 14);
+  assert.doesNotMatch(storefront, /tile-caption/);
+  assert.match(storefront, /디자인 시스템 기초 : 팀이 함께 쓰는 UI 규칙 만들기/);
+  const detail = await (await request('/courses/design-system-basics')).text();
+  assert.match(detail, /class="detail-facts"[\s\S]*10개 차시/);
+  assert.match(detail, /PART 3[\s\S]*이런 분께 추천해요|이런 분께 추천해요[\s\S]*PART 3/);
+  assert.match(detail, /<strong>4\.\d<\/strong><span>\(2\d\d\)<\/span>/);
+  const home = await (await request('/')).text();
+  assert.match(home, /class="event-strip"[\s\S]*수강생이 많이 찾는 <span class="accent">TOP 8<\/span>/);
+  assert.match(home, /<h2>디자인 시스템 기초<\/h2>/);
 });

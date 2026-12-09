@@ -1,4 +1,5 @@
 import { showcaseStyles } from './styles-showcase.ts';
+import { storeStyles } from './styles-store.ts';
 
 const baseStyles = `
 :root {
@@ -284,4 +285,4 @@ progress { display: block; width: 100%; margin: .45rem 0 .7rem; height: .58rem; 
 }
 `;
 
-export const styles = baseStyles + showcaseStyles;
+export const styles = baseStyles + showcaseStyles + storeStyles;
