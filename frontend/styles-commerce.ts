@@ -10,7 +10,7 @@ export const commerceStyles = `
 
 /* Wide banner row: the current banner is centred at full size and its neighbours show at both sides. */
 body { overflow-x: clip; }
-.hero-carousel { --slide-w: min(1320px, calc(100vw - 8rem)); --slide-gap: 1rem; width: 100vw; margin-inline: calc(50% - 50vw); }
+.hero-carousel { --slide-w: min(1136px, calc(100vw - 2 * clamp(1rem, 3.5vw, 2rem))); --slide-gap: 1rem; width: 100vw; margin-inline: calc(50% - 50vw); }
 .hero-track { position: relative; gap: var(--slide-gap); padding-inline: calc((100vw - var(--slide-w)) / 2); border-radius: 0; }
 .hero-track > .hero-slide { flex: 0 0 var(--slide-w); border-radius: var(--r-md); scroll-snap-align: center; transition: opacity .35s ease; }
 .hero-carousel.is-looping .hero-slide:not(.is-current) { opacity: .45; cursor: pointer; }
@@ -72,7 +72,7 @@ body { overflow-x: clip; }
 
 @media (max-width: 640px) {
   .promo-link img { aspect-ratio: 780 / 560; }
-  .hero-carousel { --slide-w: calc(100vw - 2.5rem); --slide-gap: .5rem; }
+  .hero-carousel { --slide-gap: .5rem; }
   .promo-carousel .hero-controls { top: .5rem; right: calc((100vw - var(--slide-w)) / 2 + .5rem); bottom: auto; }
   .shop-cards { grid-template-columns: 1fr; }
   .change-list li { grid-template-columns: 1fr; }
